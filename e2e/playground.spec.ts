@@ -16,7 +16,10 @@ test('playground mounts an empty <devella-canvas>', async ({ page }) => {
   expect(host?.width).toBeGreaterThan(0);
   expect(host?.height).toBeGreaterThan(0);
   expect(drawn).toEqual(host);
-  await expect(svg.locator('*')).toHaveCount(0);
+
+  // It starts with an empty document: the layers are there, nothing is drawn in them.
+  await expect(svg.locator('[data-layer]')).toHaveCount(5);
+  await expect(svg.locator('[data-sheet], [data-id]')).toHaveCount(0);
 });
 
 test('removing the element unmounts the editor', async ({ page }) => {

@@ -1,4 +1,10 @@
-import { createEditor, type Editor } from '@devella/core';
+import {
+  createEditor,
+  type Document,
+  type Editor,
+  type EditorChangeEvent,
+  type Frozen,
+} from '@devella/core';
 
 export const TAG_NAME = 'devella-canvas';
 
@@ -13,10 +19,42 @@ const STYLE = `
 .root { position: absolute; inset: 0; }
 `;
 
-/** `<devella-canvas>`: the Devella editor as a custom element. */
+/**
+ * `<devella-canvas>`: the Devella editor as a custom element. Set `document` to show a saved
+ * document; listen for `devella-change` (its `detail` has `document` and `origin`) to save it.
+ */
 export class DevellaCanvas extends Base {
   #root: HTMLDivElement | null = null;
   #editor: Editor | null = null;
+  // Set before the element is on the page, or kept while it is off the page.
+  #document: unknown;
+
+  /** The current document (frozen), or the one waiting to be shown. */
+  get document(): Frozen<Document> | undefined {
+    return this.#editor ? this.#editor.getDocument() : (this.#document as Frozen<Document>);
+  }
+
+  /** Shows a saved document; it is validated and migrated, and undo history starts over. */
+  set document(value: unknown) {
+    if (this.#editor) this.#editor.load(value);
+    else this.#document = value;
+  }
+
+  load(document: unknown): void {
+    this.document = document;
+  }
+
+  getDocument(): Frozen<Document> | undefined {
+    return this.document;
+  }
+
+  undo(): boolean {
+    return this.#editor?.undo() ?? false;
+  }
+
+  redo(): boolean {
+    return this.#editor?.redo() ?? false;
+  }
 
   connectedCallback(): void {
     if (!this.#root) {
@@ -27,12 +65,20 @@ export class DevellaCanvas extends Base {
       this.#root.className = 'root';
       shadow.append(style, this.#root);
     }
-    this.#editor ??= createEditor(this.#root);
+    if (this.#editor) return;
+    this.#editor = createEditor(this.#root, { document: this.#document });
+    this.#document = undefined;
+    this.#editor.on('change', (detail: EditorChangeEvent) => {
+      this.dispatchEvent(new CustomEvent('devella-change', { detail }));
+    });
   }
 
   disconnectedCallback(): void {
-    this.#editor?.destroy();
+    if (!this.#editor) return;
+    const editor = this.#editor;
     this.#editor = null;
+    this.#document = editor.getDocument();
+    editor.destroy();
   }
 }
 
@@ -45,5 +91,8 @@ export function defineDevellaCanvas(): void {
 declare global {
   interface HTMLElementTagNameMap {
     'devella-canvas': DevellaCanvas;
+  }
+  interface HTMLElementEventMap {
+    'devella-change': CustomEvent<EditorChangeEvent>;
   }
 }

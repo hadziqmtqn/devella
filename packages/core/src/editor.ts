@@ -1,19 +1,42 @@
 import { createTranslator, type TranslatorOptions } from './i18n';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
+import { createEmptyDocument, type Document, loadDocument, newId } from './model';
+import { SVG_NS } from './render/svg';
+import { SceneView } from './render/view';
+import { type ChangeOrigin, createDocumentStore, type Frozen } from './store';
 
 /** Options for `createEditor`. */
 export interface EditorOptions {
+  /** A saved document (any schema version this build reads). Without one, an empty document. */
+  document?: unknown;
   /** BCP 47 language tag for UI text. Default `en`. */
   locale?: TranslatorOptions['locale'];
   /** Translations for `locale`; keys without one fall back to English. */
   messages?: TranslatorOptions['messages'];
+  /** Quiet time (ms) before `change` fires, so a burst of edits is saved once. Default 250. */
+  changeDelay?: number;
+}
+
+export interface EditorChangeEvent {
+  /** Read-only: the document is frozen. Copy it (`structuredClone`) to edit it elsewhere. */
+  document: Frozen<Document>;
+  /** Origin of the last change in the burst: `user`, `api` (including `load`) or `undo`. */
+  origin: ChangeOrigin;
 }
 
 /** A mounted editor. Remove it from the page with `destroy()`. */
 export interface Editor {
+  /** Replaces the document; validates and migrates it first. Clears undo history. */
+  load(document: unknown): void;
+  /** The current document, frozen. Save it as JSON. */
+  getDocument(): Frozen<Document>;
+  undo(): boolean;
+  redo(): boolean;
+  on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
+  /** Removes the editor. A change still waiting for `changeDelay` fires first. */
   destroy(): void;
 }
+
+let editors = 0;
 
 /**
  * Mounts an editor into `container`, filling it. Mounting is the one part of core that needs a
@@ -21,8 +44,16 @@ export interface Editor {
  */
 export function createEditor(container: HTMLElement, options: EditorOptions = {}): Editor {
   const t = createTranslator({ locale: options.locale, messages: options.messages });
+  const changeDelay = options.changeDelay ?? 250;
+  const store = createDocumentStore(
+    options.document === undefined
+      ? createEmptyDocument(t('document.untitled'))
+      : loadDocument(options.document),
+  );
 
-  const svg = container.ownerDocument.createElementNS(SVG_NS, 'svg');
+  const doc = container.ownerDocument;
+  const win = doc.defaultView;
+  const svg = doc.createElementNS(SVG_NS, 'svg') as SVGSVGElement;
   svg.setAttribute('class', 'devella-canvas');
   svg.setAttribute('role', 'application');
   svg.setAttribute('aria-label', t('canvas.label'));
@@ -31,8 +62,67 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   svg.style.display = 'block';
   container.append(svg);
 
+  editors += 1;
+  const view = new SceneView(svg, { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}` });
+  view.update(store.document);
+
+  // Draw at most once per frame, and only after a change. Background tabs get no frames at all.
+  const schedule = (fn: () => void): (() => void) => {
+    if (win?.requestAnimationFrame) {
+      const id = win.requestAnimationFrame(fn);
+      return () => win.cancelAnimationFrame(id);
+    }
+    const id = setTimeout(fn, 16);
+    return () => clearTimeout(id);
+  };
+  let cancelDraw: (() => void) | null = null;
+  const draw = () => {
+    cancelDraw = null;
+    view.update(store.document);
+  };
+
+  const listeners = new Set<(event: EditorChangeEvent) => void>();
+  let pending: ChangeOrigin | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const announce = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (pending === null) return;
+    const event = { document: store.document, origin: pending };
+    pending = null;
+    for (const listener of [...listeners]) listener(event);
+  };
+
+  store.on('change', ({ origin }) => {
+    cancelDraw ??= schedule(draw);
+    pending = origin;
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(announce, changeDelay);
+  });
+
   return {
+    load(document) {
+      store.load(loadDocument(document));
+    },
+    getDocument() {
+      return store.document;
+    },
+    undo() {
+      return store.undo();
+    },
+    redo() {
+      return store.redo();
+    },
+    on(_type, listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     destroy() {
+      announce();
+      listeners.clear();
+      cancelDraw?.();
+      store.destroy();
+      view.destroy();
       svg.remove();
     },
   };
