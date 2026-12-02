@@ -1,4 +1,6 @@
 {
   "canvas.label": "Notes canvas",
-  "document.untitled": "Untitled"
+  "document.untitled": "Untitled",
+  "watermark.linkLabel": "Made with {name} (opens in a new tab)",
+  "watermark.madeWith": "made with"
 }
