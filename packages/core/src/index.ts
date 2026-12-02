@@ -1,4 +1,9 @@
-export { createEditor, type Editor, type EditorOptions } from './editor';
+export {
+  createEditor,
+  type Editor,
+  type EditorChangeEvent,
+  type EditorOptions,
+} from './editor';
 export {
   createTranslator,
   englishMessages,
@@ -10,4 +15,5 @@ export {
   type TranslatorOptions,
 } from './i18n';
 export * from './model';
+export * from './render';
 export * from './store';
