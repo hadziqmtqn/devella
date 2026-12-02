@@ -1,0 +1,44 @@
+# Devella
+
+An aesthetic notes canvas for the web and Obsidian: typed handwriting fonts, sticky notes, washi tape, notebook pages and an optional pen, on an infinite canvas in the spirit of Excalidraw.
+
+> **Status:** early development. Nothing is published yet. Follow progress on the [project board](https://github.com/hadziqmtqn/devella/projects) and the [milestones](https://github.com/hadziqmtqn/devella/milestones).
+
+## Packages
+
+| Package | What it is |
+| --- | --- |
+| `@devella/core` | The editor: document model, commands, rendering, input, export and the built-in UI. Framework-free. |
+| `@devella/web` | The `<devella-canvas>` custom element, plus the browser pieces core leaves out (SVG sanitizer, asset storage). |
+| `@devella/react` | A thin React wrapper around `@devella/web`. |
+| `devella-obsidian` | The Obsidian plugin, released on GitHub (after the MVP). |
+
+## Roadmap
+
+The MVP is built in milestones M0 to M5; M6 adds React, Obsidian and asset integrations.
+
+| Milestone | Scope |
+| --- | --- |
+| M0 Repo | Monorepo, build, tests in Chromium, Firefox and WebKit, CI |
+| M1 Canvas | Document model, commands and undo, SVG rendering, pages, selection, autosave |
+| M2 Blocks | Text, sticky notes, shapes, attached lines, to-do lists, tables, context menu |
+| M3 Writing | Rich text, toolbar, quick-settings bubble, panel, Pages and outline, find |
+| M4 Ink | Pen, highlighter, eraser, lasso and group transform, PNG/JPG/PDF export |
+| M5 Notebook | Paper templates, covers, reading mode, washi tape, stickers, images — MVP release |
+| M6 Integrations | React wrapper, Obsidian plugin, vault and S3/R2 assets, icon packs |
+
+## Browser support
+
+Support is defined per engine; browsers built on the same engine are supported when their engine version meets the minimum.
+
+- **Blink** (Chrome, Edge, Brave, Opera, Vivaldi, Arc): last 2 versions
+- **Gecko** (Firefox, Zen, LibreWolf): last 2 versions
+- **WebKit** (Safari, Orion, every browser on iPhone and iPad): Safari and iPadOS 16.4+
+
+## Contributing
+
+Tasks live in [GitHub Issues](https://github.com/hadziqmtqn/devella/issues), grouped by milestone. Issues labelled `good first issue` are a good place to start. A contributing guide follows with M0.
+
+## License
+
+[GNU AGPLv3](LICENSE) with an attribution term under section 7(b): the Devella watermark and its link stay visible in every copy and modified version. See [NOTICE](NOTICE).

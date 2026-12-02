@@ -1,0 +1,72 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and human contributors) working in this repository.
+
+## What Devella is
+
+An aesthetic notes canvas: typed handwriting fonts first, freehand pen optional. Excalidraw-like infinite canvas with notebook pages (Goodnotes is the reference for the notebook feel). Ships as a framework-free core, a web component, a React wrapper and, later, an Obsidian plugin. License: AGPLv3 with a §7(b) attribution term (see `NOTICE`).
+
+## Specification and tasks
+
+<!-- TODO: where the design spec, implementation plan and reference prototype live is still being decided. -->
+
+- **Tasks** are GitHub Issues, grouped by milestone (M0–M6) and labelled by area. Work one issue at a time; reference it in the branch name and the PR (`m1/123-undo-history`, "Closes #123").
+- An issue's checklist is its definition of done. Do not close an issue with unchecked items; open a follow-up issue instead.
+- The **reference prototype** shows the intended behaviour. When the spec and the prototype disagree, the spec wins; when you deliberately differ from either, say so in the PR.
+
+## Repository layout
+
+```
+packages/core     @devella/core   model, commands, render (SVG), input, export, built-in UI
+packages/web      @devella/web    <devella-canvas> custom element, SVG sanitizer, asset stores
+packages/react    @devella/react  thin wrapper around @devella/web
+apps/playground   dev page that mounts <devella-canvas>
+```
+
+pnpm workspaces only (no Turborepo). Build with tsdown, unit tests with Vitest, end-to-end tests with Playwright.
+
+## Commands
+
+```
+pnpm install
+pnpm build          # all packages
+pnpm dev            # playground
+pnpm test           # Vitest
+pnpm test:e2e       # Playwright: Chromium, Firefox, WebKit
+pnpm typecheck
+pnpm lint
+```
+
+Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and the relevant `pnpm test:e2e` specs before saying a task is done.
+
+## Architecture rules (do not break these)
+
+1. **`@devella/core` depends only on `perfect-freehand` and `rbush`.** No framework, no DOM library, no i18n library, no other runtime dependency. Ask before adding one anywhere else.
+2. **Core runs without a DOM** for everything except mounting the editor: model, commands, layout and export rendering must work in Node and in a Web Worker. Browser-only pieces (sanitizer, IndexedDB, clipboard) are injected by the host or live in `@devella/web`.
+3. **SVG imports are sanitized by a sanitizer the host passes in.** `@devella/web` passes DOMPurify. If no sanitizer is given, core refuses SVG imports; it never skips sanitizing. SVG is shown as an image, never inserted into the DOM.
+4. **Every document change goes through one command queue.** Undo/redo, autosave and async work (image hashing, IndexedDB) must not interleave. Never mutate the document outside a command.
+5. **The built-in UI only calls the public editor API.** The UI can be turned off (`toolbar: false`) or hidden part by part (`ui: { … }`), and may later move to its own package.
+6. **Schema changes bump `schemaVersion` and ship a migration with tests.** The current version is 2 (lines store `startBinding` / `endBinding`).
+7. **All UI text goes through `t('key')`** from `locales/en.json`. Use placeholders (`{count} elements selected`), never string concatenation; plurals via `Intl.PluralRules`, numbers and dates via `Intl`. CI fails on keys used in code but missing from `en.json`. English only for the MVP.
+8. **The Devella watermark** is rendered on the canvas and in every export, bottom-right, and cannot be disabled through options.
+
+## Product decisions already made
+
+- Default font: Patrick Hand. Bundled fonts (OFL): Patrick Hand, Caveat, Gochi Hand, Kalam, Pacifico. Fonts are bundled, never loaded from the internet.
+- Toolbar has 8 buttons: Select, Lasso │ Text, Note, Pen▾ (pen, eraser), Highlighter │ Shape▾ │ Insert+ (to-do, table, image, stickers, washi tape). Keyboard shortcuts stay as listed in the spec.
+- Selecting a block shows a quick-settings bubble next to it; the full settings panel opens from ⋯ or Ctrl/Cmd + \ and can be pinned. Drawing tools show a strip under the toolbar with one-tap colours.
+- Deleting a block also deletes lines attached to it.
+- Obsidian files use `.devella.md` (Markdown with frontmatter, searchable text, a JSON block). `.devella` is the portable ZIP export (`doc.json` + `assets/`).
+- Images: processed in a Web Worker, longest side 2,560 px, re-encoded to WebP (drops EXIF), stored by SHA-256 id. Files never live inside the document JSON.
+
+## Browser support
+
+Per engine: Blink and Gecko last 2 versions, WebKit Safari / iPadOS 16.4+. CI runs Playwright on Chromium, Firefox and WebKit (Linux runners). Forks (Brave, Zen, Orion…) are supported when their engine meets the minimum; fork-only bugs are investigated but not covered by CI.
+
+## Working style
+
+- Keep PRs to one issue. Prefer small, reviewable commits.
+- Write tests with the change: unit tests for model, commands and migrations; a Playwright spec for anything a user does with the mouse or keyboard.
+- Performance budgets are part of done: pan and zoom stay smooth with 2,000 elements; a 500-point stroke draws without visible lag.
+- UI strings in English; code comments in English.
+- Do not edit `LICENSE` or `NOTICE`, and do not remove or restyle the watermark.
