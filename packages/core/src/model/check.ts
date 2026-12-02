@@ -40,6 +40,11 @@ export const string: Check<string> = (value, path, issues) =>
 export const number: Check<number> = (value, path, issues) =>
   (typeof value === 'number' && Number.isFinite(value)) || fail(issues, path, 'a number', value);
 
+/** A whole number, 0 or more: an index into an array. */
+export const index: Check<number> = (value, path, issues) =>
+  (typeof value === 'number' && Number.isInteger(value) && value >= 0) ||
+  fail(issues, path, 'a whole number 0 or more', value);
+
 export const boolean: Check<boolean> = (value, path, issues) =>
   typeof value === 'boolean' || fail(issues, path, 'true or false', value);
 

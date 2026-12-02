@@ -1,4 +1,4 @@
-import type { Document, Element, ShapeElement, TextStyle } from '../src/model';
+import type { Document, Element, ShapeElement, TableElement, TextStyle } from '../src/model';
 import example from './fixtures/example-v2.json' with { type: 'json' };
 
 export { example };
@@ -28,6 +28,25 @@ export function rect(id: string, x: number, y: number, width = 100, height = 60)
     strokeStyle: 'neat',
     wobble: 0,
     seed: 1,
+  };
+}
+
+/** A two-column table with a header row and `bodyRows` rows under it. */
+export function table(id: string, x: number, y: number, bodyRows = 2): TableElement {
+  return {
+    ...common,
+    id,
+    type: 'table',
+    x,
+    y,
+    cells: [['Name', 'Type'], ...Array.from({ length: bodyRows }, (_, i) => [`col${i}`, 'int'])],
+    colWidths: [120, 80],
+    header: true,
+    headerFill: '#e8f3ff',
+    stroke: 'auto',
+    strokeStyle: 'neat',
+    seed: 3,
+    style,
   };
 }
 
