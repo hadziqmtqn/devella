@@ -9,6 +9,4 @@ export {
   type Translate,
   type TranslatorOptions,
 } from './i18n';
-
-/** Version of the document schema this build reads and writes. */
-export const SCHEMA_VERSION = 2;
+export * from './model';
