@@ -17,10 +17,10 @@ const drawnIds = (root: FakeElement) =>
     .map((el) => el.getAttribute('data-id'));
 
 describe('createEditor', () => {
-  test('mounts a labelled SVG and removes it on destroy', () => {
+  test('mounts a labelled SVG and the UI over it, and removes both on destroy', () => {
     const { container, root } = fakeContainer();
     const editor = createEditor(container);
-    expect(root.children).toHaveLength(1);
+    expect(root.children.map((el) => el.tagName)).toEqual(['svg', 'div']);
     expect(svgOf(root).getAttribute('aria-label')).toBe('Notes canvas');
     editor.destroy();
     expect(root.children).toHaveLength(0);
@@ -135,5 +135,72 @@ describe('load and the change event', () => {
     editor.load({ ...example, title: 'x' });
     vi.advanceTimersByTime(1000);
     expect(seen).not.toHaveBeenCalled();
+  });
+});
+
+const zoomText = (root: FakeElement) =>
+  (root.find('data-zoom')[0] as (FakeElement & { textContent?: string }) | undefined)?.textContent;
+
+describe('the viewport', () => {
+  test('setViewport pans and zooms within 10–400%, is saved, and is not an undo step', () => {
+    const { container } = fakeContainer();
+    const editor = createEditor(container, { document: example });
+    const seen = vi.fn();
+    editor.on('change', seen);
+    editor.setViewport({ x: 12, y: -4, zoom: 9 });
+    expect(editor.getViewport()).toEqual({ x: 12, y: -4, zoom: 4 });
+    editor.setViewport({ x: 0, y: 0, zoom: 0 });
+    expect(editor.getViewport().zoom).toBe(0.1);
+    expect(editor.undo()).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(seen).toHaveBeenCalledOnce();
+    expect(seen.mock.calls[0]?.[0].document.viewport).toEqual({ x: 0, y: 0, zoom: 0.1 });
+  });
+
+  test('the viewport event fires once per drawn frame, only when it moved', () => {
+    const { container, root } = fakeContainer();
+    const editor = createEditor(container, { document: example });
+    const seen = vi.fn();
+    editor.on('viewport', seen);
+    editor.setViewport({ x: 1, y: 0, zoom: 1 });
+    editor.setViewport({ x: 2, y: 0, zoom: 1.5 });
+    expect(seen).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(16);
+    expect(seen).toHaveBeenCalledOnce();
+    expect(seen).toHaveBeenCalledWith({ x: 2, y: 0, zoom: 1.5 });
+    const world = svgOf(root).find('data-layer', 'world')[0];
+    expect(world?.getAttribute('transform')).toBe('translate(2 0) scale(1.5)');
+
+    editor.load({ ...example, title: 'same view', viewport: { x: 2, y: 0, zoom: 1.5 } });
+    vi.advanceTimersByTime(16);
+    expect(seen).toHaveBeenCalledOnce();
+  });
+
+  test('the zoom label shows the zoom as a percentage', () => {
+    const { container, root } = fakeContainer();
+    const editor = createEditor(container, { document: example });
+    expect(zoomText(root)).toBe('100%');
+    expect(root.find('aria-label', 'Zoom')).toHaveLength(1);
+    editor.setViewport({ x: 0, y: 0, zoom: 0.333 });
+    vi.advanceTimersByTime(16);
+    expect(zoomText(root)).toBe('33%');
+  });
+
+  test('the zoom label is translated, and can be hidden alone or with all UI', () => {
+    const translated = fakeContainer();
+    createEditor(translated.container, {
+      locale: 'fr',
+      messages: { 'zoom.percent': '{percent} %', 'zoom.label': 'Zoom (fr)' },
+    });
+    expect(zoomText(translated.root)).toBe('100 %');
+
+    const noZoom = fakeContainer();
+    createEditor(noZoom.container, { ui: { zoom: false } });
+    expect(noZoom.root.find('data-zoom')).toHaveLength(0);
+    expect(noZoom.root.children).toHaveLength(2);
+
+    const bare = fakeContainer();
+    createEditor(bare.container, { toolbar: false });
+    expect(bare.root.children.map((el) => el.tagName)).toEqual(['svg']);
   });
 });

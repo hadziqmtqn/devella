@@ -1,0 +1,84 @@
+// The built-in UI. It only uses the public editor API, so it can be turned off (`toolbar: false`),
+// hidden part by part (`ui: { … }`) and later moved to its own package.
+
+import type { Editor } from '../editor';
+import type { Translate } from '../i18n';
+
+/** Parts of the built-in UI to show. Each is on unless set to false. */
+export interface UiOptions {
+  /** The zoom bar, bottom-left. */
+  zoom?: boolean;
+}
+
+// No backdrop blur: it is recomputed every frame while the canvas pans (see the spec, Performa).
+const STYLE = `
+.devella-ui { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.devella-ui > * { pointer-events: auto; }
+.devella-zoom {
+  position: absolute; left: 12px; bottom: 12px; height: 40px; box-sizing: border-box;
+  display: flex; align-items: center; padding: 3px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.86); border: 0.5px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(28, 25, 48, 0.12),
+    0 2px 6px rgba(28, 25, 48, 0.06);
+  color: rgba(0, 0, 0, 0.86); user-select: none; -webkit-user-select: none;
+  font: 500 12px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+.devella-zoom-label {
+  min-width: 50px; height: 34px; display: grid; place-items: center; padding: 0 4px;
+  box-sizing: border-box; font-variant-numeric: tabular-nums;
+}
+`;
+
+export interface MountedUi {
+  destroy(): void;
+}
+
+/** Puts the built-in UI over the canvas in `container`. */
+export function mountUi(
+  container: HTMLElement,
+  editor: Editor,
+  t: Translate,
+  options: UiOptions = {},
+): MountedUi {
+  const doc = container.ownerDocument;
+  const root = doc.createElement('div');
+  root.className = 'devella-ui';
+  const style = doc.createElement('style');
+  style.textContent = STYLE;
+  root.append(style);
+  const cleanups: (() => void)[] = [];
+
+  if (options.zoom !== false) cleanups.push(mountZoom(root, editor, t));
+
+  container.append(root);
+  return {
+    destroy() {
+      for (const cleanup of cleanups.splice(0)) cleanup();
+      root.remove();
+    },
+  };
+}
+
+/** The zoom bar. For now it only shows the zoom; its buttons come with later issues. */
+function mountZoom(root: HTMLElement, editor: Editor, t: Translate): () => void {
+  const doc = root.ownerDocument;
+  const bar = doc.createElement('div');
+  bar.className = 'devella-zoom';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', t('zoom.label'));
+  const label = doc.createElement('span');
+  label.className = 'devella-zoom-label';
+  label.setAttribute('data-zoom', '');
+  bar.append(label);
+  root.append(bar);
+
+  let shown = '';
+  const show = (zoom: number) => {
+    const text = t('zoom.percent', { percent: Math.round(zoom * 100) });
+    if (text === shown) return;
+    shown = text;
+    label.textContent = text;
+  };
+  show(editor.getViewport().zoom);
+  return editor.on('viewport', (viewport) => show(viewport.zoom));
+}

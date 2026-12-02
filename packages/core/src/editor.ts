@@ -1,8 +1,11 @@
 import { createTranslator, type TranslatorOptions } from './i18n';
+import { InputController } from './input/controller';
+import { clampZoom, type Viewport } from './input/viewport';
 import { createEmptyDocument, type Document, loadDocument, newId } from './model';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
 import { type ChangeOrigin, createDocumentStore, type Frozen } from './store';
+import { mountUi, type UiOptions } from './ui';
 
 /** Options for `createEditor`. */
 export interface EditorOptions {
@@ -14,6 +17,10 @@ export interface EditorOptions {
   messages?: TranslatorOptions['messages'];
   /** Quiet time (ms) before `change` fires, so a burst of edits is saved once. Default 250. */
   changeDelay?: number;
+  /** False hides the whole built-in UI. Default true. */
+  toolbar?: boolean;
+  /** Hides parts of the built-in UI, for example `{ zoom: false }`. */
+  ui?: UiOptions;
 }
 
 export interface EditorChangeEvent {
@@ -31,7 +38,14 @@ export interface Editor {
   getDocument(): Frozen<Document>;
   undo(): boolean;
   redo(): boolean;
+  /** Pan and zoom: `screen = world × zoom + (x, y)`. */
+  getViewport(): Frozen<Viewport>;
+  /** Pans and zooms (zoom is clamped to 10–400%). Saved with the document; not an undo step. */
+  setViewport(viewport: Viewport): void;
+  /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
+  /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
+  on(type: 'viewport', listener: (viewport: Frozen<Viewport>) => void): () => void;
   /** Removes the editor. A change still waiting for `changeDelay` fires first. */
   destroy(): void;
 }
@@ -39,7 +53,8 @@ export interface Editor {
 let editors = 0;
 
 /**
- * Mounts an editor into `container`, filling it. Mounting is the one part of core that needs a
+ * Mounts an editor into `container`, filling it; the built-in UI is laid over the canvas, so a
+ * static container is made `position: relative`. Mounting is the one part of core that needs a
  * DOM; the model, commands and export do not.
  */
 export function createEditor(container: HTMLElement, options: EditorOptions = {}): Editor {
@@ -61,9 +76,19 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   svg.setAttribute('height', '100%');
   svg.style.display = 'block';
   container.append(svg);
+  if (win?.getComputedStyle?.(container).position === 'static') {
+    container.style.position = 'relative';
+  }
 
   editors += 1;
   const view = new SceneView(svg, { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}` });
+  // Culling needs the canvas size; without layout (Node, a detached container) all is drawn.
+  const measure = () => {
+    if (typeof svg.getBoundingClientRect !== 'function' || !svg.isConnected) return null;
+    const { width, height } = svg.getBoundingClientRect();
+    return { width, height };
+  };
+  view.setSize(measure());
   view.update(store.document);
 
   // Draw at most once per frame, and only after a change. Background tabs get no frames at all.
@@ -76,10 +101,31 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     return () => clearTimeout(id);
   };
   let cancelDraw: (() => void) | null = null;
+  const viewportListeners = new Set<(viewport: Frozen<Viewport>) => void>();
+  let shownViewport = store.document.viewport;
   const draw = () => {
     cancelDraw = null;
     view.update(store.document);
+    const { viewport } = store.document;
+    const { x, y, zoom } = shownViewport;
+    if (viewport.x === x && viewport.y === y && viewport.zoom === zoom) return;
+    shownViewport = viewport;
+    for (const listener of [...viewportListeners]) listener(viewport);
   };
+
+  const resize = win?.ResizeObserver
+    ? new win.ResizeObserver(() => {
+        input.moved();
+        view.setSize(measure());
+        cancelDraw ??= schedule(draw);
+      })
+    : null;
+  resize?.observe(svg);
+
+  const input = new InputController(svg, {
+    getViewport: () => store.document.viewport,
+    setViewport: (viewport) => store.setViewport(viewport, 'user'),
+  });
 
   const listeners = new Set<(event: EditorChangeEvent) => void>();
   let pending: ChangeOrigin | null = null;
@@ -100,7 +146,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     timer = setTimeout(announce, changeDelay);
   });
 
-  return {
+  const editor: Editor = {
     load(document) {
       store.load(loadDocument(document));
     },
@@ -113,17 +159,30 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redo() {
       return store.redo();
     },
-    on(_type, listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+    getViewport() {
+      return store.document.viewport;
+    },
+    setViewport({ x, y, zoom }) {
+      store.setViewport({ x, y, zoom: clampZoom(zoom) });
+    },
+    on(type: 'change' | 'viewport', listener: (event: never) => void) {
+      const set = (type === 'viewport' ? viewportListeners : listeners) as Set<typeof listener>;
+      set.add(listener);
+      return () => set.delete(listener);
     },
     destroy() {
       announce();
       listeners.clear();
+      viewportListeners.clear();
       cancelDraw?.();
+      ui?.destroy();
+      input.destroy();
+      resize?.disconnect();
       store.destroy();
       view.destroy();
       svg.remove();
     },
   };
+  const ui = options.toolbar === false ? null : mountUi(container, editor, t, options.ui);
+  return editor;
 }

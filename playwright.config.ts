@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 5173;
+// PLAYWRIGHT_PORT lets parallel checkouts run their own dev server.
+const port = Number(process.env.PLAYWRIGHT_PORT ?? 5173);
 
 export default defineConfig({
   testDir: './e2e',

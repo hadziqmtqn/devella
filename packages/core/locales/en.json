@@ -1,4 +1,6 @@
 {
   "canvas.label": "Notes canvas",
-  "document.untitled": "Untitled"
+  "document.untitled": "Untitled",
+  "zoom.label": "Zoom",
+  "zoom.percent": "{percent}%"
 }

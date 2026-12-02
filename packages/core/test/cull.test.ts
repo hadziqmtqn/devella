@@ -1,0 +1,191 @@
+import { describe, expect, test, vi } from 'vitest';
+import { createDocumentStore, type Document, type Element, type Sheet } from '../src';
+import { SpatialIndex, worldBounds } from '../src/render/spatial';
+import { SceneView } from '../src/render/view';
+import { FakeDocument, type FakeElement } from './fake-dom';
+import { example, rect } from './fixtures';
+
+const sheet = (id: string, x: number, y = 0): Sheet => ({
+  id,
+  name: id,
+  x,
+  y,
+  width: 400,
+  height: 300,
+  paper: { color: '#fffdf9', template: 'blank', spacing: 32, lineColor: '#ccc' },
+  order: 0,
+});
+
+const doc = (sheets: Sheet[], elements: Element[]): Document => ({
+  ...(structuredClone(example) as Document),
+  viewport: { x: 0, y: 0, zoom: 1 },
+  sheets,
+  elements,
+});
+
+// A row of 100 × 60 rectangles, 200 px apart: r0 at x 0, r1 at 200, …
+const row = (count: number) => Array.from({ length: count }, (_, i) => rect(`r${i}`, i * 200, 0));
+
+describe('the spatial index', () => {
+  test('finds elements by world box, with sheets offsetting their elements', () => {
+    const index = new SpatialIndex();
+    const sheets = new Map([['s', sheet('s', 1000, 500)]]);
+    index.sync([rect('free', 0, 0), { ...rect('on', 10, 10), parentId: 's' }], sheets);
+    expect(index.size).toBe(2);
+    expect(index.search({ x: 0, y: 0, width: 50, height: 50 })).toEqual(new Set(['free']));
+    expect(index.search({ x: 1010, y: 510, width: 5, height: 5 })).toEqual(new Set(['on']));
+    expect(index.search({ x: 3000, y: 3000, width: 5, height: 5 }).size).toBe(0);
+  });
+
+  test('a turned block is found where its corners reach', () => {
+    const note = {
+      ...structuredClone(example.elements[0]),
+      id: 'n',
+      parentId: null,
+      type: 'note',
+      x: 0,
+      y: 0,
+      width: 200,
+      minHeight: 20,
+      rotation: 90,
+    } as Element;
+    const box = worldBounds(note, undefined);
+    expect(box.width).toBeCloseTo(20, 6);
+    expect(box.height).toBeCloseTo(200, 6);
+    expect(box.y).toBeCloseTo(-90, 6);
+  });
+
+  test('sync re-indexes changed elements only and drops deleted ones', () => {
+    const index = new SpatialIndex();
+    const elements = row(10);
+    index.sync(elements, new Map());
+    const moved = { ...rect('r3', 5000, 5000) };
+    const next = [...elements.slice(0, 3), moved, ...elements.slice(4, 9)];
+    index.sync(next, new Map());
+    expect(index.size).toBe(9);
+    expect(index.search({ x: 600, y: 0, width: 10, height: 10 }).size).toBe(0);
+    expect(index.search({ x: 5000, y: 5000, width: 10, height: 10 })).toEqual(new Set(['r3']));
+    expect(index.search({ x: 1800, y: 0, width: 10, height: 10 }).size).toBe(0); // r9 deleted
+  });
+});
+
+describe('viewport culling', () => {
+  function setup(d: Document, size: { width: number; height: number } | null) {
+    const dom = new FakeDocument();
+    const svg = dom.createElementNS('', 'svg');
+    const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' });
+    const store = createDocumentStore(d);
+    view.setSize(size);
+    view.update(store.document);
+    const ids = () =>
+      svg
+        .find('data-id')
+        .map((el) => el.getAttribute('data-id'))
+        .sort((a, b) => Number(a?.slice(1)) - Number(b?.slice(1)));
+    const node = (id: string) => svg.find('data-id', id)[0];
+    const sheets = () => svg.find('data-sheet').map((el) => el.getAttribute('data-sheet'));
+    return { svg, view, store, ids, node, sheets, draw: () => view.update(store.document) };
+  }
+
+  test('without a size everything is drawn', () => {
+    const { ids } = setup(doc([], row(20)), null);
+    expect(ids()).toHaveLength(20);
+  });
+
+  test('only elements near the screen are in the DOM', () => {
+    // 400 px wide screen at zoom 1: the DOM holds x -200 … 600 (half a screen each side).
+    const { ids } = setup(doc([], row(20)), { width: 400, height: 300 });
+    expect(ids()).toEqual(['r0', 'r1', 'r2', 'r3']);
+  });
+
+  test('a short pan touches no DOM; a long one swaps elements, reusing their nodes', () => {
+    const { store, ids, node, draw, svg } = setup(doc([], row(20)), { width: 400, height: 300 });
+    const r2 = node('r2');
+    const loose = svg.find('data-layer', 'loose')[0] as FakeElement;
+    const insert = vi.spyOn(loose, 'insertBefore');
+
+    store.setViewport({ x: -80, y: 0, zoom: 1 }); // the screen is now x 80 … 480
+    draw();
+    expect(insert).not.toHaveBeenCalled();
+    expect(ids()).toEqual(['r0', 'r1', 'r2', 'r3']);
+
+    store.setViewport({ x: -2000, y: 0, zoom: 1 }); // x 2000 … 2400
+    draw();
+    expect(ids()).toEqual(['r9', 'r10', 'r11', 'r12', 'r13']);
+    expect(r2?.parentNode).toBeNull();
+
+    store.setViewport({ x: 0, y: 0, zoom: 1 });
+    draw();
+    expect(ids()).toEqual(['r0', 'r1', 'r2', 'r3']);
+    expect(node('r2')).toBe(r2); // unchanged while away: not rebuilt
+  });
+
+  test('zooming out brings more in; zooming far back in lets them go', () => {
+    const { store, ids, draw } = setup(doc([], row(20)), { width: 400, height: 300 });
+    store.setViewport({ x: 0, y: 0, zoom: 0.25 }); // x 0 … 1600, kept: -800 … 2400
+    draw();
+    expect(ids()).toHaveLength(13);
+    store.setViewport({ x: 0, y: 0, zoom: 1 });
+    draw();
+    expect(ids()).toEqual(['r0', 'r1', 'r2', 'r3']);
+  });
+
+  test('an element changed while away is drawn fresh when it comes back', () => {
+    const { store, node, draw } = setup(doc([], row(20)), { width: 400, height: 300 });
+    store.change((d) =>
+      d.updateElement('r15', (el) => {
+        el.y = 40;
+      }),
+    );
+    draw();
+    expect(node('r15')).toBeUndefined();
+    store.setViewport({ x: -3000, y: 0, zoom: 1 });
+    draw();
+    expect(node('r15')?.find('data-placeholder')[0]?.getAttribute('y')).toBe('40');
+  });
+
+  test('editing moves an element into and out of view', () => {
+    const { store, ids, draw } = setup(doc([], row(20)), { width: 400, height: 300 });
+    store.change((d) =>
+      d.updateElement('r10', (el) => {
+        el.x = 50;
+        el.z = 1;
+      }),
+    );
+    draw();
+    expect(ids()).toEqual(['r0', 'r1', 'r2', 'r3', 'r10']);
+    store.change((d) => d.removeElements(['r1']));
+    draw();
+    expect(ids()).toEqual(['r0', 'r2', 'r3', 'r10']);
+  });
+
+  test('sheets off screen leave the DOM with their elements', () => {
+    const { store, sheets, ids, draw } = setup(
+      doc(
+        [sheet('near', 0), sheet('far', 5000)],
+        [
+          { ...rect('r0', 10, 10), parentId: 'near' },
+          { ...rect('r1', 10, 10), parentId: 'far' },
+        ],
+      ),
+      { width: 400, height: 300 },
+    );
+    expect(sheets()).toEqual(['near']);
+    expect(ids()).toEqual(['r0']);
+    store.setViewport({ x: -5000, y: 0, zoom: 1 });
+    draw();
+    expect(sheets()).toEqual(['far']);
+    expect(ids()).toEqual(['r1']);
+  });
+
+  test('a new size takes effect on the next update', () => {
+    const { view, ids, draw } = setup(doc([], row(20)), { width: 400, height: 300 });
+    view.setSize({ width: 1200, height: 300 }); // kept: -600 … 1800
+    expect(ids()).toHaveLength(4);
+    draw();
+    expect(ids()).toHaveLength(10);
+    view.setSize(null);
+    draw();
+    expect(ids()).toHaveLength(20);
+  });
+});
