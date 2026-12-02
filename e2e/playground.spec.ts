@@ -11,6 +11,7 @@ test('playground mounts an empty <devella-canvas>', async ({ page }) => {
   // The editor's SVG lives in the element's shadow root and fills it.
   const svg = canvas.locator('svg.devella-canvas');
   await expect(svg).toHaveCount(1);
+  await expect(svg).toHaveAttribute('aria-label', 'Notes canvas');
   const [host, drawn] = await Promise.all([canvas.boundingBox(), svg.boundingBox()]);
   expect(host?.width).toBeGreaterThan(0);
   expect(host?.height).toBeGreaterThan(0);
