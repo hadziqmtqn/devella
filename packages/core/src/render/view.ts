@@ -1,5 +1,7 @@
 import type { Document, Element, Sheet } from '../model';
+import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
+import { Desk } from './desk';
 import { type RenderContext, renderElement, renderSheet, sceneOrder } from './scene';
 import { h, num, toDom } from './svg';
 
@@ -46,12 +48,14 @@ export class SceneView {
   readonly #ctx: RenderContext;
   readonly #sheetLayer: SVGElement;
   readonly #looseLayer: SVGElement;
+  readonly #desk: Desk;
   readonly #sheets = new Map<string, Drawn<{ content: SVGElement }>>();
   readonly #elements = new Map<string, Drawn<null>>();
 
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
     this.#doc = svg.ownerDocument;
     this.#ctx = ctx;
+    this.#desk = new Desk(svg, ctx);
     const layer = (name: string) => h('g', { 'data-layer': name });
     this.world = toDom(
       h('g', { 'data-layer': 'world' }, [
@@ -72,6 +76,7 @@ export class SceneView {
 
   setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {
     this.world.setAttribute('transform', `translate(${num(x)} ${num(y)}) scale(${zoom})`);
+    this.#desk.setViewport({ x, y, zoom });
   }
 
   update(doc: Frozen<Document>): void {
@@ -92,8 +97,9 @@ export class SceneView {
     }
 
     const order = sceneOrder(doc);
+    const origins = sheetOrigins(doc);
     const sheetNodes = order.sheets.map(({ sheet, elements: onSheet }) => {
-      const drawn = this.#drawSheet(sheet);
+      const drawn = this.#drawSheet(sheet, origins.get(sheet.id) ?? sheet);
       arrange(
         drawn.data.content,
         onSheet.map((el) => this.#drawElement(el, sheets, elements)),
@@ -105,20 +111,23 @@ export class SceneView {
       this.#looseLayer,
       order.loose.map((el) => this.#drawElement(el, sheets, elements)),
     );
+    this.#desk.setCanvas(doc.canvas);
     this.setViewport(doc.viewport);
   }
 
   destroy(): void {
+    this.#desk.destroy();
     this.world.remove();
     this.#sheets.clear();
     this.#elements.clear();
   }
 
-  #drawSheet(sheet: Frozen<Sheet>): Drawn<{ content: SVGElement }> {
+  #drawSheet(sheet: Frozen<Sheet>, at: SheetOrigin): Drawn<{ content: SVGElement }> {
+    const inputs = [sheet, at.x, at.y];
     const drawn = this.#sheets.get(sheet.id);
-    if (drawn && drawn.inputs[0] === sheet) return drawn;
-    const node = toDom(renderSheet(sheet, this.#ctx), this.#doc);
-    const next = { inputs: [sheet], node, data: { content: node.lastChild as SVGElement } };
+    if (drawn && same(drawn.inputs, inputs)) return drawn;
+    const node = toDom(renderSheet(sheet, this.#ctx, at), this.#doc);
+    const next = { inputs, node, data: { content: node.lastChild as SVGElement } };
     // Elements on the old paper are drawn again (their sheet changed) and land in the new one.
     drawn?.node.replaceWith(node);
     this.#sheets.set(sheet.id, next);

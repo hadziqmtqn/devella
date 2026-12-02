@@ -1,4 +1,5 @@
 {
   "canvas.label": "Notes canvas",
-  "document.untitled": "Untitled"
+  "document.untitled": "Untitled",
+  "page.name": "Page {number}"
 }
