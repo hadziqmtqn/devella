@@ -1,0 +1,71 @@
+# Contributing to Devella
+
+Thanks for helping. This guide covers setup, how work is tracked, and what a pull request needs before it can merge.
+
+## Setup
+
+You need Node.js 22.18 or newer and pnpm. The pnpm version is pinned in `package.json`; `corepack enable` picks it up.
+
+```bash
+git clone https://github.com/hadziqmtqn/devella.git
+cd devella
+pnpm install
+pnpm exec playwright install   # once: Chromium, Firefox and WebKit for end-to-end tests
+pnpm dev                       # playground at http://localhost:5173
+```
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Serves `apps/playground`, which mounts `<devella-canvas>` and reloads on change |
+| `pnpm build` | Builds `@devella/core`, `@devella/web` and `@devella/react` with tsdown |
+| `pnpm test` | Unit tests (Vitest) |
+| `pnpm test:e2e` | End-to-end tests (Playwright) in Chromium, Firefox and WebKit |
+| `pnpm typecheck` | TypeScript, every package |
+| `pnpm lint` | Biome, then the check that every `t('key')` exists in `locales/en.json` |
+| `pnpm format` | Applies Biome's fixes and formatting |
+
+Workspace packages resolve to each other's `src` through the `@devella/source` export condition, so tests and the playground never need a build first.
+
+## How work is tracked
+
+- Every task is a [GitHub issue](https://github.com/hadziqmtqn/devella/issues), grouped by milestone (M0 to M6) and shown on the [project board](https://github.com/users/hadziqmtqn/projects/9). Issues labelled `good first issue` are a good place to start.
+- Before you start, pick an issue from the board, comment on it so nobody else takes it, and work on one issue at a time.
+- An issue's "Done when" checklist is its definition of done. If something in it can't be finished, open a follow-up issue instead of closing it with unchecked items.
+- Work without an issue gets one first, so the board stays complete.
+
+## Branches and pull requests
+
+- Branch from `main`, named `m<milestone>/<issue>-<short-name>`, for example `m1/7-undo-history`.
+- One issue per pull request. Put `Closes #<issue>` in the description so the issue and its card close on merge.
+- Keep commits small and the description specific: what changed, why, and anything a reviewer should know. If you deliberately differ from the design spec or the reference prototype, say so and why.
+- Write tests with the change: unit tests for the model, commands and migrations, and a Playwright spec for anything a user does with the mouse or keyboard.
+
+## Required checks
+
+Run these before opening a pull request:
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm test:e2e
+```
+
+CI runs the same checks on every pull request, on Linux: typecheck, lint (`biome ci` and the translation-key check), unit tests and build in one job, and Playwright in Chromium, Firefox and WebKit. All of them must pass before merge. Pull requests that only change Markdown skip the test jobs.
+
+## Rules the code must keep
+
+These come from the design and are checked in review. [CLAUDE.md](CLAUDE.md) has the full list.
+
+- `@devella/core` depends only on `perfect-freehand` and `rbush`, and must run without a DOM for everything except mounting the editor. Lint stops core importing an adapter, and adapters importing each other.
+- Every document change goes through the command queue. Nothing mutates the document outside a command.
+- The built-in UI only calls the public editor API.
+- All UI text goes through `t('key')` with an entry in `packages/core/locales/en.json`. Use placeholders (`{count} elements selected`), never string concatenation.
+- Schema changes bump `schemaVersion` and ship a migration with tests.
+- Performance budgets are part of done: pan and zoom stay smooth with 2,000 elements, and a 500-point stroke draws without visible lag.
+
+## License
+
+Devella is licensed under the [GNU AGPLv3](LICENSE) with an attribution term under section 7(b), described in [NOTICE](NOTICE): the Devella watermark and its link stay visible on the canvas and in exports. By contributing, you agree that your contribution is licensed the same way. Do not edit `LICENSE` or `NOTICE`, and do not remove or restyle the watermark.
+
+Each published package declares `"license": "AGPL-3.0-only"` and ships `LICENSE` and `NOTICE`, which its `prepack` script copies from the repository root.
