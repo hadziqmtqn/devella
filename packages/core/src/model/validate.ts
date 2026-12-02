@@ -3,6 +3,7 @@ import {
   boolean,
   type Check,
   type Issue,
+  index,
   literal,
   nullable,
   number,
@@ -16,6 +17,7 @@ import {
 import type {
   Asset,
   BaseElement,
+  Binding,
   Document,
   Element,
   HighlightElement,
@@ -72,7 +74,7 @@ const base: { [K in keyof BaseElement]-?: Check<BaseElement[K]> } = {
   groupId: optional(string),
 };
 
-const binding = optional(object<{ elementId: string }>({ elementId: string }));
+const binding = optional(object<Binding>({ elementId: string, row: optional(index) }));
 
 const element = tagged<Element, 'type'>('type', {
   text: object<TextElement>({
@@ -270,11 +272,11 @@ function checkReferences(doc: Document, issues: Issue[]): void {
     sheetIds.add(s.id);
   });
 
-  const elementIds = new Set<string>();
+  const elements = new Map<string, Element>();
   doc.elements.forEach((el, i) => {
-    if (elementIds.has(el.id))
+    if (elements.has(el.id))
       issues.push({ path: `elements[${i}].id`, message: `duplicate id "${el.id}"` });
-    elementIds.add(el.id);
+    else elements.set(el.id, el);
   });
 
   doc.elements.forEach((el, i) => {
@@ -286,13 +288,18 @@ function checkReferences(doc: Document, issues: Issue[]): void {
     }
     if (el.type !== 'shape') return;
     for (const end of ['startBinding', 'endBinding'] as const) {
-      const id = el[end]?.elementId;
-      if (id !== undefined && !elementIds.has(id)) {
+      const bound = el[end];
+      if (!bound) continue;
+      const target = elements.get(bound.elementId);
+      if (!target) {
         issues.push({
           path: `elements[${i}].${end}.elementId`,
-          message: `no element with id "${id}"`,
+          message: `no element with id "${bound.elementId}"`,
         });
+        continue;
       }
+      const problem = bound.row === undefined ? null : rowProblem(target, bound.row);
+      if (problem) issues.push({ path: `elements[${i}].${end}.row`, message: problem });
     }
   });
 
@@ -300,4 +307,14 @@ function checkReferences(doc: Document, issues: Issue[]): void {
     if (a.id !== key)
       issues.push({ path: `assets.${key}.id`, message: `does not match its key "${key}"` });
   }
+}
+
+// A line end may only attach to a body row of a table that has that row.
+function rowProblem(target: Element, row: number): string | null {
+  if (target.type !== 'table') return `"${target.id}" is a ${target.type}, not a table`;
+  const rows = target.cells.length;
+  if (rows === 0) return `table "${target.id}" has no rows`;
+  if (row >= rows) return `table "${target.id}" has no row ${row} (rows 0 to ${rows - 1})`;
+  if (row === 0 && target.header) return `row 0 of table "${target.id}" is its header`;
+  return null;
 }

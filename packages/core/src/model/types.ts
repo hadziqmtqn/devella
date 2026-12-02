@@ -155,6 +155,16 @@ export interface TableElement extends BaseElement {
   style: TextStyle;
 }
 
+/** The block a line end is attached to. */
+export interface Binding {
+  elementId: string;
+  /**
+   * A body row of a table (index into `cells`, never the header row). The end then leaves from
+   * that row's left or right side instead of the table's outline. Optional, so still schema 2.
+   */
+  row?: number;
+}
+
 export type ShapeKind = 'rect' | 'ellipse' | 'diamond' | 'line' | 'arrow' | 'star';
 export type LineRoute = 'straight' | 'curve' | 'elbow' | 'smooth';
 
@@ -183,8 +193,8 @@ export interface ShapeElement extends BaseElement {
   route?: LineRoute;
   bend?: number;
   /** Ends attached to blocks. */
-  startBinding?: { elementId: string };
-  endBinding?: { elementId: string };
+  startBinding?: Binding;
+  endBinding?: Binding;
   /** Direction an attached elbow line leaves in. */
   axis?: 'x' | 'y';
   label?: { text: string; style: TextStyle; verticalAlign: 'top' | 'middle' };

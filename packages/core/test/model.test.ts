@@ -9,7 +9,7 @@ import {
   type Sheet,
   validateDocument,
 } from '../src/model';
-import { example, line, rect, style, v1Doc } from './fixtures';
+import { example, line, rect, style, table, v1Doc } from './fixtures';
 
 function errorOf(fn: () => unknown): DocumentError {
   try {
@@ -172,6 +172,32 @@ describe('types', () => {
       'shape',
       'shape',
     ]);
+  });
+});
+
+describe('line ends tied to table rows', () => {
+  test('row-to-row lines load and save back unchanged, also on a rotated table', () => {
+    const users = table('users', 0, 0, 3);
+    const posts = { ...table('posts', 400, 0, 2), rotation: 30 };
+    const relation: ShapeElement = {
+      ...line('rel', 200, 40, 400, 40),
+      route: 'smooth',
+      startBinding: { elementId: 'users', row: 1 },
+      endBinding: { elementId: 'posts', row: 2 },
+    };
+    const toTable: ShapeElement = {
+      ...line('plain', 0, 200, 0, 120),
+      endBinding: { elementId: 'users' },
+    };
+    const input = { ...example, elements: [users, posts, relation, toTable] };
+    const before = JSON.stringify(input);
+    expect(JSON.stringify(loadDocument(input))).toBe(before);
+  });
+
+  test('without a header, row 0 is a body row', () => {
+    const t = { ...table('t', 0, 0, 1), header: false };
+    const tie = { ...line('l', 0, 0, 10, 10), startBinding: { elementId: 't', row: 0 } };
+    expect(() => loadDocument({ ...example, elements: [t, tie] })).not.toThrow();
   });
 });
 
@@ -370,6 +396,41 @@ describe('invalid documents fail with a clear error', () => {
       { path: 'elements[2].parentId', message: 'no sheet with id "nope"' },
       { path: 'elements[3].endBinding.elementId', message: 'no element with id "gone"' },
       { path: 'assets.x.id', message: 'does not match its key "x"' },
+    ]);
+  });
+
+  test('a line end tied to a table row needs a body row of a table', () => {
+    const tie = (row: unknown, to = 't') => ({
+      ...line(`l${String(row)}${to}`, 0, 0, 10, 10),
+      startBinding: { elementId: to, row },
+    });
+    const doc = {
+      ...example,
+      elements: [table('t', 0, 0, 2), rect('r', 300, 0), tie(-1), tie(1.5), tie('1')],
+    };
+    expect(errorOf(() => loadDocument(doc)).issues).toEqual([
+      {
+        path: 'elements[2].startBinding.row',
+        message: 'expected a whole number 0 or more, got -1',
+      },
+      {
+        path: 'elements[3].startBinding.row',
+        message: 'expected a whole number 0 or more, got 1.5',
+      },
+      {
+        path: 'elements[4].startBinding.row',
+        message: 'expected a whole number 0 or more, got "1"',
+      },
+    ]);
+
+    const refs = {
+      ...example,
+      elements: [table('t', 0, 0, 2), rect('r', 300, 0), tie(0), tie(3), tie(1, 'r')],
+    };
+    expect(errorOf(() => loadDocument(refs)).issues).toEqual([
+      { path: 'elements[2].startBinding.row', message: 'row 0 of table "t" is its header' },
+      { path: 'elements[3].startBinding.row', message: 'table "t" has no row 3 (rows 0 to 2)' },
+      { path: 'elements[4].startBinding.row', message: '"r" is a shape, not a table' },
     ]);
   });
 
