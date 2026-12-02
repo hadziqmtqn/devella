@@ -54,7 +54,7 @@ Workspace packages resolve to their `src` through the `@devella/source` export c
 
 ## Contributing
 
-Tasks live in [GitHub Issues](https://github.com/hadziqmtqn/devella/issues), grouped by milestone. Issues labelled `good first issue` are a good place to start. A contributing guide follows with M0.
+Tasks live in [GitHub Issues](https://github.com/hadziqmtqn/devella/issues), grouped by milestone. Issues labelled `good first issue` are a good place to start. Read the [contributing guide](CONTRIBUTING.md) for setup, branch names and the checks a pull request needs.
 
 ## License
 

@@ -18,10 +18,13 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsdown",
+    "prepack": "node ../../scripts/copy-legal.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
