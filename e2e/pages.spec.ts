@@ -112,3 +112,24 @@ test('canvas background: pattern, colour, and back to the theme colour', async (
   await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setCanvas({ color: null }));
   await expect(desk.locator('rect.desk')).not.toHaveAttribute('fill', /.*/);
 });
+
+test('the watermark ink follows the canvas colour and the theme desk', async ({ page }) => {
+  const watermark = canvas(page).locator('[data-devella-watermark]');
+  await expect(watermark).toHaveAttribute('data-tone', 'light');
+
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setCanvas({ color: '#2a2738' }));
+  await expect(watermark).toHaveAttribute('data-tone', 'dark');
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setCanvas({ color: '#fdf6e7' }));
+  await expect(watermark).toHaveAttribute('data-tone', 'light');
+
+  // Back to the theme colour: a dark system theme darkens the desk, and the ink turns light.
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setCanvas({ color: null }));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(watermark).toHaveAttribute('data-tone', 'dark');
+  const deskFill = await svg(page)
+    .locator('[data-layer="desk"] rect.desk')
+    .evaluate((r) => getComputedStyle(r).fill);
+  expect(deskFill).toBe('rgb(27, 25, 38)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(watermark).toHaveAttribute('data-tone', 'light');
+});

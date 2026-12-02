@@ -32,10 +32,12 @@ const vars = (set: (typeof DESK_THEME)['light' | 'dark']) =>
 
 /**
  * Theme colours as CSS variables on the editor's `<svg>`. Dark follows the system unless the
- * svg says `data-theme="light"`; `data-theme="dark"` forces it.
+ * svg says `data-theme="light"`; `data-theme="dark"` forces it. The svg's own background is the
+ * theme's desk colour too, so code that reads the colour behind the canvas (the watermark's ink)
+ * sees what the desk shows.
  */
 export const DESK_STYLE: string =
-  `.devella-canvas{${vars(DESK_THEME.light)}}` +
+  `.devella-canvas{${vars(DESK_THEME.light)};background-color:var(--devella-desk)}` +
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +
   `.devella-canvas[data-theme=dark]{${vars(DESK_THEME.dark)}}`;
 

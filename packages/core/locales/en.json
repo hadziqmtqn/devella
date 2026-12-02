@@ -1,5 +1,7 @@
 {
   "canvas.label": "Notes canvas",
   "document.untitled": "Untitled",
-  "page.name": "Page {number}"
+  "page.name": "Page {number}",
+  "watermark.linkLabel": "Made with {name} (opens in a new tab)",
+  "watermark.madeWith": "made with"
 }

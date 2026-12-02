@@ -4,6 +4,7 @@ import { createPageCommands, type PageCommands } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
 import { type ChangeOrigin, createDocumentStore, type Frozen } from './store';
+import { mountWatermark } from './watermark';
 
 /** Options for `createEditor`. */
 export interface EditorOptions {
@@ -66,6 +67,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   editors += 1;
   const view = new SceneView(svg, { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}` });
   view.update(store.document);
+  // Always on: the NOTICE attribution term. No option, style or API removes it.
+  const watermark = mountWatermark(container, svg, t);
+  watermark.update(store.document);
 
   // Draw at most once per frame, and only after a change. Background tabs get no frames at all.
   const schedule = (fn: () => void): (() => void) => {
@@ -80,6 +84,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const draw = () => {
     cancelDraw = null;
     view.update(store.document);
+    watermark.update(store.document);
   };
 
   const listeners = new Set<(event: EditorChangeEvent) => void>();
@@ -125,6 +130,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       cancelDraw?.();
       store.destroy();
       view.destroy();
+      watermark.destroy();
       svg.remove();
     },
   };

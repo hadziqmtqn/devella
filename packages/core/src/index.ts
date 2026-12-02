@@ -34,3 +34,10 @@ export {
 } from './pages';
 export * from './render';
 export * from './store';
+export {
+  renderWatermark,
+  type Tone,
+  toneOfColor,
+  WATERMARK_HREF,
+  WATERMARK_NAME,
+} from './watermark';

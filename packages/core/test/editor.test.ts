@@ -17,10 +17,10 @@ const drawnIds = (root: FakeElement) =>
     .map((el) => el.getAttribute('data-id'));
 
 describe('createEditor', () => {
-  test('mounts a labelled SVG and removes it on destroy', () => {
+  test('mounts a labelled SVG and the watermark, and removes both on destroy', () => {
     const { container, root } = fakeContainer();
     const editor = createEditor(container);
-    expect(root.children).toHaveLength(1);
+    expect(root.children.map((el) => el.tagName)).toEqual(['svg', 'div']);
     expect(svgOf(root).getAttribute('aria-label')).toBe('Notes canvas');
     editor.destroy();
     expect(root.children).toHaveLength(0);
