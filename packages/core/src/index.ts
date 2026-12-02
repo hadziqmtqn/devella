@@ -10,3 +10,4 @@ export {
   type TranslatorOptions,
 } from './i18n';
 export * from './model';
+export * from './store';
