@@ -5,6 +5,8 @@ import {
   type EditorChangeEvent,
   type Frozen,
 } from '@devella/core';
+import { Autosave, type AutosaveStep } from './autosave/autosave';
+import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
 
 export const TAG_NAME = 'devella-canvas';
 
@@ -12,6 +14,12 @@ export const TAG_NAME = 'devella-canvas';
 // the element can only be defined in a browser.
 const Base: typeof HTMLElement =
   typeof HTMLElement === 'undefined' ? (class {} as typeof HTMLElement) : HTMLElement;
+
+let sharedStorage: DocumentStorage | null = null;
+const storage = (): DocumentStorage => {
+  sharedStorage ??= indexedDbStorage();
+  return sharedStorage;
+};
 
 const STYLE = `
 :host { display: block; position: relative; overflow: hidden; background: #efeef5; }
@@ -22,12 +30,18 @@ const STYLE = `
 /**
  * `<devella-canvas>`: the Devella editor as a custom element. Set `document` to show a saved
  * document; listen for `devella-change` (its `detail` has `document` and `origin`) to save it.
+ * Or set `autosave="<key>"` to have the element keep the document in IndexedDB itself.
  */
 export class DevellaCanvas extends Base {
+  static observedAttributes: string[] = ['autosave'];
+
   #root: HTMLDivElement | null = null;
   #editor: Editor | null = null;
   // Set before the element is on the page, or kept while it is off the page.
   #document: unknown;
+  #autosave: Autosave | null = null;
+  // A stored document may still be shown: nothing has set, loaded or changed the document yet.
+  #mayRestore = true;
 
   /** The current document (frozen), or the one waiting to be shown. */
   get document(): Frozen<Document> | undefined {
@@ -36,6 +50,8 @@ export class DevellaCanvas extends Base {
 
   /** Shows a saved document; it is validated and migrated, and undo history starts over. */
   set document(value: unknown) {
+    this.#mayRestore = false;
+    this.#autosave?.supersede();
     if (this.#editor) this.#editor.load(value);
     else this.#document = value;
   }
@@ -54,6 +70,19 @@ export class DevellaCanvas extends Base {
 
   getDocument(): Frozen<Document> | undefined {
     return this.document;
+  }
+
+  /**
+   * Key the document is autosaved under in IndexedDB, or null when autosave is off. On first
+   * connect the document stored under it is shown, unless the host set `document` first.
+   */
+  get autosave(): string | null {
+    return this.getAttribute('autosave');
+  }
+
+  set autosave(key: string | null) {
+    if (key === null) this.removeAttribute('autosave');
+    else this.setAttribute('autosave', key);
   }
 
   undo(): boolean {
@@ -77,8 +106,11 @@ export class DevellaCanvas extends Base {
     this.#editor = createEditor(this.#root, { document: this.#document });
     this.#document = undefined;
     this.#editor.on('change', (detail: EditorChangeEvent) => {
+      this.#mayRestore = false;
+      this.#autosave?.change(detail.document);
       this.dispatchEvent(new CustomEvent('devella-change', { detail }));
     });
+    this.#startAutosave();
   }
 
   disconnectedCallback(): void {
@@ -86,7 +118,51 @@ export class DevellaCanvas extends Base {
     const editor = this.#editor;
     this.#editor = null;
     this.#document = editor.getDocument();
+    // Destroying sends a change still waiting for its delay, which autosave then queues.
     editor.destroy();
+    this.#stopAutosave();
+  }
+
+  attributeChangedCallback(name: string, before: string | null, after: string | null): void {
+    if (name !== 'autosave' || before === after || !this.#editor) return;
+    this.#stopAutosave();
+    this.#startAutosave();
+    // A new key while on the page: keep what is shown and store it under that key.
+    this.#autosave?.change(this.#editor.getDocument());
+  }
+
+  #startAutosave(): void {
+    const key = this.autosave;
+    if (key === null || key === '') {
+      this.#mayRestore = false;
+      return;
+    }
+    const autosave = new Autosave({
+      key,
+      storage: storage(),
+      load: (document) => {
+        if (!this.#editor) throw new Error('The editor is gone');
+        this.#editor.load(document);
+        return this.#editor.getDocument();
+      },
+      onRestore: (document) => this.#emit('devella-restore', { key, document }),
+      onSave: (document) => this.#emit('devella-save', { key, document }),
+      onError: (error, step) => this.#emit('devella-autosave-error', { key, error, step }),
+    });
+    this.#autosave = autosave;
+    if (!this.#mayRestore) return;
+    void autosave.restore().then((done) => {
+      if (done) this.#mayRestore = false;
+    });
+  }
+
+  #stopAutosave(): void {
+    this.#autosave?.dispose();
+    this.#autosave = null;
+  }
+
+  #emit<K extends keyof AutosaveEventMap>(type: K, detail: AutosaveEventMap[K]): void {
+    this.dispatchEvent(new CustomEvent(type, { detail }));
   }
 }
 
@@ -96,11 +172,34 @@ export function defineDevellaCanvas(): void {
   customElements.define(TAG_NAME, DevellaCanvas);
 }
 
+export interface AutosaveDocumentDetail {
+  key: string;
+  document: Frozen<Document>;
+}
+
+export interface AutosaveErrorDetail {
+  key: string;
+  error: unknown;
+  /** `restore`: the stored record could not be read or shown. `save`: a write failed. */
+  step: AutosaveStep;
+}
+
+interface AutosaveEventMap {
+  'devella-restore': AutosaveDocumentDetail;
+  'devella-save': AutosaveDocumentDetail;
+  'devella-autosave-error': AutosaveErrorDetail;
+}
+
 declare global {
   interface HTMLElementTagNameMap {
     'devella-canvas': DevellaCanvas;
   }
   interface HTMLElementEventMap {
     'devella-change': CustomEvent<EditorChangeEvent>;
+    /** A document stored by autosave is now shown. */
+    'devella-restore': CustomEvent<AutosaveDocumentDetail>;
+    /** Autosave finished writing a document. */
+    'devella-save': CustomEvent<AutosaveDocumentDetail>;
+    'devella-autosave-error': CustomEvent<AutosaveErrorDetail>;
   }
 }
