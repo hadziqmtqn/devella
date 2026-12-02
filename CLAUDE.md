@@ -46,7 +46,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and the relevant `pnpm test:e2e` 
 3. **SVG imports are sanitized by a sanitizer the host passes in.** `@devella/web` passes DOMPurify. If no sanitizer is given, core refuses SVG imports; it never skips sanitizing. SVG is shown as an image, never inserted into the DOM.
 4. **Every document change goes through one command queue.** Undo/redo, autosave and async work (image hashing, IndexedDB) must not interleave. Never mutate the document outside a command.
 5. **The built-in UI only calls the public editor API.** The UI can be turned off (`toolbar: false`) or hidden part by part (`ui: { … }`), and may later move to its own package.
-6. **Schema changes bump `schemaVersion` and ship a migration with tests.** The current version is 2 (lines store `startBinding` / `endBinding`).
+6. **Schema changes bump `schemaVersion` and ship a migration with tests.** The current version is 2 (lines store `startBinding` / `endBinding` as `{ elementId, row? }`; `row` is optional, so it needs no new version).
 7. **All UI text goes through `t('key')`** from `locales/en.json`. Use placeholders (`{count} elements selected`), never string concatenation; plurals via `Intl.PluralRules`, numbers and dates via `Intl`. CI fails on keys used in code but missing from `en.json`. English only for the MVP.
 8. **The Devella watermark** is rendered on the canvas and in every export, bottom-right, and cannot be disabled through options.
 
@@ -56,6 +56,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and the relevant `pnpm test:e2e` 
 - Toolbar has 8 buttons: Select, Lasso │ Text, Note, Pen▾ (pen, eraser), Highlighter │ Shape▾ │ Insert+ (to-do, table, image, stickers, washi tape). Keyboard shortcuts stay as listed in the spec.
 - Selecting a block shows a quick-settings bubble next to it; the full settings panel opens from ⋯ or Ctrl/Cmd + \ and can be pinned. Drawing tools show a strip under the toolbar with one-tap colours.
 - Deleting a block also deletes lines attached to it.
+- Lines and arrows can carry a label at the halfway point of their path. A line end dropped on a table row attaches to that row (ERD-style), and row-to-row lines default to the S-curve.
 - Obsidian files use `.devella.md` (Markdown with frontmatter, searchable text, a JSON block). `.devella` is the portable ZIP export (`doc.json` + `assets/`).
 - Images: processed in a Web Worker, longest side 2,560 px, re-encoded to WebP (drops EXIF), stored by SHA-256 id. Files never live inside the document JSON.
 
