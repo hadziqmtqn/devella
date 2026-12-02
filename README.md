@@ -35,6 +35,23 @@ Support is defined per engine; browsers built on the same engine are supported w
 - **Gecko** (Firefox, Zen, LibreWolf): last 2 versions
 - **WebKit** (Safari, Orion, every browser on iPhone and iPad): Safari and iPadOS 16.4+
 
+## Development
+
+Requires Node.js 22+ and pnpm (the version is pinned in `package.json`; `corepack enable` picks it up).
+
+```bash
+pnpm install
+pnpm exec playwright install   # once, downloads Chromium, Firefox and WebKit
+pnpm dev                       # playground at http://localhost:5173
+pnpm build                     # all packages
+pnpm test                      # unit tests (Vitest)
+pnpm test:e2e                  # end-to-end tests (Playwright) in all three engines
+pnpm typecheck
+pnpm lint                      # Biome; `pnpm format` applies fixes
+```
+
+Workspace packages resolve to their `src` through the `@devella/source` export condition, so tests and the playground never need a build first.
+
 ## Contributing
 
 Tasks live in [GitHub Issues](https://github.com/hadziqmtqn/devella/issues), grouped by milestone. Issues labelled `good first issue` are a good place to start. A contributing guide follows with M0.
