@@ -20,26 +20,30 @@ async function expectA5GridLandscape(page: Page, id: string) {
   await expect(lines.locator('pattern')).toHaveAttribute('id', new RegExp(`-paper-${id}$`));
 }
 
-// Autosave (#11) is not in yet, so the test saves the document itself and loads it after the
-// reload, the way a host would.
+// The playground's <devella-canvas> autosaves to IndexedDB, so a reload brings the page back.
 test('add a page, change its size and template, reload', async ({ page }) => {
-  const { id, saved } = await canvas(page).evaluate((el: DevellaCanvas) => {
+  const { id, saved } = await canvas(page).evaluate(async (el: DevellaCanvas) => {
     const editor = el.editor;
     if (!editor) throw new Error('no editor');
+    const written = new Promise<void>((resolve) => {
+      el.addEventListener('devella-save', (e) => {
+        if (e.detail.document.sheets[0]?.paper.template === 'grid') resolve();
+      });
+    });
     const id = editor.addSheet({ template: 'blank', size: 'A4' });
     editor.setSheetSize(id, { size: 'A5', orientation: 'landscape' });
     editor.setSheetPaper(id, { template: 'grid' });
+    await written;
     return { id, saved: JSON.stringify(editor.getDocument()) };
   });
   await expectA5GridLandscape(page, id);
 
   await page.reload();
   await expect(svg(page)).toHaveCount(1);
-  await expect(svg(page).locator('[data-sheet]')).toHaveCount(0);
-  await canvas(page).evaluate((el: DevellaCanvas, json) => {
-    el.document = JSON.parse(json);
-  }, saved);
   await expectA5GridLandscape(page, id);
+  expect(await canvas(page).evaluate((el: DevellaCanvas) => JSON.stringify(el.document))).toBe(
+    saved,
+  );
   const sheet = await canvas(page).evaluate((el: DevellaCanvas) => el.document?.sheets[0]);
   expect(sheet).toMatchObject({ name: 'Page 1', size: 'a5', orientation: 'landscape' });
 });
