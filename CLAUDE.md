@@ -67,6 +67,7 @@ Per engine: Blink and Gecko last 2 versions, WebKit Safari / iPadOS 16.4+. CI ru
 ## Working style
 
 - Keep PRs to one issue. Prefer small, reviewable commits.
+- **One responsibility per module; never pile logic into one file.** Each feature lives in its own folder (`src/shapes/`, `src/table/`, …), split into files by job: commands, layout and rendering, the tool and its gestures, editing. `editor.ts` only creates the parts and wires them together; gestures, commands, layout and option handling belong to the feature's module. When a file starts mixing concerns, or grows past roughly 400 lines, split it in the same PR instead of adding to it. Shared helpers live in the module that owns the concept (geometry in `model/geometry.ts`, one colour module), not copied into each feature.
 - Write tests with the change: unit tests for model, commands and migrations; a Playwright spec for anything a user does with the mouse or keyboard.
 - Performance budgets are part of done: pan and zoom stay smooth with 2,000 elements; a 500-point stroke draws without visible lag.
 - UI strings in English; code comments in English.
