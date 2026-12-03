@@ -4,6 +4,7 @@ export {
   type EditorChangeEvent,
   type EditorOptions,
   type NoteToolOptions,
+  type ShapeToolOptions,
   type TextToolOptions,
   type ToolChangeEvent,
   type ToolId,
@@ -46,6 +47,7 @@ export {
 } from './pages';
 export * from './render';
 export type { SelectionChangeEvent } from './selection/selection';
+export * from './shapes';
 export * from './store';
 export * from './text';
 export type { UiOptions } from './ui';

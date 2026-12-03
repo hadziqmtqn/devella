@@ -1,18 +1,127 @@
-// Typing into a text box or sticky note: a plain <textarea> laid exactly over the block, with its
-// font, size, colour, alignment, turn and the zoom. Every keystroke is a store change under one
-// undo key, so making a block and typing into it is one undo step. Esc or a click outside ends
-// the edit; a text box left empty is removed. Rich text (contenteditable) comes in M3.
+// Typing into a text box, sticky note or shape label: a plain <textarea> laid exactly over the
+// text, with its font, size, colour, alignment, turn and the zoom. Every keystroke is a store
+// change under one undo key, so making a block and typing into it is one undo step. Esc or a
+// click outside ends the edit; a text box left empty is removed. Rich text (contenteditable)
+// comes in M3. Each kind of block says how its text is read, placed and stored (`editTargets`).
 
 import type { Translate } from '../i18n';
-import type { Element } from '../model';
+import type { Element, ElementType, TextStyle } from '../model';
 import { centerOf, localBox, rotationOf } from '../model/geometry';
 import { sheetOrigins } from '../pages';
 import { INK } from '../render/text';
 import { elementsById } from '../selection/hit';
+import { shapeLabelTarget } from '../shapes/editing';
 import type { DocumentStore, Frozen } from '../store';
 import { layoutText } from './layout';
 import { markdownToPlain, plainToMarkdown } from './markdown';
 import { fontFamily } from './measure';
+
+/** Where the textarea lies over a block's text: its parent's coordinates, before rotation. */
+export interface EditFrame {
+  x: number;
+  y: number;
+  width: number;
+  style: Frozen<TextStyle>;
+  /** False: lines break only at newlines (a text box that follows its text). */
+  wrap: boolean;
+}
+
+/** The text of a block as an edit began: as stored, and as typed (its plain words). */
+export interface EditText {
+  text: string;
+  plain: string;
+}
+
+/** How typing reads, places and stores the text of one kind of block. */
+export interface EditTarget {
+  /** Whether `el` has text to type into (a shape: only rectangles, ellipses and diamonds). */
+  accepts?(el: Frozen<Element>): boolean;
+  read(el: Frozen<Element>): EditText;
+  /** Stores what is typed, `value`, in `el` (a draft copy). */
+  write(el: Element, value: string, before: EditText): void;
+  frame(el: Frozen<Element>, value: string): EditFrame;
+  /** The ink typed text shows in, or null for the automatic ink where the block is drawn. */
+  ink(el: Frozen<Element>): string | null;
+  /**
+   * At the end of an edit: `remove` takes the block away (an empty text box), a function tidies
+   * it in the same undo step, null leaves it as it is.
+   */
+  end(el: Frozen<Element>): 'remove' | ((el: Element) => void) | null;
+}
+
+type TextBlock = Frozen<Extract<Element, { type: 'text' | 'note' }>>;
+
+const markdownText = (el: TextBlock): EditText => ({
+  text: el.text,
+  plain: markdownToPlain(el.text),
+});
+
+// Words left as they were keep any Markdown they had.
+function writeMarkdown(el: Element, value: string, before: EditText): void {
+  if (el.type !== 'text' && el.type !== 'note') return;
+  el.text = value === before.plain ? before.text : plainToMarkdown(value);
+}
+
+const textTarget: EditTarget = {
+  read: (el) => markdownText(el as TextBlock),
+  write: writeMarkdown,
+  frame(el, value) {
+    const block = el as Frozen<Extract<Element, { type: 'text' }>>;
+    const { style } = block;
+    const box = localBox(block);
+    if (!block.autoWidth) return { x: box.x, y: box.y, width: box.width, style, wrap: true };
+    // Room for the next letter, so the line does not break before the block grows.
+    const width = layoutText(value, style, null).width + style.fontSize;
+    const shift =
+      style.align === 'center'
+        ? (width - box.width) / 2
+        : style.align === 'right'
+          ? width - box.width
+          : 0;
+    return { x: box.x - shift, y: box.y, width, style, wrap: false };
+  },
+  ink: (el) => {
+    const color = (el as TextBlock).style.color;
+    return color === 'auto' ? null : color;
+  },
+  end: (el) => (markdownToPlain((el as TextBlock).text).trim() ? null : 'remove'),
+};
+
+const noteTarget: EditTarget = {
+  read: (el) => markdownText(el as TextBlock),
+  write: writeMarkdown,
+  frame(el) {
+    const note = el as Frozen<Extract<Element, { type: 'note' }>>;
+    const box = localBox(note);
+    const pad = note.padding;
+    return {
+      x: box.x + pad,
+      y: box.y + pad,
+      width: Math.max(10, box.width - 2 * pad),
+      style: note.style,
+      wrap: true,
+    };
+  },
+  // Notes are light, so automatic ink is always dark on them.
+  ink: (el) => {
+    const color = (el as TextBlock).style.color;
+    return color === 'auto' ? INK.dark : color;
+  },
+  end: () => null,
+};
+
+/** The blocks that can be typed into, by type. To-do lists and tables add theirs (M2). */
+export const editTargets: { [K in ElementType]?: EditTarget } = {
+  text: textTarget,
+  note: noteTarget,
+  shape: shapeLabelTarget,
+};
+
+/** How `el`'s text is typed into, or undefined when it has none. */
+export function editTargetOf(el: Frozen<Element> | undefined): EditTarget | undefined {
+  const target = el && editTargets[el.type];
+  return target && (!target.accepts || target.accepts(el)) ? target : undefined;
+}
 
 export interface TextEditingHost {
   readonly store: DocumentStore;
@@ -32,8 +141,17 @@ interface Session {
   /** The block was made for this edit: an empty one is taken back without an undo step. */
   created: boolean;
   /** The text as it was, and its words: unchanged words keep any Markdown it had. */
-  text: string;
-  plain: string;
+  before: EditText;
+  /** Readies the block for its first keystroke (a shape gets its label). */
+  prepare?: (el: Element) => void;
+}
+
+/** Options for `TextEditing.start`. */
+export interface EditStart {
+  /** The undo key the block was just made under, if it was. */
+  key?: string;
+  /** Runs on the block with the first keystroke, in the same undo step. */
+  prepare?: (el: Element) => void;
 }
 
 const STYLE: Partial<CSSStyleDeclaration> = {
@@ -106,18 +224,19 @@ export class TextEditing {
   }
 
   /**
-   * Starts typing into text box or note `id`, ending any other edit first. `key` is the undo key
-   * the block was just made under, if it was. Returns false when `id` is not a text or note.
+   * Starts typing into block `id` (a text box, note or shape label), ending any other edit first.
+   * Returns false when `id` has no text to type into.
    */
-  start(id: string, key?: string): boolean {
+  start(id: string, options: EditStart = {}): boolean {
     if (this.#session?.id === id) return true;
     this.commit();
-    const el = this.#element(id);
-    if (!el) return false;
-    const plain = markdownToPlain(el.text);
-    this.#session = { id, key: key ?? editKey(), created: key !== undefined, text: el.text, plain };
+    const found = this.#element(id);
+    if (!found) return false;
+    const { key, prepare } = options;
+    const before = found.target.read(found.el);
+    this.#session = { id, key: key ?? editKey(), created: key !== undefined, before, prepare };
     const area = this.#area;
-    area.value = plain;
+    area.value = before.plain;
     area.hidden = false;
     this.#host.setEditing(id);
     this.position();
@@ -141,18 +260,22 @@ export class TextEditing {
     this.#area.blur?.();
     this.#host.setEditing(null);
     const { store } = this.#host;
-    const el = this.#element(session.id);
-    let kept = el !== undefined;
-    if (el?.type === 'text' && !markdownToPlain(el.text).trim()) {
-      kept = false;
+    const found = this.#element(session.id);
+    const end = found?.target.end(found.el) ?? null;
+    if (end === 'remove') {
       if (!(session.created && store.discard(session.key, 'user'))) {
         store.change((draft) => draft.removeElements([session.id]), {
           origin: 'user',
           key: session.key,
         });
       }
+    } else if (end) {
+      store.change((draft) => draft.updateElement(session.id, end), {
+        origin: 'user',
+        key: session.key,
+      });
     }
-    this.#host.ended(session.id, kept);
+    this.#host.ended(session.id, found !== undefined && end !== 'remove');
   }
 
   /** Lays the textarea over the block again (after a change, a pan or a zoom). */
@@ -160,8 +283,8 @@ export class TextEditing {
     const session = this.#session;
     if (!session) return;
     const doc = this.#host.store.document;
-    const el = this.#element(session.id);
-    if (!el) {
+    const found = this.#element(session.id);
+    if (!found) {
       // Undone, deleted or replaced by a load: nothing to commit to.
       this.#session = null;
       this.#area.hidden = true;
@@ -170,23 +293,15 @@ export class TextEditing {
       return;
     }
     const area = this.#area;
-    const { style } = el;
-    const box = localBox(el);
-    let left = box.x;
-    let top = box.y;
-    let width = box.width;
-    let wrap = true;
-    if (el.type === 'note') {
-      left += el.padding;
-      top += el.padding;
-      width = Math.max(10, box.width - 2 * el.padding);
-    } else if (el.autoWidth) {
-      // Room for the next letter, so the line does not break before the block grows.
-      width = layoutText(area.value, style, null).width + style.fontSize;
-      if (style.align === 'center') left -= (width - box.width) / 2;
-      if (style.align === 'right') left -= width - box.width;
-      wrap = false;
+    // Placed as it will be after the first keystroke readies it (a new label's style).
+    let el = found.el;
+    if (session.prepare) {
+      const copy = structuredClone(el) as Element;
+      session.prepare(copy);
+      el = copy;
     }
+    const { x: left, y: top, width, style, wrap } = found.target.frame(el, area.value);
+    const box = localBox(el);
     const { x: vx, y: vy, zoom } = doc.viewport;
     const origin = el.parentId === null ? undefined : sheetOrigins(doc).get(el.parentId);
     const ox = origin?.x ?? 0;
@@ -201,7 +316,7 @@ export class TextEditing {
     s.lineHeight = String(style.lineHeight);
     s.textAlign = style.align;
     s.whiteSpace = wrap ? 'pre-wrap' : 'pre';
-    s.color = this.#ink(el);
+    s.color = found.target.ink(el) ?? this.#autoInk(el.id);
     // Turned with the block, around the block's centre.
     const rotation = rotationOf(el);
     const c = centerOf(box);
@@ -218,31 +333,32 @@ export class TextEditing {
     this.#textarea = null;
   }
 
-  #element(id: string): Frozen<Extract<Element, { type: 'text' | 'note' }>> | undefined {
+  #element(id: string): { el: Frozen<Element>; target: EditTarget } | undefined {
     const el = elementsById(this.#host.store.document).get(id);
-    return el?.type === 'text' || el?.type === 'note' ? el : undefined;
+    const target = editTargetOf(el);
+    return el && target ? { el, target } : undefined;
   }
 
-  // The colour the block's text is drawn in. Automatic ink on a text box comes from the stylesheet
-  // (paper, canvas colour or theme), so it is read back from where the block is drawn.
-  #ink(el: Frozen<Extract<Element, { type: 'text' | 'note' }>>): string {
-    if (el.style.color !== 'auto') return el.style.color;
-    if (el.type === 'note') return INK.dark;
-    const node = this.#host.svg.querySelector?.(`[data-id="${CSS.escape(el.id)}"] [data-text]`);
+  // Automatic ink comes from the stylesheet (paper, canvas colour or theme) through
+  // `--devella-ink`, so it is read back from where the block is drawn.
+  #autoInk(id: string): string {
+    const node = this.#host.svg.querySelector?.(`[data-id="${CSS.escape(id)}"]`);
     const win = this.#host.container.ownerDocument.defaultView;
-    const fill = node && win?.getComputedStyle(node).fill;
-    return fill || INK.dark;
+    const ink = node && win?.getComputedStyle(node).getPropertyValue('--devella-ink').trim();
+    return ink || INK.dark;
   }
 
   #input(): void {
     const session = this.#session;
     if (!session) return;
     const value = this.#area.value;
-    const text = value === session.plain ? session.text : plainToMarkdown(value);
+    const found = this.#element(session.id);
+    if (!found) return;
     this.#host.store.change(
       (draft) => {
         draft.updateElement(session.id, (el) => {
-          if (el.type === 'text' || el.type === 'note') el.text = text;
+          session.prepare?.(el);
+          found.target.write(el, value, session.before);
         });
       },
       { origin: 'user', key: session.key },

@@ -12,7 +12,7 @@ import {
   textLayoutGeneration,
 } from '../src';
 import { type FakeElement, FakeEventTarget, fakeContainer } from './fake-dom';
-import { rect, style } from './fixtures';
+import { line, rect, style } from './fixtures';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -324,9 +324,14 @@ describe('editing existing blocks', () => {
   });
 
   test('locked blocks and other elements cannot be typed into', () => {
-    const { editor, area } = mount([hello({ locked: true }), rect('r', 0, 0)]);
+    const { editor, area } = mount([
+      hello({ locked: true }),
+      { ...rect('r', 0, 0), locked: true },
+      line('l', 0, 0, 50, 50),
+    ]);
     expect(editor.editText('hello')).toBe(false);
     expect(editor.editText('r')).toBe(false);
+    expect(editor.editText('l')).toBe(false);
     expect(editor.editText('nope')).toBe(false);
     expect(area()).toBeUndefined();
   });
