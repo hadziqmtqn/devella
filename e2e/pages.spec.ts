@@ -17,7 +17,9 @@ async function expectA5GridLandscape(page: Page, id: string) {
   expect(box?.height).toBeCloseTo(559, 0);
   const lines = sheet.locator('.paper-lines[data-template="grid"]');
   await expect(lines).toHaveCount(1);
-  await expect(lines.locator('pattern')).toHaveAttribute('id', new RegExp(`-paper-${id}$`));
+  // Grid paper is a path, not a <pattern> (see paper.ts).
+  await expect(lines.locator('path')).toHaveCount(1);
+  await expect(sheet.locator('pattern')).toHaveCount(0);
 }
 
 // The playground's <devella-canvas> autosaves to IndexedDB, so a reload brings the page back.
@@ -90,9 +92,12 @@ test('notebook layout stacks the pages', async ({ page }) => {
   expect((below?.y ?? 0) - (top?.y ?? 0)).toBeCloseTo((1123 + 48) * 0.5, 0);
 });
 
-test('canvas background: pattern, colour, and back to the theme colour', async ({ page }) => {
+test('canvas background: lines, dots, colour, and back to the theme colour', async ({ page }) => {
   const desk = svg(page).locator('[data-layer="desk"]');
   await expect(desk).toHaveAttribute('data-template', 'grid');
+  // On screen, grid lines are paths that panning moves, not a <pattern>.
+  await expect(desk.locator('.desk-lines path')).toHaveCount(2);
+  await expect(desk.locator('pattern')).toHaveCount(0);
   const themeFill = await desk.locator('rect.desk').evaluate((r) => getComputedStyle(r).fill);
   expect(themeFill).toBe('rgb(239, 238, 245)');
 
@@ -101,9 +106,8 @@ test('canvas background: pattern, colour, and back to the theme colour', async (
   );
   await expect(desk).toHaveAttribute('data-template', 'dot');
   await expect(desk.locator('rect.desk')).toHaveAttribute('fill', '#2a2738');
+  // Dots stay a pattern (see desk.ts); panning moves only the pattern.
   await expect(desk.locator('pattern circle')).toHaveAttribute('fill', 'rgba(255, 255, 255, 0.18)');
-
-  // Panning moves the pattern only.
   const pattern = await desk.locator('pattern').elementHandle();
   await canvas(page).evaluate((el: DevellaCanvas) => {
     const doc = structuredClone(el.document);

@@ -2,7 +2,7 @@ import type { Document, Element, ElementType, Sheet } from '../model';
 import type { Box } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
-import { paperPattern } from './paper';
+import { paperLines } from './paper';
 import { h, num, type SvgNode } from './svg';
 
 export interface RenderContext {
@@ -42,7 +42,7 @@ export function renderSheet(
   return h('g', { 'data-sheet': sheet.id, transform: `translate(${num(at.x)} ${num(at.y)})` }, [
     h('clipPath', { id: clipId }, [h('rect', size)]),
     h('rect', { class: 'paper', ...size, fill: sheet.paper.color }),
-    paperPattern(sheet, ctx),
+    paperLines(sheet, ctx),
     h('g', { 'clip-path': `url(#${clipId})` }),
   ]);
 }

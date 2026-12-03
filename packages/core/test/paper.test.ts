@@ -35,23 +35,34 @@ const doc = (sheets: Sheet[], extra: Partial<Document> = {}): Document => ({
 });
 
 describe('paper templates', () => {
-  test('grid, dotted and lined pages get a pattern with a prefixed id; blank gets none', () => {
+  test('grid, dotted and lined pages get their lines as paths; blank gets none', () => {
     const svg = toSvgString(
       renderScene(
         doc([sheet('g', 'grid'), sheet('d', 'dot'), sheet('l', 'lined'), sheet('b', 'blank')]),
         ctx,
       ),
     );
+    // Lines are paths: WebKit without a GPU fills a <pattern> on every pan frame.
+    expect(svg).not.toContain('t-paper-g');
+    expect(svg).not.toContain('t-paper-l');
+    // Grid: a line every 20 px each way, on the half pixel, across the whole 400 × 300 page.
+    const grid = /<g class="paper-lines" data-template="grid"[^>]*><path d="([^"]*)"/.exec(
+      svg,
+    )?.[1];
+    expect(grid?.startsWith('M0 0.5H400M0 20.5H400')).toBe(true);
+    expect(grid?.match(/H400/g)).toHaveLength(15);
+    expect(grid?.match(/V300/g)).toHaveLength(20);
+    expect(grid).toContain('M380.5 0V300');
+    // Dots stay a pattern, with a prefixed id.
     expect(svg).toContain(
-      '<pattern id="t-paper-g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 0.5H20M0.5 0V20" fill="none" stroke="#cccccc" stroke-width="1"/></pattern>',
+      '<pattern id="t-paper-d" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.4" fill="#cccccc"/></pattern>',
     );
-    expect(svg).toContain('<rect width="400" height="300" fill="url(#t-paper-g)"/>');
-    expect(svg).toContain('<circle cx="10" cy="10" r="1.4" fill="#cccccc"/>');
+    expect(svg).toContain('<rect width="400" height="300" fill="url(#t-paper-d)"/>');
     // Lined paper starts below a header band and has a margin line.
-    expect(svg).toContain('<path d="M0 19.5H20" stroke="#cccccc" stroke-width="1"/>');
-    expect(svg).toContain('<rect y="96" width="400" height="204" fill="url(#t-paper-l)"/>');
+    const lined = /data-template="lined"[^>]*><path d="([^"]*)"/.exec(svg)?.[1];
+    expect(lined?.startsWith('M0 99.5H400M0 119.5H400')).toBe(true);
+    expect(lined?.endsWith('M0 299.5H400')).toBe(true);
     expect(svg).toContain('<path d="M72 0V300" stroke="#f2b8c6" stroke-width="1.2"/>');
-    expect(svg).not.toContain('t-paper-b');
     expect(svg.match(/data-template="/g)).toHaveLength(3);
   });
 
@@ -72,7 +83,7 @@ describe('paper templates', () => {
         ctx,
       ),
     );
-    expect(svg).not.toContain('<pattern');
+    expect(svg).not.toContain('paper-lines');
   });
 
   test('notebook layout draws sheets stacked by order', () => {
@@ -164,6 +175,32 @@ describe('the canvas background', () => {
     draw();
     expect(desk()).not.toBe(node);
     expect(pattern()?.getAttribute('width')).toBe('240');
+  });
+
+  test('on a screen of known size the desk is lines that panning moves', () => {
+    const { store, desk, pattern, draw, view } = mount(doc([]));
+    view.setSize({ width: 300, height: 200 });
+    draw();
+    expect(pattern()).toBeUndefined();
+    const lines = () => desk().children.find((el) => el.getAttribute('class') === 'desk-lines');
+    const group = lines();
+    // Grid: 120 px tiles, lines from one tile before the screen to one past it: 600 × 480.
+    expect(group?.getAttribute('transform')).toBe('translate(-120 -120)');
+    const [minor, major] = group?.children.map((el) => el.getAttribute('d') ?? '') ?? [];
+    expect(major?.startsWith('M0.5 0V480M120.5 0V480')).toBe(true);
+    expect(minor?.startsWith('M24.5 0V480M48.5 0V480')).toBe(true);
+    expect(group?.children[0]?.getAttribute('style')).toBe('stroke:var(--devella-desk-minor)');
+
+    store.setViewport({ x: 250, y: -10, zoom: 1 });
+    draw();
+    expect(lines()).toBe(group);
+    expect(group?.getAttribute('transform')).toBe('translate(-110 -10)');
+
+    // A new size or spacing redraws the lines.
+    view.setSize({ width: 900, height: 200 });
+    draw();
+    expect(lines()).not.toBe(group);
+    expect(lines()?.children[1]?.getAttribute('d')?.includes('V480M0 0.5H1200')).toBe(true);
   });
 
   test('a canvas change redraws the desk', () => {

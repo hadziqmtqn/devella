@@ -152,9 +152,14 @@ for (const zoom of [1, 0.4]) {
 }
 
 // What the canvas background and page paper cost while panning an empty canvas, against a blank
-// desk and blank paper. Software-rendered engines (WebKit on the Linux CI runners) pay for
-// patterns on every frame; this shows which one and keeps it in check.
-test('the desk and paper patterns cost little while panning', async ({ page }, info) => {
+// desk and blank paper.
+//
+// Measured on CI WebKit (Linux, no GPU) when both were SVG <pattern>s: blank 17 ms a frame, any
+// desk or paper template 27-28 ms, each a full-screen pattern fill. Grid and Lined are now drawn
+// as paths and must cost about nothing. Dots stay a pattern: as geometry, the dots of a large page
+// cost Chromium and Firefox 50-80 ms a frame (40,000 dots), while the pattern costs them nothing
+// and software WebKit one fill, so dots get a budget of one fill.
+test('the desk and paper templates cost little while panning', async ({ page }, info) => {
   const base = bigDocument(0);
   const sheet = { ...base.sheets[0], width: 2400, height: 8020 };
   const runs: [string, unknown][] = [];
@@ -181,9 +186,13 @@ test('the desk and paper patterns cost little while panning', async ({ page }, i
   for (const kind of ['desk', 'paper']) {
     const blank = results[`${kind} blank`];
     if (!blank) throw new Error(`no ${kind} blank run`);
-    for (const template of ['grid', 'dot', 'lined']) {
+    for (const [template, fill] of [
+      ['grid', 4],
+      ['lined', 4],
+      ['dot', 12],
+    ] as const) {
       const run = results[`${kind} ${template}`];
-      expect(run?.frameP50, `${kind} ${template}`).toBeLessThanOrEqual(blank.frameP50 * 1.2 + 4);
+      expect(run?.frameP50, `${kind} ${template}`).toBeLessThanOrEqual(blank.frameP50 * 1.2 + fill);
     }
   }
 });

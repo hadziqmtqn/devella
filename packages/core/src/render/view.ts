@@ -130,6 +130,7 @@ export class SceneView {
   /** The canvas size in CSS px; the next `update` uses it. Null turns culling off. */
   setSize(size: { width: number; height: number } | null): void {
     this.#size = size && { width: Math.max(0, size.width), height: Math.max(0, size.height) };
+    this.#desk.setSize(this.#size);
     this.#resized = true;
   }
 
