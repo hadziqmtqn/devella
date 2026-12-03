@@ -35,6 +35,7 @@ export class PanLayer {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #size: { width: number; height: number } | null = null;
   #margin = { x: 0, y: 0 };
+  #box = { width: 0, height: 0 };
   #last: Frozen<Viewport> | null = null;
 
   /** Puts the layer right after `canvas`, over it. `settled` asks for a frame once a pan stops. */
@@ -50,7 +51,7 @@ export class PanLayer {
     s.top = '0';
     s.width = '100%';
     s.height = '100%';
-    s.overflow = mode === 'box' || mode === 'dir' ? 'hidden' : 'visible';
+    s.overflow = mode === 'box' || mode === 'dir' || mode === 'lane' ? 'hidden' : 'visible';
     s.pointerEvents = 'none';
     s.transformOrigin = '0 0';
     s.willChange = 'transform';
@@ -99,19 +100,29 @@ export class PanLayer {
     const g = globalThis as { __devellaAnchors?: number };
     g.__devellaAnchors = (g.__devellaAnchors ?? 0) + 1;
     const size = this.#size;
-    if ((this.#mode === 'box' || this.#mode === 'dir') && size) {
-      // 'dir': most of the margin goes where the pan is heading.
+    if ((this.#mode === 'box' || this.#mode === 'dir' || this.#mode === 'lane') && size) {
+      // 'dir': most of the margin goes where the pan is heading. 'lane': two screens ahead, a
+      // quarter screen behind and to the sides.
       const vx = viewport.x - last.x;
       const vy = viewport.y - last.y;
-      const lead = (v: number, other: number, screen: number) => {
-        if (this.#mode !== 'dir' || Math.abs(v) < Math.abs(other) / 2 || v === 0) return screen;
-        return v < 0 ? screen / 4 : (screen * 7) / 4;
+      const axis = (v: number, other: number, screen: number): [number, number] => {
+        const moving = v !== 0 && Math.abs(v) >= Math.abs(other) / 2;
+        if (this.#mode === 'box') return [screen, screen];
+        if (this.#mode === 'dir') {
+          if (!moving) return [screen, screen];
+          return v < 0 ? [screen / 4, (screen * 7) / 4] : [(screen * 7) / 4, screen / 4];
+        }
+        if (!moving) return other === 0 ? [screen / 2, screen / 2] : [screen / 4, screen / 4];
+        return v < 0 ? [screen / 4, screen * 2] : [screen * 2, screen / 4];
       };
-      this.#margin = { x: lead(vx, vy, size.width), y: lead(vy, vx, size.height) };
+      const [left, right] = axis(vx, vy, size.width);
+      const [top, bottom] = axis(vy, vx, size.height);
+      this.#margin = { x: left, y: top };
+      this.#box = { width: size.width + left + right, height: size.height + top + bottom };
       const s = this.node.style;
-      s.width = `${size.width * 3}px`;
-      s.height = `${size.height * 3}px`;
-      s.transform = `translate(${-this.#margin.x}px, ${-this.#margin.y}px)`;
+      s.width = `${this.#box.width}px`;
+      s.height = `${this.#box.height}px`;
+      s.transform = `translate(${-left}px, ${-top}px)`;
     } else {
       this.node.style.transform = '';
     }
@@ -127,9 +138,9 @@ export class PanLayer {
   #covers(tx: number, ty: number, scale: number): boolean {
     const size = this.#size;
     if (!size) return true;
-    if (this.#mode === 'box' || this.#mode === 'dir') {
-      const w = size.width * 3 * scale;
-      const h = size.height * 3 * scale;
+    if (this.#mode === 'box' || this.#mode === 'dir' || this.#mode === 'lane') {
+      const w = this.#box.width * scale;
+      const h = this.#box.height * scale;
       return tx <= 0 && ty <= 0 && tx + w >= size.width && ty + h >= size.height;
     }
     if (this.#mode === 'pin') return Math.abs(tx) < PIN / 2 && Math.abs(ty) < PIN / 2;

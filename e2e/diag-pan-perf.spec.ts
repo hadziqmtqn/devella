@@ -135,7 +135,7 @@ const sum = (run: Run) => ({
   s95: r(percentile(run.script, 95)),
 });
 
-for (const mode of ['main', 'box', 'dir']) {
+for (const mode of ['main', 'box', 'dir', 'lane']) {
   test(`diag pan ${mode}`, async ({ page }, info) => {
     test.setTimeout(180_000);
     await open(page, mode);

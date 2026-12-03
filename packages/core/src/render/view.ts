@@ -159,7 +159,7 @@ export class SceneView {
     ) as SVGGElement;
     const mode = (globalThis as { __devellaPan?: string }).__devellaPan;
     this.#layer =
-      mode === 'layer' || mode === 'pin' || mode === 'box'
+      mode === 'layer' || mode === 'pin' || mode === 'box' || mode === 'dir' || mode === 'lane'
         ? new PanLayer(svg, settled, mode)
         : null;
     (this.#layer?.node ?? svg).appendChild(this.world);
