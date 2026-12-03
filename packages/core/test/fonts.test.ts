@@ -7,6 +7,7 @@ import {
   registerFonts,
   resolveFonts,
 } from '../src';
+import { onFontsLoaded } from '../src/fonts';
 import { FakeDocument, FakeEventTarget } from './fake-dom';
 
 // The files themselves are checked in scripts/fonts.test.ts, which has Node's file system.
@@ -168,5 +169,79 @@ describe('createEditor and fonts', () => {
     expect(() => createEditor(root as unknown as HTMLElement, { fonts: bad })).toThrow(TypeError);
     expect(root.childNodes).toHaveLength(0);
     expect(fonts.size).toBe(0);
+  });
+});
+
+describe('onFontsLoaded', () => {
+  // A page's font set: `loading` starts a wave, `settle` ends it (`ready` resolves).
+  function loadingPage(status: 'loading' | 'loaded' = 'loaded') {
+    const fonts = Object.assign(new FakeEventTarget(), { status, ready: Promise.resolve() });
+    let settle = () => {};
+    const load = () => {
+      fonts.status = 'loading';
+      fonts.ready = new Promise<void>((resolve) => {
+        settle = () => {
+          fonts.status = 'loaded';
+          resolve();
+        };
+      });
+    };
+    if (status === 'loading') load();
+    const page = { fonts } as unknown as Pick<globalThis.Document, 'fonts'>;
+    return { page, fonts, load, settle: () => settle() };
+  }
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test('calls back once per wave, when ready settles (loading and loadingdone)', async () => {
+    const { page, fonts, load, settle } = loadingPage();
+    let calls = 0;
+    onFontsLoaded(page, () => calls++);
+    load();
+    fonts.dispatch({ type: 'loading' });
+    fonts.dispatch({ type: 'loadingdone' });
+    await flush();
+    expect(calls).toBe(0);
+    settle();
+    await flush();
+    expect(calls).toBe(1);
+  });
+
+  test('WebKit: loading without loadingdone still calls back', async () => {
+    const { page, fonts, load, settle } = loadingPage();
+    let calls = 0;
+    onFontsLoaded(page, () => calls++);
+    load();
+    fonts.dispatch({ type: 'loading' });
+    settle();
+    await flush();
+    expect(calls).toBe(1);
+  });
+
+  test('a wave already under way when it starts counts too', async () => {
+    const { page, settle } = loadingPage('loading');
+    let calls = 0;
+    onFontsLoaded(page, () => calls++);
+    settle();
+    await flush();
+    expect(calls).toBe(1);
+  });
+
+  test('once stopped, it does not call back, not even for the wave under way', async () => {
+    const { page, fonts, load, settle } = loadingPage();
+    let calls = 0;
+    const stop = onFontsLoaded(page, () => calls++);
+    load();
+    fonts.dispatch({ type: 'loading' });
+    stop();
+    settle();
+    await flush();
+    expect(calls).toBe(0);
+    expect(fonts.listeners.get('loading')?.size).toBe(0);
+    expect(fonts.listeners.get('loadingdone')?.size).toBe(0);
+  });
+
+  test('does nothing without the font loading API', () => {
+    expect(() => onFontsLoaded(undefined, () => {})()).not.toThrow();
+    expect(() => onFontsLoaded({} as Pick<globalThis.Document, 'fonts'>, () => {})()).not.toThrow();
   });
 });

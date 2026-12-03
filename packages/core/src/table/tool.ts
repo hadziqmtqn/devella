@@ -1,20 +1,16 @@
-// Pointer tools for tables: the table tool (a click or drag makes a 3 × 3 table and starts typing
-// in its first cell), and dragging a selected table's column border to change that column's width.
+// The table tool: a click or drag makes a 3 × 3 table and starts typing in its first cell. Its
+// options (`setTool('table', options)`) set what new tables look like.
 
 import type { Gesture, PointerInfo, Tool } from '../input/controller';
 import type { Box } from '../model/geometry';
-import type { TableElement } from '../model/types';
-import { elementsById, originOf } from '../selection/hit';
 import type { ToolOverlay } from '../selection/overlay';
-import type { DocumentStore, Frozen } from '../store';
-import { addTable, setColumnWidth, type TableDefaults } from './commands';
-import { columnBorderAt } from './hit';
+import type { DocumentStore } from '../store';
+import { positive, styleFrom, type TextToolOptions } from '../text/tool';
+import { addTable, type TableDefaults } from './commands';
 import type { CellRef } from './layout';
 
 /** Screen px a press must travel to make a table of the dragged width instead of the default. */
 const DRAG_PX = 8;
-/** Screen px either side of a column border that still grabs it, as the prototype. */
-const BORDER_PX = 5;
 
 export interface TableToolHost {
   readonly store: DocumentStore;
@@ -80,61 +76,38 @@ function travelled(start: PointerInfo, p: PointerInfo): number {
   return Math.hypot(p.screen.x - start.screen.x, p.screen.y - start.screen.y);
 }
 
-export interface ColumnDragHost {
-  readonly store: DocumentStore;
-  /** The selected element ids. */
-  selection(): readonly string[];
+/** Defaults for new tables. */
+export interface TableToolOptions extends TextToolOptions {
+  /** Rows, the header row included. Default 3. */
+  rows?: number;
+  /** Default 3. */
+  columns?: number;
+  /** A header row. Default true. */
+  header?: boolean;
+  /** The header row's colour. Default lilac, `#e8e2ff`. */
+  headerFill?: string;
+  /** Grid colour: hex, or 'auto' (the default: dark on paper, light on a dark canvas). */
+  stroke?: string;
+  /** Straight lines (`neat`) or slightly hand-drawn ones (`hand`, the default). */
+  strokeStyle?: 'neat' | 'hand';
 }
 
 /**
- * The column border under the pointer, when exactly one unlocked table is selected and it is not
- * turned: the table and the column left of the border.
+ * Options from `setTool('table', …)` merged into what new tables look like; values of the wrong
+ * type are ignored, so a bad option can't make a document that fails to load.
  */
-export function columnUnder(
-  host: ColumnDragHost,
-  pointer: PointerInfo,
-): { table: Frozen<TableElement>; col: number } | null {
-  const ids = host.selection();
-  if (ids.length !== 1) return null;
-  const doc = host.store.document;
-  const el = elementsById(doc).get(ids[0] as string);
-  if (el?.type !== 'table' || el.locked) return null;
-  const border = columnBorderAt(
-    el,
-    originOf(doc, el),
-    pointer.world,
-    BORDER_PX / doc.viewport.zoom,
-  );
-  return border === null ? null : { table: el, col: border - 1 };
-}
-
-let drags = 0;
-
-/**
- * Dragging a selected table's column border: the column left of it grows or shrinks (at least
- * 40 px) and the columns right of it move along. One undo step per drag; Esc takes it back.
- */
-export function columnDrag(host: ColumnDragHost, start: PointerInfo): Gesture | null {
-  const under = columnUnder(host, start);
-  if (!under) return null;
-  const { table, col } = under;
-  const { store } = host;
-  const from = table.colWidths[col] as number;
-  const key = `table-column-${++drags}`;
-  let changed = false;
+export function tableDefaults(base: TableDefaults, o: TableToolOptions): TableDefaults {
+  const { rows, columns, header, headerFill, stroke, strokeStyle, ...text } = o;
+  const count = (n: unknown, fallback: number) =>
+    positive(n) && Number.isInteger(n) && n <= 100 ? n : fallback;
+  const colour = (c: unknown, fallback: string) => (typeof c === 'string' && c ? c : fallback);
   return {
-    cursor: 'col-resize',
-    move: (p) => {
-      const width = Math.round(from + p.world.x - start.world.x);
-      changed =
-        store.change((draft) => setColumnWidth(draft, table.id, col, width), {
-          origin: 'user',
-          key,
-        }) || changed;
-    },
-    end: () => {},
-    cancel: () => {
-      if (changed) store.discard(key, 'user');
-    },
+    style: styleFrom(base.style, text),
+    rows: count(rows, base.rows),
+    columns: count(columns, base.columns),
+    header: typeof header === 'boolean' ? header : base.header,
+    headerFill: colour(headerFill, base.headerFill),
+    stroke: colour(stroke, base.stroke),
+    strokeStyle: strokeStyle === 'neat' || strokeStyle === 'hand' ? strokeStyle : base.strokeStyle,
   };
 }

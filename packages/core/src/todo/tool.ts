@@ -7,6 +7,7 @@ import type { CheckStyle } from '../model';
 import type { Box } from '../model/geometry';
 import type { ToolOverlay } from '../selection/overlay';
 import type { DocumentStore } from '../store';
+import { styleFrom } from '../text/tool';
 import { addTodo, insertTodoItem, type TodoDefaults } from './commands';
 
 /** Screen px a press must travel to make a list of the dragged width instead of the default. */
@@ -99,17 +100,11 @@ export interface TodoToolOptions {
 
 /** Options from `setTool('todo', …)` merged into what new lists look like; bad values are ignored. */
 export function todoDefaults(base: TodoDefaults, o: TodoToolOptions): TodoDefaults {
-  const style = { ...base.style };
-  if (typeof o.font === 'string' && o.font) style.font = o.font;
-  if (positive(o.fontSize)) style.fontSize = o.fontSize;
-  if (typeof o.ink === 'string' && o.ink) style.color = o.ink;
-  if (positive(o.lineHeight)) style.lineHeight = o.lineHeight;
+  const { font, fontSize, ink, lineHeight } = o;
   return {
-    style,
+    style: styleFrom(base.style, { font, fontSize, color: ink, lineHeight }),
     color: typeof o.color === 'string' && o.color ? o.color : base.color,
     checkStyle:
       o.checkStyle === 'bullet' || o.checkStyle === 'box' ? o.checkStyle : base.checkStyle,
   };
 }
-
-const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;

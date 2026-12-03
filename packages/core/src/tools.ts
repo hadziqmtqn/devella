@@ -1,0 +1,203 @@
+// The editor's tools: which there are, picking one, and what the blocks they place look like.
+// `setTool(tool, options)` merges the options into that tool's defaults, which are kept for the
+// next time. Each feature merges its own options (text/tool.ts, shapes/commands.ts, table/tool.ts,
+// todo/tool.ts), ignoring values of the wrong type, so a bad option can't make a document that
+// fails to load. After placing a block, a tool goes back to `select`.
+
+import type { Translate } from './i18n';
+import type { InputController, Tool } from './input/controller';
+import type { Box } from './model/geometry';
+import type { SpatialIndex } from './render/spatial';
+import type { ToolOverlay } from './selection/overlay';
+import type { Selection } from './selection/selection';
+import { SelectTool } from './selection/tool';
+import { DEFAULT_SHAPE, type ShapeDefaults, shapeDefaults } from './shapes/commands';
+import { BOX_SHAPES, isBoxShapeKind } from './shapes/geometry';
+import type { BoxShapeKind } from './shapes/paths';
+import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
+import type { DocumentStore } from './store';
+import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
+import { columnDrag, columnUnder } from './table/gestures';
+import { TableTool, type TableToolOptions, tableDefaults } from './table/tool';
+import { DEFAULT_NOTE, DEFAULT_TEXT, type NoteDefaults, type TextDefaults } from './text/commands';
+import { editKey } from './text/editing';
+import {
+  type NoteToolOptions,
+  noteDefaults,
+  PlaceTool,
+  type TextToolOptions,
+  textDefaults,
+} from './text/tool';
+import type { Typing } from './text/typing';
+import type { Todos } from './todo/api';
+import { DEFAULT_TODO, type TodoDefaults } from './todo/commands';
+import { TodoTool, type TodoToolOptions, todoDefaults } from './todo/tool';
+
+/** The tools this build has. */
+export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | 'table' | 'todo';
+
+export interface ToolChangeEvent {
+  tool: ToolId;
+}
+
+/** The options any tool takes. */
+export type ToolOptions =
+  | TextToolOptions
+  | NoteToolOptions
+  | ShapeToolOptions
+  | TableToolOptions
+  | TodoToolOptions;
+
+const TOOLS: readonly unknown[] = ['select', 'text', 'note', 'table', 'todo'];
+
+/** Whether `tool` is one of this build's tools. */
+export function isToolId(tool: unknown): tool is ToolId {
+  return TOOLS.includes(tool) || isBoxShapeKind(tool);
+}
+
+/** What the next block each tool places looks like. */
+export class ToolDefaults {
+  text: TextDefaults = DEFAULT_TEXT;
+  note: NoteDefaults = DEFAULT_NOTE;
+  /** Rectangles, ellipses and diamonds share these. */
+  shape: ShapeDefaults = DEFAULT_SHAPE;
+  table: TableDefaults = DEFAULT_TABLE;
+  todo: TodoDefaults = DEFAULT_TODO;
+
+  /** Merges the options of `setTool(tool, options)` into `tool`'s defaults. */
+  apply(tool: ToolId, options: ToolOptions | undefined): void {
+    if (!options) return;
+    if (tool === 'todo') this.todo = todoDefaults(this.todo, options as TodoToolOptions);
+    if (tool === 'text') this.text = textDefaults(this.text, options as TextToolOptions);
+    if (tool === 'note') this.note = noteDefaults(this.note, options as NoteToolOptions);
+    if (isBoxShapeKind(tool)) this.shape = shapeDefaults(this.shape, options as ShapeToolOptions);
+    if (tool === 'table') this.table = tableDefaults(this.table, options as TableToolOptions);
+  }
+}
+
+export interface ToolboxHost {
+  readonly store: DocumentStore;
+  readonly selection: Selection;
+  readonly input: InputController;
+  readonly t: Translate;
+  /** Where typing starts in a block a tool placed, or one double-clicked. */
+  readonly typing: Typing;
+  readonly todos: Todos;
+  /** The spatial index, in step with the current document. */
+  index(): SpatialIndex;
+  /** The part of the world on screen, or null when the canvas size is not known. */
+  visibleWorld(): Box | null;
+  /** Shows what a tool is doing in the overlay. */
+  show(state: ToolOverlay): void;
+}
+
+/** The tools of one editor, registered with its input, and the one picked. */
+export class Toolbox {
+  readonly defaults: ToolDefaults = new ToolDefaults();
+  readonly #input: InputController;
+  readonly #listeners = new Set<(event: ToolChangeEvent) => void>();
+
+  constructor(host: ToolboxHost) {
+    this.#input = host.input;
+    for (const tool of this.#make(host)) host.input.register(tool);
+    host.input.setTool('select');
+  }
+
+  /** The picked tool. */
+  get tool(): ToolId {
+    return (this.#input.tool ?? 'select') as ToolId;
+  }
+
+  /** `setTool`: keeps `options` for what `tool` places next, and picks it. */
+  set(tool: ToolId, options?: ToolOptions): void {
+    if (!isToolId(tool)) throw new Error(`Unknown tool: ${String(tool)}`);
+    this.defaults.apply(tool, options);
+    this.pick(tool);
+  }
+
+  /** Picks `tool` (a key, or back to select after placing a block); listeners hear of a change. */
+  pick(tool: ToolId): void {
+    if (this.#input.tool === tool) return;
+    this.#input.setTool(tool);
+    const event = { tool };
+    for (const listener of [...this.#listeners]) listener(event);
+  }
+
+  on(listener: (event: ToolChangeEvent) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  clearListeners(): void {
+    this.#listeners.clear();
+  }
+
+  #make(host: ToolboxHost): Tool[] {
+    const { store, selection, typing, todos, index, show } = host;
+    const defaults = this.defaults;
+    const placed = () => this.pick('select');
+    // Column border drags on the one selected table.
+    const tableHost = { store, selection: () => selection.ids };
+    const tools: Tool[] = [
+      new SelectTool({
+        store,
+        selection,
+        index,
+        visibleWorld: () => host.visibleWorld(),
+        show,
+        doubleClick: (pointer, el) => typing.doubleClick(pointer, el),
+        // A selected table's column border: drag it to change the column's width.
+        press: (pointer) => columnDrag(tableHost, pointer),
+        pressCursor: (pointer) => (columnUnder(tableHost, pointer) ? 'col-resize' : null),
+        // A to-do's checkbox or "+ Add task": a press acts at once.
+        action: (pointer, el) => (el.type === 'todo' ? todos.action(el, pointer.world) : null),
+      }),
+    ];
+    for (const kind of ['text', 'note'] as const) {
+      tools.push(
+        new PlaceTool(kind, {
+          store,
+          index,
+          show,
+          text: () => defaults.text,
+          note: () => defaults.note,
+          editKey,
+          edit: (id, key) => typing.edit(id, key),
+          placed,
+        }),
+      );
+    }
+    for (const kind of BOX_SHAPES) {
+      tools.push(
+        new ShapeTool(kind, {
+          store,
+          defaults: () => defaults.shape,
+          made: (id) => {
+            selection.set([id], store.document);
+            this.pick('select');
+          },
+        }),
+      );
+    }
+    tools.push(
+      new TableTool({
+        store,
+        show,
+        defaults: () => defaults.table,
+        editKey,
+        edit: (id, key, cell) => typing.edit(id, key, cell),
+        placed,
+      }),
+      new TodoTool({
+        store,
+        show,
+        defaults: () => defaults.todo,
+        title: () => host.t('todo.title'),
+        editKey,
+        editItem: (id, index, key) => todos.edit(id, index, key),
+        placed,
+      }),
+    );
+    return tools;
+  }
+}

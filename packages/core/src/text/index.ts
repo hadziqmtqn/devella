@@ -27,3 +27,4 @@ export {
   fontFamily,
   type TextMeasurer,
 } from './measure';
+export type { NoteToolOptions, TextToolOptions } from './tool';

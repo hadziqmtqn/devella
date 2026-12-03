@@ -4,7 +4,7 @@
 
 import type { Element, TableElement } from '../model';
 import type { Frozen } from '../store';
-import type { EditTarget } from '../text/editing';
+import type { EditTarget } from '../text/edit-target';
 import { insertRow, nextCell } from './commands';
 import { CELL_PAD_X, CELL_PAD_Y, type CellRef, cellBox, cellTextWidth } from './layout';
 import { cellInk, cellPart } from './render';
