@@ -6,7 +6,8 @@ import type { TodoElement } from '../model';
 import type { Point } from '../model/geometry';
 import { elementsById } from '../selection/hit';
 import type { DocumentStore, Draft, Frozen } from '../store';
-import { type EditTarget, editKey } from '../text/editing';
+import type { EditTarget } from '../text/edit-target';
+import { editKey } from '../text/editing';
 import {
   checkAllTodoItems,
   insertTodoItem,

@@ -4,8 +4,8 @@
 
 import type { Element } from '../model';
 import type { Frozen } from '../store';
-import type { EditTarget } from '../text/editing';
-import { fitLabel } from './commands';
+import type { EditTarget } from '../text/edit-target';
+import { fitLabel, newLabel, type ShapeDefaults } from './commands';
 import { type BoxShape, isBoxShape } from './geometry';
 import { DEFAULT_LABEL_STYLE, labelLayout, labelStyle } from './label';
 
@@ -38,3 +38,18 @@ export const shapeLabelTarget: EditTarget = {
     };
   },
 };
+
+/**
+ * For a rectangle, ellipse or diamond without a label: what gives it one, in the style new labels
+ * have (`style`), with the first keystroke, so opening the edit and leaving it changes nothing.
+ * Undefined for any other block.
+ */
+export function labelOnFirstKey(
+  el: Frozen<Element>,
+  style: ShapeDefaults,
+): ((draft: Element) => void) | undefined {
+  if (!isBoxShape(el) || el.label) return undefined;
+  return (draft) => {
+    if (draft.type === 'shape' && !draft.label) draft.label = newLabel(draft, style);
+  };
+}

@@ -5,8 +5,15 @@
 
 import type { Gesture, PointerInfo, Tool } from '../input/controller';
 import type { DocumentStore } from '../store';
-import { addShape, boxFrom, resizeShape, type ShapeDefaults } from './commands';
+import { addShape, boxFrom, resizeShape, type ShapeDefaults, type ShapeStyle } from './commands';
 import type { BoxShapeKind } from './paths';
+
+/**
+ * Defaults for new rectangles, ellipses and diamonds, shared by the three tools: `stroke` (also
+ * the label's colour), `fill`, `fillStyle`, `edges`, `strokeStyle` (sloppiness), `strokeDash`,
+ * `wobble`, and the label's `font` and `fontSize`. `shapeDefaults` merges them.
+ */
+export type ShapeToolOptions = ShapeStyle;
 
 /** Screen px a press must travel to draw a shape of the dragged size instead of the default. */
 const DRAG_PX = 6;

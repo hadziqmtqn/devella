@@ -1,16 +1,6 @@
+export type { Editor, EditorChangeEvent, EditorOptions } from './api';
 export * from './color';
-export {
-  createEditor,
-  type Editor,
-  type EditorChangeEvent,
-  type EditorOptions,
-  type NoteToolOptions,
-  type ShapeToolOptions,
-  type TableToolOptions,
-  type TextToolOptions,
-  type ToolChangeEvent,
-  type ToolId,
-} from './editor';
+export { createEditor } from './editor';
 export {
   BUNDLED_FONTS,
   DEFAULT_FONT,
@@ -55,5 +45,6 @@ export * from './table';
 export type { TableCommands } from './table/api';
 export * from './text';
 export * from './todo';
+export type { ToolChangeEvent, ToolId } from './tools';
 export type { UiOptions } from './ui';
 export { renderWatermark, WATERMARK_HREF, WATERMARK_NAME } from './watermark';

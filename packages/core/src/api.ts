@@ -1,0 +1,103 @@
+// The editor's public API: what `createEditor` takes and returns, and its events. Each feature
+// declares its own commands next to their code (`PageCommands` in pages.ts, `TableCommands` in
+// table/api.ts, …) and `Editor` extends them; editor.ts makes the parts and wires them together.
+
+import type { FontSource } from './fonts';
+import type { TranslatorOptions } from './i18n';
+import type { Viewport } from './input/viewport';
+import type { Document } from './model';
+import type { PageCommands } from './pages';
+import type { ElementCommands } from './selection/api';
+import type { SelectionChangeEvent } from './selection/selection';
+import type { ShapeCommands } from './shapes/api';
+import type { BoxShapeKind } from './shapes/paths';
+import type { ShapeToolOptions } from './shapes/tool';
+import type { ChangeOrigin, Frozen } from './store';
+import type { TableCommands } from './table/api';
+import type { TableToolOptions } from './table/tool';
+import type { NoteToolOptions, TextToolOptions } from './text/tool';
+import type { TypingCommands } from './text/typing';
+import type { TodoCommands } from './todo/api';
+import type { TodoToolOptions } from './todo/tool';
+import type { ToolChangeEvent, ToolId } from './tools';
+import type { UiOptions } from './ui';
+
+/** Options for `createEditor`. */
+export interface EditorOptions {
+  /** A saved document (any schema version this build reads). Without one, an empty document. */
+  document?: unknown;
+  /** BCP 47 language tag for UI text. Default `en`. */
+  locale?: TranslatorOptions['locale'];
+  /** Translations for `locale`; keys without one fall back to English. */
+  messages?: TranslatorOptions['messages'];
+  /** Quiet time (ms) before `change` fires, so a burst of edits is saved once. Default 250. */
+  changeDelay?: number;
+  /** False hides the whole built-in UI. Default true. */
+  toolbar?: boolean;
+  /** Hides parts of the built-in UI, for example `{ zoom: false }`. */
+  ui?: UiOptions;
+  /**
+   * Fonts to add, or to use instead of a bundled font with the same name (Patrick Hand, Caveat,
+   * Gochi Hand, Kalam, Pacifico), for example `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
+   */
+  fonts?: readonly FontSource[];
+}
+
+export interface EditorChangeEvent {
+  /** Read-only: the document is frozen. Copy it (`structuredClone`) to edit it elsewhere. */
+  document: Frozen<Document>;
+  /** Origin of the last change in the burst: `user`, `api` (including `load`) or `undo`. */
+  origin: ChangeOrigin;
+}
+
+/** A mounted editor. Remove it from the page with `destroy()`. */
+export interface Editor
+  extends PageCommands,
+    ElementCommands,
+    ShapeCommands,
+    TableCommands,
+    TodoCommands,
+    TypingCommands {
+  /** Replaces the document; validates and migrates it first. Clears undo history. */
+  load(document: unknown): void;
+  /** The current document, frozen. Save it as JSON. */
+  getDocument(): Frozen<Document>;
+  undo(): boolean;
+  redo(): boolean;
+  /** Pan and zoom: `screen = world × zoom + (x, y)`. */
+  getViewport(): Frozen<Viewport>;
+  /** Pans and zooms (zoom is clamped to 10–400%). Saved with the document; not an undo step. */
+  setViewport(viewport: Viewport): void;
+  /**
+   * The selected element ids. Selection is view state: it is not saved and changing it is not an
+   * undo step. Ids that leave the document (undo, delete, load) leave the selection.
+   */
+  getSelection(): readonly string[];
+  /** Selects these elements; ids not in the document are ignored. `[]` clears the selection. */
+  setSelection(ids: Iterable<string>): void;
+  /**
+   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note` (a
+   * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
+   * circle; a click makes one of the default size), `table` (a 3 × 3 table; typing starts in its
+   * first cell) or `todo` (a to-do list; typing starts in its first item). Options set what new
+   * blocks look like and are kept for the next time. After placing a block the editor goes back
+   * to `select`.
+   */
+  setTool(tool: 'select'): void;
+  setTool(tool: 'text', options?: TextToolOptions): void;
+  setTool(tool: 'note', options?: NoteToolOptions): void;
+  setTool(tool: BoxShapeKind, options?: ShapeToolOptions): void;
+  setTool(tool: 'table', options?: TableToolOptions): void;
+  setTool(tool: 'todo', options?: TodoToolOptions): void;
+  getTool(): ToolId;
+  /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
+  on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
+  /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
+  on(type: 'viewport', listener: (viewport: Frozen<Viewport>) => void): () => void;
+  /** Fires when the selection changes, at once (not debounced). */
+  on(type: 'selectionchange', listener: (event: SelectionChangeEvent) => void): () => void;
+  /** Fires when the tool changes (`setTool`, a key, or back to select after placing a block). */
+  on(type: 'toolchange', listener: (event: ToolChangeEvent) => void): () => void;
+  /** Removes the editor. A change still waiting for `changeDelay` fires first. */
+  destroy(): void;
+}

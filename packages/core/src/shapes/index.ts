@@ -20,19 +20,20 @@ export {
   outlinePoint,
   shapeOutline,
 } from './geometry';
+export { HATCH_GAP } from './hatch';
 export { DEFAULT_LABEL_STYLE, heightForLabel, type LabelLayout, labelLayout } from './label';
+export { rectRadius } from './outline';
 export {
   type BoxShapeKind,
   dashArray,
   type FillStyle,
-  HATCH_GAP,
   type HatchPaths,
   hatchPaths,
-  rectRadius,
   SHAPE_STROKE,
   type ShapeGeometry,
   type ShapePaths,
-  seededRandom,
   shapePaths,
 } from './paths';
 export { renderShape } from './render';
+export { seededRandom } from './sketch';
+export type { ShapeToolOptions } from './tool';

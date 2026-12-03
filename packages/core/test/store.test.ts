@@ -7,6 +7,7 @@ import {
   type Element,
   validateDocument,
 } from '../src';
+import { SettledChanges } from '../src/store/settled';
 import { example, line, rect } from './fixtures';
 
 const doc = (elements: Element[] = []): Document => ({
@@ -597,5 +598,44 @@ describe('sheet order', () => {
     for (const ids of [['sh_1'], ['sh_1', 'sh_1'], ['sh_1', 'nope'], ['sh_1', 'sh_2', 'sh_3']]) {
       expect(() => store.change((d) => d.setSheetOrder(ids))).toThrow(/exactly once/);
     }
+  });
+});
+
+describe("settled changes (the editor's change event)", () => {
+  test('one event per burst, delay ms after its last change, with that origin', () => {
+    vi.useFakeTimers();
+    try {
+      const store = createDocumentStore(doc());
+      const settled = new SettledChanges(store, 100);
+      const events: { origin: string; same: boolean }[] = [];
+      settled.on((event) =>
+        events.push({ origin: event.origin, same: event.document === store.document }),
+      );
+      settled.changed('user');
+      vi.advanceTimersByTime(60);
+      settled.changed('api');
+      vi.advanceTimersByTime(60);
+      expect(events).toEqual([]);
+      vi.advanceTimersByTime(40);
+      expect(events).toEqual([{ origin: 'api', same: true }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('flush announces a waiting burst at once, and nothing when none waits', () => {
+    const store = createDocumentStore(doc());
+    const settled = new SettledChanges(store, 100);
+    const origins: string[] = [];
+    const off = settled.on((event) => origins.push(event.origin));
+    settled.flush();
+    settled.changed('undo');
+    settled.flush();
+    settled.flush();
+    expect(origins).toEqual(['undo']);
+    off();
+    settled.changed('user');
+    settled.flush();
+    expect(origins).toEqual(['undo']);
   });
 });
