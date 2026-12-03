@@ -195,9 +195,7 @@ test('Shift + Tab adds on the left; a click on a + adds on that side', async ({ 
   expect(await lines(page)).toHaveLength(1);
 });
 
-test('dragging a + joins another block, or drops a new block on empty canvas', async ({
-  page,
-}) => {
+test('dragging a + joins another block, or drops a new block on empty canvas', async ({ page }) => {
   await load(page, [rect('a', 60, 60, 'A'), rect('b', 560, 360, 'B')]);
   await click(page, 140, 110);
   // From the + on the right of A to B: a dashed preview while dragging, then a connector.

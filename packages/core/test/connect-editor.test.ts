@@ -11,6 +11,7 @@ import {
   type NoteElement,
   type ShapeElement,
 } from '../src';
+import { isLine } from '../src/model/geometry';
 import { type FakeElement, fakeContainer } from './fake-dom';
 import { rect, style, table } from './fixtures';
 
@@ -104,8 +105,11 @@ function mount(initial: Element[] = []) {
   const elements = () => editor.getDocument().elements;
   const el = (id: string) => elements().find((e) => e.id === id) as ShapeElement;
   const selected = () => el(editor.getSelection()[0] as string);
-  const lines = () => elements().filter((e) => e.type === 'shape' && e.shape === 'line');
-  const blocks = () => elements().filter((e) => !(e.type === 'shape' && e.shape === 'line'));
+  const lines = () => elements().filter(isLine);
+  // `boolean`, not an inferred predicate: isLine is true for some shapes only, so its negation
+  // must not narrow shapes away.
+  const blocks = () => elements().filter((e): boolean => !isLine(e));
+  const labels = () => blocks().map((e) => (e.type === 'shape' ? e.label?.text : undefined));
   // The editor draws on a timer when there is no window.
   const frame = () => vi.advanceTimersByTime(20);
   const overlay = () => svg.find('data-layer', 'overlay')[0] as FakeElement;
@@ -124,6 +128,7 @@ function mount(initial: Element[] = []) {
     el,
     selected,
     lines,
+    labels,
     blocks,
     frame,
     overlay,
@@ -152,7 +157,7 @@ describe('Tab and Shift + Tab', () => {
   });
 
   test('a mind map by typing: each Tab ends the label and goes on in a new block', () => {
-    const { editor, key, type, areaKey, selected, blocks, lines, el } = mount([
+    const { editor, key, type, areaKey, selected, blocks, lines, labels, el } = mount([
       labelled('a', 0, 0, ''),
     ]);
     editor.setSelection(['a']);
@@ -166,11 +171,7 @@ describe('Tab and Shift + Tab', () => {
     type('Leaf');
     areaKey('Escape');
 
-    expect(blocks().map((e) => (e as ShapeElement).label?.text)).toEqual([
-      'Root',
-      'Branch',
-      'Leaf',
-    ]);
+    expect(labels()).toEqual(['Root', 'Branch', 'Leaf']);
     expect([el(b).x, el(c).x]).toEqual([210, 420]);
     expect(lines().map((l) => [l.startBinding?.elementId, l.endBinding?.elementId])).toEqual([
       ['a', b],
@@ -356,7 +357,7 @@ describe('+ buttons', () => {
 
 describe('deleting connected blocks', () => {
   test('deleting the middle block deletes both its connectors; one undo restores them', () => {
-    const { editor, key, areaKey, type, blocks, lines } = mount([labelled('a', 0, 0, 'A')]);
+    const { editor, key, areaKey, type, blocks, lines, labels } = mount([labelled('a', 0, 0, 'A')]);
     editor.setSelection(['a']);
     key('Tab');
     type('B');
@@ -368,7 +369,7 @@ describe('deleting connected blocks', () => {
 
     editor.setSelection([middle.id]);
     key('Delete');
-    expect(blocks().map((b) => (b as ShapeElement).label?.text)).toEqual(['A', 'C']);
+    expect(labels()).toEqual(['A', 'C']);
     expect(lines()).toHaveLength(0);
     editor.undo();
     expect(blocks()).toHaveLength(3);
