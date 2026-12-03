@@ -5,7 +5,7 @@
 // (contenteditable) comes in M3. Each kind of block says how its text is read, placed and stored
 // (an `EditTarget`, see edit-target.ts and targets.ts); a target can also move the edit within its
 // block: on Tab (a table's next cell), or on keys and line breaks it takes itself (a to-do list's
-// next item).
+// next item). Other blocks leave Tab to the host (a shape or note adds a connected block).
 
 import { AS_CHOSEN, DARK_CANVAS, type Palette } from '../color';
 import type { Translate } from '../i18n';
@@ -32,6 +32,11 @@ export interface TextEditingHost {
   setEditing(id: string | null, part?: string): void;
   /** The edit of `id` ended; `kept` is false when an empty text box was removed. */
   ended(id: string, kept: boolean): void;
+  /**
+   * Tab (Shift + Tab: `back`) while typing in block `id`, when the block has no next part to go
+   * to: true when the host took it (a connected block, see connect/api.ts).
+   */
+  tab?(id: string, back: boolean): boolean;
 }
 
 interface Session {
@@ -365,10 +370,17 @@ export class TextEditing {
         return;
       }
     }
-    if (event.key === 'Tab' && !modified && this.#session?.target.next) {
-      event.preventDefault();
-      this.#move(event.shiftKey);
-      return;
+    if (event.key === 'Tab' && !modified && session) {
+      // Within the block (a table's next cell), or else whatever the host does with it.
+      if (session.target.next) {
+        event.preventDefault();
+        this.#move(event.shiftKey);
+        return;
+      }
+      if (this.#host.tab?.(session.id, event.shiftKey)) {
+        event.preventDefault();
+        return;
+      }
     }
     if (event.key === 'Escape' || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
       event.preventDefault();

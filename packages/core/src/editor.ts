@@ -3,6 +3,7 @@
 // does lives in that part's own module.
 
 import type { Editor, EditorChangeEvent, EditorOptions } from './api';
+import { Connector } from './connect/api';
 import { onFontsLoaded, registerFonts } from './fonts';
 import { createTranslator } from './i18n';
 import { InputController } from './input/controller';
@@ -134,6 +135,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ended: (id, kept) => {
       if (kept) selection.set([id], store.document);
     },
+    // Tab in a shape's or note's label: typing goes on in a new connected block.
+    tab: (id, back) => connector.typingTab(id, back),
   });
   const todos = new Todos({
     store,
@@ -152,6 +155,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     shape: () => tools.defaults.shape,
     line: () => tools.defaults.line,
   });
+  const connector = new Connector({
+    store,
+    selection,
+    commit: () => editing.commit(),
+    edit: (id, key) => typing.edit(id, key),
+  });
 
   const tools = new Toolbox({
     store,
@@ -160,6 +169,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     t,
     typing,
     todos,
+    connector,
     index,
     visibleWorld: () => size && visibleWorld(store.document.viewport, size.width, size.height),
     show,
@@ -179,6 +189,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     tool: () => tools.tool,
     setTool: (tool) => tools.pick(tool),
     editSelection: () => selection.size === 1 && typing.edit(selection.ids[0] as string),
+    connect: (back) => connector.tab(back),
   });
 
   // Text is measured with the fonts available; when one finishes loading, measure it all again.
@@ -212,6 +223,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         tools.defaults.shape = shapeDefaults(tools.defaults.shape, style);
       },
     }),
+    ...connector.commands,
     ...createLineCommands({
       store,
       selection: () => selection.ids,

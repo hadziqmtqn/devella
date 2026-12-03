@@ -4,12 +4,15 @@
 // todo/tool.ts), ignoring values of the wrong type, so a bad option can't make a document that
 // fails to load. After placing a block, a tool goes back to `select`.
 
+import type { Connector } from './connect/api';
+import { connectCursor, connectPress } from './connect/gesture';
+import type { ConnectSide } from './connect/placement';
 import type { Translate } from './i18n';
 import type { InputController, Tool } from './input/controller';
 import { DEFAULT_LINE, type LineDefaults, type LineKind, lineDefaults } from './lines/commands';
 import { lineHandleDrag } from './lines/gestures';
 import { LineTool, type LineToolOptions } from './lines/tool';
-import type { Box } from './model/geometry';
+import type { Box, Point } from './model/geometry';
 import type { SpatialIndex } from './render/spatial';
 import type { ToolOverlay } from './selection/overlay';
 import type { Selection } from './selection/selection';
@@ -93,6 +96,8 @@ export interface ToolboxHost {
   /** Where typing starts in a block a tool placed, or one double-clicked. */
   readonly typing: Typing;
   readonly todos: Todos;
+  /** Adds connected blocks: a selected shape's or note's + buttons. */
+  readonly connector: Connector;
   /** The spatial index, in step with the current document. */
   index(): SpatialIndex;
   /** The part of the world on screen, or null when the canvas size is not known. */
@@ -143,11 +148,19 @@ export class Toolbox {
   }
 
   #make(host: ToolboxHost): Tool[] {
-    const { store, selection, typing, todos, index, show } = host;
+    const { store, selection, typing, todos, connector, index, show } = host;
     const defaults = this.defaults;
     const placed = () => this.pick('select');
     // Column border drags on the one selected table.
     const tableHost = { store, selection: () => selection.ids };
+    const connectHost = {
+      store,
+      selection: () => selection.ids,
+      index,
+      show,
+      add: (id: string, side: ConnectSide, at?: Point) => connector.add(id, side, at),
+      join: (id: string, to: string) => connector.join(id, to),
+    };
     const tools: Tool[] = [
       new SelectTool({
         store,
@@ -156,9 +169,12 @@ export class Toolbox {
         visibleWorld: () => host.visibleWorld(),
         show,
         doubleClick: (pointer, el) => typing.doubleClick(pointer, el),
-        // A selected table's column border: drag it to change the column's width.
-        press: (pointer) => columnDrag(tableHost, pointer),
-        pressCursor: (pointer) => (columnUnder(tableHost, pointer) ? 'col-resize' : null),
+        // A selected shape's or note's + button: a click or drag adds a connected block. A
+        // selected table's column border: drag it to change the column's width.
+        press: (pointer) => connectPress(connectHost, pointer) ?? columnDrag(tableHost, pointer),
+        pressCursor: (pointer) =>
+          connectCursor(connectHost, pointer) ??
+          (columnUnder(tableHost, pointer) ? 'col-resize' : null),
         // A to-do's checkbox or "+ Add task": a press acts at once.
         action: (pointer, el) => (el.type === 'todo' ? todos.action(el, pointer.world) : null),
         // A line's ends attach to the block they are dropped on; its bend handle bends it.

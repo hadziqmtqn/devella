@@ -1,5 +1,6 @@
 export type { Editor, EditorChangeEvent, EditorOptions } from './api';
 export * from './color';
+export * from './connect';
 export { createEditor } from './editor';
 export {
   BUNDLED_FONTS,
