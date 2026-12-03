@@ -248,7 +248,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       view.update(doc);
       watermark.update(doc);
       editing.position();
+    } else {
+      view.fill();
     }
+    // A pan step puts its off-screen elements in over a few frames, not all in one.
+    if (view.filling) cancelDraw = schedule(draw);
     overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
     const { viewport } = doc;
     const { x, y, zoom } = shownViewport;
