@@ -8,8 +8,9 @@ import type { Translate } from '../../i18n';
 import type { Viewport } from '../../input/viewport';
 import type { Element } from '../../model';
 import type { Frozen } from '../../store';
+import { menuKey } from './keys';
 import { isItem, type MenuContext, type MenuEntry } from './model';
-import { first, last, step, typeahead } from './navigation';
+import { first } from './navigation';
 import { placeMenu, placeSubmenu, type Rect } from './placement';
 import type { MenuRegistry } from './registry';
 import { renderMenu } from './render';
@@ -269,50 +270,15 @@ export class ContextMenu {
     event.stopPropagation();
     const depth = this.#levels.indexOf(level);
     if (depth < 0) return;
-    const { entries, active } = level;
-    const entry = entries[active];
-    let handled = true;
-    switch (event.key) {
-      case 'ArrowDown':
-        this.#activate(level, step(entries, active, 1), true);
-        break;
-      case 'ArrowUp':
-        this.#activate(level, active < 0 ? last(entries) : step(entries, active, -1), true);
-        break;
-      case 'Home':
-      case 'PageUp':
-        this.#activate(level, first(entries), true);
-        break;
-      case 'End':
-      case 'PageDown':
-        this.#activate(level, last(entries), true);
-        break;
-      case 'ArrowRight':
-        if (isItem(entry) && entry.submenu && !entry.disabled) this.#openSub(level, active, true);
-        break;
-      case 'ArrowLeft':
-        if (depth > 0) this.#back(depth);
-        break;
-      case 'Escape':
-        if (depth > 0) this.#back(depth);
-        else this.close(true);
-        break;
-      case 'Enter':
-      case ' ':
-        if (active >= 0) this.#choose(level, active, true);
-        break;
-      case 'Tab':
-        this.close(true);
-        break;
-      default:
-        handled = false;
-        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-          const found = typeahead(entries, active, event.key);
-          if (found >= 0) this.#activate(level, found, true);
-          handled = true;
-        }
-    }
-    if (handled) event.preventDefault();
+    const action = menuKey(event, level.entries, level.active, depth);
+    // Keys the menu does not use do nothing, but space and letters do not scroll the page.
+    if (event.key.length === 1 || action) event.preventDefault();
+    if (!action) return;
+    if (action.type === 'move') this.#activate(level, action.index, true);
+    else if (action.type === 'open') this.#openSub(level, level.active, true);
+    else if (action.type === 'back') this.#back(depth);
+    else if (action.type === 'choose') this.#choose(level, level.active, true);
+    else this.close(true);
   }
 
   // Closes the submenu at `depth` and goes back to the item that opened it.

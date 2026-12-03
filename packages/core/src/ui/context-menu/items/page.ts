@@ -1,6 +1,6 @@
 // An empty spot on a page: Insert here; Select all on this page; Paper (template and colour);
-// Duplicate page, Move page, Rename; Delete page, in red at the bottom. Paste here comes with the
-// clipboard (#27), paper texture with #33, Export this page with export (#31).
+// Duplicate page, Move page, Rename; Delete page, in red at the bottom. Paste here comes with #76,
+// paper texture and the notebook templates with #79, Export this page with #78.
 
 import type { CanvasTemplate } from '../../../model';
 import { PAPER_COLORS, pageOrder } from '../../../pages';

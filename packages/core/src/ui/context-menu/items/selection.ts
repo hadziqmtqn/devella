@@ -1,5 +1,6 @@
 // What every selection menu has, from the spec: Duplicate; Copy to and Move to another page or
-// the canvas; Arrange; Lock position; Delete, in red at the bottom.
+// the canvas; Arrange; Lock position; Delete, in red at the bottom. Clipboard, Style, Align and
+// Group come with #76, Save as sticker with #75, Export with #78.
 
 import { pageOrder } from '../../../pages';
 import type { ArrangeOrder } from '../../../selection/arrange';
@@ -13,7 +14,7 @@ export const selectionSections: readonly MenuSection[] = [
     id: 'duplicate',
     target: 'selection',
     band: BANDS.selection.edit,
-    // After cut, copy and paste (#27).
+    // After cut, copy and paste (#76); Save as sticker (#75) follows it.
     order: 40,
     items: ({ editor, t, event }) => [
       {

@@ -1,5 +1,5 @@
 // Text boxes and sticky notes: Edit text, and Convert to a text box, sticky note or to-do list.
-// List, Format and Highlighter come with rich text (#20) and the highlighter (#21).
+// List, Format and Highlight come with #77 (after rich text, #20, and its shortcuts, #21).
 
 import type { Element } from '../../../model';
 import type { Frozen } from '../../../store';

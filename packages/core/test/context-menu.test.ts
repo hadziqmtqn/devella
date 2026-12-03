@@ -16,6 +16,7 @@ import {
   type TodoElement,
 } from '../src';
 import { addBuiltInSections } from '../src/ui/context-menu/items';
+import { menuKey } from '../src/ui/context-menu/keys';
 import {
   isItem,
   type MenuContext,
@@ -490,5 +491,52 @@ describe('navigation', () => {
     expect(typeahead(entries, -1, 'd')).toBe(4);
     expect(typeahead(entries, 0, 'b')).toBe(-1);
     expect(typeahead(entries, 4, 'A')).toBe(0);
+  });
+});
+
+describe('menuKey', () => {
+  const entries: MenuEntry[] = [
+    { id: 'a', label: 'Alpha', submenu: [{ id: 'x', label: 'X' }] },
+    { id: 'b', label: 'Beta' },
+    { id: 'c', label: 'Gamma', disabled: true, submenu: [] },
+  ];
+  const k = (
+    key: string,
+    mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {},
+  ) => ({
+    key,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    ...mods,
+  });
+
+  test('arrows, Home and End move; from nothing, up goes to the last item', () => {
+    expect(menuKey(k('ArrowDown'), entries, -1, 0)).toEqual({ type: 'move', index: 0 });
+    expect(menuKey(k('ArrowDown'), entries, 1, 0)).toEqual({ type: 'move', index: 0 });
+    expect(menuKey(k('ArrowUp'), entries, -1, 0)).toEqual({ type: 'move', index: 1 });
+    expect(menuKey(k('End'), entries, 0, 0)).toEqual({ type: 'move', index: 1 });
+    expect(menuKey(k('Home'), entries, 1, 0)).toEqual({ type: 'move', index: 0 });
+  });
+
+  test('Right opens an enabled submenu; Left and Esc go back from one', () => {
+    expect(menuKey(k('ArrowRight'), entries, 0, 0)).toEqual({ type: 'open' });
+    expect(menuKey(k('ArrowRight'), entries, 1, 0)).toBeNull();
+    expect(menuKey(k('ArrowRight'), entries, 2, 0)).toBeNull();
+    expect(menuKey(k('ArrowLeft'), entries, 0, 1)).toEqual({ type: 'back' });
+    expect(menuKey(k('ArrowLeft'), entries, 0, 0)).toBeNull();
+    expect(menuKey(k('Escape'), entries, 0, 1)).toEqual({ type: 'back' });
+    expect(menuKey(k('Escape'), entries, 0, 0)).toEqual({ type: 'close' });
+    expect(menuKey(k('Tab'), entries, 0, 1)).toEqual({ type: 'close' });
+  });
+
+  test('Enter and Space choose the highlighted item; letters jump; shortcuts do nothing', () => {
+    expect(menuKey(k('Enter'), entries, 1, 0)).toEqual({ type: 'choose' });
+    expect(menuKey(k(' '), entries, 1, 0)).toEqual({ type: 'choose' });
+    expect(menuKey(k('Enter'), entries, -1, 0)).toBeNull();
+    expect(menuKey(k('b'), entries, -1, 0)).toEqual({ type: 'move', index: 1 });
+    expect(menuKey(k('g'), entries, -1, 0)).toBeNull();
+    expect(menuKey(k('b', { metaKey: true }), entries, -1, 0)).toBeNull();
+    expect(menuKey(k('F5'), entries, 0, 0)).toBeNull();
   });
 });
