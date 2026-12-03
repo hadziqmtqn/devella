@@ -2,6 +2,7 @@ import type { Document, Element, ElementType, Sheet } from '../model';
 import { centerOf, isLine, localBox, rotationOf } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
+import { renderTable } from '../table/render';
 import { paperLines } from './paper';
 import { h, num, type SvgNode } from './svg';
 import { INK, inkOn, inkStyle, renderNote, renderText } from './text';
@@ -20,6 +21,7 @@ type Renderer<T extends Element> = (element: Frozen<T>, ctx: RenderContext) => S
 export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, { type: K }>> } = {
   text: renderText,
   note: renderNote,
+  table: renderTable,
 };
 
 /**

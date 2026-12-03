@@ -31,12 +31,49 @@ function inputsOf(
   elements: Map<string, Frozen<Element>>,
 ): unknown[] {
   const inputs: unknown[] = [el, el.parentId === null ? null : sheets.get(el.parentId)];
-  if (el.type === 'text' || el.type === 'note') inputs.push(textLayoutGeneration());
+  if (el.type === 'text' || el.type === 'note' || el.type === 'table') {
+    inputs.push(textLayoutGeneration());
+  }
   if (el.type === 'shape') {
     if (el.startBinding) inputs.push(elements.get(el.startBinding.elementId));
     if (el.endBinding) inputs.push(elements.get(el.endBinding.elementId));
   }
   return inputs;
+}
+
+// Marks an element's node as being typed in (`part`: '' for all its text, or one part's id), or
+// clears the mark (null). A part is hidden with `visibility`; the stylesheet hides whole text.
+function markEditing(node: SVGElement, part: string | null): void {
+  for (const hidden of partsOf(node, (el) => el.getAttribute('data-editing-part') !== null)) {
+    hidden.removeAttribute('data-editing-part');
+    hidden.removeAttribute('visibility');
+  }
+  if (part === null) {
+    node.removeAttribute('data-editing');
+    return;
+  }
+  node.setAttribute('data-editing', part);
+  if (part === '') return;
+  for (const target of partsOf(node, (el) => el.getAttribute('data-part') === part)) {
+    target.setAttribute('data-editing-part', '');
+    target.setAttribute('visibility', 'hidden');
+  }
+}
+
+// The descendants of `node` that `test` picks (no selector engine, so it runs on any DOM).
+function partsOf(
+  node: globalThis.Element,
+  test: (el: globalThis.Element) => boolean,
+): globalThis.Element[] {
+  const found: globalThis.Element[] = [];
+  const walk = (el: globalThis.Element) => {
+    for (const child of Array.from(el.children ?? [])) {
+      if (test(child)) found.push(child);
+      walk(child);
+    }
+  };
+  walk(node);
+  return found;
 }
 
 const same = (a: readonly unknown[], b: readonly unknown[]) =>
@@ -106,6 +143,7 @@ export class SceneView {
   #area: Box | null = null;
   #origins: ReadonlyMap<string, SheetOrigin> = new Map();
   #editing: string | null = null;
+  #editingPart: string | null = null;
   #looseInk: string | undefined;
 
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
@@ -164,14 +202,17 @@ export class SceneView {
 
   /**
    * The block being typed in: its own text is hidden (the editor's textarea shows it), its card
-   * or background stays. Null when nothing is.
+   * or background stays. Null when nothing is. With `part` (a table cell), only the node marked
+   * `data-part="<part>"` is hidden.
    */
-  setEditing(id: string | null): void {
-    if (id === this.#editing) return;
+  setEditing(id: string | null, part: string | null = null): void {
+    if (id === this.#editing && part === this.#editingPart) return;
     const before = this.#editing === null ? undefined : this.#elements.get(this.#editing);
-    before?.node.removeAttribute('data-editing');
+    if (before) markEditing(before.node, null);
     this.#editing = id;
-    if (id !== null) this.#elements.get(id)?.node.setAttribute('data-editing', '');
+    this.#editingPart = id === null ? null : part;
+    const now = id === null ? undefined : this.#elements.get(id);
+    if (now) markEditing(now.node, this.#editingPart);
   }
 
   /** Text was measured again (fonts loaded): the next `update` re-indexes and redraws text. */
@@ -289,7 +330,7 @@ export class SceneView {
     const drawn = this.#elements.get(el.id);
     if (drawn && same(drawn.inputs, inputs)) return drawn.node;
     const node = toDom(renderElement(el, this.#ctx), this.#doc);
-    if (el.id === this.#editing) node.setAttribute('data-editing', '');
+    if (el.id === this.#editing) markEditing(node, this.#editingPart);
     drawn?.node.replaceWith(node);
     this.#elements.set(el.id, { inputs, node, data: null });
     return node;
