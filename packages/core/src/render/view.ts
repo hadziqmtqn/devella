@@ -8,6 +8,7 @@ import { textLayoutGeneration } from '../text/layout';
 import { Desk } from './desk';
 import { LooseLayer } from './loose';
 import { markEditing } from './marks';
+import { PanLayer } from './pan-layer';
 import {
   type RenderContext,
   renderElement,
@@ -137,8 +138,11 @@ export class SceneView {
   #editingPart: string | null = null;
   // The loose layer's ink and palette, following the canvas colour or the theme.
   readonly #loose: LooseLayer;
+  // DIAGNOSTIC (#65 prototype): the compositor layer, on when `globalThis.__devellaPan` is true.
+  readonly #layer: PanLayer | null;
+  #painted: Frozen<Document['viewport']> | null = null;
 
-  constructor(svg: SVGSVGElement, ctx: RenderContext) {
+  constructor(svg: SVGSVGElement, ctx: RenderContext, settled: () => void = () => {}) {
     this.#doc = svg.ownerDocument;
     this.#ctx = ctx;
     this.#desk = new Desk(svg, ctx);
@@ -154,7 +158,9 @@ export class SceneView {
       ]),
       this.#doc,
     ) as SVGGElement;
-    svg.appendChild(this.world);
+    const mode = (globalThis as { __devellaPan?: string }).__devellaPan;
+    this.#layer = mode === 'layer' || mode === '3d' ? new PanLayer(svg, settled, mode) : null;
+    (this.#layer?.node ?? svg).appendChild(this.world);
     const [sheets, loose, , overlay] = Array.from(this.world.childNodes) as SVGElement[];
     this.#sheetLayer = sheets as SVGElement;
     this.#looseLayer = loose as SVGElement;
@@ -163,9 +169,14 @@ export class SceneView {
     this.#loose = new LooseLayer(svg, this.#looseLayer, () => this.#draw(Infinity));
   }
 
-  setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {
-    this.world.setAttribute('transform', `translate(${num(x)} ${num(y)}) scale(${zoom})`);
-    this.#desk.setViewport({ x, y, zoom });
+  setViewport(viewport: Frozen<Document['viewport']>): void {
+    const painted = this.#layer && this.#size ? this.#layer.show(viewport) : viewport;
+    if (painted !== this.#painted) {
+      this.#painted = painted;
+      const { x, y, zoom } = painted;
+      this.world.setAttribute('transform', `translate(${num(x)} ${num(y)}) scale(${zoom})`);
+    }
+    this.#desk.setViewport(viewport);
   }
 
   /** The canvas size in CSS px; the next `update` uses it. Null turns culling off. */
@@ -234,6 +245,7 @@ export class SceneView {
     this.#loose.destroy();
     this.#desk.destroy();
     this.world.remove();
+    this.#layer?.destroy();
     this.#sheets.clear();
     this.#elements.clear();
     this.#drawn = null;

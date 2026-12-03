@@ -48,15 +48,19 @@ const vars = (set: (typeof DESK_THEME)['light' | 'dark']) =>
  * theme's desk colour too, so code that reads the colour behind the canvas (the watermark's ink)
  * sees what the desk shows.
  */
+// The scene's layer (render/pan-layer.ts) follows the canvas, so it gets the same variables.
+const themed = (state: string) => `.devella-canvas${state},.devella-canvas${state}~.devella-scene`;
+
 export const DESK_STYLE: string =
-  `.devella-canvas{${vars(DESK_THEME.light)};background-color:var(--devella-desk)}` +
+  `${themed('')}{${vars(DESK_THEME.light)}}` +
+  '.devella-canvas{background-color:var(--devella-desk)}' +
   // The canvas takes focus on a press so its keys (Delete, arrows…) stay with this editor. No
   // ring: browsers count that focus as keyboard focus, as the press's default is prevented.
   '.devella-canvas:focus{outline:none}' +
   // A block being typed in shows its text in the editor's textarea instead.
   '[data-editing] [data-text]{visibility:hidden}' +
-  `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +
-  `.devella-canvas[data-theme=dark]{${vars(DESK_THEME.dark)}}`;
+  `@media (prefers-color-scheme:dark){${themed(':not([data-theme=light])')}{${vars(DESK_THEME.dark)}}}` +
+  `${themed('[data-theme=dark]')}{${vars(DESK_THEME.dark)}}`;
 
 interface Ink {
   fill: SvgAttrs;

@@ -53,11 +53,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const svg = mountCanvas(container, t('canvas.label'));
 
   editors += 1;
-  const view = new SceneView(svg, {
-    idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`,
-    t,
-    interactive: true,
-  });
+  const view = new SceneView(
+    svg,
+    { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`, t, interactive: true },
+    // A pan or zoom stopped: the scene is drawn again for the viewport it stopped at.
+    () => frames.request(true),
+  );
   let size = canvasSize(svg);
   view.setSize(size);
   view.update(store.document);
