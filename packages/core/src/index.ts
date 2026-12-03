@@ -3,6 +3,10 @@ export {
   type Editor,
   type EditorChangeEvent,
   type EditorOptions,
+  type NoteToolOptions,
+  type TextToolOptions,
+  type ToolChangeEvent,
+  type ToolId,
 } from './editor';
 export {
   createTranslator,
@@ -36,6 +40,7 @@ export {
 export * from './render';
 export type { SelectionChangeEvent } from './selection/selection';
 export * from './store';
+export * from './text';
 export type { UiOptions } from './ui';
 export {
   renderWatermark,

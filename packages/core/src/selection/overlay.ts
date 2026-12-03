@@ -22,6 +22,8 @@ export interface ToolOverlay {
   mode?: 'move' | 'resize' | 'rotate' | 'marquee';
   /** The selection box being dragged, in world coordinates. */
   marquee?: Box;
+  /** The box a text or note tool drag will make, in world coordinates. */
+  place?: Box;
   guides?: readonly Guide[];
   /** The element being resized or turned: its size or angle is shown under it. */
   target?: string;
@@ -114,6 +116,23 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
         fill: SELECT_SOFT,
         stroke: SELECT,
         'stroke-width': num(1.25 / z),
+      }),
+    );
+  }
+
+  if (tool.place) {
+    const p = tool.place;
+    out.push(
+      h('rect', {
+        'data-place': '',
+        x: p.x,
+        y: p.y,
+        width: p.width,
+        height: p.height,
+        fill: 'none',
+        stroke: SELECT,
+        'stroke-width': num(1.25 / z),
+        'stroke-dasharray': `${num(5 / z)} ${num(4 / z)}`,
       }),
     );
   }
@@ -234,7 +253,7 @@ export class OverlayView {
     }
     // Nothing to show, before and after: no DOM work (a pan or zoom with no selection).
     const empty = (i: OverlayInput) =>
-      i.ids.length === 0 && !i.tool.marquee && !i.tool.guides?.length;
+      i.ids.length === 0 && !i.tool.marquee && !i.tool.place && !i.tool.guides?.length;
     this.#last = input;
     if (last && empty(last) && empty(input)) return;
     const layer = this.#layer;

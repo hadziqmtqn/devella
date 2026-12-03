@@ -2,9 +2,9 @@
 // sheet it was dropped on. Each works on a Draft, so it runs inside one store change (one undo
 // step) and without a DOM.
 
-import type { Element } from '../model';
+import type { Document, Element, Sheet } from '../model';
 import { newId } from '../model';
-import { centerOf, contains, isLine, worldBox } from '../model/geometry';
+import { centerOf, contains, isLine, type Point, worldBox } from '../model/geometry';
 import { pageOrder, sheetOrigins } from '../pages';
 import type { Draft, Frozen } from '../store';
 
@@ -67,21 +67,11 @@ export function moveElements(
 export function reparent(draft: Draft, ids: Iterable<string>): void {
   const doc = draft.document;
   const origins = sheetOrigins(doc);
-  // Later sheets are drawn over earlier ones; in notebook layout pages do not overlap.
-  const sheets = doc.layout.mode === 'notebook' ? pageOrder(doc) : doc.sheets;
   for (const id of ids) {
     const el = draft.element(id);
     if (!el) continue;
     const from = el.parentId === null ? undefined : origins.get(el.parentId);
-    const c = centerOf(worldBox(el, from));
-    let to: string | null = null;
-    for (const sheet of [...sheets].reverse()) {
-      const at = origins.get(sheet.id) ?? sheet;
-      if (contains({ ...at, width: sheet.width, height: sheet.height }, c.x, c.y)) {
-        to = sheet.id;
-        break;
-      }
-    }
+    const to = sheetAt(doc, centerOf(worldBox(el, from)))?.id ?? null;
     const current = from === undefined ? null : el.parentId;
     if (to === current) continue;
     const next = to === null ? undefined : origins.get(to);
@@ -95,7 +85,21 @@ export function reparent(draft: Draft, ids: Iterable<string>): void {
   }
 }
 
-function maxZ(elements: readonly Frozen<Element>[], parentId: string | null): number {
+/** The topmost sheet under world point `p`, as drawn; undefined over the bare canvas. */
+export function sheetAt(doc: Frozen<Document>, p: Point): Frozen<Sheet> | undefined {
+  const origins = sheetOrigins(doc);
+  // Later sheets are drawn over earlier ones; in notebook layout pages do not overlap.
+  const sheets = doc.layout.mode === 'notebook' ? pageOrder(doc) : doc.sheets;
+  for (let i = sheets.length - 1; i >= 0; i--) {
+    const sheet = sheets[i] as Frozen<Sheet>;
+    const at = origins.get(sheet.id) ?? sheet;
+    if (contains({ ...at, width: sheet.width, height: sheet.height }, p.x, p.y)) return sheet;
+  }
+  return undefined;
+}
+
+/** The highest `z` among the elements in `parentId` (a sheet, or null for the canvas); 0 if none. */
+export function maxZ(elements: readonly Frozen<Element>[], parentId: string | null): number {
   let z = 0;
   for (const el of elements) if (el.parentId === parentId) z = Math.max(z, el.z);
   return z;

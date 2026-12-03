@@ -1,0 +1,131 @@
+// Text boxes and sticky notes as SVG: lines broken by core (text/layout.ts), each a <tspan>, so
+// the editor and an SVG export look the same. Plain text for now; formatting comes in M3.
+
+import type { NoteElement, TextElement, TextStyle } from '../model';
+import { type Box, centerOf, rotationOf } from '../model/geometry';
+import type { Frozen } from '../store';
+import { blockLayout, noteBox, textBox } from '../text/blocks';
+import type { TextLayout } from '../text/layout';
+import { fontFamily } from '../text/measure';
+import { luminance } from './desk';
+import { h, num, type SvgNode } from './svg';
+
+/** Ink for `color: 'auto'`: dark on paper and light canvases, light on dark ones. */
+export const INK: Readonly<{ dark: string; light: string }> = Object.freeze({
+  dark: '#2b2840',
+  light: '#ecebf3',
+});
+
+/** The automatic ink on a surface of `color` (paper or canvas): light when it is dark. */
+export function inkOn(color: string | null | undefined): string {
+  return (luminance(color ?? '') ?? 1) < 0.2 ? INK.light : INK.dark;
+}
+
+/**
+ * `auto` ink comes from `--devella-ink`, which each sheet sets from its paper and the canvas from
+ * its colour or the theme, so a block keeps its drawing when it moves to another surface.
+ */
+const AUTO_FILL = `fill:var(--devella-ink,${INK.dark})`;
+
+/** A `style` attribute that sets the automatic ink for everything inside. */
+export function inkStyle(color: string): string {
+  return `--devella-ink:${color}`;
+}
+
+function textNode(layout: TextLayout, style: Frozen<TextStyle>, box: Box): SvgNode {
+  const anchor = style.align === 'center' ? 'middle' : style.align === 'right' ? 'end' : undefined;
+  const x =
+    style.align === 'center'
+      ? box.x + box.width / 2
+      : style.align === 'right'
+        ? box.x + box.width
+        : box.x;
+  const auto = style.color === 'auto';
+  return h(
+    'text',
+    {
+      'data-text': '',
+      'font-family': fontFamily(style.font),
+      'font-size': style.fontSize,
+      'text-anchor': anchor,
+      fill: auto ? undefined : style.color,
+      // Spaces are kept as typed, as the lines were measured.
+      style: auto ? `white-space:pre;${AUTO_FILL}` : 'white-space:pre',
+    },
+    layout.lines.map((line, i) =>
+      h('tspan', { x, y: box.y + layout.baseline + i * layout.lineHeight }, [line.text]),
+    ),
+  );
+}
+
+// Turns a block's drawing around the centre of its box.
+function turned(el: Frozen<TextElement> | Frozen<NoteElement>, box: Box, nodes: SvgNode[]) {
+  const rotation = rotationOf(el);
+  const c = centerOf(box);
+  const transform = rotation ? `rotate(${num(rotation)} ${num(c.x)} ${num(c.y)})` : undefined;
+  return h('g', { transform }, nodes);
+}
+
+/** A text box: its lines, wrapped at its width unless it follows its text. */
+export function renderText(el: Frozen<TextElement>): SvgNode {
+  const box = textBox(el);
+  return turned(el, box, [textNode(blockLayout(el), el.style, box)]);
+}
+
+/** A sticky note: a pastel card, tape or a pin at the top, and its text inside the padding. */
+export function renderNote(el: Frozen<NoteElement>): SvgNode {
+  const box = noteBox(el);
+  const cx = box.x + box.width / 2;
+  const pad = el.padding;
+  // Notes are light, so automatic ink is always dark on them.
+  const style = el.style.color === 'auto' ? { ...el.style, color: INK.dark } : el.style;
+  const inner = { x: box.x + pad, y: box.y + pad, width: Math.max(10, box.width - 2 * pad) };
+  return turned(el, box, [
+    h('rect', {
+      'data-note': '',
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      rx: 6,
+      fill: el.color,
+      stroke: 'rgba(43, 40, 64, 0.1)',
+      'stroke-width': 1,
+    }),
+    el.pinned ? pin(cx, box.y + 9) : tape(cx, box.y),
+    textNode(blockLayout(el), style, { ...inner, height: box.height - 2 * pad }),
+  ]);
+}
+
+// A strip of tape across the top edge, slightly turned.
+function tape(cx: number, top: number): SvgNode {
+  return h('rect', {
+    'data-tape': '',
+    x: cx - 26,
+    y: top - 8,
+    width: 52,
+    height: 17,
+    rx: 2,
+    fill: '#ffffff',
+    'fill-opacity': 0.6,
+    transform: `rotate(-4 ${num(cx)} ${num(top)})`,
+  });
+}
+
+// A red push pin with a soft shadow and a highlight.
+function pin(cx: number, cy: number): SvgNode {
+  return h('g', { 'data-pin': '' }, [
+    h('ellipse', { cx: cx + 3, cy: cy + 5, rx: 8, ry: 4, fill: '#000000', 'fill-opacity': 0.16 }),
+    h('circle', { cx, cy, r: 8.5, fill: '#e5484d' }),
+    h('circle', {
+      cx,
+      cy,
+      r: 8.5,
+      fill: 'none',
+      stroke: '#000000',
+      'stroke-opacity': 0.18,
+      'stroke-width': 1,
+    }),
+    h('circle', { cx: cx - 2.6, cy: cy - 2.8, r: 2.6, fill: '#ffffff', 'fill-opacity': 0.75 }),
+  ]);
+}

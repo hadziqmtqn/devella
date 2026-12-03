@@ -84,7 +84,9 @@ describe('the scene', () => {
     expect(svg).toContain('<g data-sheet="s" transform="translate(100 0)">');
     expect(svg).toContain('<clipPath id="t-clip-s"><rect width="400" height="300"/></clipPath>');
     expect(svg).toContain('<rect class="paper" width="400" height="300" fill="#fff2b8"/>');
-    expect(svg).toContain('<g clip-path="url(#t-clip-s)"><g data-id="r">');
+    expect(svg).toContain(
+      '<g clip-path="url(#t-clip-s)" style="--devella-ink:#2b2840"><g data-id="r">',
+    );
     expect(svg).toContain('data-placeholder="shape"');
   });
 

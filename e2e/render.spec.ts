@@ -22,9 +22,12 @@ test('setting document draws its sheets and elements', async ({ page }) => {
   const sheet = svg(page).locator('[data-sheet="sh_1"]');
   await expect(sheet).toHaveCount(1);
   await expect(sheet.locator('rect.paper')).toHaveAttribute('fill', example.sheets[0].paper.color);
-  // Elements sit inside the sheet's clipped group, in z order, each still a placeholder.
+  // Elements sit inside the sheet's clipped group, in z order: the text drawn, the shape still a
+  // placeholder.
   await expect(sheet.locator('[data-id]')).toHaveCount(2);
-  await expect(sheet.locator('[data-id="el_1"] [data-placeholder="text"]')).toHaveCount(1);
+  await expect(sheet.locator('[data-id="el_1"] [data-text] tspan')).toHaveText([
+    example.elements[0].text,
+  ]);
   await expect(sheet.locator('[data-id="el_2"] [data-placeholder="shape"]')).toBeVisible();
 
   const box = await sheet.locator('rect.paper').boundingBox();

@@ -4,6 +4,7 @@ import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { paperLines } from './paper';
 import { h, num, type SvgNode } from './svg';
+import { INK, inkOn, inkStyle, renderNote, renderText } from './text';
 
 export interface RenderContext {
   /** Starts every id the scene defines (clip paths), so two editors on one page don't clash. */
@@ -16,8 +17,18 @@ type Renderer<T extends Element> = (element: Frozen<T>, ctx: RenderContext) => S
  * Renderers per element type. A type without one is drawn as a dashed placeholder box until its
  * block is built (M2 issues add entries here).
  */
-export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, { type: K }>> } =
-  {};
+export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, { type: K }>> } = {
+  text: renderText,
+  note: renderNote,
+};
+
+/**
+ * The automatic ink for loose elements: from the canvas colour, or undefined to follow the theme
+ * (the editor's stylesheet sets `--devella-ink` per theme).
+ */
+export function canvasInk(canvas: Frozen<Document['canvas']>): string | undefined {
+  return canvas.color === null ? undefined : inkStyle(inkOn(canvas.color));
+}
 
 const PLACEHOLDER = '#8e8aa8';
 
@@ -43,7 +54,8 @@ export function renderSheet(
     h('clipPath', { id: clipId }, [h('rect', size)]),
     h('rect', { class: 'paper', ...size, fill: sheet.paper.color }),
     paperLines(sheet, ctx),
-    h('g', { 'clip-path': `url(#${clipId})` }),
+    // Elements on the paper: automatic ink follows the paper's colour.
+    h('g', { 'clip-path': `url(#${clipId})`, style: inkStyle(inkOn(sheet.paper.color)) }),
   ]);
 }
 
@@ -85,7 +97,8 @@ export function renderScene(doc: Frozen<Document>, ctx: RenderContext): SvgNode 
     h('g', { 'data-layer': 'sheets' }, sheets),
     h(
       'g',
-      { 'data-layer': 'loose' },
+      // Exported without the editor's stylesheet: the light theme's (dark) ink.
+      { 'data-layer': 'loose', style: canvasInk(doc.canvas) ?? inkStyle(INK.dark) },
       order.loose.map((el) => renderElement(el, ctx)),
     ),
   ]);

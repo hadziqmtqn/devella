@@ -51,14 +51,17 @@ describe('the spatial index', () => {
       type: 'note',
       x: 0,
       y: 0,
+      text: '',
       width: 200,
-      minHeight: 20,
+      minHeight: 60,
+      padding: 0,
+      color: '#fff2b8',
       rotation: 90,
     } as Element;
     const box = worldBounds(note, undefined);
-    expect(box.width).toBeCloseTo(20, 6);
+    expect(box.width).toBeCloseTo(60, 6);
     expect(box.height).toBeCloseTo(200, 6);
-    expect(box.y).toBeCloseTo(-90, 6);
+    expect(box.y).toBeCloseTo(-70, 6);
   });
 
   test('sync re-indexes changed elements only and drops deleted ones', () => {

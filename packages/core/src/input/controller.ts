@@ -36,6 +36,11 @@ export interface Tool {
   down(pointer: PointerInfo): Gesture | null;
   /** The pointer moving over the canvas with no button held. */
   hover?(pointer: PointerInfo): void;
+  /**
+   * A double-click, after the two presses went to `down`. `pointer.event` is the `dblclick`
+   * mouse event.
+   */
+  doubleClick?(pointer: PointerInfo): void;
   activate?(): void;
   deactivate?(): void;
 }
@@ -95,6 +100,7 @@ export class InputController {
     this.#listen(svg, 'pointerleave', () => {
       this.#hovered = false;
     });
+    this.#listen(svg, 'dblclick', this.#double);
     this.#listen(svg, 'wheel', this.#wheel, { passive: false });
     this.#listen(svg, 'gesturestart', this.#pinchStart);
     this.#listen(svg, 'gesturechange', this.#pinchChange);
@@ -228,6 +234,12 @@ export class InputController {
     this.#gesture = null;
     current.gesture.end(this.#info(event));
     this.#cursor();
+  }
+
+  #double(event: MouseEvent): void {
+    if (this.#gesture || this.#space || event.button !== 0) return;
+    // A MouseEvent, not a PointerEvent: tools read only its position and keys.
+    this.#tool?.doubleClick?.(this.#info(event as PointerEvent));
   }
 
   #lost(event: PointerEvent): void {

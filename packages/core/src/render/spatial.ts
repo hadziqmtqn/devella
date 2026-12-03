@@ -96,6 +96,13 @@ export class SpatialIndex {
     }
   }
 
+  /** Forgets every entry; the next `sync` indexes all elements again (their sizes changed). */
+  reset(): void {
+    this.#tree.clear();
+    this.#entries.clear();
+    this.#synced = null;
+  }
+
   /** Ids of elements whose bounds touch `box` (world coordinates). */
   search(box: Box): Set<string> {
     const found = this.#tree.search({
