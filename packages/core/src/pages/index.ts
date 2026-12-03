@@ -5,8 +5,10 @@ export { createPageCommands, type PageCommands } from './api';
 export {
   type AddSheetOptions,
   addSheet,
+  duplicateSheet,
   type PaperChange,
   removeSheet,
+  renameSheet,
   reorderSheet,
   setCanvas,
   setLayoutMode,
@@ -21,7 +23,9 @@ export {
   sheetOrigins,
 } from './layout';
 export {
+  CANVAS_COLORS,
   type Orientation,
+  PAPER_COLORS,
   PAPER_SIZES_MM,
   type PaperSizeInput,
   type PaperSizeName,

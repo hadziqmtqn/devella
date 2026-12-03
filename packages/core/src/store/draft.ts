@@ -18,6 +18,12 @@ export interface Draft {
   /** Edits a copy of the element in place. Returns false if there is no such element. */
   updateElement(id: string, edit: (element: Element) => void): boolean;
   /**
+   * Puts a copy of `element` in place of the element with the same id, which may be of another
+   * type (a block converted to another kind). Lines attached to it stay attached. Returns false if
+   * there is no such element.
+   */
+  replaceElement(element: Element): boolean;
+  /**
    * Removes elements, and with them every line attached to one of them (deleting a block deletes
    * its lines). Returns the ids actually removed, lines included.
    */
@@ -116,6 +122,18 @@ export class DocumentDraft implements Draft {
     this.#checkReferences(copy);
     const table = this.#elementTable();
     table.list[table.index.get(id) as number] = deepFreeze(copy);
+    this.#touch();
+    return true;
+  }
+
+  replaceElement(element: Element): boolean {
+    const current = this.element(element.id);
+    if (!current) return false;
+    const copy = structuredClone(element);
+    if (same(copy, current)) return true;
+    this.#checkReferences(copy);
+    const table = this.#elementTable();
+    table.list[table.index.get(copy.id) as number] = deepFreeze(copy);
     this.#touch();
     return true;
   }

@@ -3,11 +3,18 @@
 
 import type { Editor } from '../api';
 import type { Translate } from '../i18n';
+import { MENU_STYLE, mountContextMenu } from './context-menu';
+import type { Rect } from './context-menu/placement';
 
 /** Parts of the built-in UI to show. Each is on unless set to false. */
 export interface UiOptions {
   /** The zoom bar, bottom-left. */
   zoom?: boolean;
+  /**
+   * The context menu: right click, long press on a touch screen, or Shift + F10. Without it the
+   * browser's own menu opens on the canvas.
+   */
+  contextMenu?: boolean;
 }
 
 // No backdrop blur: it is recomputed every frame while the canvas pans (see the spec, Performa).
@@ -44,11 +51,13 @@ export function mountUi(
   const root = doc.createElement('div');
   root.className = 'devella-ui';
   const style = doc.createElement('style');
-  style.textContent = STYLE;
+  const menu = options.contextMenu !== false;
+  style.textContent = menu ? STYLE + MENU_STYLE : STYLE;
   root.append(style);
   const cleanups: (() => void)[] = [];
 
   if (options.zoom !== false) cleanups.push(mountZoom(root, editor, t));
+  if (menu) cleanups.push(mountContextMenu(root, editor, t, () => watermarkBoxes(container, root)));
 
   container.append(root);
   return {
@@ -57,6 +66,25 @@ export function mountUi(
       root.remove();
     },
   };
+}
+
+// The watermark is mounted by the editor over the canvas, bottom-right, above everything, and its
+// link takes clicks there. Menus keep clear of it rather than sit under it or cover it.
+function watermarkBoxes(container: HTMLElement, root: HTMLElement): Rect[] {
+  const origin = root.getBoundingClientRect();
+  const boxes: Rect[] = [];
+  for (const el of container.querySelectorAll(':scope > [data-devella-watermark]')) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      boxes.push({
+        x: r.left - origin.left,
+        y: r.top - origin.top,
+        width: r.width,
+        height: r.height,
+      });
+    }
+  }
+  return boxes;
 }
 
 /** The zoom bar. For now it only shows the zoom; its buttons come with later issues. */

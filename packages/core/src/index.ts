@@ -1,6 +1,7 @@
 export type { Editor, EditorChangeEvent, EditorOptions } from './api';
 export * from './color';
 export * from './connect';
+export type { ContextMenuEvent, ContextSource, ContextTarget } from './context/target';
 export { createEditor } from './editor';
 export {
   BUNDLED_FONTS,
@@ -20,13 +21,16 @@ export {
   type TranslatorOptions,
 } from './i18n';
 export * from './input';
+export type { InsertCommands, InsertKind } from './insert/api';
 export * from './lines';
 export * from './model';
 export {
   type AddSheetOptions,
+  CANVAS_COLORS,
   FREE_LAYOUT_GAP,
   type LayoutMode,
   type Orientation,
+  PAPER_COLORS,
   PAPER_SIZES_MM,
   type PageCommands,
   type PaperChange,
@@ -40,6 +44,8 @@ export {
   sheetSize,
 } from './pages';
 export * from './render';
+export type { ElementCommands } from './selection/api';
+export type { ArrangeOrder } from './selection/arrange';
 export type { SelectionChangeEvent } from './selection/selection';
 export * from './shapes';
 export * from './store';

@@ -1,0 +1,73 @@
+// The editor's view commands: pan and zoom to show the whole document or some elements. They only
+// move the viewport, which is saved with the document but is not an undo step.
+
+import type { Document } from '../model';
+import { type Box, unionBox, worldBox } from '../model/geometry';
+import { sheetOrigins } from '../pages';
+import { elementsById, originOf } from '../selection/hit';
+import type { DocumentStore, Frozen } from '../store';
+import { fitViewport, revealViewport } from './viewport';
+
+/** View commands on the editor. */
+export interface ViewCommands {
+  /**
+   * Pans and zooms so every page and element (or only elements `ids`) is on screen, centred, at
+   * 100% at most ("Show all"). Returns false when there is nothing to show.
+   */
+  zoomToFit(ids?: Iterable<string>): boolean;
+  /**
+   * Pans, keeping the zoom, so elements `ids` are centred on screen, unless they already are all on
+   * screen. Returns false when there are no such elements.
+   */
+  scrollIntoView(ids: Iterable<string>): boolean;
+}
+
+export interface ViewHost {
+  readonly store: DocumentStore;
+  /** The canvas size in px, or null before it is laid out. */
+  size(): { width: number; height: number } | null;
+}
+
+/** The view commands for an editor. */
+export function createViewCommands(host: ViewHost): ViewCommands {
+  const { store } = host;
+  return {
+    zoomToFit(ids) {
+      const size = host.size();
+      const box =
+        ids === undefined ? documentBox(store.document) : elementsBox(store.document, ids);
+      if (!size || !box) return false;
+      store.setViewport(fitViewport(box, size.width, size.height));
+      return true;
+    },
+    scrollIntoView(ids) {
+      const size = host.size();
+      const box = elementsBox(store.document, ids ?? []);
+      if (!size || !box) return false;
+      const doc = store.document;
+      const next = revealViewport(doc.viewport, box, size.width, size.height);
+      if (next !== doc.viewport) store.setViewport(next);
+      return true;
+    },
+  };
+}
+
+// Every page and element, in world coordinates.
+function documentBox(doc: Frozen<Document>): Box | null {
+  const origins = sheetOrigins(doc);
+  const sheets = doc.sheets.map((sheet) => {
+    const at = origins.get(sheet.id) ?? sheet;
+    return { x: at.x, y: at.y, width: sheet.width, height: sheet.height };
+  });
+  return unionBox([...sheets, ...doc.elements.map((el) => worldBox(el, originOf(doc, el)))]);
+}
+
+function elementsBox(doc: Frozen<Document>, ids: Iterable<string>): Box | null {
+  const byId = elementsById(doc);
+  const boxes: Box[] = [];
+  for (const id of ids) {
+    const el = byId.get(id);
+    if (el) boxes.push(worldBox(el, originOf(doc, el)));
+  }
+  return unionBox(boxes);
+}

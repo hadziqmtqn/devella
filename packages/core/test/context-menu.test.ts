@@ -1,0 +1,566 @@
+// The built-in context menu's model: the registry's bands and separators, which items each target
+// and selection gets (and when they are disabled or ticked), what running them does through the
+// editor API, and the pure parts: shortcuts, placement and keyboard navigation.
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  type ContextMenuEvent,
+  type ContextTarget,
+  createEditor,
+  createTranslator,
+  type Document,
+  type Editor,
+  type Element,
+  type ShapeElement,
+  type TableElement,
+  type TodoElement,
+} from '../src';
+import { addBuiltInSections } from '../src/ui/context-menu/items';
+import { menuKey } from '../src/ui/context-menu/keys';
+import {
+  isItem,
+  type MenuContext,
+  type MenuEntry,
+  type MenuItem,
+  SEPARATOR,
+} from '../src/ui/context-menu/model';
+import { first, last, step, typeahead } from '../src/ui/context-menu/navigation';
+import { keepClear, placeMenu, placeSubmenu } from '../src/ui/context-menu/placement';
+import { BANDS, MenuRegistry, tidy } from '../src/ui/context-menu/registry';
+import { ariaShortcut, formatShortcut, isApple, SHORTCUTS } from '../src/ui/context-menu/shortcuts';
+import { fakeContainer } from './fake-dom';
+import { line, note, rect, table, textBox, todo } from './fixtures';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const t = createTranslator();
+
+function docWith(elements: Element[], extra: Partial<Document> = {}): Document {
+  return {
+    schemaVersion: 2,
+    id: 'doc_ctx',
+    title: 'Menu',
+    layout: { mode: 'free', notebookGap: 48 },
+    viewport: { x: 0, y: 0, zoom: 1 },
+    canvas: { color: null, template: 'blank' },
+    sheets: [],
+    elements,
+    assets: {},
+    ...extra,
+  };
+}
+
+function mount(elements: Element[] = []): Editor {
+  const { container } = fakeContainer();
+  return createEditor(container, { document: docWith(elements), toolbar: false });
+}
+
+const registry = new MenuRegistry();
+addBuiltInSections(registry);
+
+/** The menu for `target`, opened at world (and screen) point `at`. */
+function menuFor(
+  editor: Editor,
+  target: ContextTarget,
+  at = { x: 500, y: 400 },
+  renamed: string[] = [],
+): MenuEntry[] {
+  const doc = editor.getDocument();
+  const ids = new Set(target.kind === 'selection' ? target.ids : []);
+  const event: ContextMenuEvent = { screen: at, world: at, target, source: 'pointer' };
+  const context: MenuContext = {
+    editor,
+    t,
+    event,
+    doc,
+    elements: doc.elements.filter((el) => ids.has(el.id)),
+    element:
+      target.kind === 'selection'
+        ? (doc.elements.find((el) => el.id === target.element) ?? null)
+        : null,
+    sheet: target.kind === 'page' ? (doc.sheets.find((s) => s.id === target.sheet) ?? null) : null,
+    rename: (id) => renamed.push(id),
+  };
+  return registry.build(context);
+}
+
+const selection = (ids: string[], cell?: { row: number; col: number }): ContextTarget => ({
+  kind: 'selection',
+  ids,
+  element: ids[0] as string,
+  ...(cell ? { cell } : {}),
+});
+
+/** Item ids, separators as `|`, submenus not opened. */
+const outline = (entries: readonly MenuEntry[]) =>
+  entries.map((e) => (isItem(e) ? e.id : '|')).join(' ');
+
+/** The item with id `id`, in submenus too. */
+function find(entries: readonly MenuEntry[], id: string): MenuItem {
+  for (const entry of entries) {
+    if (!isItem(entry)) continue;
+    if (entry.id === id) return entry;
+    if (entry.submenu) {
+      try {
+        return find(entry.submenu, id);
+      } catch {}
+    }
+  }
+  throw new Error(`No item ${id}`);
+}
+
+const run = (entries: readonly MenuEntry[], id: string) => find(entries, id).run?.();
+
+describe('MenuRegistry', () => {
+  const ctx = (kind: ContextTarget['kind']) =>
+    ({ event: { target: kind === 'selection' ? selection(['a']) : { kind } } }) as MenuContext;
+  const item = (id: string): MenuItem => ({ id, label: id });
+
+  test('orders sections by band, then order, then when added, with a separator between bands', () => {
+    const r = new MenuRegistry();
+    r.add({ id: 'del', target: 'canvas', band: 50, items: () => [item('delete')] });
+    r.add({ id: 'b', target: 'canvas', band: 10, order: 2, items: () => [item('b')] });
+    r.add({ id: 'a', target: 'canvas', band: 10, order: 1, items: () => [item('a')] });
+    r.add({ id: 'a2', target: 'canvas', band: 10, order: 1, items: () => [item('a2')] });
+    r.add({ id: 'other', target: 'page', band: 10, items: () => [item('page')] });
+    r.add({ id: 'empty', target: 'canvas', band: 30, items: () => null });
+    expect(outline(r.build(ctx('canvas')))).toBe('a a2 b | delete');
+  });
+
+  test('refuses a second section with the same id, and can take one out', () => {
+    const r = new MenuRegistry();
+    const off = r.add({ id: 'x', target: 'canvas', band: 1, items: () => [item('x')] });
+    expect(() => r.add({ id: 'x', target: 'canvas', band: 1, items: () => [] })).toThrow();
+    off();
+    expect(r.build(ctx('canvas'))).toEqual([]);
+  });
+
+  test('tidy drops separators at the ends and doubled ones, in submenus too', () => {
+    const entries: MenuEntry[] = [
+      SEPARATOR,
+      item('a'),
+      SEPARATOR,
+      SEPARATOR,
+      { ...item('s'), submenu: [SEPARATOR, item('x'), SEPARATOR] },
+      SEPARATOR,
+    ];
+    const out = tidy(entries);
+    expect(outline(out)).toBe('a | s');
+    expect(outline(find(out, 's').submenu ?? [])).toBe('x');
+  });
+
+  test('later issues can add to a band, between built-in items', () => {
+    const r = new MenuRegistry();
+    addBuiltInSections(r);
+    r.add({
+      id: 'clipboard',
+      target: 'selection',
+      band: BANDS.selection.edit,
+      order: 10,
+      items: () => [item('copy')],
+    });
+    const editor = mount([rect('a', 0, 0)]);
+    const doc = editor.getDocument();
+    const event: ContextMenuEvent = {
+      screen: { x: 0, y: 0 },
+      world: { x: 0, y: 0 },
+      target: selection(['a']),
+      source: 'pointer',
+    };
+    const entries = r.build({
+      editor,
+      t,
+      event,
+      doc,
+      elements: doc.elements,
+      element: doc.elements[0] ?? null,
+      sheet: null,
+      rename() {},
+    });
+    expect(outline(entries)).toContain('| copy duplicate |');
+  });
+});
+
+describe('selection menus', () => {
+  test('a shape: its own items first, then the shared ones, Delete last', () => {
+    const editor = mount([rect('a', 0, 0)]);
+    expect(outline(menuFor(editor, selection(['a'])))).toBe(
+      'edit-label change-shape stroke-style sloppiness edges fill-style | duplicate | copy-to move-to | arrange | lock | delete',
+    );
+    const del = find(menuFor(editor, selection(['a'])), 'delete');
+    expect(del).toMatchObject({ danger: true, shortcut: SHORTCUTS.delete });
+  });
+
+  test('text boxes and notes: Edit text and Convert to', () => {
+    const editor = mount([textBox('t', 0, 0, 'Hi'), note('n', 0, 200, 'Yo')]);
+    expect(outline(menuFor(editor, selection(['t'])))).toMatch(/^edit-text convert \| duplicate/);
+    const convert = find(menuFor(editor, selection(['n'])), 'convert');
+    expect(convert.submenu?.map((e) => isItem(e) && [e.id, e.checked])).toEqual([
+      ['convert-text', false],
+      ['convert-note', true],
+      ['convert-todo', false],
+    ]);
+    run(menuFor(editor, selection(['n'])), 'convert-todo');
+    expect(editor.getDocument().elements[1]?.type).toBe('todo');
+  });
+
+  test('lines: Convert to line or arrow and Line shape, no fill or edges', () => {
+    const editor = mount([line('l', 0, 0, 100, 0)]);
+    const entries = menuFor(editor, selection(['l']));
+    expect(outline(entries)).toMatch(
+      /^edit-label convert-line stroke-style sloppiness line-shape \|/,
+    );
+    expect(find(entries, 'line-kind-arrow').checked).toBe(true);
+    run(entries, 'route-elbow');
+    expect((editor.getDocument().elements[0] as ShapeElement).route).toBe('elbow');
+    run(menuFor(editor, selection(['l'])), 'line-kind-line');
+    expect((editor.getDocument().elements[0] as ShapeElement).shape).toBe('line');
+  });
+
+  test('several shapes and lines share the style items; a mix with other blocks has none', () => {
+    const editor = mount([rect('a', 0, 0), line('l', 0, 100, 100, 100), note('n', 300, 0, 'x')]);
+    expect(outline(menuFor(editor, selection(['a', 'l'])))).toMatch(
+      /^stroke-style sloppiness \| duplicate/,
+    );
+    run(menuFor(editor, selection(['a', 'l'])), 'dash-dotted');
+    const [a, l] = editor.getDocument().elements as ShapeElement[];
+    expect([a?.strokeDash, l?.strokeDash]).toEqual(['dotted', 'dotted']);
+    expect(find(menuFor(editor, selection(['a', 'l'])), 'dash-dotted').checked).toBe(true);
+    expect(outline(menuFor(editor, selection(['a', 'n'])))).toMatch(/^duplicate \|/);
+  });
+
+  test('shapes: Change shape, Edges for rectangles only, Fill style', () => {
+    const editor = mount([rect('a', 0, 0), { ...rect('e', 200, 0), shape: 'ellipse' }]);
+    expect(outline(menuFor(editor, selection(['e'])))).not.toContain('edges');
+    run(menuFor(editor, selection(['a'])), 'shape-diamond');
+    run(menuFor(editor, selection(['e'])), 'fill-hachure');
+    const [a, e] = editor.getDocument().elements as ShapeElement[];
+    expect(a?.shape).toBe('diamond');
+    expect(e?.fillStyle).toBe('hachure');
+  });
+
+  test('to-do lists: list actions disabled when they would do nothing', () => {
+    const editor = mount([
+      todo('d', 0, 0, 'Plan', [
+        ['a', true],
+        ['b', true],
+      ]),
+    ]);
+    const entries = menuFor(editor, selection(['d']));
+    expect(outline(entries)).toBe(
+      'edit-list add-task check-all uncheck-all remove-done check-style convert | duplicate | copy-to move-to | arrange | lock | delete',
+    );
+    expect(find(entries, 'check-all').disabled).toBe(true);
+    expect(find(entries, 'uncheck-all').disabled).toBe(false);
+    run(entries, 'uncheck-all');
+    expect((editor.getDocument().elements[0] as TodoElement).items.every((i) => !i.done)).toBe(
+      true,
+    );
+    run(menuFor(editor, selection(['d'])), 'check-style-box');
+    expect((editor.getDocument().elements[0] as TodoElement).checkStyle).toBe('box');
+    run(menuFor(editor, selection(['d'])), 'add-task');
+    expect((editor.getDocument().elements[0] as TodoElement).items).toHaveLength(3);
+  });
+
+  test('table cells: the cell under the pointer', () => {
+    const editor = mount([table('t', 0, 0, 2)]);
+    const entries = menuFor(editor, selection(['t'], { row: 1, col: 0 }));
+    expect(outline(entries)).toMatch(
+      /^edit-cell insert delete-row delete-column equalize-columns header-row clear-cell \|/,
+    );
+    expect(find(entries, 'header-row')).toMatchObject({ check: 'checkbox', checked: true });
+    run(entries, 'insert-row-below');
+    let el = editor.getDocument().elements[0] as TableElement;
+    expect(el.cells.map((r) => r[0])).toEqual(['Name', 'col0', '', 'col1']);
+    run(menuFor(editor, selection(['t'], { row: 1, col: 0 })), 'clear-cell');
+    el = editor.getDocument().elements[0] as TableElement;
+    expect(el.cells[1]?.[0]).toBe('');
+    // Nothing goes above the header row, and an empty cell has nothing to clear.
+    const header = menuFor(editor, selection(['t'], { row: 0, col: 0 }));
+    expect(find(header, 'insert-row-above').disabled).toBe(true);
+    expect(find(menuFor(editor, selection(['t'], { row: 1, col: 0 })), 'clear-cell').disabled).toBe(
+      true,
+    );
+    // Without a cell (a table among other blocks) there are no cell items.
+    expect(outline(menuFor(editor, selection(['t'])))).toMatch(/^duplicate/);
+  });
+
+  test('Duplicate, Arrange, Lock and Delete act on the selection', () => {
+    const editor = mount([rect('a', 0, 0), rect('b', 10, 10)]);
+    run(menuFor(editor, selection(['a'])), 'arrange-front');
+    expect(editor.getDocument().elements.find((e) => e.id === 'a')?.z).toBe(1);
+    run(menuFor(editor, selection(['a'])), 'lock');
+    const locked = menuFor(editor, selection(['a']));
+    expect(find(locked, 'lock').checked).toBe(true);
+    expect(find(locked, 'delete').disabled).toBe(true);
+    expect(find(locked, 'move-to').disabled).toBe(true);
+    run(locked, 'lock');
+    run(menuFor(editor, selection(['a'])), 'duplicate');
+    expect(editor.getDocument().elements).toHaveLength(3);
+    run(menuFor(editor, selection(['b'])), 'delete');
+    expect(editor.getDocument().elements.map((e) => e.id)).not.toContain('b');
+  });
+
+  test('Copy to and Move to list the pages and the canvas', () => {
+    const editor = mount();
+    const p1 = editor.addSheet({ size: 'a5', x: 0, y: 0 });
+    const p2 = editor.addSheet({ size: 'a5', x: 800, y: 0 });
+    editor.load({
+      ...structuredClone(editor.getDocument()),
+      elements: [{ ...rect('a', 10, 10), parentId: p1 }],
+    });
+    const entries = menuFor(editor, selection(['a']));
+    expect(outline(find(entries, 'move-to').submenu ?? [])).toBe(
+      `move-to-${p1} move-to-${p2} | move-to-canvas`,
+    );
+    expect(find(entries, `move-to-${p1}`).disabled).toBe(true);
+    expect(find(entries, `copy-to-${p1}`).disabled).toBe(false);
+    run(entries, `move-to-${p2}`);
+    expect(editor.getDocument().elements[0]?.parentId).toBe(p2);
+    run(menuFor(editor, selection(['a'])), 'copy-to-canvas');
+    expect(editor.getDocument().elements.filter((e) => e.parentId === null)).toHaveLength(1);
+  });
+});
+
+describe('page and canvas menus', () => {
+  const withPages = () => {
+    const editor = mount();
+    const p1 = editor.addSheet({ size: 'a5', x: 0, y: 0 });
+    const p2 = editor.addSheet({ size: 'a5', x: 800, y: 0 });
+    return { editor, p1, p2 };
+  };
+
+  test('an empty spot on a page', () => {
+    const { editor, p1, p2 } = withPages();
+    const renamed: string[] = [];
+    const entries = menuFor(editor, { kind: 'page', sheet: p1 }, { x: 100, y: 100 }, renamed);
+    expect(outline(entries)).toBe(
+      'insert-here | select-page | paper | duplicate-page move-page rename-page | delete-page',
+    );
+    expect(find(entries, 'select-page').disabled).toBe(true);
+    expect(find(entries, 'move-page-earlier').disabled).toBe(true);
+    expect(find(entries, 'paper-template-blank').checked).toBe(true);
+    expect(find(entries, 'paper-color-#fffdf9').checked).toBe(true);
+    run(entries, 'paper-template-grid');
+    run(entries, 'paper-color-#fff0f4');
+    const sheet = editor.getDocument().sheets[0];
+    expect(sheet?.paper).toMatchObject({ template: 'grid', color: '#fff0f4' });
+    run(entries, 'rename-page');
+    expect(renamed).toEqual([p1]);
+    run(entries, 'move-page-last');
+    expect(editor.getDocument().sheets.map((s) => s.id)).toEqual([p2, p1]);
+    run(menuFor(editor, { kind: 'page', sheet: p2 }), 'duplicate-page');
+    expect(editor.getDocument().sheets).toHaveLength(3);
+    run(menuFor(editor, { kind: 'page', sheet: p1 }), 'delete-page');
+    expect(editor.getDocument().sheets.map((s) => s.id)).not.toContain(p1);
+  });
+
+  test('Insert here adds the block at the spot, and Select all on this page', () => {
+    const { editor, p1 } = withPages();
+    run(menuFor(editor, { kind: 'page', sheet: p1 }, { x: 100, y: 120 }), 'insert-note');
+    const [added] = editor.getDocument().elements;
+    expect(added).toMatchObject({ type: 'note', parentId: p1 });
+    editor.setSelection([]);
+    const entries = menuFor(editor, { kind: 'page', sheet: p1 });
+    expect(find(entries, 'select-page').disabled).toBe(false);
+    run(entries, 'select-page');
+    expect(editor.getSelection()).toEqual([added?.id]);
+  });
+
+  test('the empty canvas', () => {
+    const editor = mount([rect('a', 0, 0)]);
+    const entries = menuFor(editor, { kind: 'canvas' }, { x: 300, y: 200 });
+    expect(outline(entries)).toBe(
+      'insert-here | select-all | show-all zoom-100 | canvas-background',
+    );
+    expect(outline(find(entries, 'insert-here').submenu ?? [])).toBe(
+      'insert-text insert-note insert-todo insert-table | insert-page',
+    );
+    expect(find(entries, 'zoom-100').disabled).toBe(true);
+    expect(find(entries, 'canvas-color-default').checked).toBe(true);
+    run(entries, 'select-all');
+    expect(editor.getSelection()).toEqual(['a']);
+    run(entries, 'canvas-color-#2a2738');
+    run(entries, 'canvas-template-dot');
+    expect(editor.getDocument().canvas).toEqual({ color: '#2a2738', template: 'dot' });
+    run(entries, 'insert-page');
+    expect(editor.getDocument().sheets[0]).toMatchObject({ x: 300, y: 200 });
+  });
+
+  test('Zoom to 100% keeps the spot under the menu in place', () => {
+    const editor = mount();
+    editor.setViewport({ x: 40, y: 10, zoom: 0.5 });
+    const at = { x: 240, y: 110 };
+    const world = { x: (at.x - 40) / 0.5, y: (at.y - 10) / 0.5 };
+    const doc = editor.getDocument();
+    const entries = registry.build({
+      editor,
+      t,
+      event: { screen: at, world, target: { kind: 'canvas' }, source: 'pointer' },
+      doc,
+      elements: [],
+      element: null,
+      sheet: null,
+      rename() {},
+    });
+    run(entries, 'zoom-100');
+    expect(editor.getViewport()).toEqual({ x: at.x - world.x, y: at.y - world.y, zoom: 1 });
+  });
+});
+
+describe('shortcuts', () => {
+  test('are written the Mac way or with Ctrl', () => {
+    expect(formatShortcut(SHORTCUTS.duplicate, true, t)).toBe('⌘D');
+    expect(formatShortcut(SHORTCUTS.duplicate, false, t)).toBe('Ctrl+D');
+    expect(formatShortcut(SHORTCUTS.delete, true, t)).toBe('⌫');
+    expect(formatShortcut(SHORTCUTS.delete, false, t)).toBe('Delete');
+    expect(formatShortcut(SHORTCUTS.edit, true, t)).toBe('↩');
+    expect(formatShortcut({ key: 'z', mod: true, shift: true, alt: true }, true, t)).toBe('⌥⇧⌘Z');
+    expect(formatShortcut({ key: 'z', mod: true, shift: true }, false, t)).toBe('Ctrl+Shift+Z');
+    expect(ariaShortcut(SHORTCUTS.duplicate, true)).toBe('Meta+D');
+    expect(ariaShortcut(SHORTCUTS.duplicate, false)).toBe('Control+D');
+  });
+
+  test('isApple knows Macs, iPads and iPhones', () => {
+    expect(isApple('MacIntel')).toBe(true);
+    expect(isApple('iPad')).toBe(true);
+    expect(isApple('Win32')).toBe(false);
+    expect(isApple(undefined)).toBe(false);
+  });
+});
+
+describe('placement', () => {
+  const bounds = { width: 800, height: 600 };
+  const size = { width: 232, height: 300 };
+
+  test('right of and below the pointer when it fits', () => {
+    expect(placeMenu({ x: 100, y: 100 }, size, bounds)).toEqual({ x: 102, y: 102 });
+  });
+
+  test('flips left or up near an edge, and stays inside when neither fits', () => {
+    expect(placeMenu({ x: 700, y: 500 }, size, bounds)).toEqual({ x: 700 - 2 - 232, y: 198 });
+    expect(placeMenu({ x: 100, y: 200 }, { width: 232, height: 590 }, bounds)).toEqual({
+      x: 102,
+      y: 8,
+    });
+  });
+
+  test('a submenu opens right of its item, or left when there is no room', () => {
+    const parent = { x: 100, y: 100, width: 232, height: 200 };
+    const item = { x: 105, y: 140, width: 222, height: 24 };
+    expect(placeSubmenu(parent, item, { width: 232, height: 100 }, bounds)).toEqual({
+      x: 330,
+      y: 135,
+    });
+    const right = { ...parent, x: 500 };
+    expect(placeSubmenu(right, item, { width: 232, height: 100 }, bounds)).toEqual({
+      x: 270,
+      y: 135,
+    });
+    // Moved up to fit.
+    expect(placeSubmenu(parent, { ...item, y: 560 }, { width: 232, height: 100 }, bounds).y).toBe(
+      492,
+    );
+  });
+
+  // The watermark, bottom-right of an 800 × 600 canvas.
+  const watermark = { x: 650, y: 560, width: 134, height: 24 };
+
+  test('keeps clear of the watermark: up when that moves it less, else left', () => {
+    // Opened in the bottom-right corner: flipped up and left, then moved up off the watermark.
+    const at = placeMenu({ x: 790, y: 590 }, size, bounds);
+    expect(at).toEqual({ x: 556, y: 288 });
+    expect(keepClear({ ...at, ...size }, [watermark])).toEqual({ x: 556, y: 560 - 2 - 300 });
+    // Too tall to go above it: moved left of it instead.
+    const tall = { x: 500, y: 8, width: 232, height: 580 };
+    expect(keepClear(tall, [watermark])).toEqual({ x: 650 - 2 - 232, y: 8 });
+    // A small overlap at the side moves it left, not all the way up.
+    const side = { x: 430, y: 300, width: 232, height: 280 };
+    expect(keepClear(side, [watermark])).toEqual({ x: 416, y: 300 });
+  });
+
+  test('a menu clear of the watermark, or with nowhere to go, stays put', () => {
+    const clear = { x: 100, y: 100, ...size };
+    expect(keepClear(clear, [watermark])).toEqual({ x: 100, y: 100 });
+    expect(keepClear(clear, [])).toEqual({ x: 100, y: 100 });
+    const huge = { x: 8, y: 8, width: 784, height: 584 };
+    expect(keepClear(huge, [watermark])).toEqual({ x: 8, y: 8 });
+  });
+});
+
+describe('navigation', () => {
+  const entries: MenuEntry[] = [
+    { id: 'a', label: 'Alpha' },
+    SEPARATOR,
+    { id: 'b', label: 'Beta', disabled: true },
+    { id: 'c', label: 'Charlie' },
+    { id: 'd', label: 'Delta' },
+  ];
+
+  test('steps skip separators and disabled items, and wrap', () => {
+    expect(step(entries, 0, 1)).toBe(3);
+    expect(step(entries, 4, 1)).toBe(0);
+    expect(step(entries, 0, -1)).toBe(4);
+    expect(first(entries)).toBe(0);
+    expect(last(entries)).toBe(4);
+    expect(step([], 0, 1)).toBe(-1);
+  });
+
+  test('a letter goes to the next usable item starting with it', () => {
+    expect(typeahead(entries, -1, 'd')).toBe(4);
+    expect(typeahead(entries, 0, 'b')).toBe(-1);
+    expect(typeahead(entries, 4, 'A')).toBe(0);
+  });
+});
+
+describe('menuKey', () => {
+  const entries: MenuEntry[] = [
+    { id: 'a', label: 'Alpha', submenu: [{ id: 'x', label: 'X' }] },
+    { id: 'b', label: 'Beta' },
+    { id: 'c', label: 'Gamma', disabled: true, submenu: [] },
+  ];
+  const k = (
+    key: string,
+    mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {},
+  ) => ({
+    key,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    ...mods,
+  });
+
+  test('arrows, Home and End move; from nothing, up goes to the last item', () => {
+    expect(menuKey(k('ArrowDown'), entries, -1, 0)).toEqual({ type: 'move', index: 0 });
+    expect(menuKey(k('ArrowDown'), entries, 1, 0)).toEqual({ type: 'move', index: 0 });
+    expect(menuKey(k('ArrowUp'), entries, -1, 0)).toEqual({ type: 'move', index: 1 });
+    expect(menuKey(k('End'), entries, 0, 0)).toEqual({ type: 'move', index: 1 });
+    expect(menuKey(k('Home'), entries, 1, 0)).toEqual({ type: 'move', index: 0 });
+  });
+
+  test('Right opens an enabled submenu; Left and Esc go back from one', () => {
+    expect(menuKey(k('ArrowRight'), entries, 0, 0)).toEqual({ type: 'open' });
+    expect(menuKey(k('ArrowRight'), entries, 1, 0)).toBeNull();
+    expect(menuKey(k('ArrowRight'), entries, 2, 0)).toBeNull();
+    expect(menuKey(k('ArrowLeft'), entries, 0, 1)).toEqual({ type: 'back' });
+    expect(menuKey(k('ArrowLeft'), entries, 0, 0)).toBeNull();
+    expect(menuKey(k('Escape'), entries, 0, 1)).toEqual({ type: 'back' });
+    expect(menuKey(k('Escape'), entries, 0, 0)).toEqual({ type: 'close' });
+    expect(menuKey(k('Tab'), entries, 0, 1)).toEqual({ type: 'close' });
+  });
+
+  test('Enter and Space choose the highlighted item; letters jump; shortcuts do nothing', () => {
+    expect(menuKey(k('Enter'), entries, 1, 0)).toEqual({ type: 'choose' });
+    expect(menuKey(k(' '), entries, 1, 0)).toEqual({ type: 'choose' });
+    expect(menuKey(k('Enter'), entries, -1, 0)).toBeNull();
+    expect(menuKey(k('b'), entries, -1, 0)).toEqual({ type: 'move', index: 1 });
+    expect(menuKey(k('g'), entries, -1, 0)).toBeNull();
+    expect(menuKey(k('b', { metaKey: true }), entries, -1, 0)).toBeNull();
+    expect(menuKey(k('F5'), entries, 0, 0)).toBeNull();
+  });
+});

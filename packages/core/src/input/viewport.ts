@@ -58,6 +58,57 @@ export function visibleWorld(viewport: Viewport, width: number, height: number):
   };
 }
 
+/** Room left around what `fitViewport` fits, screen px. */
+export const FIT_PADDING = 48;
+
+/**
+ * The viewport that shows world box `box` whole, centred on a `width` × `height` canvas with
+ * `padding` px around it, zoomed in no further than `maxZoom` (default 100%).
+ */
+export function fitViewport(
+  box: Box,
+  width: number,
+  height: number,
+  padding: number = FIT_PADDING,
+  maxZoom = 1,
+): Viewport {
+  const zoom = clampZoom(
+    Math.min(
+      maxZoom,
+      Math.max(1, width - 2 * padding) / Math.max(1, box.width),
+      Math.max(1, height - 2 * padding) / Math.max(1, box.height),
+    ),
+  );
+  return centreOn(box, width, height, zoom);
+}
+
+/**
+ * The viewport panned, at the same zoom, so world box `box` is centred on a `width` × `height`
+ * canvas; `viewport` itself when the box is already wholly on screen.
+ */
+export function revealViewport(
+  viewport: Viewport,
+  box: Box,
+  width: number,
+  height: number,
+): Viewport {
+  const s = visibleWorld(viewport, width, height);
+  const inside =
+    box.x >= s.x &&
+    box.y >= s.y &&
+    box.x + box.width <= s.x + s.width &&
+    box.y + box.height <= s.y + s.height;
+  return inside ? viewport : centreOn(box, width, height, viewport.zoom);
+}
+
+function centreOn(box: Box, width: number, height: number, zoom: number): Viewport {
+  return {
+    x: width / 2 - (box.x + box.width / 2) * zoom,
+    y: height / 2 - (box.y + box.height / 2) * zoom,
+    zoom,
+  };
+}
+
 /** What the input layer needs from a `WheelEvent`. */
 export interface WheelInput {
   deltaX: number;
