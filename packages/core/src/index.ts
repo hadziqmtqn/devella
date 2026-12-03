@@ -1,9 +1,5 @@
-export {
-  createEditor,
-  type Editor,
-  type EditorChangeEvent,
-  type EditorOptions,
-} from './editor';
+export type { Editor, EditorChangeEvent, EditorOptions } from './api';
+export { createEditor } from './editor';
 export {
   BUNDLED_FONTS,
   DEFAULT_FONT,

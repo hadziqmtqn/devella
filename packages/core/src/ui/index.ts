@@ -1,7 +1,7 @@
 // The built-in UI. It only uses the public editor API, so it can be turned off (`toolbar: false`),
 // hidden part by part (`ui: { … }`) and later moved to its own package.
 
-import type { Editor } from '../editor';
+import type { Editor } from '../api';
 import type { Translate } from '../i18n';
 
 /** Parts of the built-in UI to show. Each is on unless set to false. */
