@@ -41,6 +41,8 @@ export interface SelectHost {
   visibleWorld(): Box | null;
   /** Shows what the tool is doing in the overlay. */
   show(state: ToolOverlay): void;
+  /** A double-click on `element`, or on empty paper or canvas (null). */
+  doubleClick?(pointer: PointerInfo, element: Frozen<Element> | null): void;
 }
 
 let gestures = 0;
@@ -73,6 +75,16 @@ export class SelectTool implements Tool {
     }
     const el = hitTest(doc, this.#host.index(), pointer.world, HIT_PX / zoom);
     this.#cursor = el && !el.locked ? 'move' : '';
+  }
+
+  doubleClick(pointer: PointerInfo): void {
+    const host = this.#host;
+    if (!host.doubleClick || this.#handleUnder(pointer.world)) return;
+    const doc = host.store.document;
+    host.doubleClick(
+      pointer,
+      hitTest(doc, host.index(), pointer.world, HIT_PX / doc.viewport.zoom),
+    );
   }
 
   down(pointer: PointerInfo): Gesture | null {

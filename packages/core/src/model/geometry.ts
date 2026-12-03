@@ -2,6 +2,7 @@
 // selection, snapping, culling and the placeholder renderer share. Runs without a DOM.
 
 import type { Frozen } from '../store/freeze';
+import { noteBox, textBox } from '../text/blocks';
 import type { Element, ElementType, ShapeElement } from './types';
 
 export interface Box {
@@ -113,7 +114,10 @@ type Measure<T extends Element> = (element: Frozen<T>) => Box;
  * renderers that measure their content (text wraps, a table's rows) add an entry; a type
  * without one uses `roughBox`.
  */
-export const elementBoxes: { [K in ElementType]?: Measure<Extract<Element, { type: K }>> } = {};
+export const elementBoxes: { [K in ElementType]?: Measure<Extract<Element, { type: K }>> } = {
+  text: textBox,
+  note: noteBox,
+};
 
 /**
  * A rough box for an element before rotation, from its stored fields alone: what the

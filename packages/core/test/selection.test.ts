@@ -324,8 +324,10 @@ describe('resize and rotate', () => {
     const bigger = resize(t, 'se', 100, 0) as TextElement;
     expect(bigger.style.fontSize).toBe(40);
     expect(bigger.width).toBe(200);
-    const wider = resize({ ...t, autoWidth: true }, 'e', 50, 0) as TextElement;
-    expect(wider).toMatchObject({ width: 150, autoWidth: false });
+    // A box that follows its text is as wide as its text: the side drags from there.
+    const auto = { ...t, autoWidth: true };
+    const wider = resize(auto, 'e', 50, 0) as TextElement;
+    expect(wider).toMatchObject({ width: localBox(auto).width + 50, autoWidth: false });
   });
 
   test('a table scales its columns; a sticker keeps its proportions', () => {
@@ -565,7 +567,7 @@ describe('overlay', () => {
     expect(moving.map(toSvgString).join('')).not.toContain('data-handle');
   });
 
-  test('the rough box is what the placeholder and the selection share', () => {
+  test('a text box is as tall as its lines and, at a fixed width, as wide as it', () => {
     expect(localBox(text('t', 5, 6))).toEqual({ x: 5, y: 6, width: 100, height: 26 });
   });
 });

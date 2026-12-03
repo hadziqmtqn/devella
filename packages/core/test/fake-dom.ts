@@ -95,6 +95,10 @@ export class FakeElement extends FakeNode {
     return this.attributes.get(name) ?? null;
   }
 
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+
   appendChild(node: FakeNode): FakeNode {
     return this.insertBefore(node, null);
   }

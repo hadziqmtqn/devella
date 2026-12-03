@@ -7,11 +7,23 @@ import { createPageCommands, type PageCommands, sheetOrigins } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
 import { deleteElements, duplicateElements, moveElements, setLocked } from './selection/commands';
+import { elementsById } from './selection/hit';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
 import { SelectTool } from './selection/tool';
 import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from './store';
+import { measureTextBlock } from './text/blocks';
+import {
+  addTextBlock,
+  DEFAULT_NOTE,
+  DEFAULT_TEXT,
+  type NoteDefaults,
+  type TextDefaults,
+} from './text/commands';
+import { editKey, TextEditing } from './text/editing';
+import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
+import { PlaceTool } from './text/tool';
 import { mountUi, type UiOptions } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -34,6 +46,35 @@ export interface EditorOptions {
    * Gochi Hand, Kalam, Pacifico), for example `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
    */
   fonts?: readonly FontSource[];
+}
+
+/** The tools this build has. */
+export type ToolId = 'select' | 'text' | 'note';
+
+/** Defaults for new text boxes, as the spec's `setTool('text', { font, fontSize, color })`. */
+export interface TextToolOptions {
+  /** Font family, for example 'Patrick Hand' (the default) or 'Caveat'. */
+  font?: string;
+  /** Px. Default 24. */
+  fontSize?: number;
+  /** Text colour: hex, or 'auto' (the default: dark on paper, light on a dark canvas). */
+  color?: string;
+  align?: 'left' | 'center' | 'right';
+  lineHeight?: number;
+}
+
+/** Defaults for new sticky notes. */
+export interface NoteToolOptions extends Omit<TextToolOptions, 'color'> {
+  /** The note's colour: one of `NOTE_COLORS` (default yellow) or any hex. */
+  color?: string;
+  /** Text colour, hex or 'auto' (the default). */
+  ink?: string;
+  /** A push pin instead of tape. */
+  pinned?: boolean;
+}
+
+export interface ToolChangeEvent {
+  tool: ToolId;
 }
 
 export interface EditorChangeEvent {
@@ -77,12 +118,28 @@ export interface Editor extends PageCommands {
   /** Locks elements (default: the selection): they can be selected but not moved or resized. */
   lockElements(ids?: Iterable<string>): boolean;
   unlockElements(ids?: Iterable<string>): boolean;
+  /**
+   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box) or `note`
+   * (a sticky note). Options set what new blocks look like and are kept for the next time.
+   * After placing a block the editor goes back to `select`.
+   */
+  setTool(tool: 'select'): void;
+  setTool(tool: 'text', options?: TextToolOptions): void;
+  setTool(tool: 'note', options?: NoteToolOptions): void;
+  getTool(): ToolId;
+  /**
+   * Starts typing into text box or sticky note `id` and selects it. Esc or a click outside ends
+   * it. Returns false when `id` is not an unlocked text box or note.
+   */
+  editText(id: string): boolean;
   /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
   /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
   on(type: 'viewport', listener: (viewport: Frozen<Viewport>) => void): () => void;
   /** Fires when the selection changes, at once (not debounced). */
   on(type: 'selectionchange', listener: (event: SelectionChangeEvent) => void): () => void;
+  /** Fires when the tool changes (`setTool`, a key, or back to select after placing a block). */
+  on(type: 'toolchange', listener: (event: ToolChangeEvent) => void): () => void;
   /** Removes the editor. A change still waiting for `changeDelay` fires first. */
   destroy(): void;
 }
@@ -97,13 +154,16 @@ let editors = 0;
 export function createEditor(container: HTMLElement, options: EditorOptions = {}): Editor {
   const t = createTranslator({ locale: options.locale, messages: options.messages });
   const changeDelay = options.changeDelay ?? 250;
+  const doc = container.ownerDocument;
+  // Text is measured with Canvas 2D where there is one; v1 lines attach to text by its size.
+  useCanvasMeasurer(doc);
+  const read = (document: unknown) => loadDocument(document, { measure: measureTextBlock });
   const store = createDocumentStore(
     options.document === undefined
       ? createEmptyDocument(t('document.untitled'))
-      : loadDocument(options.document),
+      : read(options.document),
   );
 
-  const doc = container.ownerDocument;
   const win = doc.defaultView;
   // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
   registerFonts(doc, options.fonts);
@@ -158,6 +218,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       sceneDirty = false;
       view.update(doc);
       watermark.update(doc);
+      editing.position();
     }
     overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
     const { viewport } = doc;
@@ -186,23 +247,88 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     getViewport: () => store.document.viewport,
     setViewport: (viewport) => store.setViewport(viewport, 'user'),
   });
+  const index = () => {
+    // The view indexes on its next frame; a press before then needs today's document.
+    const doc = store.document;
+    view.index.sync(doc.elements, sheetOrigins(doc));
+    return view.index;
+  };
+  const show = (state: ToolOverlay) => {
+    toolOverlay = state;
+    redraw(false);
+  };
+
+  const editing = new TextEditing({
+    store,
+    t,
+    container,
+    svg,
+    setEditing: (id) => view.setEditing(id),
+    ended: (id, kept) => {
+      if (kept) selection.set([id], store.document);
+    },
+  });
+  // Starts typing into a block, selected; `key` when it was just made under that undo key.
+  const edit = (id: string, key?: string): boolean => {
+    const el = elementsById(store.document).get(id);
+    if (!el || el.locked || (el.type !== 'text' && el.type !== 'note')) return false;
+    // Another block's edit ends first (and selects that block), then this one is selected.
+    if (editing.editing !== id) editing.commit();
+    selection.set([id], store.document);
+    return editing.start(id, key);
+  };
+
+  const toolListeners = new Set<(event: ToolChangeEvent) => void>();
+  const defaults: { text: TextDefaults; note: NoteDefaults } = {
+    text: DEFAULT_TEXT,
+    note: DEFAULT_NOTE,
+  };
+  const pickTool = (tool: ToolId) => {
+    if (input.tool === tool) return;
+    input.setTool(tool);
+    const event = { tool };
+    for (const listener of [...toolListeners]) listener(event);
+  };
+
   input.register(
     new SelectTool({
       store,
       selection,
-      index: () => {
-        // The view indexes on its next frame; a press before then needs today's document.
-        const doc = store.document;
-        view.index.sync(doc.elements, sheetOrigins(doc));
-        return view.index;
-      },
+      index,
       visibleWorld: () => size && visibleWorld(store.document.viewport, size.width, size.height),
-      show: (state) => {
-        toolOverlay = state;
-        redraw(false);
+      show,
+      doubleClick: (pointer, el) => {
+        if (el) {
+          edit(el.id);
+          return;
+        }
+        // On empty paper or canvas: a new text box there.
+        const key = editKey();
+        let id = '';
+        store.change(
+          (draft) => {
+            id = addTextBlock(draft, { point: pointer.world }, defaults.text);
+          },
+          { origin: 'user', key },
+        );
+        edit(id, key);
       },
     }),
   );
+  for (const kind of ['text', 'note'] as const) {
+    input.register(
+      new PlaceTool(kind, {
+        store,
+        index,
+        show,
+        text: () => defaults.text,
+        note: () => defaults.note,
+        editKey,
+        edit,
+        placed: () => pickTool('select'),
+      }),
+    );
+  }
   input.setTool('select');
   selection.on(() => redraw(false));
 
@@ -243,7 +369,40 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       run('user', (draft) => moveElements(draft, ids, dx, dy), [], `nudge-${nudges}`);
     },
     clearSelection: () => selection.set([], store.document),
+    tool: () => input.tool ?? 'select',
+    setTool: (tool) => pickTool(tool),
+    editSelection: () => selection.size === 1 && edit(selection.ids[0] as string),
   });
+
+  // Text is measured with the fonts available; when one finishes loading, measure it all again.
+  const fonts = (doc as globalThis.Document | undefined)?.fonts;
+  let destroyed = false;
+  const remeasure = () => {
+    if (destroyed) return;
+    resetTextLayouts();
+    view.remeasure();
+    overlay.clear();
+    redraw(true);
+  };
+  // Once per wave of loading, when it is over. WebKit fires `loading` but never `loadingdone` for
+  // FontFace objects, so `ready` is what tells; `loadingdone` comes before `ready` settles.
+  let waiting = false;
+  const afterLoading = () => {
+    if (waiting || !fonts?.ready) return;
+    waiting = true;
+    fonts.ready.then(
+      () => {
+        waiting = false;
+        remeasure();
+      },
+      () => {
+        waiting = false;
+      },
+    );
+  };
+  fonts?.addEventListener?.('loading', afterLoading);
+  fonts?.addEventListener?.('loadingdone', afterLoading);
+  if (fonts?.status === 'loading') afterLoading();
 
   const listeners = new Set<(event: EditorChangeEvent) => void>();
   let pending: ChangeOrigin | null = null;
@@ -268,7 +427,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const editor: Editor = {
     ...createPageCommands(store, t),
     load(document) {
-      store.load(loadDocument(document));
+      editing.commit();
+      store.load(read(document));
     },
     getDocument() {
       return store.document;
@@ -306,17 +466,46 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     unlockElements(ids) {
       return run('api', (draft) => setLocked(draft, targets(ids), false), false);
     },
-    on(type: 'change' | 'viewport' | 'selectionchange', listener: (event: never) => void) {
+    setTool(tool: ToolId, options?: TextToolOptions | NoteToolOptions) {
+      if (tool !== 'select' && tool !== 'text' && tool !== 'note') {
+        throw new Error(`Unknown tool: ${String(tool)}`);
+      }
+      if (tool === 'text' && options) defaults.text = textDefaults(defaults.text, options);
+      if (tool === 'note' && options) {
+        defaults.note = noteDefaults(defaults.note, options as NoteToolOptions);
+      }
+      pickTool(tool);
+    },
+    getTool() {
+      return (input.tool ?? 'select') as ToolId;
+    },
+    editText(id) {
+      return edit(id);
+    },
+    on(
+      type: 'change' | 'viewport' | 'selectionchange' | 'toolchange',
+      listener: (event: never) => void,
+    ) {
       if (type === 'selectionchange') {
         return selection.on(listener as (event: SelectionChangeEvent) => void);
+      }
+      if (type === 'toolchange') {
+        const fn = listener as (event: ToolChangeEvent) => void;
+        toolListeners.add(fn);
+        return () => toolListeners.delete(fn);
       }
       const set = (type === 'viewport' ? viewportListeners : listeners) as Set<typeof listener>;
       set.add(listener);
       return () => set.delete(listener);
     },
     destroy() {
+      destroyed = true;
+      editing.destroy();
+      fonts?.removeEventListener?.('loading', afterLoading);
+      fonts?.removeEventListener?.('loadingdone', afterLoading);
       announce();
       listeners.clear();
+      toolListeners.clear();
       viewportListeners.clear();
       selection.clearListeners();
       cancelDraw?.();
@@ -333,3 +522,30 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const ui = options.toolbar === false ? null : mountUi(container, editor, t, options.ui);
   return editor;
 }
+
+// Options from `setTool` merged into what new blocks look like; values of the wrong type are
+// ignored, so a bad option can't make a document that fails to load.
+function styleFrom(base: TextDefaults['style'], o: TextToolOptions): TextDefaults['style'] {
+  const style = { ...base };
+  if (typeof o.font === 'string' && o.font) style.font = o.font;
+  if (positive(o.fontSize)) style.fontSize = o.fontSize;
+  if (typeof o.color === 'string' && o.color) style.color = o.color;
+  if (o.align === 'left' || o.align === 'center' || o.align === 'right') style.align = o.align;
+  if (positive(o.lineHeight)) style.lineHeight = o.lineHeight;
+  return style;
+}
+
+function textDefaults(base: TextDefaults, o: TextToolOptions): TextDefaults {
+  return { style: styleFrom(base.style, o) };
+}
+
+function noteDefaults(base: NoteDefaults, o: NoteToolOptions): NoteDefaults {
+  const { color, ink, pinned, ...text } = o;
+  return {
+    style: styleFrom(base.style, { ...text, color: ink }),
+    color: typeof color === 'string' && color ? color : base.color,
+    pinned: typeof pinned === 'boolean' ? pinned : base.pinned,
+  };
+}
+
+const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;

@@ -3,8 +3,10 @@ import type { Document, Element, Sheet } from '../model';
 import type { Box } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
+import { textLayoutGeneration } from '../text/layout';
 import { Desk } from './desk';
 import {
+  canvasInk,
   type RenderContext,
   renderElement,
   renderSheet,
@@ -21,13 +23,15 @@ interface Drawn<T> {
   data: T;
 }
 
-// Everything an element's drawing depends on: itself, its sheet, and blocks its ends attach to.
+// Everything an element's drawing depends on: itself, its sheet, blocks its ends attach to, and
+// for text, the fonts it was measured with.
 function inputsOf(
   el: Frozen<Element>,
   sheets: Map<string, Frozen<Sheet>>,
   elements: Map<string, Frozen<Element>>,
 ): unknown[] {
   const inputs: unknown[] = [el, el.parentId === null ? null : sheets.get(el.parentId)];
+  if (el.type === 'text' || el.type === 'note') inputs.push(textLayoutGeneration());
   if (el.type === 'shape') {
     if (el.startBinding) inputs.push(elements.get(el.startBinding.elementId));
     if (el.endBinding) inputs.push(elements.get(el.endBinding.elementId));
@@ -101,6 +105,8 @@ export class SceneView {
   // Null: everything (the size is not known).
   #area: Box | null = null;
   #origins: ReadonlyMap<string, SheetOrigin> = new Map();
+  #editing: string | null = null;
+  #looseInk: string | undefined;
 
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
     this.#doc = svg.ownerDocument;
@@ -154,6 +160,24 @@ export class SceneView {
       }
     }
     this.setViewport(doc.viewport);
+  }
+
+  /**
+   * The block being typed in: its own text is hidden (the editor's textarea shows it), its card
+   * or background stays. Null when nothing is.
+   */
+  setEditing(id: string | null): void {
+    if (id === this.#editing) return;
+    const before = this.#editing === null ? undefined : this.#elements.get(this.#editing);
+    before?.node.removeAttribute('data-editing');
+    this.#editing = id;
+    if (id !== null) this.#elements.get(id)?.node.setAttribute('data-editing', '');
+  }
+
+  /** Text was measured again (fonts loaded): the next `update` re-indexes and redraws text. */
+  remeasure(): void {
+    this.index.reset();
+    this.#drawn = null;
   }
 
   destroy(): void {
@@ -212,6 +236,12 @@ export class SceneView {
     this.#origins = sheetOrigins(doc);
     this.index.sync(doc.elements, this.#origins);
     this.#desk.setCanvas(doc.canvas);
+    const ink = canvasInk(doc.canvas);
+    if (ink !== this.#looseInk) {
+      this.#looseInk = ink;
+      if (ink === undefined) this.#looseLayer.removeAttribute('style');
+      else this.#looseLayer.setAttribute('style', ink);
+    }
   }
 
   // Puts what is in the area into the DOM, in drawing order, and takes the rest out. A sheet
@@ -259,6 +289,7 @@ export class SceneView {
     const drawn = this.#elements.get(el.id);
     if (drawn && same(drawn.inputs, inputs)) return drawn.node;
     const node = toDom(renderElement(el, this.#ctx), this.#doc);
+    if (el.id === this.#editing) node.setAttribute('data-editing', '');
     drawn?.node.replaceWith(node);
     this.#elements.set(el.id, { inputs, node, data: null });
     return node;

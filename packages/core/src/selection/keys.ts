@@ -1,12 +1,19 @@
-// Keyboard shortcuts for the selection and history, from the spec's list: arrows nudge (Shift for
-// 10 px), Delete or Backspace deletes, Ctrl/Cmd + D duplicates, Ctrl/Cmd + Z undoes and
-// Ctrl/Cmd + Shift + Z redoes, Esc clears the selection. They listen on the editor's container,
-// so they act only while focus is inside this editor, and never while typing in a text field.
+// Keyboard shortcuts for tools, the selection and history, from the spec's list: V, T and N pick
+// the select, text and sticky note tools; arrows nudge (Shift for 10 px), Delete or Backspace
+// deletes, Enter types into a selected text or note, Ctrl/Cmd + D duplicates, Ctrl/Cmd + Z undoes
+// and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select tool or clears the selection. They
+// listen on the editor's container, so they act only while focus is inside this editor, and never
+// while typing in a text field.
 
 import { isEditable } from '../input/controller';
 
 /** Px an arrow key moves the selection, and with Shift. */
 export const NUDGE = { step: 1, shift: 10 } as const;
+
+/** Tools a single key picks. */
+export type KeyTool = 'select' | 'text' | 'note';
+
+const TOOL_KEYS: Record<string, KeyTool> = { v: 'select', t: 'text', n: 'note' };
 
 export interface KeyActions {
   /** A drag is in progress: edits wait until it ends (Esc then cancels the drag). */
@@ -19,6 +26,11 @@ export interface KeyActions {
   /** `repeat`: the key is held down, so this continues the last nudge's undo step. */
   nudge(dx: number, dy: number, repeat: boolean): void;
   clearSelection(): void;
+  /** The active tool's id. */
+  tool(): string;
+  setTool(tool: KeyTool): void;
+  /** Starts typing into the selected text or note. Returns false when there is none to type in. */
+  editSelection(): boolean;
 }
 
 const ARROWS: Record<string, [number, number]> = {
@@ -49,7 +61,24 @@ export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
       }
       return;
     }
-    if (event.altKey || !actions.hasSelection()) return;
+    if (event.altKey) return;
+
+    const tool = event.shiftKey ? undefined : TOOL_KEYS[key.toLowerCase()];
+    if (tool) {
+      event.preventDefault();
+      actions.setTool(tool);
+      return;
+    }
+    if (key === 'Escape' && actions.tool() !== 'select') {
+      actions.setTool('select');
+      return;
+    }
+    // Not typed into the textarea it opens.
+    if (key === 'Enter' && !event.shiftKey && actions.editSelection()) {
+      event.preventDefault();
+      return;
+    }
+    if (!actions.hasSelection()) return;
 
     const arrow = ARROWS[key];
     if (arrow) {

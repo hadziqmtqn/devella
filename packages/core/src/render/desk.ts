@@ -25,18 +25,21 @@ export const DESK_THEME = {
     minor: 'rgba(43, 40, 64, 0.045)',
     major: 'rgba(43, 40, 64, 0.085)',
     dot: 'rgba(43, 40, 64, 0.2)',
+    /** Automatic text ink on the desk. */
+    ink: '#2b2840',
   },
   dark: {
     desk: '#1b1926',
     minor: 'rgba(255, 255, 255, 0.03)',
     major: 'rgba(255, 255, 255, 0.06)',
     dot: 'rgba(255, 255, 255, 0.14)',
+    ink: '#ecebf3',
   },
 } as const;
 
 const vars = (set: (typeof DESK_THEME)['light' | 'dark']) =>
   `--devella-desk:${set.desk};--devella-desk-minor:${set.minor};` +
-  `--devella-desk-major:${set.major};--devella-desk-dot:${set.dot}`;
+  `--devella-desk-major:${set.major};--devella-desk-dot:${set.dot};--devella-ink:${set.ink}`;
 
 /**
  * Theme colours as CSS variables on the editor's `<svg>`. Dark follows the system unless the
@@ -49,6 +52,8 @@ export const DESK_STYLE: string =
   // The canvas takes focus on a press so its keys (Delete, arrows…) stay with this editor. No
   // ring: browsers count that focus as keyboard focus, as the press's default is prevented.
   '.devella-canvas:focus{outline:none}' +
+  // A block being typed in shows its text in the editor's textarea instead.
+  '[data-editing] [data-text]{visibility:hidden}' +
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +
   `.devella-canvas[data-theme=dark]{${vars(DESK_THEME.dark)}}`;
 
