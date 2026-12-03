@@ -3,182 +3,20 @@
 // keystroke is a store change under one undo key, so making a block and typing into it is one
 // undo step. Esc or a click outside ends the edit; a text box left empty is removed. Rich text
 // (contenteditable) comes in M3. Each kind of block says how its text is read, placed and stored
-// (`editTargets`); a target can also move the edit within its block: on Tab (a table's next
-// cell), or on keys and line breaks it takes itself (a to-do list's next item).
+// (an `EditTarget`, see edit-target.ts and targets.ts); a target can also move the edit within its
+// block: on Tab (a table's next cell), or on keys and line breaks it takes itself (a to-do list's
+// next item).
 
 import type { Translate } from '../i18n';
-import type { Element, ElementType, TextStyle } from '../model';
+import type { Element } from '../model';
 import { centerOf, localBox, rotationOf } from '../model/geometry';
 import { sheetOrigins } from '../pages';
 import { INK } from '../render/text';
 import { elementsById } from '../selection/hit';
-import { shapeLabelTarget } from '../shapes/editing';
-import type { DocumentStore, Draft, Frozen } from '../store';
-import { tableCellTarget } from '../table/editing';
-import { todoLineTarget } from '../todo/editing';
-import { layoutText } from './layout';
-import { markdownToPlain, plainToMarkdown } from './markdown';
+import type { DocumentStore, Frozen } from '../store';
+import type { EditMove, EditTarget, EditText } from './edit-target';
 import { fontFamily } from './measure';
-
-/** Where the textarea lies over a block's text: its parent's coordinates, before rotation. */
-export interface EditFrame {
-  x: number;
-  y: number;
-  width: number;
-  style: Frozen<TextStyle>;
-  /** False: lines break only at newlines (a text box that follows its text). */
-  wrap: boolean;
-}
-
-/** The text of a block as an edit began: as stored, and as typed (its plain words). */
-export interface EditText {
-  text: string;
-  plain: string;
-}
-
-/** How typing reads, places and stores the text of one kind of block. */
-export interface EditTarget {
-  /** Whether `el` has text to type into (a shape: only rectangles, ellipses and diamonds). */
-  accepts?(el: Frozen<Element>): boolean;
-  read(el: Frozen<Element>): EditText;
-  /** Stores what is typed, `value`, in `el` (a draft copy). */
-  write(el: Element, value: string, before: EditText): void;
-  frame(el: Frozen<Element>, value: string): EditFrame;
-  /** The ink typed text shows in, or null for the automatic ink where the block is drawn. */
-  ink(el: Frozen<Element>): string | null;
-  /**
-   * At the end of an edit: `remove` takes the block away (an empty text box), `discard` takes the
-   * edit back when the block was readied for it (a to-do item added for it and left empty), a
-   * function tidies it in the same undo step, null leaves it as it is.
-   */
-  end(el: Frozen<Element>): 'remove' | 'discard' | ((el: Element) => void) | null;
-  /** The `data-part` of the drawn text the textarea covers (a table cell); absent: all of it. */
-  readonly part?: string;
-  /** What the textarea is called while it types here; default "Text content". */
-  label?(t: Translate): string;
-  /**
-   * Where Tab (Shift + Tab: `back`) moves the edit within the block, or null to stay: a table's
-   * next cell. The typing there is a new undo step.
-   */
-  next?(el: Frozen<Element>, back: boolean): EditMove | null;
-  /**
-   * A key the block acts on instead of typing it (a to-do list: Backspace at the start of an item
-   * joins it to the one above, Up and Down move between lines): where the edit goes on, or `end`
-   * to end it. Null types the key as usual.
-   */
-  key?(el: Frozen<Element>, key: EditKey): EditMove | 'end' | null;
-  /**
-   * Typed or pasted text with a line break in it, which the block takes as a move instead of a
-   * line of its text (a to-do list starts the next item). Null keeps the line break.
-   */
-  lineBreak?(el: Frozen<Element>, value: string, caret: number): EditMove | null;
-}
-
-/** A key pressed while typing, with the textarea's text and selection. */
-export interface EditKey {
-  key: string;
-  shiftKey: boolean;
-  value: string;
-  start: number;
-  end: number;
-}
-
-/** A move of the edit within a block, from `EditTarget.next`, `key` or `lineBreak`. */
-export interface EditMove {
-  target: EditTarget;
-  /** Runs first, under the next edit's undo key (a table row added for the next cell). */
-  change?: (draft: Draft) => void;
-  /** Typing there is part of the same undo step (a to-do list's next line); default: a new one. */
-  sameStep?: boolean;
-  /** Where the caret goes in the text there; default: its end. */
-  caret?: number;
-}
-
-type TextBlock = Frozen<Extract<Element, { type: 'text' | 'note' }>>;
-
-const markdownText = (el: TextBlock): EditText => ({
-  text: el.text,
-  plain: markdownToPlain(el.text),
-});
-
-// Words left as they were keep any Markdown they had.
-function writeMarkdown(el: Element, value: string, before: EditText): void {
-  if (el.type !== 'text' && el.type !== 'note') return;
-  el.text = value === before.plain ? before.text : plainToMarkdown(value);
-}
-
-const textTarget: EditTarget = {
-  read: (el) => markdownText(el as TextBlock),
-  write: writeMarkdown,
-  frame(el, value) {
-    const block = el as Frozen<Extract<Element, { type: 'text' }>>;
-    const { style } = block;
-    const box = localBox(block);
-    if (!block.autoWidth) return { x: box.x, y: box.y, width: box.width, style, wrap: true };
-    // Room for the next letter, so the line does not break before the block grows.
-    const width = layoutText(value, style, null).width + style.fontSize;
-    const shift =
-      style.align === 'center'
-        ? (width - box.width) / 2
-        : style.align === 'right'
-          ? width - box.width
-          : 0;
-    return { x: box.x - shift, y: box.y, width, style, wrap: false };
-  },
-  ink: (el) => {
-    const color = (el as TextBlock).style.color;
-    return color === 'auto' ? null : color;
-  },
-  end: (el) => (markdownToPlain((el as TextBlock).text).trim() ? null : 'remove'),
-};
-
-const noteTarget: EditTarget = {
-  read: (el) => markdownText(el as TextBlock),
-  write: writeMarkdown,
-  frame(el) {
-    const note = el as Frozen<Extract<Element, { type: 'note' }>>;
-    const box = localBox(note);
-    const pad = note.padding;
-    return {
-      x: box.x + pad,
-      y: box.y + pad,
-      width: Math.max(10, box.width - 2 * pad),
-      style: note.style,
-      wrap: true,
-    };
-  },
-  // Notes are light, so automatic ink is always dark on them.
-  ink: (el) => {
-    const color = (el as TextBlock).style.color;
-    return color === 'auto' ? INK.dark : color;
-  },
-  end: () => null,
-};
-
-/**
- * The blocks that can be typed into, by type (a table: its first cell; a to-do list: its title,
- * though the editor picks the line, see `Todos.edit`).
- */
-export const editTargets: { [K in ElementType]?: EditTarget } = {
-  text: textTarget,
-  note: noteTarget,
-  shape: shapeLabelTarget,
-  table: tableCellTarget({ row: 0, col: 0 }),
-  todo: todoLineTarget('title'),
-};
-
-// `target`, when it can type into `el`.
-function usable(
-  target: EditTarget | undefined,
-  el: Frozen<Element> | undefined,
-): EditTarget | undefined {
-  return el && target && (!target.accepts || target.accepts(el)) ? target : undefined;
-}
-
-/** How `el`'s text is typed into, or undefined when it has none. */
-export function editTargetOf(el: Frozen<Element> | undefined): EditTarget | undefined {
-  return usable(el && editTargets[el.type], el);
-}
+import { editTargetOf, usable } from './targets';
 
 export interface TextEditingHost {
   readonly store: DocumentStore;

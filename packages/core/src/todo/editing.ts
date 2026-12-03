@@ -12,7 +12,7 @@
 
 import type { Element, TodoElement } from '../model';
 import type { Frozen } from '../store';
-import type { EditFrame, EditKey, EditMove, EditTarget } from '../text/editing';
+import type { EditFrame, EditKey, EditMove, EditTarget } from '../text/edit-target';
 import { layoutText } from '../text/layout';
 import { todoLayout } from './layout';
 import { todoInk, todoPart } from './render';

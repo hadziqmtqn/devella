@@ -17,7 +17,9 @@ import type { CellRef } from '../table/layout';
 import type { Todos } from '../todo/api';
 import type { TodoField } from '../todo/editing';
 import { addTextBlock, type TextDefaults } from './commands';
-import { type EditTarget, editKey, editTargetOf, type TextEditing } from './editing';
+import type { EditTarget } from './edit-target';
+import { editKey, type TextEditing } from './editing';
+import { editTargetOf } from './targets';
 
 /** The editor's commands that start typing. */
 export interface TypingCommands {

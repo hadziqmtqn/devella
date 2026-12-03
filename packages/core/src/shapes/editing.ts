@@ -4,7 +4,7 @@
 
 import type { Element } from '../model';
 import type { Frozen } from '../store';
-import type { EditTarget } from '../text/editing';
+import type { EditTarget } from '../text/edit-target';
 import { fitLabel, newLabel, type ShapeDefaults } from './commands';
 import { type BoxShape, isBoxShape } from './geometry';
 import { DEFAULT_LABEL_STYLE, labelLayout, labelStyle } from './label';
