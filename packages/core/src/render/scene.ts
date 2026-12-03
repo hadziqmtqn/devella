@@ -2,7 +2,9 @@ import type { Translate } from '../i18n';
 import type { Document, Element, ElementType, Sheet } from '../model';
 import { centerOf, isLine, localBox, rotationOf } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
+import { renderShape } from '../shapes/render';
 import type { Frozen } from '../store';
+import { renderTable } from '../table/render';
 import { renderTodo } from '../todo/render';
 import { paperLines } from './paper';
 import { h, num, type SvgNode } from './svg';
@@ -20,13 +22,16 @@ export interface RenderContext {
 type Renderer<T extends Element> = (element: Frozen<T>, ctx: RenderContext) => SvgNode | null;
 
 /**
- * Renderers per element type. A type without one is drawn as a dashed placeholder box until its
- * block is built (M2 issues add entries here).
+ * Renderers per element type. A type without one, or a renderer that returns null (a shape kind
+ * not built yet), is drawn as a dashed placeholder box until its block is built (M2 issues add
+ * entries here).
  */
 export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, { type: K }>> } = {
   text: renderText,
   note: renderNote,
+  shape: renderShape,
   todo: renderTodo,
+  table: renderTable,
 };
 
 /**
@@ -42,7 +47,7 @@ const PLACEHOLDER = '#8e8aa8';
 /** One element, wrapped in a group that carries its id. */
 export function renderElement(element: Frozen<Element>, ctx: RenderContext): SvgNode {
   const render = elementRenderers[element.type] as Renderer<Element> | undefined;
-  const drawn = render ? render(element, ctx) : placeholder(element);
+  const drawn = render?.(element, ctx) ?? placeholder(element);
   return h('g', { 'data-id': element.id }, [drawn]);
 }
 

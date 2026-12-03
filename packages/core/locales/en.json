@@ -5,6 +5,7 @@
   "selection.angle": "{angle}°",
   "selection.length": "{length} px",
   "selection.size": "{width} × {height}",
+  "table.cell": "Table cell, row {row}, column {column}",
   "text.editor": "Text content",
   "todo.addItem": "+ Add task",
   "todo.itemLabel": "Task {number}",

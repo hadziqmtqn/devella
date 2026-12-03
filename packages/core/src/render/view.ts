@@ -24,7 +24,8 @@ interface Drawn<T> {
 }
 
 // Everything an element's drawing depends on: itself, its sheet, blocks its ends attach to, and
-// for blocks whose box is measured (text, notes, to-do lists), the fonts they were measured with.
+// for blocks whose box is measured (text, notes, to-do lists, tables), the fonts they were
+// measured with.
 function inputsOf(
   el: Frozen<Element>,
   sheets: Map<string, Frozen<Sheet>>,
@@ -33,27 +34,67 @@ function inputsOf(
   const inputs: unknown[] = [el, el.parentId === null ? null : sheets.get(el.parentId)];
   if (elementBoxes[el.type]) inputs.push(textLayoutGeneration());
   if (el.type === 'shape') {
+    if (el.label) inputs.push(textLayoutGeneration());
     if (el.startBinding) inputs.push(elements.get(el.startBinding.elementId));
     if (el.endBinding) inputs.push(elements.get(el.endBinding.elementId));
   }
   return inputs;
 }
 
+// Marks an element's node as being typed in (`part`: '' for all its text, or one part's id), or
+// clears the mark (null). A part is hidden with `visibility`; the stylesheet hides whole text.
+function markEditing(node: SVGElement, part: string | null): void {
+  for (const hidden of partsOf(node, (el) => el.getAttribute('data-editing-part') !== null)) {
+    hidden.removeAttribute('data-editing-part');
+    hidden.removeAttribute('visibility');
+  }
+  if (part === null) {
+    node.removeAttribute('data-editing');
+    return;
+  }
+  node.setAttribute('data-editing', part);
+  if (part === '') return;
+  for (const target of partsOf(node, (el) => el.getAttribute('data-part') === part)) {
+    target.setAttribute('data-editing-part', '');
+    target.setAttribute('visibility', 'hidden');
+  }
+}
+
+// The descendants of `node` that `test` picks (no selector engine, so it runs on any DOM).
+function partsOf(
+  node: globalThis.Element,
+  test: (el: globalThis.Element) => boolean,
+): globalThis.Element[] {
+  const found: globalThis.Element[] = [];
+  const walk = (el: globalThis.Element) => {
+    for (const child of Array.from(el.children ?? [])) {
+      if (test(child)) found.push(child);
+      walk(child);
+    }
+  };
+  walk(node);
+  return found;
+}
+
 const same = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
 // Makes `nodes`, in this order, the children of `container`, moving only nodes that are out of
-// place. Children not in `nodes` (deleted, or culled) are taken out.
+// place. Children not in `nodes` (deleted, or culled) are taken out first: left in, the ones
+// before the kept nodes (a strip that scrolled away) would make every kept node look out of place
+// and move.
 function arrange(container: SVGElement, nodes: readonly SVGElement[]): void {
+  const keep = new Set<Node>(nodes);
+  let child = container.firstChild;
+  while (child) {
+    const next = child.nextSibling;
+    if (!keep.has(child)) container.removeChild(child);
+    child = next;
+  }
   let cursor = container.firstChild;
   for (const node of nodes) {
     if (node === cursor) cursor = cursor.nextSibling;
     else container.insertBefore(node, cursor);
-  }
-  while (cursor) {
-    const next = cursor.nextSibling;
-    container.removeChild(cursor);
-    cursor = next;
   }
 }
 
@@ -73,6 +114,21 @@ const covers = (outer: Box, inner: Box) =>
   inner.y >= outer.y &&
   inner.x + inner.width <= outer.x + outer.width &&
   inner.y + inner.height <= outer.y + outer.height;
+
+const grow = (box: Box, dx: number, dy: number): Box => ({
+  x: box.x - dx,
+  y: box.y - dy,
+  width: box.width + 2 * dx,
+  height: box.height + 2 * dy,
+});
+
+/**
+ * How many off-screen elements a pan step puts into the DOM per frame. A step at 40% zoom brings
+ * in ~120 elements, ~13 nodes each with wrapped labels; in one frame the browser's style and text
+ * layout for them took two frames on the CI runners. They are off screen when the step happens
+ * (it happens while a quarter screen of margin is left), so a few frames of filling is invisible.
+ */
+const FILL_PER_FRAME = 40;
 
 /**
  * Keeps an `<svg>` in step with the document. `update` rebuilds only what changed; pan and zoom
@@ -104,8 +160,12 @@ export class SceneView {
   // The world area the DOM holds, larger than the screen so a short pan needs no DOM work.
   // Null: everything (the size is not known).
   #area: Box | null = null;
+  // Element ids allowed in the DOM while a pan step is still filling the area; null: all of it.
+  #allowed: Set<string> | null = null;
+  #filling = false;
   #origins: ReadonlyMap<string, SheetOrigin> = new Map();
   #editing: string | null = null;
+  #editingPart: string | null = null;
   #looseInk: string | undefined;
 
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
@@ -151,27 +211,45 @@ export class SceneView {
     if (!last || !onlyViewport(last, doc)) {
       this.#sync(doc);
       this.#area = this.#areaFor(doc.viewport, null);
-      this.#draw();
+      this.#draw(Infinity);
     } else {
       const area = this.#areaFor(doc.viewport, resized ? null : this.#area);
       if (area !== this.#area) {
         this.#area = area;
-        this.#draw();
+        this.#draw(FILL_PER_FRAME);
       }
     }
     this.setViewport(doc.viewport);
   }
 
   /**
-   * The block being typed in: its own text is hidden (the editor's textarea shows it), its card
-   * or background stays. Null when nothing is.
+   * True while a pan step has off-screen elements still to put into the DOM: call `fill` on the
+   * next frames until it is false.
    */
-  setEditing(id: string | null): void {
-    if (id === this.#editing) return;
+  get filling(): boolean {
+    return this.#filling;
+  }
+
+  /** Puts the next few off-screen elements of a pan step into the DOM. */
+  fill(): void {
+    if (this.#filling) this.#draw(FILL_PER_FRAME);
+  }
+
+  /**
+   * The block being typed in: its own text is hidden (the editor's textarea shows it), its card
+   * or background stays. Null when nothing is. With `part` (a table cell), only the node marked
+   * `data-part="<part>"` is hidden.
+   */
+  setEditing(id: string | null, part: string | null = null): void {
+    // '' marks the whole text.
+    const mark = id === null ? null : (part ?? '');
+    if (id === this.#editing && mark === this.#editingPart) return;
     const before = this.#editing === null ? undefined : this.#elements.get(this.#editing);
-    before?.node.removeAttribute('data-editing');
+    if (before) markEditing(before.node, null);
     this.#editing = id;
-    if (id !== null) this.#elements.get(id)?.node.setAttribute('data-editing', '');
+    this.#editingPart = mark;
+    const now = id === null ? undefined : this.#elements.get(id);
+    if (now) markEditing(now.node, this.#editingPart);
   }
 
   /** Text was measured again (fonts loaded): the next `update` re-indexes and redraws text. */
@@ -246,13 +324,16 @@ export class SceneView {
 
   // Puts what is in the area into the DOM, in drawing order, and takes the rest out. A sheet
   // stays whole (paper, clip path, template pattern) while any part of it is in the area.
-  #draw(): void {
+  // `budget`: how many elements that are in the area but off screen may come in now; elements on
+  // screen always do. The rest wait for `fill`.
+  #draw(budget: number): void {
     const area = this.#area;
     const near = area && this.index.search(area);
+    const allowed = near && this.#allow(near, budget);
     const sheets = this.#sheetById;
     const elements = this.#elementById;
     const shown = (list: Frozen<Element>[]) =>
-      (near ? list.filter((el) => near.has(el.id)) : list).map((el) =>
+      (allowed ? list.filter((el) => allowed.has(el.id)) : list).map((el) =>
         this.#drawElement(el, sheets, elements),
       );
 
@@ -266,6 +347,35 @@ export class SceneView {
     }
     arrange(this.#sheetLayer, sheetNodes);
     arrange(this.#looseLayer, shown(this.#order.loose));
+  }
+
+  // Which of `near` go into the DOM now: those already there, those on screen, and up to `budget`
+  // more, nearest the screen first.
+  #allow(near: Set<string>, budget: number): Set<string> {
+    const viewport = this.#drawn?.viewport;
+    if (budget === Infinity || !viewport || !this.#size) {
+      this.#allowed = null;
+      this.#filling = false;
+      return near;
+    }
+    const screen = visibleWorld(viewport, this.#size.width, this.#size.height);
+    const allowed = new Set<string>();
+    for (const id of this.#allowed ?? []) if (near.has(id)) allowed.add(id);
+    for (const id of this.index.search(screen)) if (near.has(id)) allowed.add(id);
+    let left = budget;
+    const ring = this.index.search(grow(screen, screen.width / 4, screen.height / 4));
+    for (const ids of [ring, near]) {
+      for (const id of ids) {
+        if (left === 0) break;
+        if (near.has(id) && !allowed.has(id)) {
+          allowed.add(id);
+          left -= 1;
+        }
+      }
+    }
+    this.#filling = allowed.size < near.size;
+    this.#allowed = this.#filling ? allowed : null;
+    return allowed;
   }
 
   #drawSheet(sheet: Frozen<Sheet>, at: SheetOrigin): Drawn<{ content: SVGElement }> {
@@ -289,7 +399,7 @@ export class SceneView {
     const drawn = this.#elements.get(el.id);
     if (drawn && same(drawn.inputs, inputs)) return drawn.node;
     const node = toDom(renderElement(el, this.#ctx), this.#doc);
-    if (el.id === this.#editing) node.setAttribute('data-editing', '');
+    if (el.id === this.#editing) markEditing(node, this.#editingPart);
     drawn?.node.replaceWith(node);
     this.#elements.set(el.id, { inputs, node, data: null });
     return node;

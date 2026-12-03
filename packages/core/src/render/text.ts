@@ -25,14 +25,20 @@ export function inkOn(color: string | null | undefined): string {
  * `auto` ink comes from `--devella-ink`, which each sheet sets from its paper and the canvas from
  * its colour or the theme, so a block keeps its drawing when it moves to another surface.
  */
-const AUTO_FILL = `fill:var(--devella-ink,${INK.dark})`;
+export const AUTO_FILL: string = `fill:var(--devella-ink,${INK.dark})`;
+/** The same for a stroke. */
+export const AUTO_STROKE: string = `stroke:var(--devella-ink,${INK.dark})`;
 
 /** A `style` attribute that sets the automatic ink for everything inside. */
 export function inkStyle(color: string): string {
   return `--devella-ink:${color}`;
 }
 
-function textNode(layout: TextLayout, style: Frozen<TextStyle>, box: Box): SvgNode {
+/**
+ * Laid-out text as a `<text>` with a `<tspan>` per line, aligned in `box` (its left and width)
+ * from `box.y`, the top of the first line. `auto` ink comes from `--devella-ink`.
+ */
+export function textNode(layout: TextLayout, style: Frozen<TextStyle>, box: Box): SvgNode {
   const anchor = style.align === 'center' ? 'middle' : style.align === 'right' ? 'end' : undefined;
   const x =
     style.align === 'center'

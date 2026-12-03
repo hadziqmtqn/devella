@@ -1,7 +1,9 @@
 // The to-do tool: a click makes a to-do list where it lands, a drag makes one as wide as the
-// drag, and typing starts at once in its first item (Enter adds the next).
+// drag, and typing starts at once in its first item (Enter adds the next). Its options
+// (`setTool('todo', options)`) set what new lists look like.
 
 import type { Gesture, PointerInfo, Tool } from '../input/controller';
+import type { CheckStyle } from '../model';
 import type { Box } from '../model/geometry';
 import type { ToolOverlay } from '../selection/overlay';
 import type { DocumentStore } from '../store';
@@ -79,3 +81,35 @@ export class TodoTool implements Tool {
     };
   }
 }
+
+/** Defaults for new to-do lists, as `setTool('todo', options)`. */
+export interface TodoToolOptions {
+  /** Card colour: one of `TODO_COLORS` (default white) or any hex. */
+  color?: string;
+  /** Round (`bullet`, the default) or square (`box`) checkboxes. */
+  checkStyle?: CheckStyle;
+  /** Font family, for example 'Patrick Hand' (the default) or 'Caveat'. */
+  font?: string;
+  /** Item text size, px (the title is 1.25 times it). Default 24. */
+  fontSize?: number;
+  /** Text colour: hex, or 'auto' (the default: dark on a light card, light on a dark one). */
+  ink?: string;
+  lineHeight?: number;
+}
+
+/** Options from `setTool('todo', …)` merged into what new lists look like; bad values are ignored. */
+export function todoDefaults(base: TodoDefaults, o: TodoToolOptions): TodoDefaults {
+  const style = { ...base.style };
+  if (typeof o.font === 'string' && o.font) style.font = o.font;
+  if (positive(o.fontSize)) style.fontSize = o.fontSize;
+  if (typeof o.ink === 'string' && o.ink) style.color = o.ink;
+  if (positive(o.lineHeight)) style.lineHeight = o.lineHeight;
+  return {
+    style,
+    color: typeof o.color === 'string' && o.color ? o.color : base.color,
+    checkStyle:
+      o.checkStyle === 'bullet' || o.checkStyle === 'box' ? o.checkStyle : base.checkStyle,
+  };
+}
+
+const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;

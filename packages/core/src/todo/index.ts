@@ -1,4 +1,4 @@
-export type { BlockAction, TodoCommands, TodoToolOptions } from './api';
+export type { TodoCommands } from './api';
 export {
   DEFAULT_TODO,
   TODO_COLORS,
@@ -7,6 +7,7 @@ export {
   type TodoStyle,
 } from './commands';
 export type { TodoField } from './editing';
+export type { BlockAction } from './gestures';
 export {
   CHECK_COLOR,
   TODO_MIN_WIDTH,
@@ -19,3 +20,4 @@ export {
   todoPartAt,
 } from './layout';
 export { renderTodo, todoInk } from './render';
+export type { TodoToolOptions } from './tool';

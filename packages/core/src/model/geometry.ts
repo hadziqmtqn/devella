@@ -2,6 +2,7 @@
 // selection, snapping, culling and the placeholder renderer share. Runs without a DOM.
 
 import type { Frozen } from '../store/freeze';
+import { tableBox } from '../table/layout';
 import { noteBox, textBox } from '../text/blocks';
 import { todoBox } from '../todo/layout';
 import type { Element, ElementType, ShapeElement } from './types';
@@ -119,17 +120,18 @@ export const elementBoxes: { [K in ElementType]?: Measure<Extract<Element, { typ
   text: textBox,
   note: noteBox,
   todo: todoBox,
+  table: tableBox,
 };
 
 /**
- * The laid-out size of a block with a measured box (text, notes, to-do lists), for
- * `loadDocument`'s `measure` option (v1 lines attach to blocks by it). Null for other types.
+ * The laid-out size of a block that measures its content (text, notes, to-do lists, tables), for
+ * `loadDocument`'s `measure` option: v1 lines attach to blocks by it. Null for other types.
  */
 export function measureBlock(el: Element): { width: number; height: number } | null {
   const measure = elementBoxes[el.type] as Measure<Element> | undefined;
   if (!measure) return null;
-  const { width, height } = measure(el as Frozen<Element>);
-  return { width, height };
+  const box = measure(el as Frozen<Element>);
+  return { width: box.width, height: box.height };
 }
 
 /**

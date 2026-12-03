@@ -169,7 +169,8 @@ describe('drawing a to-do list', () => {
     expect(svg).toContain('data-todo-card');
     expect(svg).toMatch(/<g data-todo-check="1" data-done="">\s*<circle[^>]*fill="#2f8a72"/);
     expect(svg).toMatch(/<g data-todo-check="0"><circle[^>]*fill="none"/);
-    expect(svg).toMatch(/data-todo-item="1" data-done="" fill-opacity="0.5"/);
+    expect(svg).toMatch(/data-todo-item="1" data-part="item:1" data-done="" fill-opacity="0.5"/);
+    expect(svg).toMatch(/data-todo-title="" data-part="title"/);
     expect(svg).not.toMatch(/data-todo-item="0"[^>]*fill-opacity/);
   });
 
@@ -480,11 +481,21 @@ describe('ticking and typing in a to-do list', () => {
     expect(texts()).toEqual(['Milk', 'Eggs', 'Bread']);
   });
 
-  test('a double-click on an item types into that item', () => {
-    const { doubleClick, itemAt, editingLabel, area } = mount([list()]);
+  test('a double-click on an item types into that item, which the textarea covers', () => {
+    const { root, doubleClick, itemAt, editingLabel, area, areaKey } = mount([list()]);
     doubleClick(...itemAt(2));
     expect(editingLabel()).toBe('Task 3');
     expect(area()?.value).toBe('Bread');
+    // Only that line's drawn text is hidden while it is typed in.
+    vi.advanceTimersByTime(20);
+    const part = (name: string) => root.find('data-part', name)[0]?.getAttribute('visibility');
+    expect(part('item:2')).toBe('hidden');
+    expect(part('item:1')).toBeNull();
+    expect(part('title')).toBeNull();
+    areaKey('ArrowUp', 0);
+    vi.advanceTimersByTime(20);
+    expect(part('item:2')).toBeNull();
+    expect(part('item:1')).toBe('hidden');
   });
 
   test('Enter in the middle of an item splits it', () => {
@@ -494,6 +505,23 @@ describe('ticking and typing in a to-do list', () => {
     expect(texts()).toEqual(['Milk', 'Eggs', 'Bre', 'ad']);
     expect(editingLabel()).toBe('Task 4');
     expect(area()?.value).toBe('ad');
+  });
+
+  test('typing before the textarea takes focus back keeps its caret', () => {
+    const { editor, type, area, texts } = mount([list()]);
+    editor.editText('list', 0);
+    const a = area() as FakeElement & { selectionStart?: number; selectionEnd?: number };
+    Object.assign(a, {
+      setSelectionRange(start: number, end: number) {
+        a.selectionStart = start;
+        a.selectionEnd = end;
+      },
+    });
+    type('Milk\n'); // the next item opens with the caret at its start, then takes focus again
+    type('Tea'); // typed at once, before that
+    vi.advanceTimersByTime(1);
+    expect(a.selectionStart).toBe(3);
+    expect(texts()).toEqual(['Milk', 'Tea', 'Eggs', 'Bread']);
   });
 
   test('Enter on the title starts a first item', () => {

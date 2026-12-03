@@ -44,6 +44,13 @@ export interface SelectHost {
   /** A double-click on `element`, or on empty paper or canvas (null). */
   doubleClick?(pointer: PointerInfo, element: Frozen<Element> | null): void;
   /**
+   * A press a block takes before the selection does (a selected table's column border), or null
+   * to leave it to the select tool. Handles come first.
+   */
+  press?(pointer: PointerInfo): Gesture | null;
+  /** The cursor over a spot `press` would take, or null. */
+  pressCursor?(pointer: PointerInfo): string | null;
+  /**
    * A part of `element` under the pointer that acts on a press (a to-do's checkbox), instead of
    * selecting: the cursor over it and what a press does. Null when there is none.
    */
@@ -78,6 +85,11 @@ export class SelectTool implements Tool {
       this.#cursor = cursorFor(grabbed.handle, rotationOf(grabbed.element));
       return;
     }
+    const taken = this.#host.pressCursor?.(pointer);
+    if (taken) {
+      this.#cursor = taken;
+      return;
+    }
     const el = hitTest(doc, this.#host.index(), pointer.world, HIT_PX / zoom);
     const action = el && this.#host.action?.(pointer, el);
     this.#cursor = action ? action.cursor : el && !el.locked ? 'move' : '';
@@ -104,6 +116,8 @@ export class SelectTool implements Tool {
         ? this.#rotate(grabbed.element, pointer)
         : this.#resize(grabbed.element, grabbed.handle, pointer);
     }
+    const taken = host.press?.(pointer);
+    if (taken) return taken;
 
     const el = hitTest(doc, host.index(), pointer.world, HIT_PX / zoom);
     if (!el) return this.#marquee(pointer);

@@ -1,21 +1,184 @@
-// Typing into a block: a plain <textarea> laid exactly over its text, with its font, size, colour,
-// alignment, turn and the zoom. Every keystroke is a store change under one undo key, so making a
-// block and typing into it is one undo step. Esc or a click outside ends the edit.
-//
-// What is typed into comes from an `EditTarget`: the text of a text box or sticky note
-// (`TextTarget`, below; a text box left empty is removed), or a part of another block, such as a
-// to-do list's title or one of its items (todo/editing.ts). Rich text (contenteditable) comes in M3.
+// Typing into a text box, sticky note, shape label, table cell or to-do line: a plain <textarea>
+// laid exactly over the text, with its font, size, colour, alignment, turn and the zoom. Every
+// keystroke is a store change under one undo key, so making a block and typing into it is one
+// undo step. Esc or a click outside ends the edit; a text box left empty is removed. Rich text
+// (contenteditable) comes in M3. Each kind of block says how its text is read, placed and stored
+// (`editTargets`); a target can also move the edit within its block: on Tab (a table's next
+// cell), or on keys and line breaks it takes itself (a to-do list's next item).
 
 import type { Translate } from '../i18n';
-import type { Element, TextStyle } from '../model';
+import type { Element, ElementType, TextStyle } from '../model';
 import { centerOf, localBox, rotationOf } from '../model/geometry';
 import { sheetOrigins } from '../pages';
 import { INK } from '../render/text';
 import { elementsById } from '../selection/hit';
+import { shapeLabelTarget } from '../shapes/editing';
 import type { DocumentStore, Draft, Frozen } from '../store';
-import { type LayoutStyle, layoutText } from './layout';
+import { tableCellTarget } from '../table/editing';
+import { todoLineTarget } from '../todo/editing';
+import { layoutText } from './layout';
 import { markdownToPlain, plainToMarkdown } from './markdown';
 import { fontFamily } from './measure';
+
+/** Where the textarea lies over a block's text: its parent's coordinates, before rotation. */
+export interface EditFrame {
+  x: number;
+  y: number;
+  width: number;
+  style: Frozen<TextStyle>;
+  /** False: lines break only at newlines (a text box that follows its text). */
+  wrap: boolean;
+}
+
+/** The text of a block as an edit began: as stored, and as typed (its plain words). */
+export interface EditText {
+  text: string;
+  plain: string;
+}
+
+/** How typing reads, places and stores the text of one kind of block. */
+export interface EditTarget {
+  /** Whether `el` has text to type into (a shape: only rectangles, ellipses and diamonds). */
+  accepts?(el: Frozen<Element>): boolean;
+  read(el: Frozen<Element>): EditText;
+  /** Stores what is typed, `value`, in `el` (a draft copy). */
+  write(el: Element, value: string, before: EditText): void;
+  frame(el: Frozen<Element>, value: string): EditFrame;
+  /** The ink typed text shows in, or null for the automatic ink where the block is drawn. */
+  ink(el: Frozen<Element>): string | null;
+  /**
+   * At the end of an edit: `remove` takes the block away (an empty text box), `discard` takes the
+   * edit back when the block was readied for it (a to-do item added for it and left empty), a
+   * function tidies it in the same undo step, null leaves it as it is.
+   */
+  end(el: Frozen<Element>): 'remove' | 'discard' | ((el: Element) => void) | null;
+  /** The `data-part` of the drawn text the textarea covers (a table cell); absent: all of it. */
+  readonly part?: string;
+  /** What the textarea is called while it types here; default "Text content". */
+  label?(t: Translate): string;
+  /**
+   * Where Tab (Shift + Tab: `back`) moves the edit within the block, or null to stay: a table's
+   * next cell. The typing there is a new undo step.
+   */
+  next?(el: Frozen<Element>, back: boolean): EditMove | null;
+  /**
+   * A key the block acts on instead of typing it (a to-do list: Backspace at the start of an item
+   * joins it to the one above, Up and Down move between lines): where the edit goes on, or `end`
+   * to end it. Null types the key as usual.
+   */
+  key?(el: Frozen<Element>, key: EditKey): EditMove | 'end' | null;
+  /**
+   * Typed or pasted text with a line break in it, which the block takes as a move instead of a
+   * line of its text (a to-do list starts the next item). Null keeps the line break.
+   */
+  lineBreak?(el: Frozen<Element>, value: string, caret: number): EditMove | null;
+}
+
+/** A key pressed while typing, with the textarea's text and selection. */
+export interface EditKey {
+  key: string;
+  shiftKey: boolean;
+  value: string;
+  start: number;
+  end: number;
+}
+
+/** A move of the edit within a block, from `EditTarget.next`, `key` or `lineBreak`. */
+export interface EditMove {
+  target: EditTarget;
+  /** Runs first, under the next edit's undo key (a table row added for the next cell). */
+  change?: (draft: Draft) => void;
+  /** Typing there is part of the same undo step (a to-do list's next line); default: a new one. */
+  sameStep?: boolean;
+  /** Where the caret goes in the text there; default: its end. */
+  caret?: number;
+}
+
+type TextBlock = Frozen<Extract<Element, { type: 'text' | 'note' }>>;
+
+const markdownText = (el: TextBlock): EditText => ({
+  text: el.text,
+  plain: markdownToPlain(el.text),
+});
+
+// Words left as they were keep any Markdown they had.
+function writeMarkdown(el: Element, value: string, before: EditText): void {
+  if (el.type !== 'text' && el.type !== 'note') return;
+  el.text = value === before.plain ? before.text : plainToMarkdown(value);
+}
+
+const textTarget: EditTarget = {
+  read: (el) => markdownText(el as TextBlock),
+  write: writeMarkdown,
+  frame(el, value) {
+    const block = el as Frozen<Extract<Element, { type: 'text' }>>;
+    const { style } = block;
+    const box = localBox(block);
+    if (!block.autoWidth) return { x: box.x, y: box.y, width: box.width, style, wrap: true };
+    // Room for the next letter, so the line does not break before the block grows.
+    const width = layoutText(value, style, null).width + style.fontSize;
+    const shift =
+      style.align === 'center'
+        ? (width - box.width) / 2
+        : style.align === 'right'
+          ? width - box.width
+          : 0;
+    return { x: box.x - shift, y: box.y, width, style, wrap: false };
+  },
+  ink: (el) => {
+    const color = (el as TextBlock).style.color;
+    return color === 'auto' ? null : color;
+  },
+  end: (el) => (markdownToPlain((el as TextBlock).text).trim() ? null : 'remove'),
+};
+
+const noteTarget: EditTarget = {
+  read: (el) => markdownText(el as TextBlock),
+  write: writeMarkdown,
+  frame(el) {
+    const note = el as Frozen<Extract<Element, { type: 'note' }>>;
+    const box = localBox(note);
+    const pad = note.padding;
+    return {
+      x: box.x + pad,
+      y: box.y + pad,
+      width: Math.max(10, box.width - 2 * pad),
+      style: note.style,
+      wrap: true,
+    };
+  },
+  // Notes are light, so automatic ink is always dark on them.
+  ink: (el) => {
+    const color = (el as TextBlock).style.color;
+    return color === 'auto' ? INK.dark : color;
+  },
+  end: () => null,
+};
+
+/**
+ * The blocks that can be typed into, by type (a table: its first cell; a to-do list: its title,
+ * though the editor picks the line, see `Todos.edit`).
+ */
+export const editTargets: { [K in ElementType]?: EditTarget } = {
+  text: textTarget,
+  note: noteTarget,
+  shape: shapeLabelTarget,
+  table: tableCellTarget({ row: 0, col: 0 }),
+  todo: todoLineTarget('title'),
+};
+
+// `target`, when it can type into `el`.
+function usable(
+  target: EditTarget | undefined,
+  el: Frozen<Element> | undefined,
+): EditTarget | undefined {
+  return el && target && (!target.accepts || target.accepts(el)) ? target : undefined;
+}
+
+/** How `el`'s text is typed into, or undefined when it has none. */
+export function editTargetOf(el: Frozen<Element> | undefined): EditTarget | undefined {
+  return usable(el && editTargets[el.type], el);
+}
 
 export interface TextEditingHost {
   readonly store: DocumentStore;
@@ -23,71 +186,36 @@ export interface TextEditingHost {
   /** The editor's container: the textarea goes in it, over the canvas. */
   readonly container: HTMLElement;
   readonly svg: SVGSVGElement;
-  /** Hides the block's own drawn text while the textarea shows it (null: none). */
-  setEditing(id: string | null): void;
+  /**
+   * Hides the block's own drawn text while the textarea shows it (null: none), or only `part` of
+   * it (a table cell's `data-part`).
+   */
+  setEditing(id: string | null, part?: string): void;
   /** The edit of `id` ended; `kept` is false when an empty text box was removed. */
   ended(id: string, kept: boolean): void;
 }
 
-/** Where the textarea lies and how its text looks. */
-export interface EditFrame {
-  /** The text's left edge and top, in the block's parent coordinates before the block turns. */
-  x: number;
-  y: number;
-  /** Where lines wrap (with `wrap` false, how wide the textarea is). */
-  width: number;
-  style: LayoutStyle & { align: TextStyle['align'] };
-  /** False: lines break only where a newline was typed. */
-  wrap: boolean;
-  /** The text colour; undefined: the colour the block's text is drawn in, read from the drawing. */
-  ink?: string;
-  /**
-   * Painted behind the textarea's text, covering the block's own drawing of it (for targets whose
-   * drawing `setEditing` does not hide). Default none.
-   */
-  background?: string;
-}
-
-/** What a target can do during its edit. */
-export interface EditContext {
-  readonly store: DocumentStore;
-  /** The edit's undo key: every change made under it is part of one undo step. */
-  readonly key: string;
-  /** What is typed into was made for this edit, under `key` (a block just placed). */
-  readonly created: boolean;
-  readonly area: HTMLTextAreaElement;
-  /** Changes the document as part of the edit. True when it changed. */
-  change(recipe: (draft: Draft) => void): boolean;
-  /** Shows `value` with the caret at `caret` (default: the end) and lays the textarea over again. */
-  show(value: string, caret?: number): void;
-  /** Ends the edit, as Esc does. */
-  end(): void;
-}
-
-/** What an edit types into: a block's text, or a part of a block. */
-export interface EditTarget {
-  /** The block typed in. */
-  readonly id: string;
-  /** The textarea's accessible name. */
-  label(t: Translate): string;
-  /** The text typed into, or null when `el` no longer has it (deleted, undone, another type). */
-  read(el: Frozen<Element>): string | null;
-  /** Where the textarea lies while it shows `value`. */
-  frame(el: Frozen<Element>, value: string): EditFrame;
-  /** The textarea's text changed: store it. */
-  input(edit: EditContext): void;
-  /**
-   * A key pressed while typing (not while composing). True when the target handled it; otherwise
-   * Esc and Ctrl/Cmd + Enter end the edit.
-   */
-  key?(event: KeyboardEvent, edit: EditContext): boolean;
-  /** The edit ended: tidy up. False when the block itself was removed. */
-  finish(edit: EditContext): boolean;
-}
-
 interface Session {
+  id: string;
+  key: string;
+  /** How this edit reads, places and stores the text. */
   target: EditTarget;
-  context: EditContext;
+  /** The block was made for this edit: an empty one is taken back without an undo step. */
+  created: boolean;
+  /** The text as it was, and its words: unchanged words keep any Markdown it had. */
+  before: EditText;
+  /** Readies the block for its first keystroke (a shape gets its label). */
+  prepare?: (el: Element) => void;
+}
+
+/** Options for `TextEditing.start`. */
+export interface EditStart {
+  /** The undo key the block was just made under, if it was. */
+  key?: string;
+  /** Runs on the block with the first keystroke, in the same undo step. */
+  prepare?: (el: Element) => void;
+  /** Types into this part of the block instead of its own text (one table cell). */
+  target?: EditTarget;
 }
 
 const STYLE: Partial<CSSStyleDeclaration> = {
@@ -112,71 +240,6 @@ let keys = 0;
 export function editKey(): string {
   keys += 1;
   return `text-edit-${keys}`;
-}
-
-/** Typing into a text box or sticky note: its text, as plain words. */
-export class TextTarget implements EditTarget {
-  readonly id: string;
-  // The text as it was when typing started, and its words: unchanged words keep any Markdown.
-  #before: { text: string; plain: string } | null = null;
-
-  constructor(id: string) {
-    this.id = id;
-  }
-
-  label(t: Translate): string {
-    return t('text.editor');
-  }
-
-  read(el: Frozen<Element>): string | null {
-    if (el.type !== 'text' && el.type !== 'note') return null;
-    const plain = markdownToPlain(el.text);
-    this.#before ??= { text: el.text, plain };
-    return plain;
-  }
-
-  frame(el: Frozen<Element>, value: string): EditFrame {
-    const block = el as Frozen<Extract<Element, { type: 'text' | 'note' }>>;
-    const { style } = block;
-    const box = localBox(block);
-    const frame: EditFrame = { x: box.x, y: box.y, width: box.width, style, wrap: true };
-    if (block.type === 'note') {
-      frame.x += block.padding;
-      frame.y += block.padding;
-      frame.width = Math.max(10, box.width - 2 * block.padding);
-    } else if (block.autoWidth) {
-      // Room for the next letter, so the line does not break before the block grows.
-      frame.width = layoutText(value, style, null).width + style.fontSize;
-      if (style.align === 'center') frame.x -= (frame.width - box.width) / 2;
-      if (style.align === 'right') frame.x -= frame.width - box.width;
-      frame.wrap = false;
-    }
-    // Notes are light, so automatic ink on them is dark; on a text box it depends on the surface.
-    if (style.color !== 'auto') frame.ink = style.color;
-    else if (block.type === 'note') frame.ink = INK.dark;
-    return frame;
-  }
-
-  input(edit: EditContext): void {
-    const value = edit.area.value;
-    const before = this.#before;
-    const text = before && value === before.plain ? before.text : plainToMarkdown(value);
-    edit.change((draft) => {
-      draft.updateElement(this.id, (el) => {
-        if (el.type === 'text' || el.type === 'note') el.text = text;
-      });
-    });
-  }
-
-  finish(edit: EditContext): boolean {
-    const el = elementsById(edit.store.document).get(this.id);
-    if (el?.type !== 'text' || markdownToPlain(el.text).trim()) return el !== undefined;
-    // A text box left empty goes; one made for this edit goes without an undo step.
-    if (!(edit.created && edit.store.discard(edit.key, 'user'))) {
-      edit.change((draft) => draft.removeElements([this.id]));
-    }
-    return false;
-  }
 }
 
 export class TextEditing {
@@ -220,48 +283,32 @@ export class TextEditing {
 
   /** The id of the block being typed in, or null. */
   get editing(): string | null {
-    return this.#session?.target.id ?? null;
-  }
-
-  /** What is being typed into, or null. */
-  get target(): EditTarget | null {
-    return this.#session?.target ?? null;
+    return this.#session?.id ?? null;
   }
 
   /**
-   * Starts typing into a text box or note (by id), or into any `target`, ending any other edit
-   * first. `key` is the undo key what is typed into was just made under, if it was. Returns false
-   * when there is nothing to type into.
+   * Starts typing into block `id` (a text box, note, shape label or table cell), ending any other
+   * edit first. Returns false when `id` has no text to type into.
    */
-  start(target: string | EditTarget, key?: string): boolean {
-    if (typeof target === 'string') {
-      const current = this.#session?.target;
-      if (current instanceof TextTarget && current.id === target) return true;
-      target = new TextTarget(target);
-    }
+  start(id: string, options: EditStart = {}): boolean {
+    const { key, prepare, target } = options;
+    const current = this.#session;
+    if (current?.id === id && (!target || target.part === current.target.part)) return true;
     this.commit();
-    const el = elementsById(this.#host.store.document).get(target.id);
-    const value = el ? target.read(el) : null;
-    if (value === null) return false;
-    const session: Session = { target, context: this.#context(target, key) };
-    this.#session = session;
-    const area = this.#area;
-    area.value = value;
-    area.hidden = false;
-    this.#host.setEditing(target.id);
-    this.position();
-    const focus = () => {
-      if (this.#session !== session) return;
-      area.focus?.({ preventScroll: true });
-      area.setSelectionRange?.(area.value.length, area.value.length);
-    };
-    focus();
-    // A press can still move focus after it ends; take it back once it has.
-    setTimeout(focus, 0);
+    const found = this.#element(id, target);
+    if (!found) return false;
+    this.#open({
+      id,
+      key: key ?? editKey(),
+      target: found.target,
+      created: key !== undefined,
+      before: found.target.read(found.el),
+      prepare,
+    });
     return true;
   }
 
-  /** Ends the edit: what was typed is kept, and the target tidies up (an empty text box goes). */
+  /** Ends the edit: the text is kept, and an empty text box is removed. */
   commit(): void {
     const session = this.#session;
     if (!session) return;
@@ -269,36 +316,57 @@ export class TextEditing {
     this.#area.hidden = true;
     this.#area.blur?.();
     this.#host.setEditing(null);
-    const { target, context } = session;
-    const el = elementsById(this.#host.store.document).get(target.id);
-    const kept = el !== undefined && target.finish(context);
-    this.#host.ended(target.id, kept);
+    const { store } = this.#host;
+    const found = this.#element(session.id, session.target);
+    const end = found?.target.end(found.el) ?? null;
+    if (end === 'remove') {
+      if (!(session.created && store.discard(session.key, 'user'))) {
+        store.change((draft) => draft.removeElements([session.id]), {
+          origin: 'user',
+          key: session.key,
+        });
+      }
+    } else if (end === 'discard') {
+      if (session.created) store.discard(session.key, 'user');
+    } else if (end) {
+      store.change((draft) => draft.updateElement(session.id, end), {
+        origin: 'user',
+        key: session.key,
+      });
+    }
+    this.#host.ended(session.id, found !== undefined && end !== 'remove');
   }
 
   /** Lays the textarea over the block again (after a change, a pan or a zoom). */
   position(): void {
     const session = this.#session;
     if (!session) return;
-    const { target } = session;
     const doc = this.#host.store.document;
-    const el = elementsById(doc).get(target.id);
-    if (!el || target.read(el) === null) {
+    const found = this.#element(session.id, session.target);
+    if (!found) {
       // Undone, deleted or replaced by a load: nothing to commit to.
       this.#session = null;
       this.#area.hidden = true;
       this.#host.setEditing(null);
-      this.#host.ended(target.id, false);
+      this.#host.ended(session.id, false);
       return;
     }
     const area = this.#area;
-    const { x, y, width, style, wrap, ink, background } = target.frame(el, area.value);
+    // Placed as it will be after the first keystroke readies it (a new label's style).
+    let el = found.el;
+    if (session.prepare) {
+      const copy = structuredClone(el) as Element;
+      session.prepare(copy);
+      el = copy;
+    }
+    const { x: left, y: top, width, style, wrap } = found.target.frame(el, area.value);
+    const box = localBox(el);
     const { x: vx, y: vy, zoom } = doc.viewport;
     const origin = el.parentId === null ? undefined : sheetOrigins(doc).get(el.parentId);
     const ox = origin?.x ?? 0;
     const oy = origin?.y ?? 0;
-    const sx = (ox + x) * zoom + vx;
-    const sy = (oy + y) * zoom + vy;
-    area.setAttribute('aria-label', target.label(this.#host.t));
+    const sx = (ox + left) * zoom + vx;
+    const sy = (oy + top) * zoom + vy;
     const s = area.style;
     s.left = `${sx}px`;
     s.top = `${sy}px`;
@@ -307,11 +375,10 @@ export class TextEditing {
     s.lineHeight = String(style.lineHeight);
     s.textAlign = style.align;
     s.whiteSpace = wrap ? 'pre-wrap' : 'pre';
-    s.color = ink ?? this.#drawnInk(el);
-    s.background = background ?? 'transparent';
+    s.color = found.target.ink(el) ?? this.#autoInk(el.id);
     // Turned with the block, around the block's centre.
     const rotation = rotationOf(el);
-    const c = centerOf(localBox(el));
+    const c = centerOf(box);
     s.transformOrigin = `${(ox + c.x) * zoom + vx - sx}px ${(oy + c.y) * zoom + vy - sy}px`;
     s.transform = rotation ? `rotate(${rotation}deg)` : '';
     s.height = '0px';
@@ -325,45 +392,101 @@ export class TextEditing {
     this.#textarea = null;
   }
 
-  #context(target: EditTarget, key: string | undefined): EditContext {
-    const host = this.#host;
-    const area = this.#area;
-    const editKeyOf = key ?? editKey();
-    const live = () => this.#session?.target === target;
-    return {
-      store: host.store,
-      key: editKeyOf,
-      created: key !== undefined,
-      area,
-      change: (recipe) => host.store.change(recipe, { origin: 'user', key: editKeyOf }),
-      show: (value, caret = value.length) => {
-        if (!live()) return;
-        area.value = value;
-        area.setSelectionRange?.(caret, caret);
-        this.position();
-      },
-      end: () => {
-        if (!live()) return;
-        // Keys go back to the canvas, which then has the block selected.
-        host.svg.focus?.({ preventScroll: true });
-        this.commit();
-      },
-    };
+  // Block `id` and how it is typed into: `target`, or its kind's own.
+  #element(
+    id: string,
+    target?: EditTarget,
+  ): { el: Frozen<Element>; target: EditTarget } | undefined {
+    const el = elementsById(this.#host.store.document).get(id);
+    const usableTarget = target ? usable(target, el) : editTargetOf(el);
+    return el && usableTarget ? { el, target: usableTarget } : undefined;
   }
 
-  // The colour a block's text is drawn in. Automatic ink on a text box comes from the stylesheet
-  // (paper, canvas colour or theme), so it is read back from where the block is drawn.
-  #drawnInk(el: Frozen<Element>): string {
-    const node = this.#host.svg.querySelector?.(`[data-id="${CSS.escape(el.id)}"] [data-text]`);
+  // Shows the textarea for `session`, focused, with the caret at `caret` (default: the end).
+  #open(session: Session, caret?: number): void {
+    const { id, target } = session;
+    const { t } = this.#host;
+    this.#session = session;
+    const area = this.#area;
+    area.value = session.before.plain;
+    area.hidden = false;
+    area.setAttribute('aria-label', target.label?.(t) ?? t('text.editor'));
+    this.#host.setEditing(id, target.part);
+    this.position();
+    const opened = area.value;
+    const focus = () => {
+      if (this.#session !== session) return;
+      area.focus?.({ preventScroll: true });
+      // Typing that came first has put the caret where it belongs.
+      if (area.value !== opened) return;
+      const at = Math.min(caret ?? opened.length, opened.length);
+      area.setSelectionRange?.(at, at);
+    };
+    focus();
+    // A press can still move focus after it ends; take it back once it has.
+    setTimeout(focus, 0);
+  }
+
+  // Tab and Shift + Tab: the edit moves within the block (a table's next cell).
+  #move(back: boolean): void {
+    const session = this.#session;
+    const found = session && this.#element(session.id, session.target);
+    const step = found?.target.next?.(found.el, back);
+    if (session && step) this.#go(session, step);
+  }
+
+  // The edit goes on in another part of the same block, as a new undo step unless `step` keeps
+  // the same one. A change that readies the next part (a new row) belongs to that step.
+  #go(session: Session, step: EditMove): void {
+    const key = step.sameStep ? session.key : editKey();
+    if (step.change) this.#host.store.change(step.change, { origin: 'user', key });
+    const next = this.#element(session.id, step.target);
+    if (!next) return;
+    this.#open(
+      {
+        id: session.id,
+        key,
+        target: next.target,
+        created: step.sameStep === true && session.created,
+        before: next.target.read(next.el),
+      },
+      step.caret,
+    );
+  }
+
+  // Automatic ink comes from the stylesheet (paper, canvas colour or theme) through
+  // `--devella-ink`, so it is read back from where the block is drawn.
+  #autoInk(id: string): string {
+    const node = this.#host.svg.querySelector?.(`[data-id="${CSS.escape(id)}"]`);
     const win = this.#host.container.ownerDocument.defaultView;
-    const fill = node && win?.getComputedStyle(node).fill;
-    return fill || INK.dark;
+    const ink = node && win?.getComputedStyle(node).getPropertyValue('--devella-ink').trim();
+    return ink || INK.dark;
   }
 
   #input(): void {
     const session = this.#session;
     if (!session) return;
-    session.target.input(session.context);
+    const area = this.#area;
+    const value = area.value;
+    const found = this.#element(session.id, session.target);
+    if (!found) return;
+    if (value.includes('\n') && found.target.lineBreak) {
+      const caret = area.selectionStart ?? value.length;
+      const step = found.target.lineBreak(found.el, value, caret);
+      if (step) {
+        this.#go(session, step);
+        return;
+      }
+    }
+    this.#host.store.change(
+      (draft) => {
+        draft.updateElement(session.id, (el) => {
+          session.prepare?.(el);
+          found.target.write(el, value, session.before);
+        });
+      },
+      { origin: 'user', key: session.key },
+    );
     this.position();
   }
 
@@ -371,11 +494,41 @@ export class TextEditing {
     // Typing never reaches the canvas's shortcuts (or the host page's).
     event.stopPropagation();
     if (event.isComposing) return;
+    const modified = event.ctrlKey || event.metaKey || event.altKey;
     const session = this.#session;
-    if (!session || session.target.key?.(event, session.context)) return;
+    const found = session && !modified ? this.#element(session.id, session.target) : undefined;
+    if (session && found?.target.key) {
+      const area = this.#area;
+      const value = area.value;
+      const start = area.selectionStart ?? value.length;
+      const step = found.target.key(found.el, {
+        key: event.key,
+        shiftKey: event.shiftKey,
+        value,
+        start,
+        end: area.selectionEnd ?? start,
+      });
+      if (step) {
+        event.preventDefault();
+        if (step === 'end') {
+          this.#host.svg.focus?.({ preventScroll: true });
+          this.commit();
+        } else {
+          this.#go(session, step);
+        }
+        return;
+      }
+    }
+    if (event.key === 'Tab' && !modified && this.#session?.target.next) {
+      event.preventDefault();
+      this.#move(event.shiftKey);
+      return;
+    }
     if (event.key === 'Escape' || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
       event.preventDefault();
-      session.context.end();
+      // Keys go back to the canvas, which then has the block selected.
+      this.#host.svg.focus?.({ preventScroll: true });
+      this.commit();
     }
   }
 }

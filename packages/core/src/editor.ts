@@ -2,18 +2,42 @@ import { type FontSource, registerFonts } from './fonts';
 import { createTranslator, type TranslatorOptions } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
-import { createEmptyDocument, type Document, loadDocument, newId } from './model';
-import { measureBlock } from './model/geometry';
+import {
+  createEmptyDocument,
+  type Document,
+  type Element,
+  loadDocument,
+  measureBlock,
+  newId,
+} from './model';
 import { createPageCommands, type PageCommands, sheetOrigins } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
 import { deleteElements, duplicateElements, moveElements, setLocked } from './selection/commands';
-import { elementsById } from './selection/hit';
+import { elementsById, originOf } from './selection/hit';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
 import { SelectTool } from './selection/tool';
+import {
+  DEFAULT_SHAPE,
+  newLabel,
+  type ShapeChanges,
+  type ShapeDefaults,
+  type ShapeStyle,
+  shapeDefaults,
+  updateShapes,
+} from './shapes/commands';
+import { BOX_SHAPES, isBoxShape, isBoxShapeKind } from './shapes/geometry';
+import type { BoxShapeKind } from './shapes/paths';
+import { ShapeTool } from './shapes/tool';
 import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from './store';
+import { createTableCommands, type TableCommands } from './table/api';
+import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
+import { tableCellTarget } from './table/editing';
+import { tableCellAt } from './table/hit';
+import type { CellRef } from './table/layout';
+import { columnDrag, columnUnder, TableTool } from './table/tool';
 import {
   addTextBlock,
   DEFAULT_NOTE,
@@ -21,13 +45,13 @@ import {
   type NoteDefaults,
   type TextDefaults,
 } from './text/commands';
-import { type EditTarget, editKey, TextEditing } from './text/editing';
+import { type EditTarget, editKey, editTargetOf, TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { PlaceTool } from './text/tool';
-import { type TodoCommands, Todos, type TodoToolOptions, todoDefaults } from './todo/api';
+import { type TodoCommands, Todos } from './todo/api';
 import { DEFAULT_TODO, type TodoDefaults } from './todo/commands';
 import type { TodoField } from './todo/editing';
-import { TodoTool } from './todo/tool';
+import { TodoTool, type TodoToolOptions, todoDefaults } from './todo/tool';
 import { mountUi, type UiOptions } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -53,7 +77,7 @@ export interface EditorOptions {
 }
 
 /** The tools this build has. */
-export type ToolId = 'select' | 'text' | 'note' | 'todo';
+export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | 'table' | 'todo';
 
 /** Defaults for new text boxes, as the spec's `setTool('text', { font, fontSize, color })`. */
 export interface TextToolOptions {
@@ -77,6 +101,29 @@ export interface NoteToolOptions extends Omit<TextToolOptions, 'color'> {
   pinned?: boolean;
 }
 
+/**
+ * Defaults for new rectangles, ellipses and diamonds, shared by the three tools: `stroke` (also
+ * the label's colour), `fill`, `fillStyle`, `edges`, `strokeStyle` (sloppiness), `strokeDash`,
+ * `wobble`, and the label's `font` and `fontSize`.
+ */
+export type ShapeToolOptions = ShapeStyle;
+
+/** Defaults for new tables. */
+export interface TableToolOptions extends TextToolOptions {
+  /** Rows, the header row included. Default 3. */
+  rows?: number;
+  /** Default 3. */
+  columns?: number;
+  /** A header row. Default true. */
+  header?: boolean;
+  /** The header row's colour. Default lilac, `#e8e2ff`. */
+  headerFill?: string;
+  /** Grid colour: hex, or 'auto' (the default: dark on paper, light on a dark canvas). */
+  stroke?: string;
+  /** Straight lines (`neat`) or slightly hand-drawn ones (`hand`, the default). */
+  strokeStyle?: 'neat' | 'hand';
+}
+
 export interface ToolChangeEvent {
   tool: ToolId;
 }
@@ -89,7 +136,7 @@ export interface EditorChangeEvent {
 }
 
 /** A mounted editor. Remove it from the page with `destroy()`. */
-export interface Editor extends PageCommands, TodoCommands {
+export interface Editor extends PageCommands, TableCommands, TodoCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -123,22 +170,41 @@ export interface Editor extends PageCommands, TodoCommands {
   lockElements(ids?: Iterable<string>): boolean;
   unlockElements(ids?: Iterable<string>): boolean;
   /**
-   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note`
-   * (a sticky note) or `todo` (a to-do list). Options set what new blocks look like and are kept
-   * for the next time. After placing a block the editor goes back to `select`.
+   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note` (a
+   * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
+   * circle; a click makes one of the default size), `table` (a 3 × 3 table; typing starts in its
+   * first cell) or `todo` (a to-do list; typing starts in its first item). Options set what new
+   * blocks look like and are kept for the next time. After placing a block the editor goes back
+   * to `select`.
    */
   setTool(tool: 'select'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
   setTool(tool: 'note', options?: NoteToolOptions): void;
+  setTool(tool: BoxShapeKind, options?: ShapeToolOptions): void;
+  setTool(tool: 'table', options?: TableToolOptions): void;
   setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;
   /**
-   * Starts typing into text box, sticky note or to-do list `id` and selects it. Esc or a click
-   * outside ends it. In a to-do list, `field` is the line: `'title'` or an item's index (default:
-   * the last item, or the title when there is none). Returns false when `id` is not an unlocked
-   * text box, note or to-do list, or the list has no such line.
+   * Starts typing into text box, sticky note, shape or to-do list `id` (a rectangle, ellipse or
+   * diamond gets its label) and selects it. Esc or a click outside ends it. In a to-do list,
+   * `field` is the line: `'title'` or an item's index (default: the last item, or the title when
+   * there is none). Returns false when `id` is not an unlocked block with text, or the list has
+   * no such line.
    */
   editText(id: string, field?: TodoField): boolean;
+  /**
+   * Starts typing into the cell at `row`, `col` of table `id` and selects the table. Tab and
+   * Shift + Tab move between cells; Tab on the last cell adds a row. Returns false when `id` is
+   * not an unlocked table or has no such cell.
+   */
+  editTableCell(id: string, row: number, col: number): boolean;
+  /**
+   * Changes the rectangles, ellipses and diamonds among `ids` (default: the selection), as one
+   * undo step: their style, or their kind (`shape`), which keeps the label. The style is also
+   * kept for new shapes, as the spec's "new shapes use the last fill style". Returns the ids
+   * that changed.
+   */
+  updateShapes(changes: ShapeChanges, ids?: Iterable<string>): string[];
   /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
   /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
@@ -230,7 +296,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       view.update(doc);
       watermark.update(doc);
       editing.position();
+    } else {
+      view.fill();
     }
+    // A pan step puts its off-screen elements in over a few frames, not all in one.
+    if (view.filling) cancelDraw = schedule(draw);
     overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
     const { viewport } = doc;
     const { x, y, zoom } = shownViewport;
@@ -264,6 +334,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     view.index.sync(doc.elements, sheetOrigins(doc));
     return view.index;
   };
+  // Column border drags on the one selected table.
+  const tableHost = { store, selection: () => selection.ids };
   const show = (state: ToolOverlay) => {
     toolOverlay = state;
     redraw(false);
@@ -274,20 +346,44 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     t,
     container,
     svg,
-    setEditing: (id) => view.setEditing(id),
+    setEditing: (id, part) => view.setEditing(id, part ?? null),
     ended: (id, kept) => {
       if (kept) selection.set([id], store.document);
     },
   });
-  // Starts typing into a block, selected; `key` when it was just made under that undo key.
-  const startEdit = (target: string | EditTarget, key?: string): boolean => {
-    const id = typeof target === 'string' ? target : target.id;
+  const defaults: {
+    text: TextDefaults;
+    note: NoteDefaults;
+    shape: ShapeDefaults;
+    table: TableDefaults;
+    todo: TodoDefaults;
+  } = {
+    text: DEFAULT_TEXT,
+    note: DEFAULT_NOTE,
+    shape: DEFAULT_SHAPE,
+    table: DEFAULT_TABLE,
+    todo: DEFAULT_TODO,
+  };
+  // Starts typing into a block, selected (a table: into `cell`, default its first; any block:
+  // into `target`, one part of it); `key` when it was just made under that undo key. A to-do list
+  // picks its line (`Todos.edit`).
+  const edit = (id: string, key?: string, cell?: CellRef, target?: EditTarget): boolean => {
     const el = elementsById(store.document).get(id);
-    if (!el || el.locked) return false;
+    if (!el || el.locked || !editTargetOf(el)) return false;
+    if (el.type === 'todo' && !target) return todos.edit(id, undefined, key);
     // Another block's edit ends first (and selects that block), then this one is selected.
     if (editing.editing !== id) editing.commit();
     selection.set([id], store.document);
-    return editing.start(target, key);
+    // A shape without a label gets one, in the style new labels have, with the first keystroke.
+    const style = defaults.shape;
+    const prepare =
+      isBoxShape(el) && !el.label
+        ? (draft: Element) => {
+            if (draft.type === 'shape' && !draft.label) draft.label = newLabel(draft, style);
+          }
+        : undefined;
+    const part = target ?? (cell && el.type === 'table' ? tableCellTarget(cell) : undefined);
+    return editing.start(id, { key, prepare, target: part });
   };
   const todos = new Todos({
     store,
@@ -295,21 +391,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     selection: () => selection.ids,
     editing: () => editing.editing,
     commit: () => editing.commit(),
-    startEdit,
+    startEdit: (id, target, key) => edit(id, key, undefined, target),
   });
-  const edit = (id: string, key?: string, field?: TodoField): boolean => {
-    const el = elementsById(store.document).get(id);
-    if (el?.type === 'todo') return todos.edit(id, field, key);
-    if (el?.type !== 'text' && el?.type !== 'note') return false;
-    return startEdit(id, key);
-  };
 
   const toolListeners = new Set<(event: ToolChangeEvent) => void>();
-  const defaults: { text: TextDefaults; note: NoteDefaults; todo: TodoDefaults } = {
-    text: DEFAULT_TEXT,
-    note: DEFAULT_NOTE,
-    todo: DEFAULT_TODO,
-  };
   const pickTool = (tool: ToolId) => {
     if (input.tool === tool) return;
     input.setTool(tool);
@@ -326,7 +411,14 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       show,
       doubleClick: (pointer, el) => {
         if (el) {
-          edit(el.id, undefined, el.type === 'todo' ? todos.fieldAt(el, pointer.world) : undefined);
+          if (el.type === 'todo') {
+            todos.edit(el.id, todos.lineAt(el, pointer.world));
+            return;
+          }
+          const doc = store.document;
+          const cell =
+            el.type === 'table' ? tableCellAt(el, originOf(doc, el), pointer.world) : null;
+          edit(el.id, undefined, cell ?? undefined);
           return;
         }
         // On empty paper or canvas: a new text box there.
@@ -340,6 +432,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         );
         edit(id, key);
       },
+      // A selected table's column border: drag it to change the column's width.
+      press: (pointer) => columnDrag(tableHost, pointer),
+      pressCursor: (pointer) => (columnUnder(tableHost, pointer) ? 'col-resize' : null),
+      // A to-do's checkbox or "+ Add task": a press acts at once.
       action: (pointer, el) => (el.type === 'todo' ? todos.action(el, pointer.world) : null),
     }),
   );
@@ -357,6 +453,28 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       }),
     );
   }
+  for (const kind of BOX_SHAPES) {
+    input.register(
+      new ShapeTool(kind, {
+        store,
+        defaults: () => defaults.shape,
+        made: (id) => {
+          selection.set([id], store.document);
+          pickTool('select');
+        },
+      }),
+    );
+  }
+  input.register(
+    new TableTool({
+      store,
+      show,
+      defaults: () => defaults.table,
+      editKey,
+      edit: (id, key, cell) => edit(id, key, cell),
+      placed: () => pickTool('select'),
+    }),
+  );
   input.register(
     new TodoTool({
       store,
@@ -364,7 +482,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       defaults: () => defaults.todo,
       title: () => t('todo.title'),
       editKey,
-      editItem: (id, index, key) => edit(id, key, index),
+      editItem: (id, index, key) => todos.edit(id, index, key),
       placed: () => pickTool('select'),
     }),
   );
@@ -465,6 +583,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
 
   const editor: Editor = {
     ...createPageCommands(store, t),
+    // Typing in a table ends before its rows or columns change.
+    ...createTableCommands(store, (id) => {
+      if (editing.editing === id) editing.commit();
+    }),
     ...todos.commands,
     load(document) {
       editing.commit();
@@ -506,8 +628,18 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     unlockElements(ids) {
       return run('api', (draft) => setLocked(draft, targets(ids), false), false);
     },
-    setTool(tool: ToolId, options?: TextToolOptions | NoteToolOptions | TodoToolOptions) {
-      if (tool !== 'select' && tool !== 'text' && tool !== 'note' && tool !== 'todo') {
+    setTool(
+      tool: ToolId,
+      options?:
+        | TextToolOptions
+        | NoteToolOptions
+        | ShapeToolOptions
+        | TableToolOptions
+        | TodoToolOptions,
+    ) {
+      const shape = isBoxShapeKind(tool);
+      const known = ['select', 'text', 'note', 'table', 'todo'];
+      if (!known.includes(tool) && !shape) {
         throw new Error(`Unknown tool: ${String(tool)}`);
       }
       if (tool === 'todo' && options) defaults.todo = todoDefaults(defaults.todo, options);
@@ -515,13 +647,29 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       if (tool === 'note' && options) {
         defaults.note = noteDefaults(defaults.note, options as NoteToolOptions);
       }
+      if (shape && options) defaults.shape = shapeDefaults(defaults.shape, options as ShapeStyle);
+      if (tool === 'table' && options) {
+        defaults.table = tableDefaults(defaults.table, options as TableToolOptions);
+      }
       pickTool(tool);
     },
     getTool() {
       return (input.tool ?? 'select') as ToolId;
     },
     editText(id, field) {
-      return edit(id, undefined, field);
+      const el = elementsById(store.document).get(id);
+      if (el?.type === 'todo') return todos.edit(id, field);
+      return el?.type !== 'table' && edit(id);
+    },
+    editTableCell(id, row, col) {
+      return (
+        elementsById(store.document).get(id)?.type === 'table' && edit(id, undefined, { row, col })
+      );
+    },
+    updateShapes(changes, ids) {
+      const { shape: _kind, ...style } = changes ?? {};
+      defaults.shape = shapeDefaults(defaults.shape, style);
+      return run('api', (draft) => updateShapes(draft, targets(ids), changes ?? {}), []);
     },
     on(
       type: 'change' | 'viewport' | 'selectionchange' | 'toolchange',
@@ -586,6 +734,22 @@ function noteDefaults(base: NoteDefaults, o: NoteToolOptions): NoteDefaults {
     style: styleFrom(base.style, { ...text, color: ink }),
     color: typeof color === 'string' && color ? color : base.color,
     pinned: typeof pinned === 'boolean' ? pinned : base.pinned,
+  };
+}
+
+function tableDefaults(base: TableDefaults, o: TableToolOptions): TableDefaults {
+  const { rows, columns, header, headerFill, stroke, strokeStyle, ...text } = o;
+  const count = (n: unknown, fallback: number) =>
+    positive(n) && Number.isInteger(n) && n <= 100 ? n : fallback;
+  const colour = (c: unknown, fallback: string) => (typeof c === 'string' && c ? c : fallback);
+  return {
+    style: styleFrom(base.style, text),
+    rows: count(rows, base.rows),
+    columns: count(columns, base.columns),
+    header: typeof header === 'boolean' ? header : base.header,
+    headerFill: colour(headerFill, base.headerFill),
+    stroke: colour(stroke, base.stroke),
+    strokeStyle: strokeStyle === 'neat' || strokeStyle === 'hand' ? strokeStyle : base.strokeStyle,
   };
 }
 

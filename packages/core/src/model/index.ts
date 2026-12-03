@@ -6,6 +6,7 @@ export {
   elementBoxes,
   isLine,
   localBox,
+  measureBlock,
   normalizeAngle,
   rotationOf,
   roughBox,
