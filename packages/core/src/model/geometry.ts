@@ -1,6 +1,7 @@
 // Where elements are: boxes, rotation and points. One home for the geometry that hit testing,
 // selection, snapping, culling and the placeholder renderer share. Runs without a DOM.
 
+import { lineBox } from '../lines/box';
 import type { Frozen } from '../store/freeze';
 import { tableBox } from '../table/layout';
 import { noteBox, textBox } from '../text/blocks';
@@ -189,6 +190,9 @@ export function roughBox(el: Frozen<Element>): Box {
 
 /** An element's box before rotation, in its parent's coordinates (the sheet's, or the canvas'). */
 export function localBox(el: Frozen<Element>): Box {
+  // A line's box takes in its curve, arrowhead and label. (Not in `elementBoxes`: other shapes
+  // are not measured, and the view redraws measured types when text is measured again.)
+  if (isLine(el)) return lineBox(el);
   const measure = elementBoxes[el.type] as Measure<Element> | undefined;
   return measure ? measure(el) : roughBox(el);
 }

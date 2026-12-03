@@ -6,6 +6,9 @@
 
 import type { Translate } from './i18n';
 import type { InputController, Tool } from './input/controller';
+import { DEFAULT_LINE, type LineDefaults, type LineKind, lineDefaults } from './lines/commands';
+import { lineHandleDrag } from './lines/gestures';
+import { LineTool, type LineToolOptions } from './lines/tool';
 import type { Box } from './model/geometry';
 import type { SpatialIndex } from './render/spatial';
 import type { ToolOverlay } from './selection/overlay';
@@ -34,7 +37,7 @@ import { DEFAULT_TODO, type TodoDefaults } from './todo/commands';
 import { TodoTool, type TodoToolOptions, todoDefaults } from './todo/tool';
 
 /** The tools this build has. */
-export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | 'table' | 'todo';
+export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | LineKind | 'table' | 'todo';
 
 export interface ToolChangeEvent {
   tool: ToolId;
@@ -45,10 +48,12 @@ export type ToolOptions =
   | TextToolOptions
   | NoteToolOptions
   | ShapeToolOptions
+  | LineToolOptions
   | TableToolOptions
   | TodoToolOptions;
 
-const TOOLS: readonly unknown[] = ['select', 'text', 'note', 'table', 'todo'];
+const TOOLS: readonly unknown[] = ['select', 'text', 'note', 'line', 'arrow', 'table', 'todo'];
+const LINES: readonly LineKind[] = ['line', 'arrow'];
 
 /** Whether `tool` is one of this build's tools. */
 export function isToolId(tool: unknown): tool is ToolId {
@@ -61,6 +66,8 @@ export class ToolDefaults {
   note: NoteDefaults = DEFAULT_NOTE;
   /** Rectangles, ellipses and diamonds share these. */
   shape: ShapeDefaults = DEFAULT_SHAPE;
+  /** Lines and arrows share these. */
+  line: LineDefaults = DEFAULT_LINE;
   table: TableDefaults = DEFAULT_TABLE;
   todo: TodoDefaults = DEFAULT_TODO;
 
@@ -71,6 +78,9 @@ export class ToolDefaults {
     if (tool === 'text') this.text = textDefaults(this.text, options as TextToolOptions);
     if (tool === 'note') this.note = noteDefaults(this.note, options as NoteToolOptions);
     if (isBoxShapeKind(tool)) this.shape = shapeDefaults(this.shape, options as ShapeToolOptions);
+    if (tool === 'line' || tool === 'arrow') {
+      this.line = lineDefaults(this.line, options as LineToolOptions);
+    }
     if (tool === 'table') this.table = tableDefaults(this.table, options as TableToolOptions);
   }
 }
@@ -151,6 +161,9 @@ export class Toolbox {
         pressCursor: (pointer) => (columnUnder(tableHost, pointer) ? 'col-resize' : null),
         // A to-do's checkbox or "+ Add task": a press acts at once.
         action: (pointer, el) => (el.type === 'todo' ? todos.action(el, pointer.world) : null),
+        // A line's ends attach to the block they are dropped on; its bend handle bends it.
+        handleDrag: (el, handle, pointer, snapTargets) =>
+          lineHandleDrag({ store, index, show }, el, handle, pointer, snapTargets),
       }),
     ];
     for (const kind of ['text', 'note'] as const) {
@@ -172,6 +185,20 @@ export class Toolbox {
         new ShapeTool(kind, {
           store,
           defaults: () => defaults.shape,
+          made: (id) => {
+            selection.set([id], store.document);
+            this.pick('select');
+          },
+        }),
+      );
+    }
+    for (const kind of LINES) {
+      tools.push(
+        new LineTool(kind, {
+          store,
+          index,
+          show,
+          defaults: () => defaults.line,
           made: (id) => {
             selection.set([id], store.document);
             this.pick('select');

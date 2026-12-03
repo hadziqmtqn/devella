@@ -1,5 +1,7 @@
 import { AS_CHOSEN, canvasTone, type Palette, paletteFor, type Tone } from '../color';
 import type { Translate } from '../i18n';
+import type { LineScene } from '../lines/attach';
+import { documentScene } from '../lines/sync';
 import type { Document, Element, ElementType, Sheet } from '../model';
 import { centerOf, isLine, localBox, rotationOf } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
@@ -18,6 +20,8 @@ export interface RenderContext {
   t?: Translate;
   /** Drawn for the editor: controls that only act on a click (a to-do's "+ Add task") are drawn too. */
   interactive?: boolean;
+  /** The rest of the document, for lines whose ends are worked out from their blocks. */
+  scene?: LineScene;
 }
 
 /**
@@ -126,6 +130,7 @@ export function renderScene(
   ctx: RenderContext,
   theme: Tone = 'light',
 ): SvgNode {
+  ctx = { ...ctx, scene: documentScene(doc) };
   const order = sceneOrder(doc);
   const palette = loosePalette(doc.canvas, theme);
   const origins = sheetOrigins(doc);

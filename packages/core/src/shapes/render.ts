@@ -2,11 +2,12 @@
 // outline (neat or hand-drawn, solid, dashed or dotted) and the label. Drawn in the shape's own
 // frame and moved into place with one transform, so the cached paths serve wherever it is. Every
 // colour goes through the palette of what the shape sits on (derived tones on a dark canvas).
-// Lines, arrows (#15) and stars are not drawn here yet: they keep the placeholder.
+// Lines and arrows are drawn by lines/render.ts; stars are not drawn yet (the placeholder).
 
 import { AS_CHOSEN, type Palette } from '../color';
+import { renderLine } from '../lines/render';
 import type { ShapeElement } from '../model';
-import { localBox, rotationOf } from '../model/geometry';
+import { isLine, localBox, rotationOf } from '../model/geometry';
 import type { RenderContext } from '../render/scene';
 import { h, num, type SvgNode } from '../render/svg';
 import { AUTO_STROKE, textNode } from '../render/text';
@@ -22,10 +23,11 @@ import { dashArray, geometryOf, hatchPaths, SHAPE_STROKE, shapePaths } from './p
  */
 export function renderShape(
   el: Frozen<ShapeElement>,
-  _ctx?: RenderContext,
+  ctx?: RenderContext,
   palette: Palette = AS_CHOSEN,
 ): SvgNode | null {
-  return isBoxShape(el) ? renderBoxShape(el, palette) : null;
+  if (isBoxShape(el)) return renderBoxShape(el, palette);
+  return isLine(el) ? renderLine(el, ctx, palette) : null;
 }
 
 function renderBoxShape(el: BoxShape, palette: Palette): SvgNode {

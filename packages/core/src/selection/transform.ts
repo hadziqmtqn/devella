@@ -1,7 +1,9 @@
 // Handles on a selected element and what dragging them does: resize in the block's own frame,
 // move a line's ends, and turn a block around its centre. Pure math on elements; the select tool
-// runs it inside a store change.
+// runs it inside a store change. A line's bend handle, and attaching its ends to blocks, are
+// dragged by lines/gestures.ts.
 
+import { lineGeometry } from '../lines/route';
 import type { Element } from '../model';
 import {
   canRotate,
@@ -18,8 +20,8 @@ import {
 import type { Frozen } from '../store';
 
 export type BoxHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
-/** A box handle, a line's (or tape's) end, or the rotation knob. */
-export type Handle = BoxHandle | 'start' | 'end' | 'rotate';
+/** A box handle, a line's (or tape's) end, a line's bend, or the rotation knob. */
+export type Handle = BoxHandle | 'start' | 'end' | 'bend' | 'rotate';
 
 /** Screen px between a block and its selection outline. */
 export const OUTLINE_GAP = 4;
@@ -35,7 +37,9 @@ const ALL: BoxHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 /** The handles a single selected element shows. A locked element has none. */
 export function handlesOf(el: Frozen<Element>): Handle[] {
   if (el.locked) return [];
-  if (isLine(el) || el.type === 'tape') return ['start', 'end'];
+  // An S-curve has no bend to drag.
+  if (isLine(el)) return el.route === 'smooth' ? ['start', 'end'] : ['start', 'end', 'bend'];
+  if (el.type === 'tape') return ['start', 'end'];
   if (el.type === 'stroke' || el.type === 'highlight') return [];
   const box: Handle[] =
     el.type === 'text'
@@ -59,10 +63,13 @@ export function handlePoints(el: Frozen<Element>, origin: Origin, zoom: number):
   const ox = origin?.x ?? 0;
   const oy = origin?.y ?? 0;
   if (isLine(el)) {
-    return [
+    const ends: HandleAt[] = [
       { handle: 'start', at: { x: ox + el.x, y: oy + el.y } },
       { handle: 'end', at: { x: ox + el.x + el.width, y: oy + el.y + el.height } },
     ];
+    if (!handles.includes('bend')) return ends;
+    const bend = lineGeometry(el).handle;
+    return [...ends, { handle: 'bend', at: { x: ox + bend.x, y: oy + bend.y } }];
   }
   if (el.type === 'tape') {
     const [a, b] = el.points;
@@ -79,7 +86,7 @@ export function handlePoints(el: Frozen<Element>, origin: Origin, zoom: number):
   const y2 = lb.y + lb.height + pad;
   const xm = (x1 + x2) / 2;
   const ym = (y1 + y2) / 2;
-  const local: Record<Exclude<Handle, 'start' | 'end'>, Point> = {
+  const local: Record<Exclude<Handle, 'start' | 'end' | 'bend'>, Point> = {
     nw: { x: x1, y: y1 },
     n: { x: xm, y: y1 },
     ne: { x: x2, y: y1 },
@@ -130,6 +137,7 @@ const RESIZE_CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'];
 export function cursorFor(handle: Handle, rotation = 0): string {
   if (handle === 'rotate') return 'grab';
   if (handle === 'start' || handle === 'end') return 'crosshair';
+  if (handle === 'bend') return 'move';
   const angle = (((DIRECTION[handle] + rotation) % 180) + 180) % 180;
   return RESIZE_CURSORS[Math.round(angle / 45) % 4] as string;
 }
@@ -164,7 +172,7 @@ export function applyResize(
   dy: number,
   options: ResizeOptions,
 ): void {
-  if (handle === 'rotate') return;
+  if (handle === 'rotate' || handle === 'bend') return;
   if (handle === 'start' || handle === 'end') {
     moveEnd(target, orig, handle, dx, dy, options);
     return;

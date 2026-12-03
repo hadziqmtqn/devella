@@ -90,24 +90,34 @@ export function hitsShape(el: BoxShape, p: Point, tolerance: number): boolean {
   );
 }
 
+/** The outlines a line end can stop at: a box shape's own, or a rectangle for every other block. */
+export type OutlineKind = BoxShapeKind;
+
 /**
- * Where a ray from the shape's centre towards `toward` crosses its outline, in the parent's
- * coordinates before rotation. The centre itself when `toward` is the centre.
+ * Where a ray from the centre of `box` towards `toward` leaves the outline of `kind` drawn in
+ * that box, grown by `gap` on every side. The centre itself when `toward` is the centre.
  */
-export function outlinePoint(el: BoxShape, toward: Point): Point {
-  const b = localBox(el);
-  const cx = b.x + b.width / 2;
-  const cy = b.y + b.height / 2;
+export function outlineExit(box: Box, kind: OutlineKind, toward: Point, gap = 0): Point {
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
   const dx = toward.x - cx;
   const dy = toward.y - cy;
   if (dx === 0 && dy === 0) return { x: cx, y: cy };
-  const a = Math.max(0.5, b.width / 2);
-  const h = Math.max(0.5, b.height / 2);
+  const a = Math.max(0.5, box.width / 2) + gap;
+  const h = Math.max(0.5, box.height / 2) + gap;
   const t =
-    el.shape === 'ellipse'
+    kind === 'ellipse'
       ? 1 / Math.sqrt((dx * dx) / (a * a) + (dy * dy) / (h * h))
-      : el.shape === 'diamond'
+      : kind === 'diamond'
         ? 1 / (Math.abs(dx) / a + Math.abs(dy) / h)
         : 1 / Math.max(Math.abs(dx) / a, Math.abs(dy) / h);
   return { x: cx + dx * t, y: cy + dy * t };
+}
+
+/**
+ * Where a ray from the shape's centre towards `toward` crosses its outline (grown by `gap`), in
+ * the parent's coordinates before rotation. The centre itself when `toward` is the centre.
+ */
+export function outlinePoint(el: BoxShape, toward: Point, gap = 0): Point {
+  return outlineExit(localBox(el), el.shape, toward, gap);
 }

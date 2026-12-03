@@ -5,6 +5,9 @@
 import type { FontSource } from './fonts';
 import type { TranslatorOptions } from './i18n';
 import type { Viewport } from './input/viewport';
+import type { LineCommands } from './lines/api';
+import type { LineKind } from './lines/commands';
+import type { LineToolOptions } from './lines/tool';
 import type { Document } from './model';
 import type { PageCommands } from './pages';
 import type { ElementCommands } from './selection/api';
@@ -55,6 +58,7 @@ export interface Editor
   extends PageCommands,
     ElementCommands,
     ShapeCommands,
+    LineCommands,
     TableCommands,
     TodoCommands,
     TypingCommands {
@@ -78,7 +82,9 @@ export interface Editor
   /**
    * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note` (a
    * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
-   * circle; a click makes one of the default size), `table` (a 3 × 3 table; typing starts in its
+   * circle; a click makes one of the default size), `line` and `arrow` (drag from one point to
+   * another; an end on a block attaches to it, to a table's body row when it lands on one, and
+   * Alt draws without attaching; a click makes a 160 px line), `table` (a 3 × 3 table; typing starts in its
    * first cell) or `todo` (a to-do list; typing starts in its first item). Options set what new
    * blocks look like and are kept for the next time. After placing a block the editor goes back
    * to `select`.
@@ -87,6 +93,7 @@ export interface Editor
   setTool(tool: 'text', options?: TextToolOptions): void;
   setTool(tool: 'note', options?: NoteToolOptions): void;
   setTool(tool: BoxShapeKind, options?: ShapeToolOptions): void;
+  setTool(tool: LineKind, options?: LineToolOptions): void;
   setTool(tool: 'table', options?: TableToolOptions): void;
   setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;

@@ -19,6 +19,7 @@ export {
   type TranslatorOptions,
 } from './i18n';
 export * from './input';
+export * from './lines';
 export * from './model';
 export {
   type AddSheetOptions,

@@ -122,9 +122,12 @@ describe('geometry', () => {
 
   test('lines, ink and tape do not turn; blocks and box shapes do', () => {
     const arrow = { ...line('a', 0, 0, 100, 0), rotation: 30 };
-    expect(worldBox(arrow, undefined)).toEqual({ x: 0, y: 0, width: 100, height: 0 });
+    // The box takes in the arrowhead and the stroke, not a turn.
+    expect(worldBox(arrow, undefined)).toEqual(worldBox({ ...arrow, rotation: 0 }, undefined));
+    expect(worldBox(arrow, undefined)).toMatchObject({ x: -3, width: 106 });
     expect(handlesOf({ ...rect('r', 0, 0), rotation: 10 })).toContain('rotate');
-    expect(handlesOf(arrow)).toEqual(['start', 'end']);
+    expect(handlesOf(arrow)).toEqual(['start', 'end', 'bend']);
+    expect(handlesOf({ ...arrow, route: 'smooth' })).toEqual(['start', 'end']);
   });
 });
 
@@ -456,7 +459,7 @@ describe('commands', () => {
   test('move skips locked elements and a line moved alone lets go of its blocks', () => {
     const s = store([
       rect('a', 0, 0),
-      { ...rect('locked', 0, 0), locked: true },
+      { ...rect('locked', 300, 0), locked: true },
       {
         ...line('l', 0, 0, 50, 0),
         startBinding: { elementId: 'a' },
@@ -466,8 +469,10 @@ describe('commands', () => {
     s.change((draft) => moveElements(draft, ['l', 'a', 'locked'], 10, 5));
     const [a, locked, l] = s.document.elements as Frozen<ShapeElement>[];
     expect(a).toMatchObject({ x: 10, y: 5 });
-    expect(locked).toMatchObject({ x: 0, y: 0 });
-    expect(l).toMatchObject({ x: 10, y: 5, startBinding: { elementId: 'a' } });
+    expect(locked).toMatchObject({ x: 300, y: 0 });
+    // It kept the ends its blocks gave it (a's right side to locked's left, 6 px out), moved.
+    expect(l).toMatchObject({ x: 116, y: 35, width: 188, height: 0 });
+    expect(l?.startBinding).toEqual({ elementId: 'a' });
     expect(l?.endBinding).toBeUndefined();
   });
 

@@ -3,6 +3,7 @@
 // in world coordinates with every size divided by the zoom, so it keeps its screen size.
 
 import type { Translate } from '../i18n';
+import { type BindHint, bindHintNode } from '../lines/overlay';
 import type { Document } from '../model';
 import { type Box, cornersOf, isLine, localBox, rotationOf, worldBox } from '../model/geometry';
 import { h, num, type SvgNode, toDom } from '../render/svg';
@@ -27,6 +28,8 @@ export interface ToolOverlay {
   guides?: readonly Guide[];
   /** The element being resized or turned: its size or angle is shown under it. */
   target?: string;
+  /** The block (or table row) a line end being drawn or dragged will attach to. */
+  bind?: BindHint;
 }
 
 export interface OverlayInput {
@@ -97,6 +100,18 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
             d: `M${num(at.x + k)} ${num(at.y)}A${num(k)} ${num(k)} 0 1 1 ${num(at.x)} ${num(at.y - k)}`,
           }),
         );
+      } else if (handle === 'bend') {
+        // Filled, so it reads as a different kind of handle from the line's ends.
+        out.push(
+          h('circle', {
+            ...common,
+            fill: SELECT,
+            stroke: '#ffffff',
+            cx: at.x,
+            cy: at.y,
+            r: num(4.5 / z),
+          }),
+        );
       } else {
         const r = handle === 'start' || handle === 'end' ? 5 : 4.5;
         out.push(h('circle', { ...common, cx: at.x, cy: at.y, r: num(r / z) }));
@@ -138,6 +153,9 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
   }
 
   for (const guide of tool.guides ?? []) out.push(renderGuide(guide, z));
+
+  const hint = tool.bind && bindHintNode(doc, tool.bind, z);
+  if (hint) out.push(hint);
 
   const target = tool.target === undefined ? undefined : byId.get(tool.target);
   if (target && (tool.mode === 'rotate' || tool.mode === 'resize')) {
@@ -253,7 +271,11 @@ export class OverlayView {
     }
     // Nothing to show, before and after: no DOM work (a pan or zoom with no selection).
     const empty = (i: OverlayInput) =>
-      i.ids.length === 0 && !i.tool.marquee && !i.tool.place && !i.tool.guides?.length;
+      i.ids.length === 0 &&
+      !i.tool.marquee &&
+      !i.tool.place &&
+      !i.tool.guides?.length &&
+      !i.tool.bind;
     this.#last = input;
     if (last && empty(last) && empty(input)) return;
     const layer = this.#layer;

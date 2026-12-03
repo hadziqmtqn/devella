@@ -2,6 +2,7 @@
 // sheet it was dropped on. Each works on a Draft, so it runs inside one store change (one undo
 // step) and without a DOM.
 
+import { bakeLine } from '../lines/sync';
 import type { Document, Element, Sheet } from '../model';
 import { newId } from '../model';
 import { centerOf, contains, isLine, type Point, worldBox } from '../model/geometry';
@@ -23,7 +24,8 @@ export function unlockedIds(draft: Draft, ids: Iterable<string>): string[] {
 
 /**
  * Lines among `ids` let go of blocks that are not in `ids`: a line dragged on its own no longer
- * connects them. Lines moved together with their blocks stay attached.
+ * connects them. Lines moved together with their blocks stay attached. A line that lets go keeps
+ * the ends its blocks gave it.
  */
 export function detachMovedLines(draft: Draft, ids: ReadonlySet<string>): void {
   for (const id of ids) {
@@ -32,6 +34,7 @@ export function detachMovedLines(draft: Draft, ids: ReadonlySet<string>): void {
     const start = el.startBinding && !ids.has(el.startBinding.elementId);
     const end = el.endBinding && !ids.has(el.endBinding.elementId);
     if (!start && !end) continue;
+    bakeLine(draft, id);
     draft.updateElement(id, (edit) => {
       if (edit.type !== 'shape') return;
       if (start) delete edit.startBinding;

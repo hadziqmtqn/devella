@@ -1,6 +1,7 @@
 // Which element is under the pointer, and which a selection box takes. Candidates come from the
 // spatial index the view keeps for culling; the exact test runs in each block's unrotated frame.
 
+import { hitsLine, LINE_REACH } from '../lines/hit';
 import type { Document, Element } from '../model';
 import {
   type Box,
@@ -17,9 +18,6 @@ import { sceneOrder } from '../render/scene';
 import type { SpatialIndex } from '../render/spatial';
 import { hitsShape, isBoxShape } from '../shapes/geometry';
 import type { Frozen } from '../store';
-
-/** How far past a line's stroke a press still takes it, in world units (as the prototype). */
-const LINE_REACH = 4;
 
 const byIdCache = new WeakMap<object, Map<string, Frozen<Element>>>();
 
@@ -77,10 +75,7 @@ export function hitsElement(
   tolerance: number,
 ): boolean {
   const p = toLocal(el, origin, at);
-  if (isLine(el)) {
-    const end = { x: el.x + el.width, y: el.y + el.height };
-    return distanceToSegment(p, el, end) <= tolerance + LINE_REACH;
-  }
+  if (isLine(el)) return hitsLine(el, p, tolerance);
   if (!contains(localBox(el), p.x, p.y, tolerance)) return false;
   // An ellipse or diamond is not its bounding box.
   if (isBoxShape(el)) return hitsShape(el, p, tolerance);

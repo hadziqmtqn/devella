@@ -99,8 +99,10 @@ describe('the scene', () => {
     expect(svg).toContain('<g transform="rotate(30 50 30)"><rect data-placeholder="sticker"');
     // A drawn shape turns inside its own frame.
     expect(svg).toContain('<g data-shape="rect" transform="translate(0 0) rotate(30 50 30)">');
-    expect(svg).toContain('<line data-placeholder="shape"');
-    expect(svg).toContain('x1="0" y1="0" x2="50" y2="50"');
+    // A line is drawn from end to end and never turns.
+    expect(svg).toContain('<g data-id="l"><g data-shape="arrow" data-route="straight">');
+    expect(svg).toContain('d="M0 0L50 50');
+    expect(svg).not.toContain('data-placeholder="shape"');
     expect(svg).not.toContain('rotate(30 25 25)');
   });
 

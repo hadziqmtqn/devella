@@ -1,14 +1,13 @@
-// The select tool: click and box selection, moving, resizing and turning, with alignment guides.
-// It plugs into the input layer as a Tool; every drag is one store change run, so one undo step.
+// The select tool: click and box selection and moving, with alignment guides; the handles' resize
+// and turn drags are in handles.ts. It plugs into the input layer as a Tool; every drag is one
+// store change run, so one undo step.
 
 import type { Gesture, PointerInfo, Tool } from '../input/controller';
 import type { Element } from '../model';
 import {
   type Box,
-  centerOf,
   intersects,
   isLine,
-  localBox,
   type Point,
   rotationOf,
   unionBox,
@@ -18,11 +17,12 @@ import { sheetOrigins } from '../pages';
 import type { SpatialIndex } from '../render/spatial';
 import type { DocumentStore, Frozen } from '../store';
 import { detachMovedLines, reparent, withGroups } from './commands';
+import { resizeDrag, rotateDrag } from './handles';
 import { elementsById, elementsInBox, hitTest, originOf } from './hit';
 import type { ToolOverlay } from './overlay';
 import type { Selection } from './selection';
-import { type Alignment, bestAlign, guidesFor, SNAP_PX, type SnapTarget, snapBox } from './snap';
-import { applyResize, cursorFor, type Handle, handleAt, rotateTo } from './transform';
+import { guidesFor, SNAP_PX, type SnapTarget, snapBox } from './snap';
+import { cursorFor, type Handle, handleAt } from './transform';
 
 /** Screen px a press must travel before it counts as a drag. */
 const DRAG_PX = 3;
@@ -50,6 +50,17 @@ export interface SelectHost {
   press?(pointer: PointerInfo): Gesture | null;
   /** The cursor over a spot `press` would take, or null. */
   pressCursor?(pointer: PointerInfo): string | null;
+  /**
+   * A drag on `handle` of the one selected `element` that a feature runs itself (a line's ends,
+   * which attach to blocks, and its bend), or null to resize as usual. `snapTargets` gives what
+   * a dragged point lines up with.
+   */
+  handleDrag?(
+    element: Frozen<Element>,
+    handle: Handle,
+    pointer: PointerInfo,
+    snapTargets: () => SnapTarget[],
+  ): Gesture | null;
   /**
    * A part of `element` under the pointer that acts on a press (a to-do's checkbox), instead of
    * selecting: the cursor over it and what a press does. Null when there is none.
@@ -97,7 +108,9 @@ export class SelectTool implements Tool {
 
   doubleClick(pointer: PointerInfo): void {
     const host = this.#host;
-    if (!host.doubleClick || this.#handleUnder(pointer.world)) return;
+    // A line's bend handle sits on its label: a double-click there types into the label.
+    const grabbed = this.#handleUnder(pointer.world);
+    if (!host.doubleClick || (grabbed && grabbed.handle !== 'bend')) return;
     const doc = host.store.document;
     const el = hitTest(doc, host.index(), pointer.world, HIT_PX / doc.viewport.zoom);
     // Two quick clicks on a checkbox tick it twice; they don't also start typing.
@@ -112,9 +125,16 @@ export class SelectTool implements Tool {
 
     const grabbed = this.#handleUnder(pointer.world);
     if (grabbed) {
-      return grabbed.handle === 'rotate'
-        ? this.#rotate(grabbed.element, pointer)
-        : this.#resize(grabbed.element, grabbed.handle, pointer);
+      const { element, handle } = grabbed;
+      const own = host.handleDrag?.(element, handle, pointer, () =>
+        this.#snapTargets(new Set([element.id])),
+      );
+      if (own) return own;
+      return handle === 'rotate'
+        ? rotateDrag(host, element, pointer)
+        : resizeDrag(host, element, handle, pointer, () =>
+            this.#snapTargets(new Set([element.id])),
+          );
     }
     const taken = host.press?.(pointer);
     if (taken) return taken;
@@ -201,13 +221,19 @@ export class SelectTool implements Tool {
     let targets: SnapTarget[] | null = null;
     let changed = false;
 
+    // What each element is moved from: as the drag started, or for a line that let go of its
+    // blocks, where it was then drawn.
+    let bases = elements;
     const apply = (dx: number, dy: number) => {
       const first = !changed;
       changed =
         store.change(
           (draft) => {
-            if (first) detachMovedLines(draft, ids);
-            for (const el of elements) {
+            if (first) {
+              detachMovedLines(draft, ids);
+              bases = elements.map((el) => draft.element(el.id) ?? el);
+            }
+            for (const el of bases) {
               draft.updateElement(el.id, (edit) => {
                 edit.x = el.x + dx;
                 edit.y = el.y + dy;
@@ -243,94 +269,6 @@ export class SelectTool implements Tool {
         if (changed) store.change((draft) => reparent(draft, ids), { origin: 'user', key });
         this.#host.show({});
       },
-      cancel: () => {
-        this.#undo(key, changed);
-        this.#host.show({});
-      },
-    };
-  }
-
-  #resize(element: Frozen<Element>, handle: Handle, start: PointerInfo): Gesture {
-    const { store } = this.#host;
-    const key = `select-resize-${++gestures}`;
-    const rotated = rotationOf(element) !== 0;
-    // Snapping is off while a turned block resizes (its edges are not on the axes).
-    const targets = rotated ? [] : this.#snapTargets(new Set([element.id]));
-    const origin = originOf(store.document, element);
-    const ox = origin?.x ?? 0;
-    const oy = origin?.y ?? 0;
-    let changed = false;
-
-    return {
-      cursor: cursorFor(handle, rotationOf(element)),
-      move: (p) => {
-        const zoom = store.document.viewport.zoom;
-        const threshold = SNAP_PX / zoom;
-        const found: (Alignment | null)[] = [];
-        const snap =
-          p.alt || targets.length === 0
-            ? undefined
-            : (x: number | null, y: number | null) => {
-                const ax = x === null ? null : bestAlign([x + ox], targets, 'x', threshold);
-                const ay = y === null ? null : bestAlign([y + oy], targets, 'y', threshold);
-                found.push(ax, ay);
-                return {
-                  x: x === null ? null : x + (ax?.d ?? 0),
-                  y: y === null ? null : y + (ay?.d ?? 0),
-                };
-              };
-        const dx = p.world.x - start.world.x;
-        const dy = p.world.y - start.world.y;
-        changed =
-          store.change(
-            (draft) => {
-              draft.updateElement(element.id, (edit) =>
-                applyResize(edit, element, handle, dx, dy, { shift: p.shift, snap }),
-              );
-            },
-            { origin: 'user', key },
-          ) || changed;
-        const now = elementsById(store.document).get(element.id);
-        const box = now && worldBox(now, origin);
-        const guides =
-          box && found.some(Boolean) ? guidesFor(box, targets, found, 0.5 / zoom) : undefined;
-        this.#host.show({ mode: 'resize', target: element.id, guides });
-      },
-      end: () => this.#host.show({}),
-      cancel: () => {
-        this.#undo(key, changed);
-        this.#host.show({});
-      },
-    };
-  }
-
-  #rotate(element: Frozen<Element>, start: PointerInfo): Gesture {
-    const { store } = this.#host;
-    const key = `select-rotate-${++gestures}`;
-    const origin = originOf(store.document, element);
-    const c = centerOf(localBox(element));
-    const center = { x: c.x + (origin?.x ?? 0), y: c.y + (origin?.y ?? 0) };
-    const angle = (p: Point) => Math.atan2(p.y - center.y, p.x - center.x);
-    const from = angle(start.world);
-    let changed = false;
-    this.#host.show({ mode: 'rotate', target: element.id });
-
-    return {
-      cursor: 'grabbing',
-      move: (p) => {
-        const rotation = rotateTo(element.rotation, from, angle(p.world), p.shift);
-        changed =
-          store.change(
-            (draft) => {
-              draft.updateElement(element.id, (edit) => {
-                edit.rotation = rotation;
-              });
-            },
-            { origin: 'user', key },
-          ) || changed;
-        this.#host.show({ mode: 'rotate', target: element.id });
-      },
-      end: () => this.#host.show({}),
       cancel: () => {
         this.#undo(key, changed);
         this.#host.show({});
