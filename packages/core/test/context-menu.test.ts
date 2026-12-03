@@ -25,7 +25,7 @@ import {
   SEPARATOR,
 } from '../src/ui/context-menu/model';
 import { first, last, step, typeahead } from '../src/ui/context-menu/navigation';
-import { placeMenu, placeSubmenu } from '../src/ui/context-menu/placement';
+import { keepClear, placeMenu, placeSubmenu } from '../src/ui/context-menu/placement';
 import { BANDS, MenuRegistry, tidy } from '../src/ui/context-menu/registry';
 import { ariaShortcut, formatShortcut, isApple, SHORTCUTS } from '../src/ui/context-menu/shortcuts';
 import { fakeContainer } from './fake-dom';
@@ -466,6 +466,30 @@ describe('placement', () => {
     expect(placeSubmenu(parent, { ...item, y: 560 }, { width: 232, height: 100 }, bounds).y).toBe(
       492,
     );
+  });
+
+  // The watermark, bottom-right of an 800 × 600 canvas.
+  const watermark = { x: 650, y: 560, width: 134, height: 24 };
+
+  test('keeps clear of the watermark: up when that moves it less, else left', () => {
+    // Opened in the bottom-right corner: flipped up and left, then moved up off the watermark.
+    const at = placeMenu({ x: 790, y: 590 }, size, bounds);
+    expect(at).toEqual({ x: 556, y: 288 });
+    expect(keepClear({ ...at, ...size }, [watermark])).toEqual({ x: 556, y: 560 - 2 - 300 });
+    // Too tall to go above it: moved left of it instead.
+    const tall = { x: 500, y: 8, width: 232, height: 580 };
+    expect(keepClear(tall, [watermark])).toEqual({ x: 650 - 2 - 232, y: 8 });
+    // A small overlap at the side moves it left, not all the way up.
+    const side = { x: 430, y: 300, width: 232, height: 280 };
+    expect(keepClear(side, [watermark])).toEqual({ x: 416, y: 300 });
+  });
+
+  test('a menu clear of the watermark, or with nowhere to go, stays put', () => {
+    const clear = { x: 100, y: 100, ...size };
+    expect(keepClear(clear, [watermark])).toEqual({ x: 100, y: 100 });
+    expect(keepClear(clear, [])).toEqual({ x: 100, y: 100 });
+    const huge = { x: 8, y: 8, width: 784, height: 584 };
+    expect(keepClear(huge, [watermark])).toEqual({ x: 8, y: 8 });
   });
 });
 

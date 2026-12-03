@@ -11,7 +11,7 @@ import type { Frozen } from '../../store';
 import { menuKey } from './keys';
 import { isItem, type MenuContext, type MenuEntry } from './model';
 import { first } from './navigation';
-import { placeMenu, placeSubmenu, type Rect } from './placement';
+import { keepClear, placeMenu, placeSubmenu, type Rect } from './placement';
 import type { MenuRegistry } from './registry';
 import { renderMenu } from './render';
 
@@ -44,6 +44,8 @@ export interface MenuHost {
   readonly root: HTMLElement;
   /** Opens the field that renames page `id`, at point `at` of `root`. */
   rename(id: string, at: { x: number; y: number }): void;
+  /** Boxes of `root` a menu must keep clear of (the watermark), measured when a menu opens. */
+  keepOut?(): Rect[];
 }
 
 export class ContextMenu {
@@ -72,8 +74,12 @@ export class ContextMenu {
     if (!entries.some(isItem)) return;
     const level = this.#push(entries, -1);
     const bounds = this.#bounds();
-    const box = level.el.getBoundingClientRect();
-    const at = placeMenu(event.screen, box, bounds);
+    const { width, height } = level.el.getBoundingClientRect();
+    const at = this.#clear({
+      ...placeMenu(event.screen, { width, height }, bounds),
+      width,
+      height,
+    });
     level.el.style.left = `${at.x}px`;
     level.el.style.top = `${at.y}px`;
     this.#held = event.source === 'pointer' ? { ...event.screen, dragged: false } : null;
@@ -198,6 +204,11 @@ export class ContextMenu {
     return { width, height };
   }
 
+  // Where a menu placed at `rect` goes so that it keeps clear of the host's keep-out boxes.
+  #clear(rect: Rect): { x: number; y: number } {
+    return keepClear(rect, this.#host.keepOut?.() ?? []);
+  }
+
   // Highlights item `index` of `level` (-1: none); `focus` moves keyboard focus to it.
   #activate(level: Level, index: number, focus: boolean): void {
     if (level.active !== index) {
@@ -244,12 +255,14 @@ export class ContextMenu {
       width: r.width,
       height: r.height,
     });
-    const at = placeSubmenu(
+    const { width, height } = sub.el.getBoundingClientRect();
+    const placed = placeSubmenu(
       rel(level.el.getBoundingClientRect()),
       rel(row.getBoundingClientRect()),
-      sub.el.getBoundingClientRect(),
+      { width, height },
       this.#bounds(),
     );
+    const at = this.#clear({ ...placed, width, height });
     sub.el.style.left = `${at.x}px`;
     sub.el.style.top = `${at.y}px`;
     if (focusFirst) this.#activate(sub, first(sub.entries), true);

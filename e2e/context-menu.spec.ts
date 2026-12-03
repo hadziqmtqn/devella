@@ -333,10 +333,18 @@ test('closes on Esc, a click outside and the wheel', async ({ page }) => {
   await expect(menus(page)).toHaveCount(0);
 });
 
-test('stays inside the canvas near its edges; a submenu flips left', async ({ page }) => {
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('stays inside the canvas near its edges, clear of the watermark; a submenu flips left', async ({
+  page,
+}) => {
   await load(page, [rect('r', 60, 60)]);
   const box = await svg(page).boundingBox();
-  if (!box) throw new Error('canvas not laid out');
+  const mark = await canvas(page).locator('[data-devella-watermark]').boundingBox();
+  if (!box || !mark) throw new Error('canvas not laid out');
+  // The bottom-right corner, where the watermark is: a menu under it would lose clicks to its link.
   await rightClick(page, box.width - 10, box.height - 10);
   const menu = await menus(page).first().boundingBox();
   if (!menu) throw new Error('menu not laid out');
@@ -344,11 +352,18 @@ test('stays inside the canvas near its edges; a submenu flips left', async ({ pa
   expect(menu.y).toBeGreaterThanOrEqual(box.y);
   expect(menu.x + menu.width).toBeLessThanOrEqual(box.x + box.width);
   expect(menu.y + menu.height).toBeLessThanOrEqual(box.y + box.height);
+  expect(overlaps(menu, mark)).toBe(false);
   await item(page, 'Canvas background').click();
   await expect(menus(page)).toHaveCount(2);
   const sub = await menus(page).nth(1).boundingBox();
   if (!sub) throw new Error('submenu not laid out');
   expect(sub.x + sub.width).toBeLessThanOrEqual(menu.x + 4);
+  expect(overlaps(sub, mark)).toBe(false);
+  await item(page, 'Dark', 'menuitemradio').click();
+  await expect(menus(page)).toHaveCount(0);
+  expect(await canvas(page).evaluate((el: DevellaCanvas) => el.getDocument()?.canvas.color)).toBe(
+    '#2a2738',
+  );
 });
 
 test('while typing, the browser keeps its own menu', async ({ page }) => {

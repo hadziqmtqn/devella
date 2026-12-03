@@ -5,14 +5,23 @@ import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { addBuiltInSections } from './items';
 import { ContextMenu } from './menu';
+import type { Rect } from './placement';
 import { MenuRegistry } from './registry';
 import { openRename } from './rename';
 import { isApple } from './shortcuts';
 
 export { MENU_STYLE } from './style';
 
-/** Shows the context menu in `root` (the built-in UI's layer). Returns a function that stops. */
-export function mountContextMenu(root: HTMLElement, editor: Editor, t: Translate): () => void {
+/**
+ * Shows the context menu in `root` (the built-in UI's layer). `keepOut` gives the boxes of `root`
+ * a menu must not cover (the watermark). Returns a function that stops.
+ */
+export function mountContextMenu(
+  root: HTMLElement,
+  editor: Editor,
+  t: Translate,
+  keepOut?: () => Rect[],
+): () => void {
   const registry = new MenuRegistry();
   addBuiltInSections(registry);
   const nav = root.ownerDocument.defaultView?.navigator;
@@ -24,6 +33,7 @@ export function mountContextMenu(root: HTMLElement, editor: Editor, t: Translate
     mac,
     registry,
     root,
+    keepOut,
     rename: (id, at) => {
       closeRename?.();
       closeRename = openRename(root, editor, t, id, at, () => {
