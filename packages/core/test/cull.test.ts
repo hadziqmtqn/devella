@@ -150,7 +150,9 @@ describe('viewport culling', () => {
     expect(node('r15')).toBeUndefined();
     store.setViewport({ x: -3000, y: 0, zoom: 1 });
     draw();
-    expect(node('r15')?.find('data-placeholder')[0]?.getAttribute('y')).toBe('40');
+    expect(node('r15')?.find('data-shape')[0]?.getAttribute('transform')).toBe(
+      'translate(3000 40)',
+    );
   });
 
   test('editing moves an element into and out of view', () => {

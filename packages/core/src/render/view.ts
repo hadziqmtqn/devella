@@ -33,6 +33,7 @@ function inputsOf(
   const inputs: unknown[] = [el, el.parentId === null ? null : sheets.get(el.parentId)];
   if (el.type === 'text' || el.type === 'note') inputs.push(textLayoutGeneration());
   if (el.type === 'shape') {
+    if (el.label) inputs.push(textLayoutGeneration());
     if (el.startBinding) inputs.push(elements.get(el.startBinding.elementId));
     if (el.endBinding) inputs.push(elements.get(el.endBinding.elementId));
   }

@@ -87,15 +87,18 @@ describe('the scene', () => {
     expect(svg).toContain(
       '<g clip-path="url(#t-clip-s)" style="--devella-ink:#2b2840"><g data-id="r">',
     );
-    expect(svg).toContain('data-placeholder="shape"');
+    expect(svg).toContain('<g data-id="r"><g data-shape="rect" transform="translate(10 20)">');
   });
 
   test('types without a renderer get a placeholder; blocks turn, lines do not', () => {
     const turned = { ...rect('r', 0, 0, 100, 60), rotation: 30 };
     const turnedLine = { ...line('l', 0, 0, 50, 50), rotation: 30 };
-    const d = createDocumentStore(doc([], [turned, turnedLine])).document;
+    const turnedSticker = { ...turned, id: 's', type: 'sticker', name: 'star' } as Element;
+    const d = createDocumentStore(doc([], [turned, turnedLine, turnedSticker])).document;
     const svg = toSvgString(renderScene(d, ctx));
-    expect(svg).toContain('<g transform="rotate(30 50 30)"><rect data-placeholder="shape"');
+    expect(svg).toContain('<g transform="rotate(30 50 30)"><rect data-placeholder="sticker"');
+    // A drawn shape turns inside its own frame.
+    expect(svg).toContain('<g data-shape="rect" transform="translate(0 0) rotate(30 50 30)">');
     expect(svg).toContain('<line data-placeholder="shape"');
     expect(svg).toContain('x1="0" y1="0" x2="50" y2="50"');
     expect(svg).not.toContain('rotate(30 25 25)');
@@ -170,7 +173,7 @@ describe('the scene view rebuilds only what changed', () => {
     expect(node('b')).toBe(b);
     expect(node('a')).not.toBe(a);
     expect(a?.parentNode).toBeNull();
-    expect(node('a')?.find('data-placeholder')[0]?.getAttribute('x')).toBe('50');
+    expect(node('a')?.find('data-shape')[0]?.getAttribute('transform')).toBe('translate(50 0)');
   });
 
   test('restacking moves nodes without redrawing them; deleting removes them', () => {

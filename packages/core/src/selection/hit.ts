@@ -15,6 +15,7 @@ import {
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import { sceneOrder } from '../render/scene';
 import type { SpatialIndex } from '../render/spatial';
+import { hitsShape, isBoxShape } from '../shapes/geometry';
 import type { Frozen } from '../store';
 
 /** How far past a line's stroke a press still takes it, in world units (as the prototype). */
@@ -81,6 +82,8 @@ export function hitsElement(
     return distanceToSegment(p, el, end) <= tolerance + LINE_REACH;
   }
   if (!contains(localBox(el), p.x, p.y, tolerance)) return false;
+  // An ellipse or diamond is not its bounding box.
+  if (isBoxShape(el)) return hitsShape(el, p, tolerance);
   if (el.type === 'stroke' || el.type === 'highlight' || el.type === 'tape') {
     return nearPolyline(el.points, p, el, el.size / 2 + tolerance);
   }
