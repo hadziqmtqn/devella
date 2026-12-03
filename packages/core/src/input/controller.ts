@@ -47,7 +47,8 @@ export interface InputHost {
   setViewport(viewport: Viewport): void;
 }
 
-function isEditable(target: EventTarget | undefined): boolean {
+/** Whether a key event's target is a text field, where keys type instead of acting. */
+export function isEditable(target: EventTarget | undefined | null): boolean {
   const el = target as HTMLElement | undefined;
   if (!el || typeof el.tagName !== 'string') return false;
   return el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName);
@@ -133,6 +134,11 @@ export class InputController {
     return this.#space;
   }
 
+  /** Whether a press is being followed (a drag, a pan): keys that edit should wait. */
+  get gesturing(): boolean {
+    return this.#gesture !== null;
+  }
+
   /** The canvas may have moved or changed size on the page (the editor calls this on resize). */
   moved(): void {
     this.#rect = null;
@@ -195,6 +201,8 @@ export class InputController {
     if (this.#gesture) return; // one gesture at a time; a second finger waits
     const pan = event.button === 1 || (event.button === 0 && this.#space);
     if (!pan && event.button !== 0) return;
+    // The canvas takes focus, so keys (Delete, arrows…) go to this editor and not another one.
+    this.#svg.focus?.({ preventScroll: true });
     const info = this.#info(event);
     const gesture = pan ? this.#pan(info) : this.#tool?.down(info);
     if (!gesture) return;
@@ -208,8 +216,9 @@ export class InputController {
     const current = this.#gesture;
     if (current) {
       if (event.pointerId === current.pointerId) current.gesture.move(this.#info(event));
-    } else if (!this.#space) {
-      this.#tool?.hover?.(this.#info(event));
+    } else if (!this.#space && this.#tool?.hover) {
+      this.#tool.hover(this.#info(event));
+      this.#cursor(); // the tool may want another cursor over what is under the pointer
     }
   }
 
@@ -294,6 +303,6 @@ export class InputController {
   #cursor(): void {
     const cursor =
       this.#gesture?.gesture.cursor ?? (this.#space ? 'grab' : (this.#tool?.cursor ?? ''));
-    this.#svg.style.cursor = cursor;
+    if (this.#svg.style.cursor !== cursor) this.#svg.style.cursor = cursor;
   }
 }

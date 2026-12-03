@@ -52,6 +52,13 @@ export interface DocumentStore {
   ): Promise<boolean>;
   /** Resolves when every task started so far has been applied or dropped. */
   idle(): Promise<void>;
+  /**
+   * Takes back a run of same-key changes that is still open (the last undo step, and nothing has
+   * ended it): the document goes back to how it was before the run and the step is gone, as if
+   * it never happened. For a drag that is cancelled half-way. The viewport stays. Returns false,
+   * changing nothing, when the last step is not an open run with `key`.
+   */
+  discard(key: string, origin?: 'user' | 'api'): boolean;
   undo(): boolean;
   redo(): boolean;
   /** Pan and zoom: saved with the document, but not an undo step, and kept by undo and redo. */
@@ -189,6 +196,16 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
 
     idle() {
       return queue.then(() => {});
+    },
+
+    discard(key, origin = 'api') {
+      guard('discard changes');
+      if (!open || open.key !== key || past.at(-1) !== open) return false;
+      past.pop();
+      current = withViewport(open.before);
+      open = null;
+      emit(origin);
+      return true;
     },
 
     undo() {

@@ -46,6 +46,9 @@ const vars = (set: (typeof DESK_THEME)['light' | 'dark']) =>
  */
 export const DESK_STYLE: string =
   `.devella-canvas{${vars(DESK_THEME.light)};background-color:var(--devella-desk)}` +
+  // The canvas takes focus on a press so its keys (Delete, arrows…) stay with this editor. No
+  // ring: browsers count that focus as keyboard focus, as the press's default is prevented.
+  '.devella-canvas:focus{outline:none}' +
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +
   `.devella-canvas[data-theme=dark]{${vars(DESK_THEME.dark)}}`;
 

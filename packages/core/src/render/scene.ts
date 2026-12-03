@@ -1,5 +1,5 @@
 import type { Document, Element, ElementType, Sheet } from '../model';
-import type { Box } from '../model/geometry';
+import { centerOf, isLine, localBox, rotationOf } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { paperLines } from './paper';
@@ -91,69 +91,6 @@ export function renderScene(doc: Frozen<Document>, ctx: RenderContext): SvgNode 
   ]);
 }
 
-// Blocks turn around their centre; lines, ink, highlights and tape store their own geometry.
-const ROTATABLE = new Set<ElementType>(['text', 'note', 'todo', 'table', 'sticker', 'image']);
-
-/** Whether `el` turns around its centre by `el.rotation`. */
-export function rotates(el: Frozen<Element>): boolean {
-  if (el.rotation === 0) return false;
-  if (el.type === 'shape') return el.shape !== 'line' && el.shape !== 'arrow';
-  return ROTATABLE.has(el.type);
-}
-
-/**
- * A rough box for an element before rotation: what the placeholder draws and what viewport
- * culling indexes. Real renderers measure text; this only has to be close.
- */
-export function roughBox(el: Frozen<Element>): Box {
-  switch (el.type) {
-    case 'text': {
-      const lines = el.text.split('\n').length;
-      return {
-        x: el.x,
-        y: el.y,
-        width: el.width,
-        height: lines * el.style.fontSize * el.style.lineHeight,
-      };
-    }
-    case 'note':
-      return { x: el.x, y: el.y, width: el.width, height: el.minHeight };
-    case 'todo': {
-      const line = el.style.fontSize * el.style.lineHeight;
-      return { x: el.x, y: el.y, width: el.width, height: (el.items.length + 1) * line + 24 };
-    }
-    case 'table': {
-      const row = el.style.fontSize * el.style.lineHeight + 12;
-      const width = el.colWidths.reduce((sum, w) => sum + w, 0);
-      return { x: el.x, y: el.y, width, height: el.cells.length * row };
-    }
-    case 'shape':
-      return {
-        x: Math.min(el.x, el.x + el.width),
-        y: Math.min(el.y, el.y + el.height),
-        width: Math.abs(el.width),
-        height: Math.abs(el.height),
-      };
-    case 'sticker':
-    case 'image':
-      return { x: el.x, y: el.y, width: el.width, height: el.height };
-    default: {
-      // Points are relative to the element's x, y.
-      const xs = el.points.map((p) => p[0]);
-      const ys = el.points.map((p) => p[1]);
-      const pad = el.size / 2;
-      const x1 = Math.min(...xs) - pad;
-      const y1 = Math.min(...ys) - pad;
-      return {
-        x: el.x + x1,
-        y: el.y + y1,
-        width: Math.max(...xs) + pad - x1,
-        height: Math.max(...ys) + pad - y1,
-      };
-    }
-  }
-}
-
 function placeholder(el: Frozen<Element>): SvgNode {
   const look = {
     'data-placeholder': el.type,
@@ -164,13 +101,13 @@ function placeholder(el: Frozen<Element>): SvgNode {
     // No `vector-effect: non-scaling-stroke`: WebKit redoes such strokes on every pan and zoom,
     // which took a 2,000-element page from 17 to 30 ms a frame.
   };
-  if (el.type === 'shape' && (el.shape === 'line' || el.shape === 'arrow')) {
+  if (isLine(el)) {
     return h('line', { ...look, x1: el.x, y1: el.y, x2: el.x + el.width, y2: el.y + el.height });
   }
-  const box = roughBox(el);
+  const box = localBox(el);
   const rect = h('rect', { ...look, x: box.x, y: box.y, width: box.width, height: box.height });
-  if (!rotates(el)) return rect;
-  const cx = num(box.x + box.width / 2);
-  const cy = num(box.y + box.height / 2);
-  return h('g', { transform: `rotate(${num(el.rotation)} ${cx} ${cy})` }, [rect]);
+  const rotation = rotationOf(el);
+  if (!rotation) return rect;
+  const c = centerOf(box);
+  return h('g', { transform: `rotate(${num(rotation)} ${num(c.x)} ${num(c.y)})` }, [rect]);
 }
