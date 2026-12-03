@@ -2,40 +2,29 @@ import { type FontSource, onFontsLoaded, registerFonts } from './fonts';
 import { createTranslator, type TranslatorOptions } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
-import {
-  createEmptyDocument,
-  type Document,
-  type Element,
-  loadDocument,
-  measureBlock,
-  newId,
-} from './model';
+import { createEmptyDocument, type Document, loadDocument, measureBlock, newId } from './model';
 import { createPageCommands, type PageCommands, sheetOrigins } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
 import { deleteElements, duplicateElements, moveElements, setLocked } from './selection/commands';
-import { elementsById, originOf } from './selection/hit';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
 import { SelectTool } from './selection/tool';
-import { newLabel, type ShapeChanges, shapeDefaults, updateShapes } from './shapes/commands';
-import { BOX_SHAPES, isBoxShape } from './shapes/geometry';
+import { type ShapeChanges, shapeDefaults, updateShapes } from './shapes/commands';
+import { BOX_SHAPES } from './shapes/geometry';
 import type { BoxShapeKind } from './shapes/paths';
 import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
 import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from './store';
 import { createTableCommands, type TableCommands } from './table/api';
-import { tableCellTarget } from './table/editing';
 import { columnDrag, columnUnder } from './table/gestures';
-import { tableCellAt } from './table/hit';
 import type { CellRef } from './table/layout';
 import { TableTool, type TableToolOptions } from './table/tool';
-import { addTextBlock } from './text/commands';
-import { type EditTarget, editKey, editTargetOf, TextEditing } from './text/editing';
+import { editKey, TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { type NoteToolOptions, PlaceTool, type TextToolOptions } from './text/tool';
+import { Typing, type TypingCommands } from './text/typing';
 import { type TodoCommands, Todos } from './todo/api';
-import type { TodoField } from './todo/editing';
 import { TodoTool, type TodoToolOptions } from './todo/tool';
 import { isToolId, ToolDefaults, type ToolId, type ToolOptions } from './tools';
 import { mountUi, type UiOptions } from './ui';
@@ -74,7 +63,7 @@ export interface EditorChangeEvent {
 }
 
 /** A mounted editor. Remove it from the page with `destroy()`. */
-export interface Editor extends PageCommands, TableCommands, TodoCommands {
+export interface Editor extends PageCommands, TableCommands, TodoCommands, TypingCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -122,20 +111,6 @@ export interface Editor extends PageCommands, TableCommands, TodoCommands {
   setTool(tool: 'table', options?: TableToolOptions): void;
   setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;
-  /**
-   * Starts typing into text box, sticky note, shape or to-do list `id` (a rectangle, ellipse or
-   * diamond gets its label) and selects it. Esc or a click outside ends it. In a to-do list,
-   * `field` is the line: `'title'` or an item's index (default: the last item, or the title when
-   * there is none). Returns false when `id` is not an unlocked block with text, or the list has
-   * no such line.
-   */
-  editText(id: string, field?: TodoField): boolean;
-  /**
-   * Starts typing into the cell at `row`, `col` of table `id` and selects the table. Tab and
-   * Shift + Tab move between cells; Tab on the last cell adds a row. Returns false when `id` is
-   * not an unlocked table or has no such cell.
-   */
-  editTableCell(id: string, row: number, col: number): boolean;
   /**
    * Changes the rectangles, ellipses and diamonds among `ids` (default: the selection), as one
    * undo step: their style, or their kind (`shape`), which keeps the label. The style is also
@@ -290,35 +265,23 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
   });
   const defaults = new ToolDefaults();
-  // Starts typing into a block, selected (a table: into `cell`, default its first; any block:
-  // into `target`, one part of it); `key` when it was just made under that undo key. A to-do list
-  // picks its line (`Todos.edit`).
-  const edit = (id: string, key?: string, cell?: CellRef, target?: EditTarget): boolean => {
-    const el = elementsById(store.document).get(id);
-    if (!el || el.locked || !editTargetOf(el)) return false;
-    if (el.type === 'todo' && !target) return todos.edit(id, undefined, key);
-    // Another block's edit ends first (and selects that block), then this one is selected.
-    if (editing.editing !== id) editing.commit();
-    selection.set([id], store.document);
-    // A shape without a label gets one, in the style new labels have, with the first keystroke.
-    const style = defaults.shape;
-    const prepare =
-      isBoxShape(el) && !el.label
-        ? (draft: Element) => {
-            if (draft.type === 'shape' && !draft.label) draft.label = newLabel(draft, style);
-          }
-        : undefined;
-    const part = target ?? (cell && el.type === 'table' ? tableCellTarget(cell) : undefined);
-    return editing.start(id, { key, prepare, target: part });
-  };
   const todos = new Todos({
     store,
     t,
     selection: () => selection.ids,
     editing: () => editing.editing,
     commit: () => editing.commit(),
-    startEdit: (id, target, key) => edit(id, key, undefined, target),
+    startEdit: (id, target, key) => typing.edit(id, key, undefined, target),
   });
+  const typing = new Typing({
+    store,
+    selection,
+    editing,
+    todos,
+    text: () => defaults.text,
+    shape: () => defaults.shape,
+  });
+  const edit = (id: string, key?: string, cell?: CellRef) => typing.edit(id, key, cell);
 
   const toolListeners = new Set<(event: ToolChangeEvent) => void>();
   const pickTool = (tool: ToolId) => {
@@ -335,29 +298,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       index,
       visibleWorld: () => size && visibleWorld(store.document.viewport, size.width, size.height),
       show,
-      doubleClick: (pointer, el) => {
-        if (el) {
-          if (el.type === 'todo') {
-            todos.edit(el.id, todos.lineAt(el, pointer.world));
-            return;
-          }
-          const doc = store.document;
-          const cell =
-            el.type === 'table' ? tableCellAt(el, originOf(doc, el), pointer.world) : null;
-          edit(el.id, undefined, cell ?? undefined);
-          return;
-        }
-        // On empty paper or canvas: a new text box there.
-        const key = editKey();
-        let id = '';
-        store.change(
-          (draft) => {
-            id = addTextBlock(draft, { point: pointer.world }, defaults.text);
-          },
-          { origin: 'user', key },
-        );
-        edit(id, key);
-      },
+      doubleClick: (pointer, el) => typing.doubleClick(pointer, el),
       // A selected table's column border: drag it to change the column's width.
       press: (pointer) => columnDrag(tableHost, pointer),
       pressCursor: (pointer) => (columnUnder(tableHost, pointer) ? 'col-resize' : null),
@@ -397,7 +338,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       show,
       defaults: () => defaults.table,
       editKey,
-      edit: (id, key, cell) => edit(id, key, cell),
+      edit,
       placed: () => pickTool('select'),
     }),
   );
@@ -492,6 +433,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       if (editing.editing === id) editing.commit();
     }),
     ...todos.commands,
+    ...typing.commands,
     load(document) {
       editing.commit();
       store.load(read(document));
@@ -539,16 +481,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     getTool() {
       return (input.tool ?? 'select') as ToolId;
-    },
-    editText(id, field) {
-      const el = elementsById(store.document).get(id);
-      if (el?.type === 'todo') return todos.edit(id, field);
-      return el?.type !== 'table' && edit(id);
-    },
-    editTableCell(id, row, col) {
-      return (
-        elementsById(store.document).get(id)?.type === 'table' && edit(id, undefined, { row, col })
-      );
     },
     updateShapes(changes, ids) {
       const { shape: _kind, ...style } = changes ?? {};
