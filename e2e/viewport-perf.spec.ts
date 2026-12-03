@@ -10,9 +10,12 @@ import { bigDocument } from './big-document';
 // - frame time: the time between frames, which adds style, layout, paint and compositing. That
 //   depends on the machine as much as on us: headless WebKit on the Linux CI runners composites
 //   in software and runs at 45–60 ms a frame even with nothing to draw, and any engine slows down
-//   while other test workers share the CPU. So frame time is checked against a control run, the
+//   while other processes share the CPU. So frame time is checked against a control run, the
 //   same pan over the same page with no elements, measured in the same test: the elements may
 //   only add a little to it.
+//
+// Both numbers suffer when other tests share the CPU, so this spec runs after each engine's other
+// tests, one test at a time (the `*-perf` projects in playwright.config.ts).
 
 const FRAMES = 240;
 
