@@ -1,0 +1,299 @@
+// Pointer, wheel and key input on the editor's <svg>. Pan and zoom are built in; everything else
+// (select, draw, type) comes as a Tool that turns a press into a Gesture.
+
+import { type Point, panBy, screenToWorld, type Viewport, wheelViewport, zoomAt } from './viewport';
+
+/** A pointer event, in screen px (from the canvas's top-left corner) and in world units. */
+export interface PointerInfo {
+  screen: Point;
+  world: Point;
+  /** Shift, Alt, and Ctrl or Cmd. */
+  shift: boolean;
+  alt: boolean;
+  mod: boolean;
+  event: PointerEvent;
+}
+
+/**
+ * What one press does until the pointer is released. The input layer holds the pointer for it
+ * (pointer capture), so `move` and `end` keep coming when the pointer leaves the canvas.
+ */
+export interface Gesture {
+  /** Cursor while the gesture runs. */
+  cursor?: string;
+  move(pointer: PointerInfo): void;
+  end(pointer: PointerInfo): void;
+  /** Esc, a lost pointer or the editor going away: drop what the gesture was doing. */
+  cancel(): void;
+}
+
+/** A canvas tool (select, lasso, pen, …). Only the active tool sees presses. */
+export interface Tool {
+  readonly id: string;
+  /** Cursor over the canvas while the tool is active. */
+  cursor?: string;
+  /** A press on the canvas. Return a gesture to follow the drag, or null to ignore the press. */
+  down(pointer: PointerInfo): Gesture | null;
+  /** The pointer moving over the canvas with no button held. */
+  hover?(pointer: PointerInfo): void;
+  activate?(): void;
+  deactivate?(): void;
+}
+
+/** What the input layer needs from the editor. */
+export interface InputHost {
+  getViewport(): Viewport;
+  /** Pan and zoom only change the viewport, which is saved but is not an undo step. */
+  setViewport(viewport: Viewport): void;
+}
+
+function isEditable(target: EventTarget | undefined): boolean {
+  const el = target as HTMLElement | undefined;
+  if (!el || typeof el.tagName !== 'string') return false;
+  return el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName);
+}
+
+/**
+ * Routes input on `svg`. A press goes to the first that takes it:
+ * 1. Space + drag or the middle button: pan;
+ * 2. the active tool.
+ * The wheel pans, Ctrl or Cmd + wheel and pinch zoom.
+ */
+export class InputController {
+  readonly #svg: SVGSVGElement;
+  readonly #host: InputHost;
+  readonly #win: Window | null;
+  readonly #tools = new Map<string, Tool>();
+  #tool: Tool | null = null;
+  #gesture: { pointerId: number; gesture: Gesture } | null = null;
+  #space = false;
+  #hovered = false;
+  // Safari reports a trackpad pinch as gesture events; ctrl + wheel is ignored meanwhile.
+  #pinch: { zoom: number } | null = null;
+  // Where the canvas is on the page. Reading it forces a layout, which in WebKit lays out every
+  // SVG node after a pan, so a burst of events reuses it.
+  #rect: { left: number; top: number } | null = null;
+  #rectTime = 0;
+  readonly #off: (() => void)[] = [];
+
+  constructor(svg: SVGSVGElement, host: InputHost) {
+    this.#svg = svg;
+    this.#host = host;
+    this.#win = svg.ownerDocument.defaultView;
+    svg.style.touchAction = 'none';
+
+    this.#listen(svg, 'pointerdown', this.#down);
+    this.#listen(svg, 'pointermove', this.#move);
+    this.#listen(svg, 'pointerup', this.#up);
+    this.#listen(svg, 'pointercancel', this.#lost);
+    this.#listen(svg, 'lostpointercapture', this.#lost);
+    this.#listen(svg, 'pointerenter', () => {
+      this.#hovered = true;
+      this.#rect = null;
+    });
+    this.#listen(svg, 'pointerleave', () => {
+      this.#hovered = false;
+    });
+    this.#listen(svg, 'wheel', this.#wheel, { passive: false });
+    this.#listen(svg, 'gesturestart', this.#pinchStart);
+    this.#listen(svg, 'gesturechange', this.#pinchChange);
+    this.#listen(svg, 'gestureend', this.#pinchEnd);
+    if (this.#win) {
+      this.#listen(this.#win, 'keydown', this.#keyDown);
+      this.#listen(this.#win, 'keyup', this.#keyUp);
+      this.#listen(this.#win, 'blur', this.#blur);
+      this.#listen(this.#win, 'resize', this.moved);
+      this.#listen(this.#win, 'scroll', this.moved, { capture: true, passive: true });
+    }
+  }
+
+  /** Adds a tool; `setTool(id)` makes it the active one. */
+  register(tool: Tool): void {
+    this.#tools.set(tool.id, tool);
+  }
+
+  /** Switches tools. Cancels a gesture in progress. */
+  setTool(id: string | null): void {
+    const next = id === null ? null : this.#tools.get(id);
+    if (next === undefined) throw new Error(`Unknown tool: ${id}`);
+    if (next === this.#tool) return;
+    this.cancel();
+    this.#tool?.deactivate?.();
+    this.#tool = next;
+    next?.activate?.();
+    this.#cursor();
+  }
+
+  get tool(): string | null {
+    return this.#tool?.id ?? null;
+  }
+
+  /** Whether Space is held, which turns a drag into a pan whatever the tool. */
+  get spaceHeld(): boolean {
+    return this.#space;
+  }
+
+  /** The canvas may have moved or changed size on the page (the editor calls this on resize). */
+  moved(): void {
+    this.#rect = null;
+  }
+
+  /** Cancels the gesture in progress, if any. */
+  cancel(): void {
+    const current = this.#gesture;
+    if (!current) return;
+    this.#gesture = null;
+    if (this.#svg.hasPointerCapture?.(current.pointerId)) {
+      this.#svg.releasePointerCapture(current.pointerId);
+    }
+    current.gesture.cancel();
+    this.#cursor();
+  }
+
+  destroy(): void {
+    this.cancel();
+    this.#tool?.deactivate?.();
+    this.#tool = null;
+    for (const off of this.#off.splice(0)) off();
+  }
+
+  #listen<E extends Event>(
+    target: EventTarget,
+    type: string,
+    handler: (event: E) => void,
+    options?: AddEventListenerOptions,
+  ): void {
+    const listener = (event: Event) => handler.call(this, event as E);
+    target.addEventListener(type, listener, options);
+    this.#off.push(() => target.removeEventListener(type, listener, options));
+  }
+
+  #point(event: MouseEvent): Point {
+    // Measured again after a quiet moment, in case the page moved the canvas without a resize.
+    const time = event.timeStamp;
+    if (!this.#rect || !(time - this.#rectTime < 250)) {
+      const { left, top } = this.#svg.getBoundingClientRect();
+      this.#rect = { left, top };
+    }
+    this.#rectTime = time;
+    return { x: event.clientX - this.#rect.left, y: event.clientY - this.#rect.top };
+  }
+
+  #info(event: PointerEvent): PointerInfo {
+    const screen = this.#point(event);
+    return {
+      screen,
+      world: screenToWorld(this.#host.getViewport(), screen),
+      shift: event.shiftKey,
+      alt: event.altKey,
+      mod: event.ctrlKey || event.metaKey,
+      event,
+    };
+  }
+
+  #down(event: PointerEvent): void {
+    if (this.#gesture) return; // one gesture at a time; a second finger waits
+    const pan = event.button === 1 || (event.button === 0 && this.#space);
+    if (!pan && event.button !== 0) return;
+    const info = this.#info(event);
+    const gesture = pan ? this.#pan(info) : this.#tool?.down(info);
+    if (!gesture) return;
+    event.preventDefault(); // no text selection, no middle-click autoscroll
+    this.#gesture = { pointerId: event.pointerId, gesture };
+    this.#svg.setPointerCapture?.(event.pointerId);
+    this.#cursor();
+  }
+
+  #move(event: PointerEvent): void {
+    const current = this.#gesture;
+    if (current) {
+      if (event.pointerId === current.pointerId) current.gesture.move(this.#info(event));
+    } else if (!this.#space) {
+      this.#tool?.hover?.(this.#info(event));
+    }
+  }
+
+  #up(event: PointerEvent): void {
+    const current = this.#gesture;
+    if (!current || event.pointerId !== current.pointerId) return;
+    this.#gesture = null;
+    current.gesture.end(this.#info(event));
+    this.#cursor();
+  }
+
+  #lost(event: PointerEvent): void {
+    if (this.#gesture?.pointerId === event.pointerId) this.cancel();
+  }
+
+  #pan(start: PointerInfo): Gesture {
+    let last = start.screen;
+    const from = this.#host.getViewport();
+    return {
+      cursor: 'grabbing',
+      move: ({ screen }) => {
+        const viewport = this.#host.getViewport();
+        this.#host.setViewport(panBy(viewport, screen.x - last.x, screen.y - last.y));
+        last = screen;
+      },
+      end: () => {},
+      cancel: () => this.#host.setViewport(from),
+    };
+  }
+
+  #wheel(event: WheelEvent): void {
+    event.preventDefault(); // the canvas owns the wheel: no page scroll, no browser zoom
+    if (this.#pinch && (event.ctrlKey || event.metaKey)) return;
+    const next = wheelViewport(this.#host.getViewport(), event, this.#point(event));
+    this.#host.setViewport(next);
+  }
+
+  #pinchStart(event: Event): void {
+    event.preventDefault();
+    this.#pinch = { zoom: this.#host.getViewport().zoom };
+  }
+
+  #pinchChange(event: Event): void {
+    event.preventDefault();
+    if (!this.#pinch) return;
+    const { scale } = event as Event & { scale: number };
+    const at = this.#point(event as MouseEvent);
+    this.#host.setViewport(zoomAt(this.#host.getViewport(), at, this.#pinch.zoom * scale));
+  }
+
+  #pinchEnd(event: Event): void {
+    event.preventDefault();
+    this.#pinch = null;
+  }
+
+  #keyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.#gesture) {
+      this.cancel();
+      return;
+    }
+    if (event.key !== ' ' || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (isEditable(event.composedPath()[0])) return;
+    // Space scrolls the page; over the canvas it means "pan" instead.
+    if (this.#hovered || this.#gesture) event.preventDefault();
+    if (this.#space) return;
+    this.#space = true;
+    this.#cursor();
+  }
+
+  #keyUp(event: KeyboardEvent): void {
+    if (event.key !== ' ' || !this.#space) return;
+    this.#space = false;
+    this.#cursor();
+  }
+
+  #blur(): void {
+    this.#space = false;
+    this.#pinch = null;
+    this.cancel();
+  }
+
+  #cursor(): void {
+    const cursor =
+      this.#gesture?.gesture.cursor ?? (this.#space ? 'grab' : (this.#tool?.cursor ?? ''));
+    this.#svg.style.cursor = cursor;
+  }
+}

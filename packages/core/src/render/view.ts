@@ -1,8 +1,17 @@
+import { visibleWorld } from '../input/viewport';
 import type { Document, Element, Sheet } from '../model';
+import type { Box } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { Desk } from './desk';
-import { type RenderContext, renderElement, renderSheet, sceneOrder } from './scene';
+import {
+  type RenderContext,
+  renderElement,
+  renderSheet,
+  type SceneOrder,
+  sceneOrder,
+} from './scene';
+import { SpatialIndex } from './spatial';
 import { h, num, toDom } from './svg';
 
 interface Drawn<T> {
@@ -29,21 +38,50 @@ function inputsOf(
 const same = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
-// Puts `nodes` in `container` in this order, moving only nodes that are out of place.
+// Makes `nodes`, in this order, the children of `container`, moving only nodes that are out of
+// place. Children not in `nodes` (deleted, or culled) are taken out.
 function arrange(container: SVGElement, nodes: readonly SVGElement[]): void {
   let cursor = container.firstChild;
   for (const node of nodes) {
     if (node === cursor) cursor = cursor.nextSibling;
     else container.insertBefore(node, cursor);
   }
+  while (cursor) {
+    const next = cursor.nextSibling;
+    container.removeChild(cursor);
+    cursor = next;
+  }
 }
+
+// True when `b` differs from `a` in nothing but the viewport (a pan or zoom).
+function onlyViewport(a: Frozen<Document>, b: Frozen<Document>): boolean {
+  for (const key of Object.keys(b) as (keyof Document)[]) {
+    if (key !== 'viewport' && a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+const intersects = (a: Box, b: Box) =>
+  a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height;
+
+const covers = (outer: Box, inner: Box) =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width &&
+  inner.y + inner.height <= outer.y + outer.height;
 
 /**
  * Keeps an `<svg>` in step with the document. `update` rebuilds only what changed; pan and zoom
  * set one transform on the world group.
+ *
+ * Once `setSize` gives it the canvas size, only sheets and elements near the screen are in the
+ * DOM (viewport culling). Nodes for the rest are kept, detached, and put back while their inputs
+ * are unchanged.
  */
 export class SceneView {
   readonly world: SVGGElement;
+  /** Element bounds as of the last `update`. */
+  readonly index: SpatialIndex = new SpatialIndex();
   readonly #doc: globalThis.Document;
   readonly #ctx: RenderContext;
   readonly #sheetLayer: SVGElement;
@@ -51,6 +89,16 @@ export class SceneView {
   readonly #desk: Desk;
   readonly #sheets = new Map<string, Drawn<{ content: SVGElement }>>();
   readonly #elements = new Map<string, Drawn<null>>();
+  #drawn: Frozen<Document> | null = null;
+  #resized = false;
+  #order: SceneOrder = { sheets: [], loose: [] };
+  #sheetById = new Map<string, Frozen<Sheet>>();
+  #elementById = new Map<string, Frozen<Element>>();
+  #size: { width: number; height: number } | null = null;
+  // The world area the DOM holds, larger than the screen so a short pan needs no DOM work.
+  // Null: everything (the size is not known).
+  #area: Box | null = null;
+  #origins: ReadonlyMap<string, SheetOrigin> = new Map();
 
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
     this.#doc = svg.ownerDocument;
@@ -79,7 +127,66 @@ export class SceneView {
     this.#desk.setViewport({ x, y, zoom });
   }
 
+  /** The canvas size in CSS px; the next `update` uses it. Null turns culling off. */
+  setSize(size: { width: number; height: number } | null): void {
+    this.#size = size && { width: Math.max(0, size.width), height: Math.max(0, size.height) };
+    this.#desk.setSize(this.#size);
+    this.#resized = true;
+  }
+
   update(doc: Frozen<Document>): void {
+    const last = this.#drawn;
+    const resized = this.#resized;
+    this.#drawn = doc;
+    this.#resized = false;
+    if (!last || !onlyViewport(last, doc)) {
+      this.#sync(doc);
+      this.#area = this.#areaFor(doc.viewport, null);
+      this.#draw();
+    } else {
+      const area = this.#areaFor(doc.viewport, resized ? null : this.#area);
+      if (area !== this.#area) {
+        this.#area = area;
+        this.#draw();
+      }
+    }
+    this.setViewport(doc.viewport);
+  }
+
+  destroy(): void {
+    this.#desk.destroy();
+    this.world.remove();
+    this.#sheets.clear();
+    this.#elements.clear();
+    this.#drawn = null;
+  }
+
+  // What part of the world to keep in the DOM: the screen plus half a screen each side. It is
+  // kept while a quarter screen of it is left on every side and it is not much larger than the
+  // screen (after zooming in). Moving it in quarter-screen steps keeps each step's new nodes few.
+  #areaFor(viewport: Frozen<Document['viewport']>, current: Box | null): Box | null {
+    if (!this.#size) return null;
+    const screen = visibleWorld(viewport, this.#size.width, this.#size.height);
+    if (current && current.width <= screen.width * 3) {
+      const [dx, dy] = [screen.width / 4, screen.height / 4];
+      const inner = {
+        x: current.x + dx,
+        y: current.y + dy,
+        width: current.width - 2 * dx,
+        height: current.height - 2 * dy,
+      };
+      if (covers(inner, screen)) return current;
+    }
+    return {
+      x: screen.x - screen.width / 2,
+      y: screen.y - screen.height / 2,
+      width: screen.width * 2,
+      height: screen.height * 2,
+    };
+  }
+
+  // The document's content changed: forget what was deleted, re-sort and re-index.
+  #sync(doc: Frozen<Document>): void {
     const sheets = new Map(doc.sheets.map((s) => [s.id, s]));
     const elements = new Map(doc.elements.map((el) => [el.id, el]));
 
@@ -96,30 +203,36 @@ export class SceneView {
       }
     }
 
-    const order = sceneOrder(doc);
-    const origins = sheetOrigins(doc);
-    const sheetNodes = order.sheets.map(({ sheet, elements: onSheet }) => {
-      const drawn = this.#drawSheet(sheet, origins.get(sheet.id) ?? sheet);
-      arrange(
-        drawn.data.content,
-        onSheet.map((el) => this.#drawElement(el, sheets, elements)),
-      );
-      return drawn.node;
-    });
-    arrange(this.#sheetLayer, sheetNodes);
-    arrange(
-      this.#looseLayer,
-      order.loose.map((el) => this.#drawElement(el, sheets, elements)),
-    );
+    this.#sheetById = sheets;
+    this.#elementById = elements;
+    this.#order = sceneOrder(doc);
+    this.#origins = sheetOrigins(doc);
+    this.index.sync(doc.elements, this.#origins);
     this.#desk.setCanvas(doc.canvas);
-    this.setViewport(doc.viewport);
   }
 
-  destroy(): void {
-    this.#desk.destroy();
-    this.world.remove();
-    this.#sheets.clear();
-    this.#elements.clear();
+  // Puts what is in the area into the DOM, in drawing order, and takes the rest out. A sheet
+  // stays whole (paper, clip path, template pattern) while any part of it is in the area.
+  #draw(): void {
+    const area = this.#area;
+    const near = area && this.index.search(area);
+    const sheets = this.#sheetById;
+    const elements = this.#elementById;
+    const shown = (list: Frozen<Element>[]) =>
+      (near ? list.filter((el) => near.has(el.id)) : list).map((el) =>
+        this.#drawElement(el, sheets, elements),
+      );
+
+    const sheetNodes: SVGElement[] = [];
+    for (const { sheet, elements: onSheet } of this.#order.sheets) {
+      const at = this.#origins.get(sheet.id) ?? sheet;
+      if (area && !intersects(area, { ...at, width: sheet.width, height: sheet.height })) continue;
+      const drawn = this.#drawSheet(sheet, at);
+      arrange(drawn.data.content, shown(onSheet));
+      sheetNodes.push(drawn.node);
+    }
+    arrange(this.#sheetLayer, sheetNodes);
+    arrange(this.#looseLayer, shown(this.#order.loose));
   }
 
   #drawSheet(sheet: Frozen<Sheet>, at: SheetOrigin): Drawn<{ content: SVGElement }> {

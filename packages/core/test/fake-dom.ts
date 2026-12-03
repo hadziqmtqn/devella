@@ -1,9 +1,33 @@
 // Just enough of the DOM for the editor and the scene view. Core's tests run in Node without a
 // DOM library; real browsers are covered by the Playwright specs.
 
-export class FakeNode {
+type Listener = (event: unknown) => void;
+
+export class FakeEventTarget {
+  readonly listeners: Map<string, Set<Listener>> = new Map();
+
+  addEventListener(type: string, listener: Listener): void {
+    const set = this.listeners.get(type) ?? new Set();
+    set.add(listener);
+    this.listeners.set(type, set);
+  }
+
+  removeEventListener(type: string, listener: Listener): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  /** Calls the listeners for `event.type`. */
+  dispatch<E extends { type: string }>(event: E): E {
+    for (const listener of [...(this.listeners.get(event.type) ?? [])]) listener(event);
+    return event;
+  }
+}
+
+export class FakeNode extends FakeEventTarget {
   parentNode: FakeElement | null = null;
-  constructor(readonly ownerDocument: FakeDocument) {}
+  constructor(readonly ownerDocument: FakeDocument) {
+    super();
+  }
 
   get nextSibling(): FakeNode | null {
     const siblings = this.parentNode?.childNodes;
@@ -110,7 +134,8 @@ export class FakeElement extends FakeNode {
 }
 
 export class FakeDocument {
-  readonly defaultView = null;
+  /** Null, like a document without a window; a test can set one for key events. */
+  defaultView: FakeEventTarget | null = null;
 
   createElementNS(_ns: string, tag: string): FakeElement {
     return new FakeElement(this, tag);

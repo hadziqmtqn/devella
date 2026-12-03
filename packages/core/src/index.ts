@@ -14,6 +14,7 @@ export {
   type Translate,
   type TranslatorOptions,
 } from './i18n';
+export * from './input';
 export * from './model';
 export {
   type AddSheetOptions,
@@ -34,6 +35,7 @@ export {
 } from './pages';
 export * from './render';
 export * from './store';
+export type { UiOptions } from './ui';
 export {
   renderWatermark,
   type Tone,

@@ -3,5 +3,7 @@
   "document.untitled": "Untitled",
   "page.name": "Page {number}",
   "watermark.linkLabel": "Made with {name} (opens in a new tab)",
-  "watermark.madeWith": "made with"
+  "watermark.madeWith": "made with",
+  "zoom.label": "Zoom",
+  "zoom.percent": "{percent}%"
 }

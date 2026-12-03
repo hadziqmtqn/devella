@@ -1,0 +1,224 @@
+import { expect, type Page, test } from '@playwright/test';
+import type { DevellaCanvas } from '../packages/web/src/element';
+import { bigDocument } from './big-document';
+
+// Pans a page of 2,000 elements for a few seconds and checks the frames.
+//
+// Two numbers per frame:
+// - script time: what our code spends in animation-frame callbacks (drawing) plus the wheel
+//   handlers. It is the part this code controls, so its budget is absolute, in every engine;
+// - frame time: the time between frames, which adds style, layout, paint and compositing. That
+//   depends on the machine as much as on us: headless WebKit on the Linux CI runners composites
+//   in software and runs at 45–60 ms a frame even with nothing to draw, and any engine slows down
+//   while other test workers share the CPU. So frame time is checked against a control run, the
+//   same pan over the same page with no elements, measured in the same test: the elements may
+//   only add a little to it.
+
+const FRAMES = 240;
+
+// WebKit on the Linux CI runners has no GPU: it repaints the whole canvas on every pan frame and
+// anti-aliases in software, so its frame time measures that runner's rasterizer more than this
+// code. Measured there: a blank page alone 17-41 ms a frame from run to run, and anti-aliased page
+// lines or 400 placeholder outlines add 20-30 ms (the same content costs nothing on a Mac or in
+// Chromium and Firefox). So there the frame checks only catch breakage, such as the full-screen
+// patterns that once ran the spec into its timeout: at most twice the control run plus 8 ms. In
+// every other engine they stay tight. Script time, which is this code's own work, has the same
+// budget in every engine.
+const softwareWebKit = (browserName: string) =>
+  !!process.env.CI && browserName === 'webkit' && process.platform === 'linux';
+
+/** The most frame time may be, given a control run's and the usual factor and margin. */
+function frameBound(software: boolean, control: number, factor: number, margin: number): number {
+  return software ? control * 2 + 8 : control * factor + margin;
+}
+// Each pan stops after this long even if frames are slow, so a slow engine reports its numbers
+// and fails an assertion instead of running into the test timeout.
+const PAN_MS = 7000;
+
+interface Stats {
+  frames: number[];
+  script: number[];
+  handlers: number[];
+  drawn: number;
+}
+
+const percentile = (values: number[], p: number) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length * p) / 100))] ?? 0;
+};
+
+test.beforeEach(async ({ page }) => {
+  // Time every animation-frame callback, the editor's draw included.
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    const w = window as unknown as { __script: number[] };
+    w.__script = [];
+    window.requestAnimationFrame = (callback) =>
+      raf((time) => {
+        const start = performance.now();
+        callback(time);
+        w.__script.push(performance.now() - start);
+      });
+  });
+  await page.goto('/');
+  await expect(page.locator('devella-canvas svg.devella-canvas')).toHaveCount(1);
+});
+
+async function pan(
+  page: Page,
+  doc: unknown,
+  zoom: number,
+  { count = FRAMES, ms = PAN_MS } = {},
+): Promise<Stats> {
+  return page.locator('devella-canvas').evaluate(
+    async (el: DevellaCanvas, { doc, zoom, count, ms }) => {
+      el.document = { ...doc, viewport: { x: 0, y: 0, zoom } };
+      const svg = el.shadowRoot?.querySelector('svg');
+      if (!svg) throw new Error('no canvas');
+      const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      await nextFrame();
+      await nextFrame();
+
+      const w = window as unknown as { __script: number[] };
+      const box = svg.getBoundingClientRect();
+      const frames: number[] = [];
+      const script: number[] = [];
+      const handlerTimes: number[] = [];
+      let last = await nextFrame();
+      // Down to the bottom of the page and back up, swaying sideways: a fast trackpad pan, two
+      // wheel events a frame.
+      const page = (doc.sheets[0] as { height: number } | undefined) ?? { height: 8000 };
+      const step = Math.max(4, (page.height * zoom - box.height) / (count / 2) / 2);
+      const deadline = performance.now() + ms;
+      for (let i = 0; i < count && performance.now() < deadline; i++) {
+        w.__script = [];
+        const start = performance.now();
+        for (let k = 0; k < 2; k++) {
+          svg.dispatchEvent(
+            new WheelEvent('wheel', {
+              deltaX: Math.sin(i / 20) * 12,
+              deltaY: i < count / 2 ? step : -step,
+              clientX: box.left + box.width / 2,
+              clientY: box.top + box.height / 2,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }
+        const handlers = performance.now() - start;
+        const now = await nextFrame();
+        frames.push(now - last);
+        handlerTimes.push(handlers);
+        script.push(handlers + w.__script.reduce((sum, t) => sum + t, 0));
+        last = now;
+      }
+      return {
+        frames,
+        script,
+        handlers: handlerTimes,
+        drawn: svg.querySelectorAll('[data-id]').length,
+      };
+    },
+    { doc: doc as ReturnType<typeof bigDocument>, zoom, count, ms },
+  );
+}
+
+function summary(stats: Stats) {
+  return {
+    frames: stats.frames.length,
+    drawn: stats.drawn,
+    scriptP50: percentile(stats.script, 50),
+    scriptP95: percentile(stats.script, 95),
+    handlersP95: percentile(stats.handlers, 95),
+    frameP50: percentile(stats.frames, 50),
+    frameP95: percentile(stats.frames, 95),
+  };
+}
+
+for (const zoom of [1, 0.4]) {
+  test(`panning 2,000 elements at ${zoom * 100}% stays smooth`, async ({
+    page,
+    browserName,
+  }, info) => {
+    const software = softwareWebKit(browserName);
+    const full = bigDocument(2000);
+    const empty = { ...full, elements: [] };
+    // Control runs before and after, so a machine that slows down midway affects both sides.
+    const before = summary(await pan(page, empty, zoom));
+    const stats = await pan(page, full, zoom);
+    const after = summary(await pan(page, empty, zoom));
+    const control = {
+      frameP50: (before.frameP50 + after.frameP50) / 2,
+      frameP95: (before.frameP95 + after.frameP95) / 2,
+    };
+    const report = { zoom, ...summary(stats), control };
+    await info.attach('frame-stats', {
+      body: JSON.stringify(report, null, 2),
+      contentType: 'application/json',
+    });
+    console.log(`[${info.project.name}] ${JSON.stringify(report)}`);
+
+    // Culling keeps the DOM to what is near the screen.
+    expect(stats.drawn).toBeLessThan(2000);
+    // Our work fits well inside a 60 fps frame (16.7 ms) nearly every frame.
+    expect(report.scriptP50).toBeLessThan(4);
+    expect(report.scriptP95).toBeLessThan(10);
+    // The elements cost the browser little on top of an empty page: a typical frame at most 20%
+    // + 4 ms slower, slow frames at most 50% + 8 ms. Without culling, WebKit on a Mac goes from
+    // 17 to ~30 ms here. (Looser in software WebKit on CI, see `softwareWebKit`.)
+    expect(report.frameP50).toBeLessThanOrEqual(frameBound(software, control.frameP50, 1.2, 4));
+    expect(report.frameP95).toBeLessThanOrEqual(frameBound(software, control.frameP95, 1.5, 8));
+  });
+}
+
+// What the canvas background and page paper cost while panning an empty canvas, against a blank
+// desk and blank paper.
+//
+// Grid and Lined must cost about nothing. Dots stay a pattern: as geometry, the dots of a large
+// page cost Chromium and Firefox 50-80 ms a frame (40,000 dots), while the pattern costs them
+// nothing, so dots get a budget of one pattern fill. (Looser in software WebKit on CI, see
+// `softwareWebKit`: there, anti-aliased page lines and the dot pattern add 20-30 ms.)
+test('the desk and paper templates cost little while panning', async ({
+  page,
+  browserName,
+}, info) => {
+  const software = softwareWebKit(browserName);
+  const base = bigDocument(0);
+  const sheet = { ...base.sheets[0], width: 2400, height: 8020 };
+  const runs: [string, unknown][] = [];
+  for (const desk of ['blank', 'grid', 'dot', 'lined']) {
+    runs.push([`desk ${desk}`, { ...base, canvas: { color: null, template: desk }, sheets: [] }]);
+  }
+  for (const paper of ['blank', 'grid', 'dot', 'lined']) {
+    const sheets = [{ ...sheet, paper: { ...sheet.paper, template: paper } }];
+    runs.push([`paper ${paper}`, { ...base, canvas: { color: null, template: 'blank' }, sheets }]);
+  }
+  const results: Record<string, { frames: number; frameP50: number; frameP95: number }> = {};
+  for (const [name, doc] of runs) {
+    const { frames, frameP50, frameP95 } = summary(
+      await pan(page, doc, 1, { count: 90, ms: 2500 }),
+    );
+    results[name] = { frames, frameP50, frameP95 };
+  }
+  console.log(`[${info.project.name}] background ${JSON.stringify(results)}`);
+  await info.attach('background-stats', {
+    body: JSON.stringify(results, null, 2),
+    contentType: 'application/json',
+  });
+
+  // Both blank runs together are the baseline: the first run of a page tends to be the fastest.
+  const blanks = [results['desk blank'], results['paper blank']];
+  const blank = blanks.reduce((sum, run) => sum + (run?.frameP50 ?? 0), 0) / blanks.length;
+  for (const kind of ['desk', 'paper']) {
+    for (const [template, fill] of [
+      ['grid', 4],
+      ['lined', 4],
+      ['dot', 12],
+    ] as const) {
+      const run = results[`${kind} ${template}`];
+      expect(run?.frameP50, `${kind} ${template}`).toBeLessThanOrEqual(
+        frameBound(software, blank, 1.2, fill),
+      );
+    }
+  }
+});

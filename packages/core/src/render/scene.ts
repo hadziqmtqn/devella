@@ -2,7 +2,7 @@ import type { Document, Element, ElementType, Sheet } from '../model';
 import type { Box } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
-import { paperPattern } from './paper';
+import { paperLines } from './paper';
 import { h, num, type SvgNode } from './svg';
 
 export interface RenderContext {
@@ -42,7 +42,7 @@ export function renderSheet(
   return h('g', { 'data-sheet': sheet.id, transform: `translate(${num(at.x)} ${num(at.y)})` }, [
     h('clipPath', { id: clipId }, [h('rect', size)]),
     h('rect', { class: 'paper', ...size, fill: sheet.paper.color }),
-    paperPattern(sheet, ctx),
+    paperLines(sheet, ctx),
     h('g', { 'clip-path': `url(#${clipId})` }),
   ]);
 }
@@ -94,14 +94,18 @@ export function renderScene(doc: Frozen<Document>, ctx: RenderContext): SvgNode 
 // Blocks turn around their centre; lines, ink, highlights and tape store their own geometry.
 const ROTATABLE = new Set<ElementType>(['text', 'note', 'todo', 'table', 'sticker', 'image']);
 
-function rotates(el: Frozen<Element>): boolean {
+/** Whether `el` turns around its centre by `el.rotation`. */
+export function rotates(el: Frozen<Element>): boolean {
   if (el.rotation === 0) return false;
   if (el.type === 'shape') return el.shape !== 'line' && el.shape !== 'arrow';
   return ROTATABLE.has(el.type);
 }
 
-// A rough box for the placeholder. Real renderers measure text; this only has to be close.
-function roughBox(el: Frozen<Element>): Box {
+/**
+ * A rough box for an element before rotation: what the placeholder draws and what viewport
+ * culling indexes. Real renderers measure text; this only has to be close.
+ */
+export function roughBox(el: Frozen<Element>): Box {
   switch (el.type) {
     case 'text': {
       const lines = el.text.split('\n').length;
@@ -157,7 +161,8 @@ function placeholder(el: Frozen<Element>): SvgNode {
     stroke: PLACEHOLDER,
     'stroke-width': 1,
     'stroke-dasharray': '6 4',
-    'vector-effect': 'non-scaling-stroke',
+    // No `vector-effect: non-scaling-stroke`: WebKit redoes such strokes on every pan and zoom,
+    // which took a 2,000-element page from 17 to 30 ms a frame.
   };
   if (el.type === 'shape' && (el.shape === 'line' || el.shape === 'arrow')) {
     return h('line', { ...look, x1: el.x, y1: el.y, x2: el.x + el.width, y2: el.y + el.height });

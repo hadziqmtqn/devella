@@ -1,6 +1,14 @@
 // The canvas background ("desk"): a colour and an optional Lined, Grid or Dotted pattern behind
 // every sheet. Drawn in screen space, like the prototype's CSS background: lines stay 1 px at any
-// zoom and the grid steps by 5 when it gets too dense. Panning only moves the pattern.
+// zoom and the grid steps by 5 when it gets too dense. Panning only moves the lines.
+//
+// On screen, Grid and Lined are plain paths drawn with crisp edges, at whole-pixel offsets.
+// WebKit without a GPU (the Linux CI runners) repaints the whole canvas on every pan frame, and
+// what costs there is anti-aliasing: the grid as a pattern or as smooth paths took 28-64 ms a
+// frame against 31 ms for a blank desk, and as crisp paths 22 ms. Desk lines are 1 px and
+// screen-aligned, so crisp ones look the same. Dots stay a pattern (offset by whole pixels too):
+// as geometry, a screen of dots at the densest spacing costs Chromium and Firefox more than the
+// pattern costs software WebKit. `renderDesk` (the pattern) is also what export uses.
 
 import type { CanvasTemplate, Document } from '../model';
 import type { Frozen } from '../store';
@@ -115,9 +123,96 @@ const wrap = (value: number, period: number) => ((value % period) + period) % pe
 export function deskTransform(canvas: Frozen<Canvas>, viewport: Frozen<Viewport>): string | null {
   const tile = tileFor(canvas.template, viewport.zoom);
   if (!tile) return null;
-  const x = wrap(viewport.x - tile.dx, tile.width);
-  const y = wrap(viewport.y - tile.dy, tile.height);
+  const x = Math.round(wrap(viewport.x - tile.dx, tile.width));
+  const y = Math.round(wrap(viewport.y - tile.dy, tile.height));
   return `translate(${num(x)} ${num(y)})`;
+}
+
+// The lines start one tile up and left of the screen and run one tile past it, so moving them by
+// less than a tile always covers the screen.
+function linesTransform(canvas: Frozen<Canvas>, viewport: Frozen<Viewport>): string | null {
+  const tile = tileFor(canvas.template, viewport.zoom);
+  if (!tile) return null;
+  const x = Math.round(wrap(viewport.x - tile.dx, tile.width) - tile.width);
+  const y = Math.round(wrap(viewport.y - tile.dy, tile.height) - tile.height);
+  return `translate(${num(x)} ${num(y)})`;
+}
+
+// Fill colours as stroke colours: `{ fill }` or `{ style: 'fill:var(…)' }`.
+function asStroke(ink: SvgAttrs): SvgAttrs {
+  if (typeof ink.style === 'string') return { style: ink.style.replace(/^fill:/, 'stroke:') };
+  return { stroke: ink.fill };
+}
+
+/** The desk's lines as paths covering a `size` screen, for the live canvas. */
+function deskLines(
+  template: CanvasTemplate,
+  zoom: number,
+  ink: Ink,
+  size: { width: number; height: number },
+): SvgNode[] {
+  const tile = tileFor(template, zoom);
+  if (!tile) return [];
+  const { minor, lined } = deskSpacing(zoom);
+  // Grid and Lined only; dots are drawn by `renderDesk`.
+  const width = (Math.ceil(size.width / tile.width) + 2) * tile.width;
+  const height = (Math.ceil(size.height / tile.height) + 2) * tile.height;
+  const line = {
+    fill: 'none',
+    'stroke-width': 1,
+    'shape-rendering': 'crispEdges',
+    'pointer-events': 'none',
+  };
+  if (template === 'grid') {
+    // A 1 px line every `minor`, every fifth one darker; the same as the pattern tile's rects.
+    let minorPath = '';
+    let majorPath = '';
+    for (let i = 0; i * minor <= width; i += 1) {
+      const d = `M${num(i * minor + 0.5)} 0V${num(height)}`;
+      if (i % 5 === 0) majorPath += d;
+      else minorPath += d;
+    }
+    for (let j = 0; j * minor <= height; j += 1) {
+      const d = `M0 ${num(j * minor + 0.5)}H${num(width)}`;
+      if (j % 5 === 0) majorPath += d;
+      else minorPath += d;
+    }
+    return [
+      h('path', { ...line, ...asStroke(ink.minor), d: minorPath }),
+      h('path', { ...line, ...asStroke(ink.major), d: majorPath }),
+    ];
+  }
+  if (template === 'lined') {
+    let d = '';
+    for (let j = 0; j * lined <= height; j += 1) d += `M0 ${num(j * lined + 0.5)}H${num(width)}`;
+    return [h('path', { ...line, ...asStroke(ink.major), d })];
+  }
+  return [];
+}
+
+/** The live desk on a `size` screen: the colour, and the lines in a group that panning moves. */
+function renderDeskOnScreen(
+  canvas: Frozen<Canvas>,
+  viewport: Frozen<Viewport>,
+  size: { width: number; height: number },
+): SvgNode {
+  const ink = inkFor(canvas.color);
+  const lines = deskLines(canvas.template, viewport.zoom, ink, size);
+  return h('g', { 'data-layer': 'desk', 'data-template': canvas.template }, [
+    h('rect', {
+      class: 'desk',
+      width: '100%',
+      height: '100%',
+      'pointer-events': 'none',
+      ...ink.fill,
+    }),
+    lines.length > 0 &&
+      h(
+        'g',
+        { class: 'desk-lines', transform: linesTransform(canvas, viewport) ?? undefined },
+        lines,
+      ),
+  ]);
 }
 
 function tileContent(template: CanvasTemplate, zoom: number, ink: Ink): SvgNode[] {
@@ -173,7 +268,9 @@ export class Desk {
   readonly #style: SVGElement;
   #node: SVGElement;
   #pattern: SVGElement | null = null;
+  #lines: SVGElement | null = null;
   #canvas: Frozen<Canvas> | null = null;
+  #size: { width: number; height: number } | null = null;
   #key = '';
 
   /** Puts the desk first in `svg`, so everything added after it is drawn on top. */
@@ -190,23 +287,46 @@ export class Desk {
     this.#canvas = canvas;
   }
 
-  /** Called every pan or zoom frame: panning sets one attribute; zooming redraws one small tile. */
+  /**
+   * The screen size in CSS px, once known: Grid and Lined are then drawn as lines covering it.
+   * Until then (no layout, as in Node) they are a pattern. Takes effect on the next `setViewport`.
+   */
+  setSize(size: { width: number; height: number } | null): void {
+    this.#size = size;
+  }
+
+  /**
+   * Called every pan or zoom frame: panning sets one attribute; zooming to a new line spacing, or
+   * a new screen size, redraws the lines.
+   */
   setViewport(viewport: Frozen<Viewport>): void {
     const canvas = this.#canvas;
     if (!canvas) return;
     const { width, height } = tileFor(canvas.template, viewport.zoom) ?? { width: 0, height: 0 };
-    const key = `${canvas.template}|${canvas.color}|${width}|${height}`;
+    const size = this.#size;
+    const key = [canvas.template, canvas.color, width, height, size?.width, size?.height].join('|');
     if (key === this.#key) {
-      const transform = deskTransform(canvas, viewport);
-      if (this.#pattern && transform) this.#pattern.setAttribute('patternTransform', transform);
+      if (this.#lines) {
+        const transform = linesTransform(canvas, viewport);
+        if (transform) this.#lines.setAttribute('transform', transform);
+      } else if (this.#pattern) {
+        const transform = deskTransform(canvas, viewport);
+        if (transform) this.#pattern.setAttribute('patternTransform', transform);
+      }
       return;
     }
     this.#key = key;
-    const node = toDom(renderDesk(canvas, viewport, this.#ctx), this.#node.ownerDocument);
+    const drawn =
+      size && canvas.template !== 'dot'
+        ? renderDeskOnScreen(canvas, viewport, size)
+        : renderDesk(canvas, viewport, this.#ctx);
+    const node = toDom(drawn, this.#node.ownerDocument);
     this.#node.replaceWith(node);
     this.#node = node;
-    this.#pattern =
-      (Array.from(node.childNodes) as SVGElement[]).find((n) => n.tagName === 'pattern') ?? null;
+    const child = (tag: string) =>
+      (Array.from(node.childNodes) as SVGElement[]).find((n) => n.tagName === tag) ?? null;
+    this.#pattern = child('pattern');
+    this.#lines = child('g');
   }
 
   destroy(): void {
