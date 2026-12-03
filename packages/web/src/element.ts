@@ -56,6 +56,14 @@ export class DevellaCanvas extends Base {
     else this.#document = value;
   }
 
+  /**
+   * The editor while the element is on the page (null otherwise), for methods the element does
+   * not forward, such as `addSheet` or `setCanvas`.
+   */
+  get editor(): Editor | null {
+    return this.#editor;
+  }
+
   load(document: unknown): void {
     this.document = document;
   }

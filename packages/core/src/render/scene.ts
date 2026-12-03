@@ -1,6 +1,8 @@
 import type { Document, Element, ElementType, Sheet } from '../model';
 import type { Box } from '../model/geometry';
+import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
+import { paperPattern } from './paper';
 import { h, num, type SvgNode } from './svg';
 
 export interface RenderContext {
@@ -26,19 +28,23 @@ export function renderElement(element: Frozen<Element>, ctx: RenderContext): Svg
   return h('g', { 'data-id': element.id }, [drawn]);
 }
 
-/** A sheet's paper and the group its elements go in (the last child), clipped to the paper. */
-export function renderSheet(sheet: Frozen<Sheet>, ctx: RenderContext): SvgNode {
+/**
+ * A sheet's paper and the group its elements go in (the last child), clipped to the paper. `at`
+ * is where the sheet is drawn (see `sheetOrigins`); default its own `x`, `y`.
+ */
+export function renderSheet(
+  sheet: Frozen<Sheet>,
+  ctx: RenderContext,
+  at: SheetOrigin = sheet,
+): SvgNode {
   const clipId = `${ctx.idPrefix}-clip-${sheet.id}`;
   const size = { width: sheet.width, height: sheet.height };
-  return h(
-    'g',
-    { 'data-sheet': sheet.id, transform: `translate(${num(sheet.x)} ${num(sheet.y)})` },
-    [
-      h('clipPath', { id: clipId }, [h('rect', size)]),
-      h('rect', { class: 'paper', ...size, fill: sheet.paper.color }),
-      h('g', { 'clip-path': `url(#${clipId})` }),
-    ],
-  );
+  return h('g', { 'data-sheet': sheet.id, transform: `translate(${num(at.x)} ${num(at.y)})` }, [
+    h('clipPath', { id: clipId }, [h('rect', size)]),
+    h('rect', { class: 'paper', ...size, fill: sheet.paper.color }),
+    paperPattern(sheet, ctx),
+    h('g', { 'clip-path': `url(#${clipId})` }),
+  ]);
 }
 
 export interface SceneOrder {
@@ -68,8 +74,9 @@ export function sceneOrder(doc: Frozen<Document>): SceneOrder {
 /** The whole document as one SVG group in world coordinates, without a DOM. */
 export function renderScene(doc: Frozen<Document>, ctx: RenderContext): SvgNode {
   const order = sceneOrder(doc);
+  const origins = sheetOrigins(doc);
   const sheets = order.sheets.map(({ sheet, elements }) => {
-    const group = renderSheet(sheet, ctx);
+    const group = renderSheet(sheet, ctx, origins.get(sheet.id));
     const content = group.children[group.children.length - 1] as SvgNode;
     content.children.push(...elements.map((el) => renderElement(el, ctx)));
     return group;

@@ -26,6 +26,8 @@ export interface Draft {
   updateSheet(id: string, edit: (sheet: Sheet) => void): boolean;
   /** Removes sheets together with the elements on them. Returns the element ids removed. */
   removeSheets(ids: Iterable<string>): string[];
+  /** Puts the sheet list in this order. Throws unless `ids` lists every sheet once. */
+  setSheetOrder(ids: readonly string[]): void;
   setAsset(asset: Asset): void;
   removeAsset(id: string): boolean;
   set<K extends DocumentField>(key: K, value: Document[K]): void;
@@ -161,6 +163,22 @@ export class DocumentDraft implements Draft {
     removeWhere(this.#sheetTable(), (s) => gone.has(s.id));
     this.#touch();
     return removed;
+  }
+
+  setSheetOrder(ids: readonly string[]): void {
+    const table = this.#sheetTable();
+    const unique = new Set(ids);
+    if (
+      unique.size !== ids.length ||
+      ids.length !== table.list.length ||
+      ids.some((id) => !table.index.has(id))
+    ) {
+      throw new Error('setSheetOrder needs every sheet id exactly once');
+    }
+    if (ids.every((id, i) => table.list[i]?.id === id)) return;
+    table.list = ids.map((id) => table.list[table.index.get(id) as number] as Frozen<Sheet>);
+    table.index = new Map(table.list.map((s, i) => [s.id as string, i]));
+    this.#touch();
   }
 
   setAsset(asset: Asset): void {

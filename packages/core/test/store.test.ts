@@ -584,3 +584,18 @@ describe('async work goes through the same queue', () => {
     expect(() => store.undo()).toThrow(/destroyed/);
   });
 });
+
+describe('sheet order', () => {
+  test('setSheetOrder reorders the list and needs every sheet once', () => {
+    const base = doc();
+    const first = base.sheets[0] as Document['sheets'][number];
+    base.sheets.push({ ...first, id: 'sh_2' });
+    const store = createDocumentStore(base);
+    expect(store.change((d) => d.setSheetOrder(['sh_2', 'sh_1']))).toBe(true);
+    expect(store.document.sheets.map((s) => s.id)).toEqual(['sh_2', 'sh_1']);
+    expect(store.change((d) => d.setSheetOrder(['sh_2', 'sh_1']))).toBe(false);
+    for (const ids of [['sh_1'], ['sh_1', 'sh_1'], ['sh_1', 'nope'], ['sh_1', 'sh_2', 'sh_3']]) {
+      expect(() => store.change((d) => d.setSheetOrder(ids))).toThrow(/exactly once/);
+    }
+  });
+});

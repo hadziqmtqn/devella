@@ -34,6 +34,8 @@ const on = (sheetId: string | null, el: Element, z = 0): Element => ({
 
 const doc = (sheets: Sheet[], elements: Element[]): Document => ({
   ...(structuredClone(example) as Document),
+  // The example is a notebook; these tests place sheets themselves.
+  layout: { mode: 'free', notebookGap: 48 },
   sheets,
   elements,
 });
