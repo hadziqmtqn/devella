@@ -1,0 +1,59 @@
+// What a context menu is made of: items (with an optional shortcut, check, colour swatch or
+// submenu) and separators, and what the item lists are built from.
+
+import type { Editor } from '../../api';
+import type { ContextMenuEvent } from '../../context/target';
+import type { Translate } from '../../i18n';
+import type { Document, Element, Sheet } from '../../model';
+import type { Frozen } from '../../store';
+
+/** A keyboard shortcut shown next to an item: `mod` is Cmd on a Mac and Ctrl elsewhere. */
+export interface Shortcut {
+  /** A letter, or `Delete` or `Enter`. */
+  key: string;
+  mod?: boolean;
+  shift?: boolean;
+  alt?: boolean;
+}
+
+export interface MenuItem {
+  /** Stable id, set as `data-item` on the item. */
+  id: string;
+  label: string;
+  shortcut?: Shortcut;
+  /** Shown in red: it deletes. */
+  danger?: boolean;
+  /** A toggle (`checkbox`) or one choice of several (`radio`), ticked when `checked`. */
+  check?: 'checkbox' | 'radio';
+  checked?: boolean;
+  disabled?: boolean;
+  /** A colour swatch before the label. */
+  swatch?: string;
+  /** Opens this submenu instead of running. */
+  submenu?: MenuEntry[];
+  run?(): void;
+}
+
+export const SEPARATOR = 'separator';
+export type MenuEntry = MenuItem | typeof SEPARATOR;
+
+/** What the item lists are built from when a menu opens. */
+export interface MenuContext {
+  readonly editor: Editor;
+  readonly t: Translate;
+  readonly event: ContextMenuEvent;
+  readonly doc: Frozen<Document>;
+  /** For a selection: the selected elements, in document order. Otherwise empty. */
+  readonly elements: readonly Frozen<Element>[];
+  /** For a selection: the block under the pointer. */
+  readonly element: Frozen<Element> | null;
+  /** For a page: the page. */
+  readonly sheet: Frozen<Sheet> | null;
+  /** Opens the field that renames page `id`. */
+  rename(id: string): void;
+}
+
+/** Whether `entry` is an item (not a separator). */
+export function isItem(entry: MenuEntry | undefined): entry is MenuItem {
+  return typeof entry === 'object' && entry !== null;
+}

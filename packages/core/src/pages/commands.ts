@@ -3,6 +3,7 @@
 
 import type { CanvasTemplate, PaperTemplate, Sheet } from '../model';
 import { newId } from '../model';
+import { duplicateElements } from '../selection/duplicate';
 import type { Draft, Frozen } from '../store';
 import { FREE_LAYOUT_GAP, type LayoutMode, pageOrder, rowRight } from './layout';
 import {
@@ -75,6 +76,39 @@ export function addSheet(draft: Draft, options: AddSheetOptions & { name: string
   draft.addSheet(sheet);
   renumber(draft, [...pages.map((s) => s.id), sheet.id]);
   return sheet.id;
+}
+
+/**
+ * Copies page `id` and the blocks on it, which keep their places on the page, as a new last page
+ * named `name`: in free layout right of the last page's row. Lines between copied blocks stay
+ * attached. Returns the new page's id, or null when there is no such page.
+ */
+export function duplicateSheet(draft: Draft, id: string, name: string): string | null {
+  const sheet = draft.sheet(id);
+  if (!sheet) return null;
+  const doc = draft.document;
+  const pages = pageOrder(doc);
+  const last = pages.at(-1) as Frozen<Sheet>;
+  const copy = structuredClone(sheet) as Sheet;
+  copy.id = newId('sh');
+  copy.name = name;
+  copy.x = rowRight(doc, last) + FREE_LAYOUT_GAP;
+  copy.y = last.y;
+  copy.order = pages.length;
+  draft.addSheet(copy);
+  renumber(draft, [...pages.map((s) => s.id), copy.id]);
+  const blocks = doc.elements.filter((el) => el.parentId === id).map((el) => el.id);
+  duplicateElements(draft, blocks, 0, copy.id);
+  return copy.id;
+}
+
+/** Renames page `id`. Spaces around `name` are dropped; an empty name changes nothing. */
+export function renameSheet(draft: Draft, id: string, name: string): boolean {
+  const next = typeof name === 'string' ? name.trim() : '';
+  if (!next || !draft.sheet(id)) return false;
+  return draft.updateSheet(id, (edit) => {
+    edit.name = next;
+  });
 }
 
 /** Removes a page and everything on it. */

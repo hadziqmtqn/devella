@@ -1,10 +1,12 @@
-// The editor's commands on elements: delete, duplicate, move, lock and unlock, by default on the
-// selection. Each is one store change, so one undo step. The public API runs them with origin
+// The editor's commands on elements: delete, duplicate, move, lock and unlock, stacking order, and
+// copying or moving to another page, by default on the selection. Each is one store change, so one undo step. The public API runs them with origin
 // `api`; the keyboard (Delete, Ctrl/Cmd + D, the arrows) with origin `user`.
 
 import type { DocumentStore, Draft } from '../store';
+import { type ArrangeOrder, arrangeElements, isArrangeOrder } from './arrange';
 import { deleteElements, duplicateElements, moveElements, setLocked } from './commands';
 import type { Selection } from './selection';
+import { sendElements } from './send';
 
 /** Element commands on the editor. */
 export interface ElementCommands {
@@ -23,6 +25,24 @@ export interface ElementCommands {
   /** Locks elements (default: the selection): they can be selected but not moved or resized. */
   lockElements(ids?: Iterable<string>): boolean;
   unlockElements(ids?: Iterable<string>): boolean;
+  /**
+   * Restacks elements (default: the selection) on their sheet: `front` or `back` above or below
+   * everything, `forward` or `backward` past the nearest element above or below that overlaps.
+   */
+  arrangeElements(order: ArrangeOrder, ids?: Iterable<string>): boolean;
+  /**
+   * Moves elements (default: the selection) onto page `sheet`, or onto the canvas (null), with
+   * the lines between them, and selects them. From one other page they keep their place on the
+   * page; from the canvas or several pages they go near its top-left corner; onto the canvas,
+   * right of the pages. Locked elements stay. Returns the ids moved.
+   */
+  moveElementsTo(sheet: string | null, ids?: Iterable<string>): string[];
+  /**
+   * Copies elements (default: the selection) onto page `sheet`, or onto the canvas (null), as
+   * `moveElementsTo` places them, and selects the copies; on their own page the copies go a
+   * little right and down. Returns the new ids.
+   */
+  copyElementsTo(sheet: string | null, ids?: Iterable<string>): string[];
 }
 
 export interface ElementHost {
@@ -49,6 +69,11 @@ export class Elements {
         this.#run('api', (draft) => setLocked(draft, targets(ids), true), false),
       unlockElements: (ids) =>
         this.#run('api', (draft) => setLocked(draft, targets(ids), false), false),
+      arrangeElements: (order, ids) =>
+        isArrangeOrder(order) &&
+        this.#run('api', (draft) => arrangeElements(draft, targets(ids), order), false),
+      moveElementsTo: (sheet, ids) => this.#send(sheet, targets(ids), false),
+      copyElementsTo: (sheet, ids) => this.#send(sheet, targets(ids), true),
     };
   }
 
@@ -81,6 +106,14 @@ export class Elements {
       { origin, key },
     );
     return result;
+  }
+
+  // What was sent is selected.
+  #send(sheet: string | null, ids: string[], copy: boolean): string[] {
+    const { store, selection } = this.#host;
+    const sent = this.#run('api', (draft) => sendElements(draft, ids, sheet ?? null, copy), []);
+    if (sent.length > 0) selection.set(sent, store.document);
+    return sent;
   }
 
   // The copies are selected.

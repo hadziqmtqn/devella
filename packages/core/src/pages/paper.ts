@@ -73,6 +73,25 @@ export function paperDefaults(template: PaperTemplate): { spacing: number; lineC
 
 /** A new page's paper colour. */
 export const PAPER_COLOR = '#fffdf9';
+
+/** Paper colours a page can pick (the prototype's), by name. */
+export const PAPER_COLORS: Readonly<Record<string, string>> = Object.freeze({
+  white: PAPER_COLOR,
+  cream: '#fdf6e7',
+  pink: '#fff0f4',
+  blue: '#eef5ff',
+  green: '#f0faf5',
+});
+
+/**
+ * Colours the canvas background can pick besides automatic (`null`, which follows the theme): the
+ * spec's seven, by name.
+ */
+export const CANVAS_COLORS: Readonly<Record<string, string>> = Object.freeze({
+  ...PAPER_COLORS,
+  lightGray: '#efeef5',
+  dark: '#2a2738',
+});
 /** A cover's colour and pattern. */
 export const COVER = { color: '#2f4a6d', pattern: 'linen' } as const;
 

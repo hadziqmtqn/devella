@@ -3,9 +3,12 @@
 // table/api.ts, …) and `Editor` extends them; editor.ts makes the parts and wires them together.
 
 import type { ConnectCommands } from './connect/api';
+import type { ContextMenuEvent } from './context/target';
 import type { FontSource } from './fonts';
 import type { TranslatorOptions } from './i18n';
+import type { ViewCommands } from './input/api';
 import type { Viewport } from './input/viewport';
+import type { InsertCommands } from './insert/api';
 import type { LineCommands } from './lines/api';
 import type { LineKind } from './lines/commands';
 import type { LineToolOptions } from './lines/tool';
@@ -19,6 +22,7 @@ import type { ShapeToolOptions } from './shapes/tool';
 import type { ChangeOrigin, Frozen } from './store';
 import type { TableCommands } from './table/api';
 import type { TableToolOptions } from './table/tool';
+import type { TextCommands } from './text/api';
 import type { NoteToolOptions, TextToolOptions } from './text/tool';
 import type { TypingCommands } from './text/typing';
 import type { TodoCommands } from './todo/api';
@@ -63,7 +67,10 @@ export interface Editor
     ConnectCommands,
     TableCommands,
     TodoCommands,
-    TypingCommands {
+    TypingCommands,
+    TextCommands,
+    InsertCommands,
+    ViewCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -99,6 +106,8 @@ export interface Editor
   setTool(tool: 'table', options?: TableToolOptions): void;
   setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;
+  /** Puts keyboard focus on the canvas, so the editor's shortcuts reach it. */
+  focus(): void;
   /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
   /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
@@ -107,6 +116,14 @@ export interface Editor
   on(type: 'selectionchange', listener: (event: SelectionChangeEvent) => void): () => void;
   /** Fires when the tool changes (`setTool`, a key, or back to select after placing a block). */
   on(type: 'toolchange', listener: (event: ToolChangeEvent) => void): () => void;
+  /**
+   * Fires when the user asks for a context menu: a right click or a long press on the canvas, or
+   * Shift + F10 (or the menu key). What is under the pointer is selected first (a block inside the
+   * selection keeps it; an empty spot clears it). The built-in UI shows its menu from here; with
+   * `toolbar: false` a host can show its own. While anything listens, the browser's menu does not
+   * open on the canvas; in a text field it still does.
+   */
+  on(type: 'contextmenu', listener: (event: ContextMenuEvent) => void): () => void;
   /** Removes the editor. A change still waiting for `changeDelay` fires first. */
   destroy(): void;
 }

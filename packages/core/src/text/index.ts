@@ -1,3 +1,4 @@
+export type { TextCommands } from './api';
 export {
   blockLayout,
   DEFAULT_TEXT_STYLE,
@@ -7,6 +8,7 @@ export {
   noteBox,
   textBox,
 } from './blocks';
+export type { BlockKind } from './convert';
 export {
   breakLines,
   type LayoutStyle,

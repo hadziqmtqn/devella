@@ -4,10 +4,14 @@
 
 import type { Editor, EditorChangeEvent, EditorOptions } from './api';
 import { Connector } from './connect/api';
+import { ContextRequests } from './context/requests';
+import type { ContextMenuEvent } from './context/target';
 import { onFontsLoaded, registerFonts } from './fonts';
 import { createTranslator } from './i18n';
+import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
+import { createInsertCommands } from './insert/api';
 import { createLineCommands } from './lines/api';
 import { lineDefaults } from './lines/commands';
 import { syncLines } from './lines/sync';
@@ -25,6 +29,7 @@ import { shapeDefaults } from './shapes/commands';
 import { createDocumentStore, type Frozen } from './store';
 import { SettledChanges } from './store/settled';
 import { createTableCommands } from './table/api';
+import { createTextCommands } from './text/api';
 import { TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { Typing } from './text/typing';
@@ -176,6 +181,16 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   });
   selection.on(() => redraw(false));
 
+  const context = new ContextRequests({
+    store,
+    selection,
+    svg,
+    index,
+    size: () => size,
+    cancelGesture: () => input.cancel(),
+    commit: () => editing.commit(),
+  });
+
   const elements = new Elements({ store, selection });
   const unbindKeys = bindKeys(container, {
     busy: () => input.gesturing,
@@ -190,6 +205,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     setTool: (tool) => tools.pick(tool),
     editSelection: () => selection.size === 1 && typing.edit(selection.ids[0] as string),
     connect: (back) => connector.tab(back),
+    contextMenu: () => context.keyboard(),
   });
 
   // Text is measured with the fonts available; when one finishes loading, measure it all again.
@@ -231,6 +247,21 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         tools.defaults.line = lineDefaults(tools.defaults.line, style);
       },
     }),
+    ...createTextCommands({
+      store,
+      t,
+      editing: () => editing.editing,
+      commit: () => editing.commit(),
+    }),
+    ...createInsertCommands({
+      store,
+      t,
+      typing,
+      todos,
+      defaults: () => tools.defaults,
+      commit: () => editing.commit(),
+    }),
+    ...createViewCommands({ store, size: () => size }),
     load(document) {
       editing.commit();
       store.load(read(document));
@@ -262,10 +293,16 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     getTool() {
       return tools.tool;
     },
+    focus() {
+      svg.focus?.({ preventScroll: true });
+    },
     on(
-      type: 'change' | 'viewport' | 'selectionchange' | 'toolchange',
+      type: 'change' | 'viewport' | 'selectionchange' | 'toolchange' | 'contextmenu',
       listener: (event: never) => void,
     ) {
+      if (type === 'contextmenu') {
+        return context.on(listener as (event: ContextMenuEvent) => void);
+      }
       if (type === 'selectionchange') {
         return selection.on(listener as (event: SelectionChangeEvent) => void);
       }
@@ -286,6 +323,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       frames.cancel();
       unbindKeys();
       ui?.destroy();
+      context.destroy();
       input.destroy();
       resize?.disconnect();
       store.destroy();

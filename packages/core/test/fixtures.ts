@@ -1,4 +1,13 @@
-import type { Document, Element, ShapeElement, TableElement, TextStyle } from '../src/model';
+import type {
+  Document,
+  Element,
+  NoteElement,
+  ShapeElement,
+  TableElement,
+  TextElement,
+  TextStyle,
+  TodoElement,
+} from '../src/model';
 import example from './fixtures/example-v2.json' with { type: 'json' };
 
 export { example };
@@ -46,6 +55,50 @@ export function table(id: string, x: number, y: number, bodyRows = 2): TableElem
     stroke: 'auto',
     strokeStyle: 'neat',
     seed: 3,
+    style,
+  };
+}
+
+/** A fixed-width text box. */
+export function textBox(id: string, x: number, y: number, text: string, width = 200): TextElement {
+  return { ...common, id, type: 'text', x, y, text, style, width, autoWidth: false };
+}
+
+/** A yellow sticky note. */
+export function note(id: string, x: number, y: number, text: string, width = 200): NoteElement {
+  return {
+    ...common,
+    id,
+    type: 'note',
+    x,
+    y,
+    text,
+    style,
+    width,
+    minHeight: 100,
+    color: '#fff3c4',
+    padding: 14,
+  };
+}
+
+/** A to-do list with `items` (text, done). */
+export function todo(
+  id: string,
+  x: number,
+  y: number,
+  title: string,
+  items: [string, boolean][],
+): TodoElement {
+  return {
+    ...common,
+    id,
+    type: 'todo',
+    x,
+    y,
+    title,
+    items: items.map(([text, done]) => ({ text, done })),
+    width: 280,
+    color: '#ffffff',
     style,
   };
 }

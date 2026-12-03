@@ -6,8 +6,10 @@ import type { DocumentStore } from '../store';
 import {
   type AddSheetOptions,
   addSheet,
+  duplicateSheet,
   type PaperChange,
   removeSheet,
+  renameSheet,
   reorderSheet,
   setCanvas,
   setLayoutMode,
@@ -21,6 +23,13 @@ import type { Orientation, PaperSizeInput } from './paper';
 export interface PageCommands {
   /** Adds a page after the last one and returns its id. */
   addSheet(options?: AddSheetOptions): string;
+  /**
+   * Copies a page and its blocks as a new last page named "<name> copy" (in free layout, right of
+   * the last page's row). Returns the new page's id, or null when there is no such page.
+   */
+  duplicateSheet(id: string): string | null;
+  /** Renames a page. Spaces around the name are dropped; an empty name is ignored (false). */
+  renameSheet(id: string, name: string): boolean;
   /** Removes a page and the blocks on it. */
   removeSheet(id: string): boolean;
   /** Moves a page to `index` (0 is first) in page order. */
@@ -42,6 +51,15 @@ export function createPageCommands(store: DocumentStore, t: Translate): PageComm
       });
       return id;
     },
+    duplicateSheet(id) {
+      let copy: string | null = null;
+      store.change((draft) => {
+        const sheet = draft.sheet(id);
+        if (sheet) copy = duplicateSheet(draft, id, t('page.copyName', { name: sheet.name }));
+      });
+      return copy;
+    },
+    renameSheet: (id, name) => store.change((draft) => renameSheet(draft, id, name)),
     removeSheet: (id) => store.change((draft) => removeSheet(draft, id)),
     reorderSheet: (id, index) => store.change((draft) => reorderSheet(draft, id, index)),
     setSheetSize: (id, change) => store.change((draft) => setSheetSize(draft, id, change)),

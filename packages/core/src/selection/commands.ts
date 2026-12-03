@@ -4,13 +4,12 @@
 
 import { bakeLine } from '../lines/sync';
 import type { Document, Element, Sheet } from '../model';
-import { newId } from '../model';
-import { centerOf, contains, isLine, type Point, worldBox } from '../model/geometry';
+import { centerOf, contains, type Point, worldBox } from '../model/geometry';
 import { pageOrder, sheetOrigins } from '../pages';
 import type { Draft, Frozen } from '../store';
+import { maxZ } from './duplicate';
 
-/** How far a duplicate lands from its original, right and down. */
-export const DUPLICATE_OFFSET = 16;
+export { DUPLICATE_OFFSET, duplicateElements, maxZ } from './duplicate';
 
 /** Existing elements among `ids` that are not locked, without repeats. */
 export function unlockedIds(draft: Draft, ids: Iterable<string>): string[] {
@@ -99,78 +98,6 @@ export function sheetAt(doc: Frozen<Document>, p: Point): Frozen<Sheet> | undefi
     if (contains({ ...at, width: sheet.width, height: sheet.height }, p.x, p.y)) return sheet;
   }
   return undefined;
-}
-
-/** The highest `z` among the elements in `parentId` (a sheet, or null for the canvas); 0 if none. */
-export function maxZ(elements: readonly Frozen<Element>[], parentId: string | null): number {
-  let z = 0;
-  for (const el of elements) if (el.parentId === parentId) z = Math.max(z, el.z);
-  return z;
-}
-
-/**
- * Copies elements, `offset` px right and down, on top of everything in their sheet. Copies get
- * new ids; a copied line stays attached only to blocks copied with it, and a copied group is a
- * new group. Returns the new ids, in the order of `ids`.
- */
-export function duplicateElements(
-  draft: Draft,
-  ids: Iterable<string>,
-  offset: number = DUPLICATE_OFFSET,
-): string[] {
-  const originals: Frozen<Element>[] = [];
-  const seen = new Set<string>();
-  for (const id of ids) {
-    const el = draft.element(id);
-    if (el && !seen.has(id)) {
-      seen.add(id);
-      originals.push(el);
-    }
-  }
-  if (originals.length === 0) return [];
-
-  const newIds = new Map(originals.map((el) => [el.id, newId('el')]));
-  const groups = new Map<string, string>();
-  // Per sheet, copies keep their stacking order and go above everything already there.
-  const elements = draft.document.elements;
-  const index = new Map(elements.map((el, i) => [el.id, i]));
-  const stacked = [...originals].sort(
-    (a, b) => a.z - b.z || (index.get(a.id) ?? 0) - (index.get(b.id) ?? 0),
-  );
-  const nextZ = new Map<string | null, number>();
-  const zOf = new Map<string, number>();
-  for (const el of stacked) {
-    const z = nextZ.get(el.parentId) ?? maxZ(elements, el.parentId) + 1;
-    zOf.set(el.id, z);
-    nextZ.set(el.parentId, z + 1);
-  }
-
-  const copies = originals.map((el) => {
-    const copy = structuredClone(el) as Element;
-    copy.id = newIds.get(el.id) as string;
-    copy.x += offset;
-    copy.y += offset;
-    copy.z = zOf.get(el.id) as number;
-    if (copy.groupId !== undefined) {
-      const group = groups.get(copy.groupId) ?? newId('g');
-      groups.set(copy.groupId, group);
-      copy.groupId = group;
-    }
-    if (copy.type === 'shape') {
-      for (const end of ['startBinding', 'endBinding'] as const) {
-        const binding = copy[end];
-        if (!binding) continue;
-        const target = newIds.get(binding.elementId);
-        if (target) copy[end] = { ...binding, elementId: target };
-        else delete copy[end];
-      }
-    }
-    return copy;
-  });
-  // Blocks first: a line can only be added once the blocks it attaches to exist.
-  for (const copy of copies) if (!isLine(copy)) draft.addElement(copy);
-  for (const copy of copies) if (isLine(copy)) draft.addElement(copy);
-  return copies.map((copy) => copy.id);
 }
 
 /**

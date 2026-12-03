@@ -3,7 +3,8 @@
 // the line and arrow; arrows nudge (Shift for 10 px), Delete or Backspace deletes, Enter types
 // into a selected text, note, shape or line label, Ctrl/Cmd + D duplicates, Ctrl/Cmd + Z undoes
 // and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select tool or clears the selection, Tab
-// and Shift + Tab add a connected block to the right or left of a selected shape or note. They
+// and Shift + Tab add a connected block to the right or left of a selected shape or note, and
+// Shift + F10 or the menu key opens the context menu. They
 // listen on the editor's container, so they act only while focus is inside this editor, and never
 // while typing in a text field.
 
@@ -58,6 +59,11 @@ export interface KeyActions {
    * Returns false when there is none, and Tab moves the focus on as usual.
    */
   connect(back: boolean): boolean;
+  /**
+   * Shift + F10 or the menu key: opens the context menu for the selection, or for the middle of
+   * the screen. Returns false when there is no menu, and the key does what it did before.
+   */
+  contextMenu(): boolean;
 }
 
 const ARROWS: Record<string, [number, number]> = {
@@ -82,6 +88,11 @@ export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
     if (isEditable(event.composedPath?.()[0] ?? event.target)) return;
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key;
+
+    if (!mod && !event.altKey && (key === 'ContextMenu' || (key === 'F10' && event.shiftKey))) {
+      if (actions.contextMenu()) event.preventDefault();
+      return;
+    }
 
     if (mod) {
       if (event.altKey) return;
