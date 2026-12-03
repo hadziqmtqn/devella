@@ -73,10 +73,9 @@ const doc = {
   assets: {},
 };
 
-const fill = (page: Page, id: string) =>
-  svg(page)
-    .locator(`[data-id="${id}"] [data-fill]`)
-    .evaluate((el) => getComputedStyle(el).fill);
+// The drawn fill of `id`. Checks retry (`toHaveCSS`): blocks are drawn again when the fonts finish
+// loading, so a node read once can already be detached.
+const filled = (page: Page, id: string) => svg(page).locator(`[data-id="${id}"] [data-fill]`);
 
 const setCanvas = (page: Page, color: string | null) =>
   canvas(page).evaluate((el: DevellaCanvas, c) => el.editor?.setCanvas({ color: c }), color);
@@ -106,18 +105,18 @@ test.beforeEach(async ({ page }) => {
 test('a dark canvas colour darkens a pastel shape outside a sheet; on a sheet it keeps its colour', async ({
   page,
 }) => {
-  expect(await fill(page, 'loose')).toBe(PINK);
+  await expect(filled(page, 'loose')).toHaveCSS('fill', PINK);
   await tag(page, 'on-paper');
 
   await setCanvas(page, '#1e1d2b');
-  await expect.poll(() => fill(page, 'loose')).toBe(PINK_ON_DARK);
-  expect(await fill(page, 'on-paper')).toBe(PINK);
+  await expect(filled(page, 'loose')).toHaveCSS('fill', PINK_ON_DARK);
+  await expect(filled(page, 'on-paper')).toHaveCSS('fill', PINK);
   // Only loose elements are drawn again.
   expect(await kept(page, 'on-paper')).toBe(true);
 
   // Back to a light canvas: the chosen colour returns.
   await setCanvas(page, '#fffdf9');
-  await expect.poll(() => fill(page, 'loose')).toBe(PINK);
+  await expect(filled(page, 'loose')).toHaveCSS('fill', PINK);
   expect(await kept(page, 'on-paper')).toBe(true);
 });
 
@@ -126,13 +125,13 @@ test('without a canvas colour the dark theme darkens loose shapes, and the light
 }) => {
   await tag(page, 'on-paper');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expect.poll(() => fill(page, 'loose')).toBe(PINK_ON_DARK);
+  await expect(filled(page, 'loose')).toHaveCSS('fill', PINK_ON_DARK);
   await expect(svg(page).locator('[data-layer="loose"]')).toHaveAttribute('data-tone', 'dark');
-  expect(await fill(page, 'on-paper')).toBe(PINK);
+  await expect(filled(page, 'on-paper')).toHaveCSS('fill', PINK);
   expect(await kept(page, 'on-paper')).toBe(true);
 
   await page.emulateMedia({ colorScheme: 'light' });
-  await expect.poll(() => fill(page, 'loose')).toBe(PINK);
+  await expect(filled(page, 'loose')).toHaveCSS('fill', PINK);
   expect(await kept(page, 'on-paper')).toBe(true);
 });
 
@@ -140,15 +139,13 @@ test('a loose sticky note turns into a dark card, and typing in it shows light i
   page,
 }) => {
   await setCanvas(page, '#1e1d2b');
-  const card = svg(page).locator('[data-id="note"] [data-note]');
-  await expect.poll(() => card.evaluate((el) => getComputedStyle(el).fill)).toBe(YELLOW_ON_DARK);
-  const words = svg(page).locator('[data-id="note"] [data-text]');
-  expect(await words.evaluate((el) => getComputedStyle(el).fill)).toBe(LIGHT_INK);
+  await expect(svg(page).locator('[data-id="note"] [data-note]')).toHaveCSS('fill', YELLOW_ON_DARK);
+  await expect(svg(page).locator('[data-id="note"] [data-text]')).toHaveCSS('fill', LIGHT_INK);
 
   const box = await svg(page).boundingBox();
   if (!box) throw new Error('canvas not laid out');
   await page.mouse.dblclick(box.x + 580, box.y + 270);
   await expect(textarea(page)).toBeFocused();
-  expect(await textarea(page).evaluate((el) => getComputedStyle(el).color)).toBe(LIGHT_INK);
+  await expect(textarea(page)).toHaveCSS('color', LIGHT_INK);
   await page.keyboard.press('Escape');
 });
