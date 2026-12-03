@@ -80,7 +80,9 @@ const covers = (outer: Box, inner: Box) =>
  */
 export class SceneView {
   readonly world: SVGGElement;
-  /** Element bounds as of the last `update`. */
+  /** Above everything: selection outlines, handles and guides. Not touched by `update`. */
+  readonly overlay: SVGGElement;
+  /** Element bounds as of the last `update`, or a later `sync` (hit tests sync it first). */
   readonly index: SpatialIndex = new SpatialIndex();
   readonly #doc: globalThis.Document;
   readonly #ctx: RenderContext;
@@ -111,15 +113,16 @@ export class SceneView {
         layer('loose'),
         // What is being drawn or typed, so the rest is not redrawn every frame (later issues).
         layer('active'),
-        // Selection boxes, handles and guides (later issues).
+        // Selection outlines, handles and guides.
         layer('overlay'),
       ]),
       this.#doc,
     ) as SVGGElement;
     svg.appendChild(this.world);
-    const [sheets, loose] = Array.from(this.world.childNodes) as SVGElement[];
+    const [sheets, loose, , overlay] = Array.from(this.world.childNodes) as SVGElement[];
     this.#sheetLayer = sheets as SVGElement;
     this.#looseLayer = loose as SVGElement;
+    this.overlay = overlay as SVGGElement;
   }
 
   setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {

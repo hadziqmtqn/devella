@@ -34,6 +34,7 @@ export {
   sheetSize,
 } from './pages';
 export * from './render';
+export type { SelectionChangeEvent } from './selection/selection';
 export * from './store';
 export type { UiOptions } from './ui';
 export {

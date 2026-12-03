@@ -1,9 +1,8 @@
 import RBush from 'rbush';
 import type { Element } from '../model';
-import { type Box, rotatedBounds } from '../model/geometry';
+import { type Box, worldBox } from '../model/geometry';
 import type { SheetOrigin } from '../pages';
 import type { Frozen } from '../store';
-import { rotates, roughBox } from './scene';
 
 // Strokes, arrow heads and wobble reach a little past an element's box.
 const PAD = 8;
@@ -19,19 +18,10 @@ interface Entry {
   oy: number;
 }
 
-/**
- * Where `element` sits in world coordinates. Elements on a sheet are placed relative to where
- * the sheet is drawn, `origin` (see `sheetOrigins`: in notebook layout that is not its x, y).
- */
-export function worldBounds(element: Frozen<Element>, origin: SheetOrigin | undefined): Box {
-  const box = rotates(element)
-    ? rotatedBounds(roughBox(element), element.rotation)
-    : roughBox(element);
-  return { ...box, x: box.x + (origin?.x ?? 0), y: box.y + (origin?.y ?? 0) };
-}
-
 function entry(element: Frozen<Element>, origin: SheetOrigin | undefined): Entry {
-  const box = worldBounds(element, origin);
+  // Elements on a sheet are placed relative to where the sheet is drawn (see `sheetOrigins`:
+  // in notebook layout that is not its x, y).
+  const box = worldBox(element, origin);
   return {
     minX: box.x - PAD,
     minY: box.y - PAD,
@@ -44,13 +34,15 @@ function entry(element: Frozen<Element>, origin: SheetOrigin | undefined): Entry
 }
 
 /**
- * An R-tree of element bounds in world coordinates, for viewport culling (and later hit tests).
+ * An R-tree of element bounds in world coordinates, for viewport culling, hit tests and snapping.
  * `sync` re-indexes only elements that changed (by identity: the store never edits in place) or
  * whose sheet is now drawn somewhere else.
  */
 export class SpatialIndex {
   readonly #tree = new RBush<Entry>();
   readonly #entries = new Map<string, Entry>();
+  // What the last `sync` saw: the same lists again need no work.
+  #synced: { elements: unknown; origins: unknown } | null = null;
 
   get size(): number {
     return this.#entries.size;
@@ -58,6 +50,8 @@ export class SpatialIndex {
 
   /** `origins`: where each sheet is drawn, by sheet id (`sheetOrigins(doc)`). */
   sync(elements: readonly Frozen<Element>[], origins: ReadonlyMap<string, SheetOrigin>): void {
+    if (this.#synced?.elements === elements && this.#synced.origins === origins) return;
+    this.#synced = { elements, origins };
     const at = (element: Frozen<Element>) =>
       element.parentId === null ? undefined : origins.get(element.parentId);
     const changed: Frozen<Element>[] = [];

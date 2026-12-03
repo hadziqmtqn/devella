@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createDocumentStore, type Document, type Element, type Sheet } from '../src';
-import { SpatialIndex, worldBounds } from '../src/render/spatial';
+import { worldBox as worldBounds } from '../src/model/geometry';
+import { SpatialIndex } from '../src/render/spatial';
 import { SceneView } from '../src/render/view';
 import { FakeDocument, type FakeElement } from './fake-dom';
 import { example, rect } from './fixtures';

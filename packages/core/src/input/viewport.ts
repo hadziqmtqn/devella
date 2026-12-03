@@ -5,14 +5,11 @@
 // Screen points are CSS px from the canvas's top-left corner.
 
 import type { Document } from '../model';
-import type { Box } from '../model/geometry';
+import type { Box, Point } from '../model/geometry';
 
 export type Viewport = Document['viewport'];
 
-export interface Point {
-  x: number;
-  y: number;
-}
+export type { Point };
 
 /** 10%. */
 export const MIN_ZOOM = 0.1;
