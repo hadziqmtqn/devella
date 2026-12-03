@@ -13,10 +13,17 @@ const viewport = (page: Page) =>
 const frame = (page: Page) =>
   page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
 
+// Shows `doc` and waits for its `devella-change` (origin `api`), which comes once the change
+// delay has passed, so a listener added afterwards hears only the test's own changes.
 async function load(page: Page, doc: unknown) {
-  await canvas(page).evaluate((el: DevellaCanvas, d) => {
-    el.document = d;
-  }, doc);
+  await canvas(page).evaluate(
+    (el: DevellaCanvas, d) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener('devella-change', () => resolve(), { once: true });
+        el.document = d;
+      }),
+    doc,
+  );
   await frame(page);
 }
 
