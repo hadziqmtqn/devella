@@ -35,9 +35,10 @@ import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from 
 import { createTableCommands, type TableCommands } from './table/api';
 import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
 import { tableCellTarget } from './table/editing';
+import { columnDrag, columnUnder } from './table/gestures';
 import { tableCellAt } from './table/hit';
 import type { CellRef } from './table/layout';
-import { columnDrag, columnUnder, TableTool } from './table/tool';
+import { TableTool } from './table/tool';
 import {
   addTextBlock,
   DEFAULT_NOTE,
