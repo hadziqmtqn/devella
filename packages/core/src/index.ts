@@ -5,6 +5,13 @@ export {
   type EditorOptions,
 } from './editor';
 export {
+  BUNDLED_FONTS,
+  DEFAULT_FONT,
+  type FontSource,
+  registerFonts,
+  resolveFonts,
+} from './fonts';
+export {
   createTranslator,
   englishMessages,
   type Message,

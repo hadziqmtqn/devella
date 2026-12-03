@@ -26,8 +26,8 @@ const OPACITY = 0.5;
 // about as large as 12 px of a sans serif.
 const NAME_SIZE = 18;
 const LABEL_SIZE = 11;
-// Fonts are bundled, never fetched. Until Caveat ships with the package, a locally installed
-// handwriting font stands in.
+// Caveat is bundled (see fonts.ts) and registered when the editor mounts. While it loads, or if
+// a host's replacement fails to, a locally installed handwriting font stands in.
 const HAND_FONT = `Caveat, 'Patrick Hand', 'Segoe Print', 'Bradley Hand', 'Chalkboard SE', cursive`;
 const UI_FONT = `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif`;
 // Canvas colours darker than this get light ink (same threshold as the prototype).
