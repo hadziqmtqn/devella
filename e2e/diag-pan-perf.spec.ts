@@ -30,6 +30,7 @@ async function open(page: Page, mode: string) {
 }
 
 interface Run {
+  anchors: number;
   frames: number[];
   script: number[];
   added: number[];
@@ -61,6 +62,8 @@ async function pan(
         for (const rec of records) adds += rec.addedNodes.length + rec.removedNodes.length;
       });
       if (el.shadowRoot) observer.observe(el.shadowRoot, { childList: true, subtree: true });
+      const anchorsBefore =
+        (window as unknown as { __devellaAnchors?: number }).__devellaAnchors ?? 0;
       let last = await nextFrame();
       const page = (doc.sheets[0] as { height: number } | undefined) ?? { height: 8000 };
       const step = Math.max(4, (page.height * zoom - box.height) / (count / 2) / 2);
@@ -103,7 +106,9 @@ async function pan(
         script.push(w.__script.reduce((sum, t) => sum + t, 0));
         last = now;
       }
+      const anchors = (window as unknown as { __devellaAnchors?: number }).__devellaAnchors ?? 0;
       return {
+        anchors: anchors - anchorsBefore,
         frames,
         script,
         added,
@@ -117,6 +122,7 @@ async function pan(
 const mean = (v: number[]) => (v.length ? r(v.reduce((a, b) => a + b, 0) / v.length) : 0);
 const sum = (run: Run) => ({
   n: run.frames.length,
+  anchors: run.anchors,
   // Frames where nodes came or went (culling, fill) against frames where none did.
   dom: mean(run.frames.filter((_, i) => (run.added[i] ?? 0) > 0)),
   domN: run.added.filter((a) => a > 0).length,
@@ -129,7 +135,7 @@ const sum = (run: Run) => ({
   s95: r(percentile(run.script, 95)),
 });
 
-for (const mode of ['main', 'pin', 'box', 'pin+desk']) {
+for (const mode of ['main', 'box', 'dir']) {
   test(`diag pan ${mode}`, async ({ page }, info) => {
     test.setTimeout(180_000);
     await open(page, mode);

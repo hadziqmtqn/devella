@@ -35,6 +35,7 @@ export class PanLayer {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #size: { width: number; height: number } | null = null;
   #margin = { x: 0, y: 0 };
+  #last: Frozen<Viewport> | null = null;
 
   /** Puts the layer right after `canvas`, over it. `settled` asks for a frame once a pan stops. */
   constructor(canvas: SVGSVGElement, settled: () => void, mode = 'layer') {
@@ -49,7 +50,7 @@ export class PanLayer {
     s.top = '0';
     s.width = '100%';
     s.height = '100%';
-    s.overflow = mode === 'box' ? 'hidden' : 'visible';
+    s.overflow = mode === 'box' || mode === 'dir' ? 'hidden' : 'visible';
     s.pointerEvents = 'none';
     s.transformOrigin = '0 0';
     s.willChange = 'transform';
@@ -78,6 +79,8 @@ export class PanLayer {
    * the layer only moves) and where, in the layer, the screen's top-left corner was then.
    */
   show(viewport: Frozen<Viewport>): { painted: Frozen<Viewport>; dx: number; dy: number } {
+    const last = this.#last ?? viewport;
+    this.#last = viewport;
     const painted = this.#painted;
     if (painted && !this.#anchor && this.#win) {
       const { x, y, scale } = layerTransform(painted, viewport);
@@ -93,13 +96,22 @@ export class PanLayer {
     }
     this.#anchor = false;
     this.#painted = viewport;
+    const g = globalThis as { __devellaAnchors?: number };
+    g.__devellaAnchors = (g.__devellaAnchors ?? 0) + 1;
     const size = this.#size;
-    if (this.#mode === 'box' && size) {
-      this.#margin = { x: size.width, y: size.height };
+    if ((this.#mode === 'box' || this.#mode === 'dir') && size) {
+      // 'dir': most of the margin goes where the pan is heading.
+      const vx = viewport.x - last.x;
+      const vy = viewport.y - last.y;
+      const lead = (v: number, other: number, screen: number) => {
+        if (this.#mode !== 'dir' || Math.abs(v) < Math.abs(other) / 2 || v === 0) return screen;
+        return v < 0 ? screen / 4 : (screen * 7) / 4;
+      };
+      this.#margin = { x: lead(vx, vy, size.width), y: lead(vy, vx, size.height) };
       const s = this.node.style;
       s.width = `${size.width * 3}px`;
       s.height = `${size.height * 3}px`;
-      s.transform = `translate(${-size.width}px, ${-size.height}px)`;
+      s.transform = `translate(${-this.#margin.x}px, ${-this.#margin.y}px)`;
     } else {
       this.node.style.transform = '';
     }
@@ -115,7 +127,7 @@ export class PanLayer {
   #covers(tx: number, ty: number, scale: number): boolean {
     const size = this.#size;
     if (!size) return true;
-    if (this.#mode === 'box') {
+    if (this.#mode === 'box' || this.#mode === 'dir') {
       const w = size.width * 3 * scale;
       const h = size.height * 3 * scale;
       return tx <= 0 && ty <= 0 && tx + w >= size.width && ty + h >= size.height;
