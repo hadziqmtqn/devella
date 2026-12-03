@@ -44,17 +44,21 @@ const same = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
 // Makes `nodes`, in this order, the children of `container`, moving only nodes that are out of
-// place. Children not in `nodes` (deleted, or culled) are taken out.
+// place. Children not in `nodes` (deleted, or culled) are taken out first: left in, the ones
+// before the kept nodes (a strip that scrolled away) would make every kept node look out of place
+// and move.
 function arrange(container: SVGElement, nodes: readonly SVGElement[]): void {
+  const keep = new Set<Node>(nodes);
+  let child = container.firstChild;
+  while (child) {
+    const next = child.nextSibling;
+    if (!keep.has(child)) container.removeChild(child);
+    child = next;
+  }
   let cursor = container.firstChild;
   for (const node of nodes) {
     if (node === cursor) cursor = cursor.nextSibling;
     else container.insertBefore(node, cursor);
-  }
-  while (cursor) {
-    const next = cursor.nextSibling;
-    container.removeChild(cursor);
-    cursor = next;
   }
 }
 
