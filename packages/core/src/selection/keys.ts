@@ -2,7 +2,8 @@
 // the select, text and sticky note tools, R, O and D the rectangle, ellipse and diamond, L and A
 // the line and arrow; arrows nudge (Shift for 10 px), Delete or Backspace deletes, Enter types
 // into a selected text, note, shape or line label, Ctrl/Cmd + D duplicates, Ctrl/Cmd + Z undoes
-// and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select tool or clears the selection. They
+// and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select tool or clears the selection, Tab
+// and Shift + Tab add a connected block to the right or left of a selected shape or note. They
 // listen on the editor's container, so they act only while focus is inside this editor, and never
 // while typing in a text field.
 
@@ -52,6 +53,11 @@ export interface KeyActions {
    * there is none to type in.
    */
   editSelection(): boolean;
+  /**
+   * Tab (Shift + Tab: `back`): adds a connected block next to the selected shape or note.
+   * Returns false when there is none, and Tab moves the focus on as usual.
+   */
+  connect(back: boolean): boolean;
 }
 
 const ARROWS: Record<string, [number, number]> = {
@@ -60,6 +66,14 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
+
+const CONTROLS = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"]';
+
+// Whether the key went to a button, link or the like rather than the canvas.
+function onControl(event: KeyboardEvent): boolean {
+  const target = (event.composedPath?.()[0] ?? event.target) as Element | null;
+  return typeof target?.closest === 'function' && target.closest(CONTROLS) !== null;
+}
 
 /** Listens for the shortcuts on `target`. Returns a function that stops listening. */
 export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
@@ -96,6 +110,11 @@ export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
     }
     // Not typed into the textarea it opens.
     if (key === 'Enter' && !event.shiftKey && actions.editSelection()) {
+      event.preventDefault();
+      return;
+    }
+    // On a button or link, Tab moves the focus as everywhere else.
+    if (key === 'Tab' && !onControl(event) && actions.connect(event.shiftKey)) {
       event.preventDefault();
       return;
     }

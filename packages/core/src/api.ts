@@ -2,6 +2,7 @@
 // declares its own commands next to their code (`PageCommands` in pages.ts, `TableCommands` in
 // table/api.ts, …) and `Editor` extends them; editor.ts makes the parts and wires them together.
 
+import type { ConnectCommands } from './connect/api';
 import type { FontSource } from './fonts';
 import type { TranslatorOptions } from './i18n';
 import type { Viewport } from './input/viewport';
@@ -59,6 +60,7 @@ export interface Editor
     ElementCommands,
     ShapeCommands,
     LineCommands,
+    ConnectCommands,
     TableCommands,
     TodoCommands,
     TypingCommands {

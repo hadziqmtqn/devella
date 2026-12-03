@@ -2,6 +2,7 @@
 // guides and the angle or size while turning or resizing. Drawn into the scene's `overlay` layer,
 // in world coordinates with every size divided by the zoom, so it keeps its screen size.
 
+import { type ConnectPreview, plusNodes, previewNode } from '../connect/overlay';
 import type { Translate } from '../i18n';
 import { type BindHint, bindHintNode } from '../lines/overlay';
 import type { Document } from '../model';
@@ -19,8 +20,8 @@ const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-ser
 
 /** What the select tool is doing, as far as the overlay shows it. */
 export interface ToolOverlay {
-  /** Moving or turning hides the handles. */
-  mode?: 'move' | 'resize' | 'rotate' | 'marquee';
+  /** Moving, turning or dragging a + button hides the handles. */
+  mode?: 'move' | 'resize' | 'rotate' | 'marquee' | 'connect';
   /** The selection box being dragged, in world coordinates. */
   marquee?: Box;
   /** The box a text or note tool drag will make, in world coordinates. */
@@ -30,6 +31,8 @@ export interface ToolOverlay {
   target?: string;
   /** The block (or table row) a line end being drawn or dragged will attach to. */
   bind?: BindHint;
+  /** A + button being dragged: the connector it will make. */
+  connect?: ConnectPreview;
 }
 
 export interface OverlayInput {
@@ -80,7 +83,8 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
   }
 
   const single = ids.length === 1 ? byId.get(ids[0] as string) : undefined;
-  if (single && tool.mode !== 'move' && tool.mode !== 'rotate') {
+  const busy = tool.mode === 'move' || tool.mode === 'rotate' || tool.mode === 'connect';
+  if (single && !busy) {
     for (const { handle, at } of handlePoints(single, originOf(doc, single), z)) {
       const common = {
         'data-handle': handle,
@@ -118,6 +122,10 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
       }
     }
   }
+  // A shape's or note's + buttons, which add connected blocks; hidden while a drag runs.
+  if (single && !tool.mode) out.push(...plusNodes(single, originOf(doc, single), z));
+  const preview = tool.connect && previewNode(doc, tool.connect, z);
+  if (preview) out.push(preview);
 
   if (tool.marquee) {
     const m = tool.marquee;
@@ -275,7 +283,8 @@ export class OverlayView {
       !i.tool.marquee &&
       !i.tool.place &&
       !i.tool.guides?.length &&
-      !i.tool.bind;
+      !i.tool.bind &&
+      !i.tool.connect;
     this.#last = input;
     if (last && empty(last) && empty(input)) return;
     const layer = this.#layer;
