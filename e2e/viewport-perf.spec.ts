@@ -15,6 +15,9 @@ import { bigDocument } from './big-document';
 //   only add a little to it.
 
 const FRAMES = 240;
+// Each pan stops after this long even if frames are slow, so a slow engine reports its numbers
+// and fails an assertion instead of running into the test timeout.
+const PAN_MS = 7000;
 
 interface Stats {
   frames: number[];
@@ -45,9 +48,14 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('devella-canvas svg.devella-canvas')).toHaveCount(1);
 });
 
-async function pan(page: Page, doc: unknown, zoom: number): Promise<Stats> {
+async function pan(
+  page: Page,
+  doc: unknown,
+  zoom: number,
+  { count = FRAMES, ms = PAN_MS } = {},
+): Promise<Stats> {
   return page.locator('devella-canvas').evaluate(
-    async (el: DevellaCanvas, { doc, zoom, count }) => {
+    async (el: DevellaCanvas, { doc, zoom, count, ms }) => {
       el.document = { ...doc, viewport: { x: 0, y: 0, zoom } };
       const svg = el.shadowRoot?.querySelector('svg');
       if (!svg) throw new Error('no canvas');
@@ -63,9 +71,10 @@ async function pan(page: Page, doc: unknown, zoom: number): Promise<Stats> {
       let last = await nextFrame();
       // Down to the bottom of the page and back up, swaying sideways: a fast trackpad pan, two
       // wheel events a frame.
-      const page = doc.sheets[0] as { width: number; height: number };
-      const step = (page.height * zoom - box.height) / (count / 2) / 2;
-      for (let i = 0; i < count; i++) {
+      const page = (doc.sheets[0] as { height: number } | undefined) ?? { height: 8000 };
+      const step = Math.max(4, (page.height * zoom - box.height) / (count / 2) / 2);
+      const deadline = performance.now() + ms;
+      for (let i = 0; i < count && performance.now() < deadline; i++) {
         w.__script = [];
         const start = performance.now();
         for (let k = 0; k < 2; k++) {
@@ -94,12 +103,13 @@ async function pan(page: Page, doc: unknown, zoom: number): Promise<Stats> {
         drawn: svg.querySelectorAll('[data-id]').length,
       };
     },
-    { doc: doc as ReturnType<typeof bigDocument>, zoom, count: FRAMES },
+    { doc: doc as ReturnType<typeof bigDocument>, zoom, count, ms },
   );
 }
 
 function summary(stats: Stats) {
   return {
+    frames: stats.frames.length,
     drawn: stats.drawn,
     scriptP50: percentile(stats.script, 50),
     scriptP95: percentile(stats.script, 95),
@@ -140,3 +150,40 @@ for (const zoom of [1, 0.4]) {
     expect(report.frameP95).toBeLessThanOrEqual(control.frameP95 * 1.5 + 8);
   });
 }
+
+// What the canvas background and page paper cost while panning an empty canvas, against a blank
+// desk and blank paper. Software-rendered engines (WebKit on the Linux CI runners) pay for
+// patterns on every frame; this shows which one and keeps it in check.
+test('the desk and paper patterns cost little while panning', async ({ page }, info) => {
+  const base = bigDocument(0);
+  const sheet = { ...base.sheets[0], width: 2400, height: 8020 };
+  const runs: [string, unknown][] = [];
+  for (const desk of ['blank', 'grid', 'dot', 'lined']) {
+    runs.push([`desk ${desk}`, { ...base, canvas: { color: null, template: desk }, sheets: [] }]);
+  }
+  for (const paper of ['blank', 'grid', 'dot', 'lined']) {
+    const sheets = [{ ...sheet, paper: { ...sheet.paper, template: paper } }];
+    runs.push([`paper ${paper}`, { ...base, canvas: { color: null, template: 'blank' }, sheets }]);
+  }
+  const results: Record<string, { frames: number; frameP50: number; frameP95: number }> = {};
+  for (const [name, doc] of runs) {
+    const { frames, frameP50, frameP95 } = summary(
+      await pan(page, doc, 1, { count: 90, ms: 2500 }),
+    );
+    results[name] = { frames, frameP50, frameP95 };
+  }
+  console.log(`[${info.project.name}] background ${JSON.stringify(results)}`);
+  await info.attach('background-stats', {
+    body: JSON.stringify(results, null, 2),
+    contentType: 'application/json',
+  });
+
+  for (const kind of ['desk', 'paper']) {
+    const blank = results[`${kind} blank`];
+    if (!blank) throw new Error(`no ${kind} blank run`);
+    for (const template of ['grid', 'dot', 'lined']) {
+      const run = results[`${kind} ${template}`];
+      expect(run?.frameP50, `${kind} ${template}`).toBeLessThanOrEqual(blank.frameP50 * 1.2 + 4);
+    }
+  }
+});
