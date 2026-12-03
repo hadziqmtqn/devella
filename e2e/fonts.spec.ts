@@ -87,16 +87,20 @@ test('the five fonts load from the page itself, with Google Fonts blocked', asyn
       'Patrick Hand loaded',
     ].sort(),
   );
-  const events = await page.evaluate(
-    () => (window as unknown as { fontEvents: string[] }).fontEvents,
-  );
-  expect(events).toContain('loading');
-  expect(events.filter((event) => event.startsWith('loadingerror'))).toEqual([]);
+  const fontEvents = () =>
+    page.evaluate(() => (window as unknown as { fontEvents: string[] }).fontEvents);
   // WebKit fires `loading` but no `loadingdone` for FontFace objects; listeners there can wait
   // for `document.fonts.ready` after `loading`, which works in every engine.
   if (browserName !== 'webkit') {
-    for (const family of FAMILIES) expect(events).toContain(`loadingdone ${family}`);
+    // Firefox can dispatch `loadingdone` a few milliseconds after the `load()` promises above
+    // resolve, so the events are awaited rather than read once.
+    await expect
+      .poll(fontEvents)
+      .toEqual(expect.arrayContaining(FAMILIES.map((family) => `loadingdone ${family}`)));
   }
+  const events = await fontEvents();
+  expect(events).toContain('loading');
+  expect(events.filter((event) => event.startsWith('loadingerror'))).toEqual([]);
 
   expect(network.fonts().map(fileName).sort()).toEqual([...FILES].sort());
   const origin = new URL(baseURL ?? '').origin;
