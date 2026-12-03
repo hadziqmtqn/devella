@@ -19,40 +19,25 @@ import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
 import { SelectTool } from './selection/tool';
-import {
-  DEFAULT_SHAPE,
-  newLabel,
-  type ShapeChanges,
-  type ShapeDefaults,
-  type ShapeStyle,
-  shapeDefaults,
-  updateShapes,
-} from './shapes/commands';
-import { BOX_SHAPES, isBoxShape, isBoxShapeKind } from './shapes/geometry';
+import { newLabel, type ShapeChanges, shapeDefaults, updateShapes } from './shapes/commands';
+import { BOX_SHAPES, isBoxShape } from './shapes/geometry';
 import type { BoxShapeKind } from './shapes/paths';
-import { ShapeTool } from './shapes/tool';
+import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
 import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from './store';
 import { createTableCommands, type TableCommands } from './table/api';
-import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
 import { tableCellTarget } from './table/editing';
 import { columnDrag, columnUnder } from './table/gestures';
 import { tableCellAt } from './table/hit';
 import type { CellRef } from './table/layout';
-import { TableTool } from './table/tool';
-import {
-  addTextBlock,
-  DEFAULT_NOTE,
-  DEFAULT_TEXT,
-  type NoteDefaults,
-  type TextDefaults,
-} from './text/commands';
+import { TableTool, type TableToolOptions } from './table/tool';
+import { addTextBlock } from './text/commands';
 import { type EditTarget, editKey, editTargetOf, TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
-import { PlaceTool } from './text/tool';
+import { type NoteToolOptions, PlaceTool, type TextToolOptions } from './text/tool';
 import { type TodoCommands, Todos } from './todo/api';
-import { DEFAULT_TODO, type TodoDefaults } from './todo/commands';
 import type { TodoField } from './todo/editing';
-import { TodoTool, type TodoToolOptions, todoDefaults } from './todo/tool';
+import { TodoTool, type TodoToolOptions } from './todo/tool';
+import { isToolId, ToolDefaults, type ToolId, type ToolOptions } from './tools';
 import { mountUi, type UiOptions } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -75,54 +60,6 @@ export interface EditorOptions {
    * Gochi Hand, Kalam, Pacifico), for example `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
    */
   fonts?: readonly FontSource[];
-}
-
-/** The tools this build has. */
-export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | 'table' | 'todo';
-
-/** Defaults for new text boxes, as the spec's `setTool('text', { font, fontSize, color })`. */
-export interface TextToolOptions {
-  /** Font family, for example 'Patrick Hand' (the default) or 'Caveat'. */
-  font?: string;
-  /** Px. Default 24. */
-  fontSize?: number;
-  /** Text colour: hex, or 'auto' (the default: dark on paper, light on a dark canvas). */
-  color?: string;
-  align?: 'left' | 'center' | 'right';
-  lineHeight?: number;
-}
-
-/** Defaults for new sticky notes. */
-export interface NoteToolOptions extends Omit<TextToolOptions, 'color'> {
-  /** The note's colour: one of `NOTE_COLORS` (default yellow) or any hex. */
-  color?: string;
-  /** Text colour, hex or 'auto' (the default). */
-  ink?: string;
-  /** A push pin instead of tape. */
-  pinned?: boolean;
-}
-
-/**
- * Defaults for new rectangles, ellipses and diamonds, shared by the three tools: `stroke` (also
- * the label's colour), `fill`, `fillStyle`, `edges`, `strokeStyle` (sloppiness), `strokeDash`,
- * `wobble`, and the label's `font` and `fontSize`.
- */
-export type ShapeToolOptions = ShapeStyle;
-
-/** Defaults for new tables. */
-export interface TableToolOptions extends TextToolOptions {
-  /** Rows, the header row included. Default 3. */
-  rows?: number;
-  /** Default 3. */
-  columns?: number;
-  /** A header row. Default true. */
-  header?: boolean;
-  /** The header row's colour. Default lilac, `#e8e2ff`. */
-  headerFill?: string;
-  /** Grid colour: hex, or 'auto' (the default: dark on paper, light on a dark canvas). */
-  stroke?: string;
-  /** Straight lines (`neat`) or slightly hand-drawn ones (`hand`, the default). */
-  strokeStyle?: 'neat' | 'hand';
 }
 
 export interface ToolChangeEvent {
@@ -352,19 +289,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       if (kept) selection.set([id], store.document);
     },
   });
-  const defaults: {
-    text: TextDefaults;
-    note: NoteDefaults;
-    shape: ShapeDefaults;
-    table: TableDefaults;
-    todo: TodoDefaults;
-  } = {
-    text: DEFAULT_TEXT,
-    note: DEFAULT_NOTE,
-    shape: DEFAULT_SHAPE,
-    table: DEFAULT_TABLE,
-    todo: DEFAULT_TODO,
-  };
+  const defaults = new ToolDefaults();
   // Starts typing into a block, selected (a table: into `cell`, default its first; any block:
   // into `target`, one part of it); `key` when it was just made under that undo key. A to-do list
   // picks its line (`Todos.edit`).
@@ -629,29 +554,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     unlockElements(ids) {
       return run('api', (draft) => setLocked(draft, targets(ids), false), false);
     },
-    setTool(
-      tool: ToolId,
-      options?:
-        | TextToolOptions
-        | NoteToolOptions
-        | ShapeToolOptions
-        | TableToolOptions
-        | TodoToolOptions,
-    ) {
-      const shape = isBoxShapeKind(tool);
-      const known = ['select', 'text', 'note', 'table', 'todo'];
-      if (!known.includes(tool) && !shape) {
-        throw new Error(`Unknown tool: ${String(tool)}`);
-      }
-      if (tool === 'todo' && options) defaults.todo = todoDefaults(defaults.todo, options);
-      if (tool === 'text' && options) defaults.text = textDefaults(defaults.text, options);
-      if (tool === 'note' && options) {
-        defaults.note = noteDefaults(defaults.note, options as NoteToolOptions);
-      }
-      if (shape && options) defaults.shape = shapeDefaults(defaults.shape, options as ShapeStyle);
-      if (tool === 'table' && options) {
-        defaults.table = tableDefaults(defaults.table, options as TableToolOptions);
-      }
+    setTool(tool: ToolId, options?: ToolOptions) {
+      if (!isToolId(tool)) throw new Error(`Unknown tool: ${String(tool)}`);
+      defaults.apply(tool, options);
       pickTool(tool);
     },
     getTool() {
@@ -712,46 +617,3 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const ui = options.toolbar === false ? null : mountUi(container, editor, t, options.ui);
   return editor;
 }
-
-// Options from `setTool` merged into what new blocks look like; values of the wrong type are
-// ignored, so a bad option can't make a document that fails to load.
-function styleFrom(base: TextDefaults['style'], o: TextToolOptions): TextDefaults['style'] {
-  const style = { ...base };
-  if (typeof o.font === 'string' && o.font) style.font = o.font;
-  if (positive(o.fontSize)) style.fontSize = o.fontSize;
-  if (typeof o.color === 'string' && o.color) style.color = o.color;
-  if (o.align === 'left' || o.align === 'center' || o.align === 'right') style.align = o.align;
-  if (positive(o.lineHeight)) style.lineHeight = o.lineHeight;
-  return style;
-}
-
-function textDefaults(base: TextDefaults, o: TextToolOptions): TextDefaults {
-  return { style: styleFrom(base.style, o) };
-}
-
-function noteDefaults(base: NoteDefaults, o: NoteToolOptions): NoteDefaults {
-  const { color, ink, pinned, ...text } = o;
-  return {
-    style: styleFrom(base.style, { ...text, color: ink }),
-    color: typeof color === 'string' && color ? color : base.color,
-    pinned: typeof pinned === 'boolean' ? pinned : base.pinned,
-  };
-}
-
-function tableDefaults(base: TableDefaults, o: TableToolOptions): TableDefaults {
-  const { rows, columns, header, headerFill, stroke, strokeStyle, ...text } = o;
-  const count = (n: unknown, fallback: number) =>
-    positive(n) && Number.isInteger(n) && n <= 100 ? n : fallback;
-  const colour = (c: unknown, fallback: string) => (typeof c === 'string' && c ? c : fallback);
-  return {
-    style: styleFrom(base.style, text),
-    rows: count(rows, base.rows),
-    columns: count(columns, base.columns),
-    header: typeof header === 'boolean' ? header : base.header,
-    headerFill: colour(headerFill, base.headerFill),
-    stroke: colour(stroke, base.stroke),
-    strokeStyle: strokeStyle === 'neat' || strokeStyle === 'hand' ? strokeStyle : base.strokeStyle,
-  };
-}
-
-const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;

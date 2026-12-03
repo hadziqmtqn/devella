@@ -1,9 +1,11 @@
-// The table tool: a click or drag makes a 3 × 3 table and starts typing in its first cell.
+// The table tool: a click or drag makes a 3 × 3 table and starts typing in its first cell. Its
+// options (`setTool('table', options)`) set what new tables look like.
 
 import type { Gesture, PointerInfo, Tool } from '../input/controller';
 import type { Box } from '../model/geometry';
 import type { ToolOverlay } from '../selection/overlay';
 import type { DocumentStore } from '../store';
+import { positive, styleFrom, type TextToolOptions } from '../text/tool';
 import { addTable, type TableDefaults } from './commands';
 import type { CellRef } from './layout';
 
@@ -72,4 +74,40 @@ export class TableTool implements Tool {
 
 function travelled(start: PointerInfo, p: PointerInfo): number {
   return Math.hypot(p.screen.x - start.screen.x, p.screen.y - start.screen.y);
+}
+
+/** Defaults for new tables. */
+export interface TableToolOptions extends TextToolOptions {
+  /** Rows, the header row included. Default 3. */
+  rows?: number;
+  /** Default 3. */
+  columns?: number;
+  /** A header row. Default true. */
+  header?: boolean;
+  /** The header row's colour. Default lilac, `#e8e2ff`. */
+  headerFill?: string;
+  /** Grid colour: hex, or 'auto' (the default: dark on paper, light on a dark canvas). */
+  stroke?: string;
+  /** Straight lines (`neat`) or slightly hand-drawn ones (`hand`, the default). */
+  strokeStyle?: 'neat' | 'hand';
+}
+
+/**
+ * Options from `setTool('table', …)` merged into what new tables look like; values of the wrong
+ * type are ignored, so a bad option can't make a document that fails to load.
+ */
+export function tableDefaults(base: TableDefaults, o: TableToolOptions): TableDefaults {
+  const { rows, columns, header, headerFill, stroke, strokeStyle, ...text } = o;
+  const count = (n: unknown, fallback: number) =>
+    positive(n) && Number.isInteger(n) && n <= 100 ? n : fallback;
+  const colour = (c: unknown, fallback: string) => (typeof c === 'string' && c ? c : fallback);
+  return {
+    style: styleFrom(base.style, text),
+    rows: count(rows, base.rows),
+    columns: count(columns, base.columns),
+    header: typeof header === 'boolean' ? header : base.header,
+    headerFill: colour(headerFill, base.headerFill),
+    stroke: colour(stroke, base.stroke),
+    strokeStyle: strokeStyle === 'neat' || strokeStyle === 'hand' ? strokeStyle : base.strokeStyle,
+  };
 }

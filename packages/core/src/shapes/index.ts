@@ -36,3 +36,4 @@ export {
   shapePaths,
 } from './paths';
 export { renderShape } from './render';
+export type { ShapeToolOptions } from './tool';

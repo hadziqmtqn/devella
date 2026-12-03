@@ -102,3 +102,58 @@ export class PlaceTool implements Tool {
 function dragged(start: PointerInfo, p: PointerInfo): number {
   return Math.hypot(p.screen.x - start.screen.x, p.screen.y - start.screen.y);
 }
+
+/** Defaults for new text boxes, as the spec's `setTool('text', { font, fontSize, color })`. */
+export interface TextToolOptions {
+  /** Font family, for example 'Patrick Hand' (the default) or 'Caveat'. */
+  font?: string;
+  /** Px. Default 24. */
+  fontSize?: number;
+  /** Text colour: hex, or 'auto' (the default: dark on paper, light on a dark canvas). */
+  color?: string;
+  align?: 'left' | 'center' | 'right';
+  lineHeight?: number;
+}
+
+/** Defaults for new sticky notes. */
+export interface NoteToolOptions extends Omit<TextToolOptions, 'color'> {
+  /** The note's colour: one of `NOTE_COLORS` (default yellow) or any hex. */
+  color?: string;
+  /** Text colour, hex or 'auto' (the default). */
+  ink?: string;
+  /** A push pin instead of tape. */
+  pinned?: boolean;
+}
+
+// Options from `setTool` merged into what new blocks look like; values of the wrong type are
+// ignored, so a bad option can't make a document that fails to load.
+
+/** Text options merged into a block's text style (tables and to-do lists use it too). */
+export function styleFrom(base: TextDefaults['style'], o: TextToolOptions): TextDefaults['style'] {
+  const style = { ...base };
+  if (typeof o.font === 'string' && o.font) style.font = o.font;
+  if (positive(o.fontSize)) style.fontSize = o.fontSize;
+  if (typeof o.color === 'string' && o.color) style.color = o.color;
+  if (o.align === 'left' || o.align === 'center' || o.align === 'right') style.align = o.align;
+  if (positive(o.lineHeight)) style.lineHeight = o.lineHeight;
+  return style;
+}
+
+/** Options from `setTool('text', …)` merged into what new text boxes look like. */
+export function textDefaults(base: TextDefaults, o: TextToolOptions): TextDefaults {
+  return { style: styleFrom(base.style, o) };
+}
+
+/** Options from `setTool('note', …)` merged into what new sticky notes look like. */
+export function noteDefaults(base: NoteDefaults, o: NoteToolOptions): NoteDefaults {
+  const { color, ink, pinned, ...text } = o;
+  return {
+    style: styleFrom(base.style, { ...text, color: ink }),
+    color: typeof color === 'string' && color ? color : base.color,
+    pinned: typeof pinned === 'boolean' ? pinned : base.pinned,
+  };
+}
+
+/** A finite number above zero. */
+export const positive = (n: unknown): n is number =>
+  typeof n === 'number' && Number.isFinite(n) && n > 0;
