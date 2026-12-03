@@ -5,6 +5,7 @@ export {
   type EditorOptions,
   type NoteToolOptions,
   type ShapeToolOptions,
+  type TableToolOptions,
   type TextToolOptions,
   type ToolChangeEvent,
   type ToolId,
@@ -49,6 +50,8 @@ export * from './render';
 export type { SelectionChangeEvent } from './selection/selection';
 export * from './shapes';
 export * from './store';
+export * from './table';
+export type { TableCommands } from './table/api';
 export * from './text';
 export type { UiOptions } from './ui';
 export {

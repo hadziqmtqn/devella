@@ -3,6 +3,7 @@ import { centerOf, isLine, localBox, rotationOf } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import { renderShape } from '../shapes/render';
 import type { Frozen } from '../store';
+import { renderTable } from '../table/render';
 import { paperLines } from './paper';
 import { h, num, type SvgNode } from './svg';
 import { INK, inkOn, inkStyle, renderNote, renderText } from './text';
@@ -23,6 +24,7 @@ export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, 
   text: renderText,
   note: renderNote,
   shape: renderShape,
+  table: renderTable,
 };
 
 /**

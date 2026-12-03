@@ -284,11 +284,15 @@ describe('the sticky note tool', () => {
 
 describe('editing existing blocks', () => {
   test('a double-click types into a text box; Esc keeps its Markdown if unchanged', () => {
-    const { editor, doubleClick, area, areaKey, elements } = mount([hello()]);
+    const { editor, doubleClick, area, areaKey, elements, svg } = mount([hello()]);
     doubleClick(310, 310);
     expect(area()?.value).toBe('Hello');
     expect(editor.getSelection()).toEqual(['hello']);
+    // The drawn text hides under the textarea (the stylesheet hides `[data-editing] [data-text]`).
+    const node = () => svg.find('data-id', 'hello')[0] as FakeElement;
+    expect(node().getAttribute('data-editing')).toBe('');
     areaKey('Escape');
+    expect(node().getAttribute('data-editing')).toBeNull();
     expect(elements()[0]).toMatchObject({ text: '**Hello**' });
     expect(editor.undo()).toBe(false);
   });

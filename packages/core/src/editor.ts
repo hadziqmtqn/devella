@@ -2,12 +2,19 @@ import { type FontSource, registerFonts } from './fonts';
 import { createTranslator, type TranslatorOptions } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
-import { createEmptyDocument, type Document, type Element, loadDocument, newId } from './model';
+import {
+  createEmptyDocument,
+  type Document,
+  type Element,
+  loadDocument,
+  measureBlock,
+  newId,
+} from './model';
 import { createPageCommands, type PageCommands, sheetOrigins } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
 import { deleteElements, duplicateElements, moveElements, setLocked } from './selection/commands';
-import { elementsById } from './selection/hit';
+import { elementsById, originOf } from './selection/hit';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
@@ -25,7 +32,12 @@ import { BOX_SHAPES, isBoxShape, isBoxShapeKind } from './shapes/geometry';
 import type { BoxShapeKind } from './shapes/paths';
 import { ShapeTool } from './shapes/tool';
 import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from './store';
-import { measureTextBlock } from './text/blocks';
+import { createTableCommands, type TableCommands } from './table/api';
+import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
+import { tableCellTarget } from './table/editing';
+import { tableCellAt } from './table/hit';
+import type { CellRef } from './table/layout';
+import { columnDrag, columnUnder, TableTool } from './table/tool';
 import {
   addTextBlock,
   DEFAULT_NOTE,
@@ -61,7 +73,7 @@ export interface EditorOptions {
 }
 
 /** The tools this build has. */
-export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind;
+export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | 'table';
 
 /** Defaults for new text boxes, as the spec's `setTool('text', { font, fontSize, color })`. */
 export interface TextToolOptions {
@@ -92,6 +104,22 @@ export interface NoteToolOptions extends Omit<TextToolOptions, 'color'> {
  */
 export type ShapeToolOptions = ShapeStyle;
 
+/** Defaults for new tables. */
+export interface TableToolOptions extends TextToolOptions {
+  /** Rows, the header row included. Default 3. */
+  rows?: number;
+  /** Default 3. */
+  columns?: number;
+  /** A header row. Default true. */
+  header?: boolean;
+  /** The header row's colour. Default lilac, `#e8e2ff`. */
+  headerFill?: string;
+  /** Grid colour: hex, or 'auto' (the default: dark on paper, light on a dark canvas). */
+  stroke?: string;
+  /** Straight lines (`neat`) or slightly hand-drawn ones (`hand`, the default). */
+  strokeStyle?: 'neat' | 'hand';
+}
+
 export interface ToolChangeEvent {
   tool: ToolId;
 }
@@ -104,7 +132,7 @@ export interface EditorChangeEvent {
 }
 
 /** A mounted editor. Remove it from the page with `destroy()`. */
-export interface Editor extends PageCommands {
+export interface Editor extends PageCommands, TableCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -139,14 +167,16 @@ export interface Editor extends PageCommands {
   unlockElements(ids?: Iterable<string>): boolean;
   /**
    * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note` (a
-   * sticky note), or `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
-   * circle; a click makes one of the default size). Options set what new blocks look like and are
-   * kept for the next time. After placing a block the editor goes back to `select`.
+   * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
+   * circle; a click makes one of the default size), or `table` (a 3 × 3 table; typing starts in
+   * its first cell). Options set what new blocks look like and are kept for the next time. After
+   * placing a block the editor goes back to `select`.
    */
   setTool(tool: 'select'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
   setTool(tool: 'note', options?: NoteToolOptions): void;
   setTool(tool: BoxShapeKind, options?: ShapeToolOptions): void;
+  setTool(tool: 'table', options?: TableToolOptions): void;
   getTool(): ToolId;
   /**
    * Starts typing into text box, sticky note or shape `id` (a rectangle, ellipse or diamond gets
@@ -154,6 +184,12 @@ export interface Editor extends PageCommands {
    * unlocked block with text.
    */
   editText(id: string): boolean;
+  /**
+   * Starts typing into the cell at `row`, `col` of table `id` and selects the table. Tab and
+   * Shift + Tab move between cells; Tab on the last cell adds a row. Returns false when `id` is
+   * not an unlocked table or has no such cell.
+   */
+  editTableCell(id: string, row: number, col: number): boolean;
   /**
    * Changes the rectangles, ellipses and diamonds among `ids` (default: the selection), as one
    * undo step: their style, or their kind (`shape`), which keeps the label. The style is also
@@ -186,7 +222,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const doc = container.ownerDocument;
   // Text is measured with Canvas 2D where there is one; v1 lines attach to text by its size.
   useCanvasMeasurer(doc);
-  const read = (document: unknown) => loadDocument(document, { measure: measureTextBlock });
+  const read = (document: unknown) => loadDocument(document, { measure: measureBlock });
   const store = createDocumentStore(
     options.document === undefined
       ? createEmptyDocument(t('document.untitled'))
@@ -286,6 +322,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     view.index.sync(doc.elements, sheetOrigins(doc));
     return view.index;
   };
+  // Column border drags on the one selected table.
+  const tableHost = { store, selection: () => selection.ids };
   const show = (state: ToolOverlay) => {
     toolOverlay = state;
     redraw(false);
@@ -296,18 +334,25 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     t,
     container,
     svg,
-    setEditing: (id) => view.setEditing(id),
+    setEditing: (id, part) => view.setEditing(id, part ?? null),
     ended: (id, kept) => {
       if (kept) selection.set([id], store.document);
     },
   });
-  const defaults: { text: TextDefaults; note: NoteDefaults; shape: ShapeDefaults } = {
+  const defaults: {
+    text: TextDefaults;
+    note: NoteDefaults;
+    shape: ShapeDefaults;
+    table: TableDefaults;
+  } = {
     text: DEFAULT_TEXT,
     note: DEFAULT_NOTE,
     shape: DEFAULT_SHAPE,
+    table: DEFAULT_TABLE,
   };
-  // Starts typing into a block, selected; `key` when it was just made under that undo key.
-  const edit = (id: string, key?: string): boolean => {
+  // Starts typing into a block, selected (a table: into `cell`, default its first); `key` when it
+  // was just made under that undo key.
+  const edit = (id: string, key?: string, cell?: CellRef): boolean => {
     const el = elementsById(store.document).get(id);
     if (!el || el.locked || !editTargetOf(el)) return false;
     // Another block's edit ends first (and selects that block), then this one is selected.
@@ -321,7 +366,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
             if (draft.type === 'shape' && !draft.label) draft.label = newLabel(draft, style);
           }
         : undefined;
-    return editing.start(id, { key, prepare });
+    const target = cell && el.type === 'table' ? tableCellTarget(cell) : undefined;
+    return editing.start(id, { key, prepare, target });
   };
 
   const toolListeners = new Set<(event: ToolChangeEvent) => void>();
@@ -341,7 +387,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       show,
       doubleClick: (pointer, el) => {
         if (el) {
-          edit(el.id);
+          const doc = store.document;
+          const cell =
+            el.type === 'table' ? tableCellAt(el, originOf(doc, el), pointer.world) : null;
+          edit(el.id, undefined, cell ?? undefined);
           return;
         }
         // On empty paper or canvas: a new text box there.
@@ -355,6 +404,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         );
         edit(id, key);
       },
+      // A selected table's column border: drag it to change the column's width.
+      press: (pointer) => columnDrag(tableHost, pointer),
+      pressCursor: (pointer) => (columnUnder(tableHost, pointer) ? 'col-resize' : null),
     }),
   );
   for (const kind of ['text', 'note'] as const) {
@@ -383,6 +435,16 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       }),
     );
   }
+  input.register(
+    new TableTool({
+      store,
+      show,
+      defaults: () => defaults.table,
+      editKey,
+      edit: (id, key, cell) => edit(id, key, cell),
+      placed: () => pickTool('select'),
+    }),
+  );
   input.setTool('select');
   selection.on(() => redraw(false));
 
@@ -480,6 +542,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
 
   const editor: Editor = {
     ...createPageCommands(store, t),
+    // Typing in a table ends before its rows or columns change.
+    ...createTableCommands(store, (id) => {
+      if (editing.editing === id) editing.commit();
+    }),
     load(document) {
       editing.commit();
       store.load(read(document));
@@ -520,9 +586,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     unlockElements(ids) {
       return run('api', (draft) => setLocked(draft, targets(ids), false), false);
     },
-    setTool(tool: ToolId, options?: TextToolOptions | NoteToolOptions | ShapeToolOptions) {
+    setTool(
+      tool: ToolId,
+      options?: TextToolOptions | NoteToolOptions | ShapeToolOptions | TableToolOptions,
+    ) {
       const shape = isBoxShapeKind(tool);
-      if (tool !== 'select' && tool !== 'text' && tool !== 'note' && !shape) {
+      if (tool !== 'select' && tool !== 'text' && tool !== 'note' && tool !== 'table' && !shape) {
         throw new Error(`Unknown tool: ${String(tool)}`);
       }
       if (tool === 'text' && options) defaults.text = textDefaults(defaults.text, options);
@@ -530,13 +599,22 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         defaults.note = noteDefaults(defaults.note, options as NoteToolOptions);
       }
       if (shape && options) defaults.shape = shapeDefaults(defaults.shape, options as ShapeStyle);
+      if (tool === 'table' && options) {
+        defaults.table = tableDefaults(defaults.table, options as TableToolOptions);
+      }
       pickTool(tool);
     },
     getTool() {
       return (input.tool ?? 'select') as ToolId;
     },
     editText(id) {
-      return edit(id);
+      const el = elementsById(store.document).get(id);
+      return el?.type !== 'table' && edit(id);
+    },
+    editTableCell(id, row, col) {
+      return (
+        elementsById(store.document).get(id)?.type === 'table' && edit(id, undefined, { row, col })
+      );
     },
     updateShapes(changes, ids) {
       const { shape: _kind, ...style } = changes ?? {};
@@ -606,6 +684,22 @@ function noteDefaults(base: NoteDefaults, o: NoteToolOptions): NoteDefaults {
     style: styleFrom(base.style, { ...text, color: ink }),
     color: typeof color === 'string' && color ? color : base.color,
     pinned: typeof pinned === 'boolean' ? pinned : base.pinned,
+  };
+}
+
+function tableDefaults(base: TableDefaults, o: TableToolOptions): TableDefaults {
+  const { rows, columns, header, headerFill, stroke, strokeStyle, ...text } = o;
+  const count = (n: unknown, fallback: number) =>
+    positive(n) && Number.isInteger(n) && n <= 100 ? n : fallback;
+  const colour = (c: unknown, fallback: string) => (typeof c === 'string' && c ? c : fallback);
+  return {
+    style: styleFrom(base.style, text),
+    rows: count(rows, base.rows),
+    columns: count(columns, base.columns),
+    header: typeof header === 'boolean' ? header : base.header,
+    headerFill: colour(headerFill, base.headerFill),
+    stroke: colour(stroke, base.stroke),
+    strokeStyle: strokeStyle === 'neat' || strokeStyle === 'hand' ? strokeStyle : base.strokeStyle,
   };
 }
 
