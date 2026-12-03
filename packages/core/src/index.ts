@@ -48,6 +48,7 @@ export * from './render';
 export type { SelectionChangeEvent } from './selection/selection';
 export * from './store';
 export * from './text';
+export * from './todo';
 export type { UiOptions } from './ui';
 export {
   renderWatermark,

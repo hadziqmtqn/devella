@@ -3,6 +3,7 @@ import { createTranslator, type TranslatorOptions } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
 import { createEmptyDocument, type Document, loadDocument, newId } from './model';
+import { measureBlock } from './model/geometry';
 import { createPageCommands, type PageCommands, sheetOrigins } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
@@ -13,7 +14,6 @@ import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
 import { SelectTool } from './selection/tool';
 import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from './store';
-import { measureTextBlock } from './text/blocks';
 import {
   addTextBlock,
   DEFAULT_NOTE,
@@ -21,9 +21,13 @@ import {
   type NoteDefaults,
   type TextDefaults,
 } from './text/commands';
-import { editKey, TextEditing } from './text/editing';
+import { type EditTarget, editKey, TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { PlaceTool } from './text/tool';
+import { type TodoCommands, Todos, type TodoToolOptions, todoDefaults } from './todo/api';
+import { DEFAULT_TODO, type TodoDefaults } from './todo/commands';
+import type { TodoField } from './todo/editing';
+import { TodoTool } from './todo/tool';
 import { mountUi, type UiOptions } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -49,7 +53,7 @@ export interface EditorOptions {
 }
 
 /** The tools this build has. */
-export type ToolId = 'select' | 'text' | 'note';
+export type ToolId = 'select' | 'text' | 'note' | 'todo';
 
 /** Defaults for new text boxes, as the spec's `setTool('text', { font, fontSize, color })`. */
 export interface TextToolOptions {
@@ -85,7 +89,7 @@ export interface EditorChangeEvent {
 }
 
 /** A mounted editor. Remove it from the page with `destroy()`. */
-export interface Editor extends PageCommands {
+export interface Editor extends PageCommands, TodoCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -119,19 +123,22 @@ export interface Editor extends PageCommands {
   lockElements(ids?: Iterable<string>): boolean;
   unlockElements(ids?: Iterable<string>): boolean;
   /**
-   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box) or `note`
-   * (a sticky note). Options set what new blocks look like and are kept for the next time.
-   * After placing a block the editor goes back to `select`.
+   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note`
+   * (a sticky note) or `todo` (a to-do list). Options set what new blocks look like and are kept
+   * for the next time. After placing a block the editor goes back to `select`.
    */
   setTool(tool: 'select'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
   setTool(tool: 'note', options?: NoteToolOptions): void;
+  setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;
   /**
-   * Starts typing into text box or sticky note `id` and selects it. Esc or a click outside ends
-   * it. Returns false when `id` is not an unlocked text box or note.
+   * Starts typing into text box, sticky note or to-do list `id` and selects it. Esc or a click
+   * outside ends it. In a to-do list, `field` is the line: `'title'` or an item's index (default:
+   * the last item, or the title when there is none). Returns false when `id` is not an unlocked
+   * text box, note or to-do list, or the list has no such line.
    */
-  editText(id: string): boolean;
+  editText(id: string, field?: TodoField): boolean;
   /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
   /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
@@ -157,7 +164,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const doc = container.ownerDocument;
   // Text is measured with Canvas 2D where there is one; v1 lines attach to text by its size.
   useCanvasMeasurer(doc);
-  const read = (document: unknown) => loadDocument(document, { measure: measureTextBlock });
+  const read = (document: unknown) => loadDocument(document, { measure: measureBlock });
   const store = createDocumentStore(
     options.document === undefined
       ? createEmptyDocument(t('document.untitled'))
@@ -179,7 +186,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   container.append(svg);
 
   editors += 1;
-  const view = new SceneView(svg, { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}` });
+  const view = new SceneView(svg, {
+    idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`,
+    t,
+    interactive: true,
+  });
   // Culling needs the canvas size; without layout (Node, a detached container) all is drawn.
   const measure = () => {
     if (typeof svg.getBoundingClientRect !== 'function' || !svg.isConnected) return null;
@@ -269,19 +280,35 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
   });
   // Starts typing into a block, selected; `key` when it was just made under that undo key.
-  const edit = (id: string, key?: string): boolean => {
+  const startEdit = (target: string | EditTarget, key?: string): boolean => {
+    const id = typeof target === 'string' ? target : target.id;
     const el = elementsById(store.document).get(id);
-    if (!el || el.locked || (el.type !== 'text' && el.type !== 'note')) return false;
+    if (!el || el.locked) return false;
     // Another block's edit ends first (and selects that block), then this one is selected.
     if (editing.editing !== id) editing.commit();
     selection.set([id], store.document);
-    return editing.start(id, key);
+    return editing.start(target, key);
+  };
+  const todos = new Todos({
+    store,
+    t,
+    selection: () => selection.ids,
+    editing: () => editing.editing,
+    commit: () => editing.commit(),
+    startEdit,
+  });
+  const edit = (id: string, key?: string, field?: TodoField): boolean => {
+    const el = elementsById(store.document).get(id);
+    if (el?.type === 'todo') return todos.edit(id, field, key);
+    if (el?.type !== 'text' && el?.type !== 'note') return false;
+    return startEdit(id, key);
   };
 
   const toolListeners = new Set<(event: ToolChangeEvent) => void>();
-  const defaults: { text: TextDefaults; note: NoteDefaults } = {
+  const defaults: { text: TextDefaults; note: NoteDefaults; todo: TodoDefaults } = {
     text: DEFAULT_TEXT,
     note: DEFAULT_NOTE,
+    todo: DEFAULT_TODO,
   };
   const pickTool = (tool: ToolId) => {
     if (input.tool === tool) return;
@@ -299,7 +326,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       show,
       doubleClick: (pointer, el) => {
         if (el) {
-          edit(el.id);
+          edit(el.id, undefined, el.type === 'todo' ? todos.fieldAt(el, pointer.world) : undefined);
           return;
         }
         // On empty paper or canvas: a new text box there.
@@ -313,6 +340,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         );
         edit(id, key);
       },
+      action: (pointer, el) => (el.type === 'todo' ? todos.action(el, pointer.world) : null),
     }),
   );
   for (const kind of ['text', 'note'] as const) {
@@ -329,6 +357,17 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       }),
     );
   }
+  input.register(
+    new TodoTool({
+      store,
+      show,
+      defaults: () => defaults.todo,
+      title: () => t('todo.title'),
+      editKey,
+      editItem: (id, index, key) => edit(id, key, index),
+      placed: () => pickTool('select'),
+    }),
+  );
   input.setTool('select');
   selection.on(() => redraw(false));
 
@@ -426,6 +465,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
 
   const editor: Editor = {
     ...createPageCommands(store, t),
+    ...todos.commands,
     load(document) {
       editing.commit();
       store.load(read(document));
@@ -466,10 +506,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     unlockElements(ids) {
       return run('api', (draft) => setLocked(draft, targets(ids), false), false);
     },
-    setTool(tool: ToolId, options?: TextToolOptions | NoteToolOptions) {
-      if (tool !== 'select' && tool !== 'text' && tool !== 'note') {
+    setTool(tool: ToolId, options?: TextToolOptions | NoteToolOptions | TodoToolOptions) {
+      if (tool !== 'select' && tool !== 'text' && tool !== 'note' && tool !== 'todo') {
         throw new Error(`Unknown tool: ${String(tool)}`);
       }
+      if (tool === 'todo' && options) defaults.todo = todoDefaults(defaults.todo, options);
       if (tool === 'text' && options) defaults.text = textDefaults(defaults.text, options);
       if (tool === 'note' && options) {
         defaults.note = noteDefaults(defaults.note, options as NoteToolOptions);
@@ -479,8 +520,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     getTool() {
       return (input.tool ?? 'select') as ToolId;
     },
-    editText(id) {
-      return edit(id);
+    editText(id, field) {
+      return edit(id, undefined, field);
     },
     on(
       type: 'change' | 'viewport' | 'selectionchange' | 'toolchange',

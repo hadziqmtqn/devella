@@ -3,6 +3,7 @@
 
 import type { Frozen } from '../store/freeze';
 import { noteBox, textBox } from '../text/blocks';
+import { todoBox } from '../todo/layout';
 import type { Element, ElementType, ShapeElement } from './types';
 
 export interface Box {
@@ -117,7 +118,19 @@ type Measure<T extends Element> = (element: Frozen<T>) => Box;
 export const elementBoxes: { [K in ElementType]?: Measure<Extract<Element, { type: K }>> } = {
   text: textBox,
   note: noteBox,
+  todo: todoBox,
 };
+
+/**
+ * The laid-out size of a block with a measured box (text, notes, to-do lists), for
+ * `loadDocument`'s `measure` option (v1 lines attach to blocks by it). Null for other types.
+ */
+export function measureBlock(el: Element): { width: number; height: number } | null {
+  const measure = elementBoxes[el.type] as Measure<Element> | undefined;
+  if (!measure) return null;
+  const { width, height } = measure(el as Frozen<Element>);
+  return { width, height };
+}
 
 /**
  * A rough box for an element before rotation, from its stored fields alone: what the
