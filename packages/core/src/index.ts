@@ -16,6 +16,23 @@ export {
 } from './i18n';
 export * from './input';
 export * from './model';
+export {
+  type AddSheetOptions,
+  FREE_LAYOUT_GAP,
+  type LayoutMode,
+  type Orientation,
+  PAPER_SIZES_MM,
+  type PageCommands,
+  type PaperChange,
+  type PaperSizeInput,
+  type PaperSizeName,
+  pageOrder,
+  paperDefaults,
+  paperSize,
+  type SheetOrigin,
+  sheetOrigins,
+  sheetSize,
+} from './pages';
 export * from './render';
 export * from './store';
 export type { UiOptions } from './ui';

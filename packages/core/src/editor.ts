@@ -2,6 +2,7 @@ import { createTranslator, type TranslatorOptions } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport } from './input/viewport';
 import { createEmptyDocument, type Document, loadDocument, newId } from './model';
+import { createPageCommands, type PageCommands } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
 import { type ChangeOrigin, createDocumentStore, type Frozen } from './store';
@@ -32,7 +33,7 @@ export interface EditorChangeEvent {
 }
 
 /** A mounted editor. Remove it from the page with `destroy()`. */
-export interface Editor {
+export interface Editor extends PageCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -149,6 +150,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   });
 
   const editor: Editor = {
+    ...createPageCommands(store, t),
     load(document) {
       store.load(loadDocument(document));
     },

@@ -1,7 +1,9 @@
 import { visibleWorld } from '../input/viewport';
 import type { Document, Element, Sheet } from '../model';
 import type { Box } from '../model/geometry';
+import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
+import { Desk } from './desk';
 import {
   type RenderContext,
   renderElement,
@@ -84,6 +86,7 @@ export class SceneView {
   readonly #ctx: RenderContext;
   readonly #sheetLayer: SVGElement;
   readonly #looseLayer: SVGElement;
+  readonly #desk: Desk;
   readonly #sheets = new Map<string, Drawn<{ content: SVGElement }>>();
   readonly #elements = new Map<string, Drawn<null>>();
   #drawn: Frozen<Document> | null = null;
@@ -95,10 +98,12 @@ export class SceneView {
   // The world area the DOM holds, larger than the screen so a short pan needs no DOM work.
   // Null: everything (the size is not known).
   #area: Box | null = null;
+  #origins: ReadonlyMap<string, SheetOrigin> = new Map();
 
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
     this.#doc = svg.ownerDocument;
     this.#ctx = ctx;
+    this.#desk = new Desk(svg, ctx);
     const layer = (name: string) => h('g', { 'data-layer': name });
     this.world = toDom(
       h('g', { 'data-layer': 'world' }, [
@@ -119,6 +124,7 @@ export class SceneView {
 
   setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {
     this.world.setAttribute('transform', `translate(${num(x)} ${num(y)}) scale(${zoom})`);
+    this.#desk.setViewport({ x, y, zoom });
   }
 
   /** The canvas size in CSS px; the next `update` uses it. Null turns culling off. */
@@ -147,6 +153,7 @@ export class SceneView {
   }
 
   destroy(): void {
+    this.#desk.destroy();
     this.world.remove();
     this.#sheets.clear();
     this.#elements.clear();
@@ -198,10 +205,13 @@ export class SceneView {
     this.#sheetById = sheets;
     this.#elementById = elements;
     this.#order = sceneOrder(doc);
-    this.index.sync(doc.elements, sheets);
+    this.#origins = sheetOrigins(doc);
+    this.index.sync(doc.elements, this.#origins);
+    this.#desk.setCanvas(doc.canvas);
   }
 
-  // Puts what is in the area into the DOM, in drawing order, and takes the rest out.
+  // Puts what is in the area into the DOM, in drawing order, and takes the rest out. A sheet
+  // stays whole (paper, clip path, template pattern) while any part of it is in the area.
   #draw(): void {
     const area = this.#area;
     const near = area && this.index.search(area);
@@ -214,8 +224,9 @@ export class SceneView {
 
     const sheetNodes: SVGElement[] = [];
     for (const { sheet, elements: onSheet } of this.#order.sheets) {
-      if (area && !intersects(area, sheet)) continue;
-      const drawn = this.#drawSheet(sheet);
+      const at = this.#origins.get(sheet.id) ?? sheet;
+      if (area && !intersects(area, { ...at, width: sheet.width, height: sheet.height })) continue;
+      const drawn = this.#drawSheet(sheet, at);
       arrange(drawn.data.content, shown(onSheet));
       sheetNodes.push(drawn.node);
     }
@@ -223,11 +234,12 @@ export class SceneView {
     arrange(this.#looseLayer, shown(this.#order.loose));
   }
 
-  #drawSheet(sheet: Frozen<Sheet>): Drawn<{ content: SVGElement }> {
+  #drawSheet(sheet: Frozen<Sheet>, at: SheetOrigin): Drawn<{ content: SVGElement }> {
+    const inputs = [sheet, at.x, at.y];
     const drawn = this.#sheets.get(sheet.id);
-    if (drawn && drawn.inputs[0] === sheet) return drawn;
-    const node = toDom(renderSheet(sheet, this.#ctx), this.#doc);
-    const next = { inputs: [sheet], node, data: { content: node.lastChild as SVGElement } };
+    if (drawn && same(drawn.inputs, inputs)) return drawn;
+    const node = toDom(renderSheet(sheet, this.#ctx, at), this.#doc);
+    const next = { inputs, node, data: { content: node.lastChild as SVGElement } };
     // Elements on the old paper are drawn again (their sheet changed) and land in the new one.
     drawn?.node.replaceWith(node);
     this.#sheets.set(sheet.id, next);

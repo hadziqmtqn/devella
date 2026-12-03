@@ -16,10 +16,15 @@ const sheet = (id: string, x: number, y = 0): Sheet => ({
   order: 0,
 });
 
-const doc = (sheets: Sheet[], elements: Element[]): Document => ({
+const doc = (
+  sheets: Sheet[],
+  elements: Element[],
+  mode: Document['layout']['mode'] = 'free',
+): Document => ({
   ...(structuredClone(example) as Document),
+  layout: { mode, notebookGap: 48 },
   viewport: { x: 0, y: 0, zoom: 1 },
-  sheets,
+  sheets: sheets.map((s, order) => ({ ...s, order })),
   elements,
 });
 
@@ -176,6 +181,34 @@ describe('viewport culling', () => {
     draw();
     expect(sheets()).toEqual(['far']);
     expect(ids()).toEqual(['r1']);
+  });
+
+  test('in notebook layout, culling follows where pages are drawn, not their x, y', () => {
+    // Pages stack 300 + 48 px apart: p1 at y 0, p2 at 348, p3 at 696. Their own x, y say
+    // otherwise and must be ignored.
+    const { store, sheets, ids, draw, svg } = setup(
+      doc(
+        [sheet('p1', 9000, 9000), sheet('p2', 9000, 9000), sheet('p3', 0, 0)],
+        [
+          { ...rect('r0', 10, 10), parentId: 'p1' },
+          { ...rect('r1', 10, 10), parentId: 'p2' },
+          { ...rect('r2', 10, 10), parentId: 'p3' },
+        ],
+        'notebook',
+      ),
+      { width: 400, height: 300 }, // kept: y -150 … 450
+    );
+    expect(sheets()).toEqual(['p1', 'p2']);
+    expect(ids()).toEqual(['r0', 'r1']);
+    // A page partly in the area keeps its paper and clip path.
+    const p2 = svg.find('data-sheet', 'p2')[0] as FakeElement;
+    expect(p2.find('class', 'paper')).toHaveLength(1);
+    expect(p2.descendants().some((el) => el.tagName === 'clipPath')).toBe(true);
+
+    store.setViewport({ x: 0, y: -700, zoom: 1 }); // y 700 … 1000, kept: 550 … 1150
+    draw();
+    expect(sheets()).toEqual(['p2', 'p3']); // p2's lower part is in the area, r1 at its top is not
+    expect(ids()).toEqual(['r2']);
   });
 
   test('a new size takes effect on the next update', () => {
