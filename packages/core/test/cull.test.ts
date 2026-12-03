@@ -129,6 +129,21 @@ describe('viewport culling', () => {
     expect(node('r2')).toBe(r2); // unchanged while away: not rebuilt
   });
 
+  test('a pan that drops the first elements moves none of the kept ones', () => {
+    const { store, ids, node, draw, svg } = setup(doc([], row(20)), { width: 400, height: 300 });
+    const kept = ['r1', 'r2', 'r3'].map((id) => node(id));
+    const loose = svg.find('data-layer', 'loose')[0] as FakeElement;
+    const insert = vi.spyOn(loose, 'insertBefore');
+
+    store.setViewport({ x: -400, y: 0, zoom: 1 }); // x 400 … 800, kept: 200 … 1000
+    draw();
+    expect(ids()).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
+    // Only the new ones go in; the ones that stay are not taken out and put back.
+    const inserted = insert.mock.calls.map(([n]) => (n as FakeElement).getAttribute('data-id'));
+    expect(inserted).toEqual(['r4', 'r5']);
+    expect(['r1', 'r2', 'r3'].map((id) => node(id))).toEqual(kept);
+  });
+
   test('zooming out brings more in; zooming far back in lets them go', () => {
     const { store, ids, draw } = setup(doc([], row(20)), { width: 400, height: 300 });
     store.setViewport({ x: 0, y: 0, zoom: 0.25 }); // x 0 … 1600, kept: -800 … 2400
