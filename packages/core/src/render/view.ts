@@ -242,11 +242,13 @@ export class SceneView {
    * `data-part="<part>"` is hidden.
    */
   setEditing(id: string | null, part: string | null = null): void {
-    if (id === this.#editing && part === this.#editingPart) return;
+    // '' marks the whole text.
+    const mark = id === null ? null : (part ?? '');
+    if (id === this.#editing && mark === this.#editingPart) return;
     const before = this.#editing === null ? undefined : this.#elements.get(this.#editing);
     if (before) markEditing(before.node, null);
     this.#editing = id;
-    this.#editingPart = id === null ? null : part;
+    this.#editingPart = mark;
     const now = id === null ? undefined : this.#elements.get(id);
     if (now) markEditing(now.node, this.#editingPart);
   }
