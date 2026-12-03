@@ -6,9 +6,13 @@ import { bigDocument } from './big-document';
 //
 // Two numbers per frame:
 // - script time: what our code spends in animation-frame callbacks (drawing) plus the wheel
-//   handlers. It is the part this code controls, and it is steady on slow CI runners;
-// - frame time: the time between frames, which adds style, layout and paint. Headless browsers on
-//   shared CI machines paint in software, so its bound is looser and checks for stalls.
+//   handlers. It is the part this code controls, so its budget is absolute, in every engine;
+// - frame time: the time between frames, which adds style, layout, paint and compositing. That
+//   depends on the machine as much as on us: headless WebKit on the Linux CI runners composites
+//   in software and runs at 45–60 ms a frame even with nothing to draw, and any engine slows down
+//   while other test workers share the CPU. So frame time is checked against a control run, the
+//   same pan over the same page with no elements, measured in the same test: the elements may
+//   only add a little to it.
 
 const FRAMES = 240;
 
@@ -41,7 +45,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('devella-canvas svg.devella-canvas')).toHaveCount(1);
 });
 
-async function pan(page: Page, zoom: number): Promise<Stats> {
+async function pan(page: Page, doc: unknown, zoom: number): Promise<Stats> {
   return page.locator('devella-canvas').evaluate(
     async (el: DevellaCanvas, { doc, zoom, count }) => {
       el.document = { ...doc, viewport: { x: 0, y: 0, zoom } };
@@ -90,23 +94,34 @@ async function pan(page: Page, zoom: number): Promise<Stats> {
         drawn: svg.querySelectorAll('[data-id]').length,
       };
     },
-    { doc: bigDocument(2000), zoom, count: FRAMES },
+    { doc: doc as ReturnType<typeof bigDocument>, zoom, count: FRAMES },
   );
+}
+
+function summary(stats: Stats) {
+  return {
+    drawn: stats.drawn,
+    scriptP50: percentile(stats.script, 50),
+    scriptP95: percentile(stats.script, 95),
+    handlersP95: percentile(stats.handlers, 95),
+    frameP50: percentile(stats.frames, 50),
+    frameP95: percentile(stats.frames, 95),
+  };
 }
 
 for (const zoom of [1, 0.4]) {
   test(`panning 2,000 elements at ${zoom * 100}% stays smooth`, async ({ page }, info) => {
-    const stats = await pan(page, zoom);
-    const report = {
-      zoom,
-      drawn: stats.drawn,
-      scriptP50: percentile(stats.script, 50),
-      scriptP95: percentile(stats.script, 95),
-      handlersP50: percentile(stats.handlers, 50),
-      handlersP95: percentile(stats.handlers, 95),
-      frameP50: percentile(stats.frames, 50),
-      frameP95: percentile(stats.frames, 95),
+    const full = bigDocument(2000);
+    const empty = { ...full, elements: [] };
+    // Control runs before and after, so a machine that slows down midway affects both sides.
+    const before = summary(await pan(page, empty, zoom));
+    const stats = await pan(page, full, zoom);
+    const after = summary(await pan(page, empty, zoom));
+    const control = {
+      frameP50: (before.frameP50 + after.frameP50) / 2,
+      frameP95: (before.frameP95 + after.frameP95) / 2,
     };
+    const report = { zoom, ...summary(stats), control };
     await info.attach('frame-stats', {
       body: JSON.stringify(report, null, 2),
       contentType: 'application/json',
@@ -118,8 +133,10 @@ for (const zoom of [1, 0.4]) {
     // Our work fits well inside a 60 fps frame (16.7 ms) nearly every frame.
     expect(report.scriptP50).toBeLessThan(4);
     expect(report.scriptP95).toBeLessThan(10);
-    // No stalls: a typical frame is on time, slow ones are rare.
-    expect(report.frameP50).toBeLessThan(34);
-    expect(report.frameP95).toBeLessThan(67);
+    // The elements cost the browser little on top of an empty page: a typical frame at most 20%
+    // + 4 ms slower, slow frames at most 50% + 8 ms. Without culling, WebKit on a Mac goes from
+    // 17 to ~30 ms here.
+    expect(report.frameP50).toBeLessThanOrEqual(control.frameP50 * 1.2 + 4);
+    expect(report.frameP95).toBeLessThanOrEqual(control.frameP95 * 1.5 + 8);
   });
 }
