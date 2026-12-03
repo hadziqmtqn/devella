@@ -331,7 +331,7 @@ describe('editing existing blocks', () => {
     const { editor, area } = mount([
       hello({ locked: true }),
       { ...rect('r', 0, 0), locked: true },
-      line('l', 0, 0, 50, 50),
+      { ...line('l', 0, 0, 50, 50), locked: true },
     ]);
     expect(editor.editText('hello')).toBe(false);
     expect(editor.editText('r')).toBe(false);

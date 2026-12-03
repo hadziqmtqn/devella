@@ -1,6 +1,7 @@
 // Keyboard shortcuts for tools, the selection and history, from the spec's list: V, T and N pick
-// the select, text and sticky note tools, R, O and D the rectangle, ellipse and diamond; arrows nudge (Shift for 10 px), Delete or Backspace
-// deletes, Enter types into a selected text, note or shape, Ctrl/Cmd + D duplicates, Ctrl/Cmd + Z undoes
+// the select, text and sticky note tools, R, O and D the rectangle, ellipse and diamond, L and A
+// the line and arrow; arrows nudge (Shift for 10 px), Delete or Backspace deletes, Enter types
+// into a selected text, note, shape or line label, Ctrl/Cmd + D duplicates, Ctrl/Cmd + Z undoes
 // and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select tool or clears the selection. They
 // listen on the editor's container, so they act only while focus is inside this editor, and never
 // while typing in a text field.
@@ -11,7 +12,15 @@ import { isEditable } from '../input/controller';
 export const NUDGE = { step: 1, shift: 10 } as const;
 
 /** Tools a single key picks. */
-export type KeyTool = 'select' | 'text' | 'note' | 'rect' | 'ellipse' | 'diamond';
+export type KeyTool =
+  | 'select'
+  | 'text'
+  | 'note'
+  | 'rect'
+  | 'ellipse'
+  | 'diamond'
+  | 'line'
+  | 'arrow';
 
 const TOOL_KEYS: Record<string, KeyTool> = {
   v: 'select',
@@ -20,6 +29,8 @@ const TOOL_KEYS: Record<string, KeyTool> = {
   r: 'rect',
   o: 'ellipse',
   d: 'diamond',
+  l: 'line',
+  a: 'arrow',
 };
 
 export interface KeyActions {
@@ -37,8 +48,8 @@ export interface KeyActions {
   tool(): string;
   setTool(tool: KeyTool): void;
   /**
-   * Starts typing into the selected text, note or shape label. Returns false when there is none
-   * to type in.
+   * Starts typing into the selected text, note, shape label or line label. Returns false when
+   * there is none to type in.
    */
   editSelection(): boolean;
 }

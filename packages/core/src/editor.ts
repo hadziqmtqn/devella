@@ -7,6 +7,9 @@ import { onFontsLoaded, registerFonts } from './fonts';
 import { createTranslator } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
+import { createLineCommands } from './lines/api';
+import { lineDefaults } from './lines/commands';
+import { syncLines } from './lines/sync';
 import { createEmptyDocument, loadDocument, measureBlock, newId } from './model';
 import { createPageCommands, sheetOrigins } from './pages';
 import { canvasSize, mountCanvas } from './render/canvas';
@@ -46,6 +49,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     options.document === undefined
       ? createEmptyDocument(t('document.untitled'))
       : read(options.document),
+    // Lines attached to blocks follow them, in the same change.
+    { normalize: syncLines },
   );
 
   // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
@@ -145,6 +150,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     todos,
     text: () => tools.defaults.text,
     shape: () => tools.defaults.shape,
+    line: () => tools.defaults.line,
   });
 
   const tools = new Toolbox({
@@ -204,6 +210,13 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection: () => selection.ids,
       keepStyle: (style) => {
         tools.defaults.shape = shapeDefaults(tools.defaults.shape, style);
+      },
+    }),
+    ...createLineCommands({
+      store,
+      selection: () => selection.ids,
+      keepStyle: (style) => {
+        tools.defaults.line = lineDefaults(tools.defaults.line, style);
       },
     }),
     load(document) {

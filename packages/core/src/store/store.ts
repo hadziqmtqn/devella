@@ -26,6 +26,13 @@ export interface ChangeEvent {
 export interface StoreOptions {
   /** Undo steps kept. Default 150. */
   historyLimit?: number;
+  /**
+   * Runs on the draft after every change that changed something, before it is finished (part of
+   * the same change and undo step), with the document as it was before; and on the document a
+   * load or the store starts with, with null. For derived fields that follow other elements: the
+   * editor keeps attached lines on their blocks with it.
+   */
+  normalize?: (draft: Draft, before: Frozen<Document> | null) => void;
 }
 
 /**
@@ -79,7 +86,16 @@ interface Step {
 /** Takes a valid schema-2 document (see `loadDocument`); it is copied, not frozen in place. */
 export function createDocumentStore(document: Document, options: StoreOptions = {}): DocumentStore {
   const limit = options.historyLimit ?? 150;
-  let current = deepFreeze(structuredClone(document));
+  const normalize = options.normalize;
+  // A loaded document as the normalizer leaves it (no history step: nothing came before it).
+  const loaded = (doc: Document): Frozen<Document> => {
+    const frozen = deepFreeze(structuredClone(doc));
+    if (!normalize) return frozen;
+    const draft = new DocumentDraft(frozen);
+    normalize(draft, null);
+    return draft.finish() ?? frozen;
+  };
+  let current = loaded(document);
   let version = 0;
   let past: Step[] = [];
   let future: Step[] = [];
@@ -150,6 +166,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       busy = true;
       try {
         recipe(draft);
+        if (normalize && draft.finish()) normalize(draft, current);
       } finally {
         busy = false;
       }
@@ -242,7 +259,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     load(document, origin = 'api') {
       guard('load a document');
       dropTasks();
-      current = deepFreeze(structuredClone(document));
+      current = loaded(document);
       past = [];
       future = [];
       open = null;

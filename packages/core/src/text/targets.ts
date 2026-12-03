@@ -1,9 +1,10 @@
 // The blocks that can be typed into, by type: text boxes and sticky notes (their targets are here),
-// shape labels (shapes/editing.ts), table cells (table/editing.ts) and to-do lines
-// (todo/editing.ts).
+// shape labels (shapes/editing.ts), line and arrow labels (lines/editing.ts), table cells
+// (table/editing.ts) and to-do lines (todo/editing.ts).
 
+import { lineLabelTarget } from '../lines/editing';
 import type { Element, ElementType, NoteElement } from '../model';
-import { localBox } from '../model/geometry';
+import { isLine, localBox } from '../model/geometry';
 import { noteInk } from '../render/text';
 import { shapeLabelTarget } from '../shapes/editing';
 import type { Frozen } from '../store';
@@ -73,7 +74,8 @@ const noteTarget: EditTarget = {
 
 /**
  * The blocks that can be typed into, by type (a table: its first cell; a to-do list: its title,
- * though the editor picks the line, see `Todos.edit`).
+ * though the editor picks the line, see `Todos.edit`; a shape: a rectangle's, ellipse's or
+ * diamond's label, while lines and arrows take `lineLabelTarget`, see `editTargetOf`).
  */
 export const editTargets: { [K in ElementType]?: EditTarget } = {
   text: textTarget,
@@ -93,5 +95,6 @@ export function usable(
 
 /** How `el`'s text is typed into, or undefined when it has none. */
 export function editTargetOf(el: Frozen<Element> | undefined): EditTarget | undefined {
+  if (el && isLine(el)) return usable(lineLabelTarget, el);
   return usable(el && editTargets[el.type], el);
 }

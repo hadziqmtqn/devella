@@ -140,7 +140,14 @@ export class SceneView {
 
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
     this.#doc = svg.ownerDocument;
-    this.#ctx = ctx;
+    // Lines attached to blocks look their blocks up as drawn now.
+    this.#ctx = {
+      ...ctx,
+      scene: {
+        element: (id) => this.#elementById.get(id),
+        origin: (parentId) => (parentId === null ? undefined : this.#origins.get(parentId)),
+      },
+    };
     this.#desk = new Desk(svg, ctx);
     const layer = (name: string) => h('g', { 'data-layer': name });
     this.world = toDom(

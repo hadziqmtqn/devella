@@ -258,13 +258,13 @@ describe('moving, resizing and turning', () => {
 
   test('lines, ink and tape get no knob', () => {
     const { click, frame, overlay } = mount([line('l', 0, 0, 100, 0)]);
-    click(50, 0);
+    click(30, 0);
     frame();
     expect(
       overlay()
         .find('data-handle')
         .map((h) => h.getAttribute('data-handle')),
-    ).toEqual(['start', 'end']);
+    ).toEqual(['start', 'end', 'bend']);
   });
 
   test('a line dragged on its own lets go of blocks that stay', () => {

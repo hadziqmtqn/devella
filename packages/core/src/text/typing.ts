@@ -2,9 +2,11 @@
 // with the select tool, and a block just placed. Typing in another block ends first (and selects
 // that block); then this block is selected and the textarea opens over the right part of it: a
 // table's cell, a to-do list's line (the list picks it, see `Todos.edit`) or a shape's label,
-// which the first keystroke makes.
+// or a line's, which the first keystroke makes.
 
 import type { PointerInfo } from '../input/controller';
+import type { LineDefaults } from '../lines/commands';
+import { lineLabelOnFirstKey } from '../lines/editing';
 import type { Element } from '../model';
 import { elementsById, originOf } from '../selection/hit';
 import type { Selection } from '../selection/selection';
@@ -24,8 +26,8 @@ import { editTargetOf } from './targets';
 /** The editor's commands that start typing. */
 export interface TypingCommands {
   /**
-   * Starts typing into text box, sticky note, shape or to-do list `id` (a rectangle, ellipse or
-   * diamond gets its label) and selects it. Esc or a click outside ends it. In a to-do list,
+   * Starts typing into text box, sticky note, shape or to-do list `id` (a rectangle, ellipse,
+   * diamond, line or arrow gets its label; a line's sits half-way along it) and selects it. Esc or a click outside ends it. In a to-do list,
    * `field` is the line: `'title'` or an item's index (default: the last item, or the title when
    * there is none). Returns false when `id` is not an unlocked block with text, or the list has
    * no such line.
@@ -49,6 +51,8 @@ export interface TypingHost {
   text(): TextDefaults;
   /** What a new shape label looks like. */
   shape(): ShapeDefaults;
+  /** What a new line or arrow label looks like. */
+  line(): LineDefaults;
 }
 
 export class Typing {
@@ -81,7 +85,8 @@ export class Typing {
     // Another block's edit ends first (and selects that block), then this one is selected.
     if (editing.editing !== id) editing.commit();
     selection.set([id], store.document);
-    const prepare = labelOnFirstKey(el, this.#host.shape());
+    const prepare =
+      labelOnFirstKey(el, this.#host.shape()) ?? lineLabelOnFirstKey(el, this.#host.line());
     const part = target ?? (cell && el.type === 'table' ? tableCellTarget(cell) : undefined);
     return editing.start(id, { key, prepare, target: part });
   }

@@ -1,6 +1,7 @@
 {
   "canvas.label": "Notes canvas",
   "document.untitled": "Untitled",
+  "line.label": "Line label",
   "page.name": "Page {number}",
   "selection.angle": "{angle}°",
   "selection.length": "{length} px",
