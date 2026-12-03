@@ -1,4 +1,4 @@
-export { fillStyleOf, hatchColor, labelInk, meshBase, tone } from './color';
+export { fillStyleOf, labelInk } from './color';
 export {
   addShape,
   DEFAULT_SHAPE,

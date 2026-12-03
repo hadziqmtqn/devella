@@ -10,6 +10,7 @@
 // as geometry, a screen of dots at the densest spacing costs Chromium and Firefox more than the
 // pattern costs software WebKit. `renderDesk` (the pattern) is also what export uses.
 
+import { toneOfColor } from '../color';
 import type { CanvasTemplate, Document } from '../model';
 import type { Frozen } from '../store';
 import type { RenderContext } from './scene';
@@ -57,19 +58,6 @@ export const DESK_STYLE: string =
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +
   `.devella-canvas[data-theme=dark]{${vars(DESK_THEME.dark)}}`;
 
-/** Relative luminance of a `#rgb` or `#rrggbb` colour, or null for anything else. */
-export function luminance(color: string): number | null {
-  let hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
-  if (!hex) return null;
-  if (hex.length === 3) hex = [...hex].map((c) => c + c).join('');
-  const n = Number.parseInt(hex, 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
 interface Ink {
   fill: SvgAttrs;
   minor: SvgAttrs;
@@ -88,7 +76,7 @@ function inkFor(color: string | null): Ink {
       dot: v('dot'),
     };
   }
-  const dark = (luminance(color) ?? 1) < 0.2;
+  const dark = toneOfColor(color) === 'dark';
   const line = (alpha: number) =>
     dark ? `rgba(255, 255, 255, ${alpha})` : `rgba(43, 40, 64, ${alpha})`;
   return {

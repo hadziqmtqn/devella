@@ -1,3 +1,4 @@
+import { AS_CHOSEN, type Palette } from '../color';
 import { visibleWorld } from '../input/viewport';
 import type { Document, Element, Sheet } from '../model';
 import { type Box, elementBoxes } from '../model/geometry';
@@ -5,8 +6,9 @@ import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { textLayoutGeneration } from '../text/layout';
 import { Desk } from './desk';
+import { LooseLayer } from './loose';
+import { markEditing } from './marks';
 import {
-  canvasInk,
   type RenderContext,
   renderElement,
   renderSheet,
@@ -23,15 +25,17 @@ interface Drawn<T> {
   data: T;
 }
 
-// Everything an element's drawing depends on: itself, its sheet, blocks its ends attach to, and
-// for blocks whose box is measured (text, notes, to-do lists, tables), the fonts they were
-// measured with.
+// Everything an element's drawing depends on: itself, its sheet, its palette (for loose elements
+// it follows the canvas's tone, so a dark canvas redraws them but not what is on sheets), blocks
+// its ends attach to, and for blocks whose box is measured (text, notes, to-do lists, tables), the
+// fonts they were measured with.
 function inputsOf(
   el: Frozen<Element>,
-  sheets: Map<string, Frozen<Sheet>>,
+  sheet: Frozen<Sheet> | undefined,
+  palette: Palette,
   elements: Map<string, Frozen<Element>>,
 ): unknown[] {
-  const inputs: unknown[] = [el, el.parentId === null ? null : sheets.get(el.parentId)];
+  const inputs: unknown[] = [el, sheet, palette];
   if (elementBoxes[el.type]) inputs.push(textLayoutGeneration());
   if (el.type === 'shape') {
     if (el.label) inputs.push(textLayoutGeneration());
@@ -39,41 +43,6 @@ function inputsOf(
     if (el.endBinding) inputs.push(elements.get(el.endBinding.elementId));
   }
   return inputs;
-}
-
-// Marks an element's node as being typed in (`part`: '' for all its text, or one part's id), or
-// clears the mark (null). A part is hidden with `visibility`; the stylesheet hides whole text.
-function markEditing(node: SVGElement, part: string | null): void {
-  for (const hidden of partsOf(node, (el) => el.getAttribute('data-editing-part') !== null)) {
-    hidden.removeAttribute('data-editing-part');
-    hidden.removeAttribute('visibility');
-  }
-  if (part === null) {
-    node.removeAttribute('data-editing');
-    return;
-  }
-  node.setAttribute('data-editing', part);
-  if (part === '') return;
-  for (const target of partsOf(node, (el) => el.getAttribute('data-part') === part)) {
-    target.setAttribute('data-editing-part', '');
-    target.setAttribute('visibility', 'hidden');
-  }
-}
-
-// The descendants of `node` that `test` picks (no selector engine, so it runs on any DOM).
-function partsOf(
-  node: globalThis.Element,
-  test: (el: globalThis.Element) => boolean,
-): globalThis.Element[] {
-  const found: globalThis.Element[] = [];
-  const walk = (el: globalThis.Element) => {
-    for (const child of Array.from(el.children ?? [])) {
-      if (test(child)) found.push(child);
-      walk(child);
-    }
-  };
-  walk(node);
-  return found;
 }
 
 const same = (a: readonly unknown[], b: readonly unknown[]) =>
@@ -166,7 +135,8 @@ export class SceneView {
   #origins: ReadonlyMap<string, SheetOrigin> = new Map();
   #editing: string | null = null;
   #editingPart: string | null = null;
-  #looseInk: string | undefined;
+  // The loose layer's ink and palette, following the canvas colour or the theme.
+  readonly #loose: LooseLayer;
 
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
     this.#doc = svg.ownerDocument;
@@ -189,6 +159,8 @@ export class SceneView {
     this.#sheetLayer = sheets as SVGElement;
     this.#looseLayer = loose as SVGElement;
     this.overlay = overlay as SVGGElement;
+    // A theme switch can turn a canvas without a colour dark: its loose elements are redrawn.
+    this.#loose = new LooseLayer(svg, this.#looseLayer, () => this.#draw(Infinity));
   }
 
   setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {
@@ -259,6 +231,7 @@ export class SceneView {
   }
 
   destroy(): void {
+    this.#loose.destroy();
     this.#desk.destroy();
     this.world.remove();
     this.#sheets.clear();
@@ -314,12 +287,7 @@ export class SceneView {
     this.#origins = sheetOrigins(doc);
     this.index.sync(doc.elements, this.#origins);
     this.#desk.setCanvas(doc.canvas);
-    const ink = canvasInk(doc.canvas);
-    if (ink !== this.#looseInk) {
-      this.#looseInk = ink;
-      if (ink === undefined) this.#looseLayer.removeAttribute('style');
-      else this.#looseLayer.setAttribute('style', ink);
-    }
+    this.#loose.setCanvas(doc.canvas);
   }
 
   // Puts what is in the area into the DOM, in drawing order, and takes the rest out. A sheet
@@ -395,10 +363,13 @@ export class SceneView {
     sheets: Map<string, Frozen<Sheet>>,
     elements: Map<string, Frozen<Element>>,
   ): SVGElement {
-    const inputs = inputsOf(el, sheets, elements);
+    const sheet = el.parentId === null ? undefined : sheets.get(el.parentId);
+    // On paper every colour shows as chosen; an element whose sheet is gone is drawn loose.
+    const palette = sheet ? AS_CHOSEN : this.#loose.palette;
+    const inputs = inputsOf(el, sheet, palette, elements);
     const drawn = this.#elements.get(el.id);
     if (drawn && same(drawn.inputs, inputs)) return drawn.node;
-    const node = toDom(renderElement(el, this.#ctx), this.#doc);
+    const node = toDom(renderElement(el, this.#ctx, palette), this.#doc);
     if (el.id === this.#editing) markEditing(node, this.#editingPart);
     drawn?.node.replaceWith(node);
     this.#elements.set(el.id, { inputs, node, data: null });

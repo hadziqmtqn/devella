@@ -4,10 +4,12 @@
 // corner, at a legible size. So no editor option, style or API turns it off: the editor mounts it
 // unconditionally, and its own styles live in a closed shadow root where host CSS cannot reach.
 
+import { type Tone, toneOfColor } from './color';
 import { createTranslator, type Translate } from './i18n';
 import type { Document } from './model';
 import type { Box } from './model/geometry';
 import { h, num, type SvgNode } from './render/svg';
+import { backgroundTone, watchTheme } from './render/theme';
 import type { Frozen } from './store';
 
 /** The product name. A name, not UI text: it is not translated and no option replaces it. */
@@ -15,9 +17,7 @@ export const WATERMARK_NAME = 'Devella';
 /** Where the watermark links to. */
 export const WATERMARK_HREF = 'https://github.com/hadziqmtqn/devella';
 
-/** Brightness of what the watermark sits on; the ink is the opposite. */
-export type Tone = 'light' | 'dark';
-
+// Keyed by the tone of what the watermark sits on; the ink is the opposite.
 const INK: Record<Tone, string> = { light: '#2b2840', dark: '#ecebf6' };
 /** Distance from the right and bottom edges, in px. */
 const MARGIN = 16;
@@ -30,47 +30,6 @@ const LABEL_SIZE = 11;
 // a host's replacement fails to, a locally installed handwriting font stands in.
 const HAND_FONT = `Caveat, 'Patrick Hand', 'Segoe Print', 'Bradley Hand', 'Chalkboard SE', cursive`;
 const UI_FONT = `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif`;
-// Canvas colours darker than this get light ink (same threshold as the prototype).
-const DARK_BELOW = 0.2;
-
-/** A CSS colour (hex, or `rgb()` / `rgba()` as browsers compute it) as RGBA 0–255, alpha 0–1. */
-function parseColor(color: string): [number, number, number, number] | null {
-  const value = color.trim().toLowerCase();
-  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(value)?.[1];
-  if (hex) {
-    const full = hex.length <= 4 ? [...hex].map((c) => c + c).join('') : hex;
-    const [r, g, b, a = 255] = (full.match(/../g) ?? []).map((pair) => Number.parseInt(pair, 16));
-    return [r ?? 0, g ?? 0, b ?? 0, a / 255];
-  }
-  const rgb = /^rgba?\(([^)]*)\)$/.exec(value)?.[1];
-  if (!rgb) return null;
-  const parts = rgb.split(/[\s,/]+/).filter(Boolean);
-  const channel = (part: string | undefined, max: number) => {
-    if (part === undefined) return max;
-    const n = Number.parseFloat(part);
-    return part.endsWith('%') ? (n / 100) * max : n;
-  };
-  const [r, g, b] = parts.slice(0, 3).map((part) => channel(part, 255));
-  if (r === undefined || g === undefined || b === undefined || parts.length < 3) return null;
-  if ([r, g, b].some(Number.isNaN)) return null;
-  return [r, g, b, channel(parts[3], 1)];
-}
-
-function luminance([r, g, b]: [number, number, number, number]): number {
-  const linear = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-}
-
-/** The tone of an opaque colour, or `null` for transparent or unreadable colours. */
-export function toneOfColor(color: string): Tone | null {
-  const rgba = parseColor(color);
-  if (!rgba || rgba[3] === 0) return null;
-  return luminance(rgba) < DARK_BELOW ? 'dark' : 'light';
-}
-
 /**
  * The watermark as an SVG node, without a DOM, at the bottom-right of `frame` (in the export's
  * own coordinates). Export draws it last, on top of everything.
@@ -157,19 +116,6 @@ export interface MountedWatermark {
   destroy(): void;
 }
 
-// The colour behind the canvas: the first opaque background from `node` up, crossing shadow roots.
-function backgroundTone(node: Node | null, win: Window): Tone {
-  let at: Node | null = node;
-  while (at) {
-    if (at.nodeType === 1) {
-      const tone = toneOfColor(win.getComputedStyle(at as globalThis.Element).backgroundColor);
-      if (tone) return tone;
-    }
-    at = at.parentNode ?? (at as ShadowRoot).host ?? null;
-  }
-  return 'light';
-}
-
 /**
  * Puts the watermark over `canvas`, in `container`. Called by `createEditor`, so every adapter
  * gets it. Its tone follows the document's canvas colour; with no colour set (the canvas follows
@@ -221,8 +167,7 @@ export function mountWatermark(
   };
 
   // A theme switch can change the background behind a canvas that follows the theme.
-  const scheme = win?.matchMedia?.('(prefers-color-scheme: dark)');
-  scheme?.addEventListener('change', refresh);
+  const unwatch = watchTheme(canvas, refresh);
 
   // Put it back if something takes it out while the editor is still mounted.
   const Observer = win?.MutationObserver;
@@ -243,7 +188,7 @@ export function mountWatermark(
     },
     destroy() {
       observer?.disconnect();
-      scheme?.removeEventListener('change', refresh);
+      unwatch();
       host.remove();
     },
   };

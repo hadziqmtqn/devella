@@ -3,17 +3,16 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 import {
+  AS_CHOSEN,
   createDocumentStore,
   type Document,
   type Element,
-  hatchColor,
   hitsShape,
   INK,
   isBoxShape,
   labelArea,
   labelInk,
   labelLayout,
-  meshBase,
   outlinePoint,
   renderScene,
   renderShape,
@@ -194,9 +193,9 @@ describe('fill styles', () => {
   test('hachure draws lines in a deeper shade over a soft base, about 7 px apart', () => {
     const el = shape({ fillStyle: 'hachure', width: 140, height: 140 });
     const { fill, hatch } = fills(el);
-    expect(fill).toEqual(['hachure', meshBase('#fde4ec')]);
+    expect(fill).toEqual(['hachure', AS_CHOSEN.patternBase('#fde4ec')]);
     const [d, attrs] = hatch as [string, string];
-    expect(attrs).toContain(`stroke="${hatchColor('#fde4ec')}"`);
+    expect(attrs).toContain(`stroke="${AS_CHOSEN.patternLine('#fde4ec')}"`);
     expect(attrs).toContain('fill="none"');
     // Lines across the diagonal of a 134 px (inset) square, 7 px apart: about 190 / 7.
     const lines = d.split('M').length - 1;
@@ -219,7 +218,7 @@ describe('fill styles', () => {
       shape({ shape: 'diamond', fillStyle: 'dots', width: 120, height: 120 }),
     );
     const [d, attrs] = hatch as [string, string];
-    expect(attrs).toContain(`fill="${hatchColor('#fde4ec')}"`);
+    expect(attrs).toContain(`fill="${AS_CHOSEN.patternLine('#fde4ec')}"`);
     expect(attrs).not.toContain('stroke=');
     const centres = [...d.matchAll(/M([\d.-]+) ([\d.-]+)a1\.5/g)].map(([, x, y]) => ({
       x: Number(x) + 1.5,
@@ -231,9 +230,9 @@ describe('fill styles', () => {
   });
 
   test('the derived colours keep the hue', () => {
-    expect(meshBase('#fde4ec')).toMatch(/^#f[c-f][e-f][0-9a-f]{3}$/);
-    expect(hatchColor('#fde4ec')).not.toBe('#fde4ec');
-    expect(hatchColor('not a colour')).toBe('not a colour');
+    expect(AS_CHOSEN.patternBase('#fde4ec')).toMatch(/^#f[c-f][e-f][0-9a-f]{3}$/);
+    expect(AS_CHOSEN.patternLine('#fde4ec')).not.toBe('#fde4ec');
+    expect(AS_CHOSEN.patternLine('not a colour')).toBe('not a colour');
   });
 });
 
@@ -277,7 +276,7 @@ describe('labels', () => {
   test('automatic ink reads against the fill or the base under its pattern, else follows the surface', () => {
     expect(labelInk(shape({ fill: '#fde4ec' }))).toBe(INK.dark);
     expect(labelInk(shape({ fill: '#1d1b2a' }))).toBe(INK.light);
-    // A pattern sits on a light base, even for a dark fill and on a dark canvas.
+    // On paper a pattern sits on a light base, even for a dark fill.
     for (const fillStyle of ['hachure', 'cross', 'dots'] as const) {
       expect(labelInk(shape({ fill: '#1d1b2a', fillStyle }))).toBe(INK.dark);
     }

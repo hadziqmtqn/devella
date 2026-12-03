@@ -1,3 +1,4 @@
+export * from './color';
 export {
   createEditor,
   type Editor,
@@ -55,10 +56,4 @@ export type { TableCommands } from './table/api';
 export * from './text';
 export * from './todo';
 export type { UiOptions } from './ui';
-export {
-  renderWatermark,
-  type Tone,
-  toneOfColor,
-  WATERMARK_HREF,
-  WATERMARK_NAME,
-} from './watermark';
+export { renderWatermark, WATERMARK_HREF, WATERMARK_NAME } from './watermark';

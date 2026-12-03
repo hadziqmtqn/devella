@@ -1,3 +1,4 @@
+import { AS_CHOSEN, canvasTone, type Palette, paletteFor, type Tone } from '../color';
 import type { Translate } from '../i18n';
 import type { Document, Element, ElementType, Sheet } from '../model';
 import { centerOf, isLine, localBox, rotationOf } from '../model/geometry';
@@ -19,12 +20,20 @@ export interface RenderContext {
   interactive?: boolean;
 }
 
-type Renderer<T extends Element> = (element: Frozen<T>, ctx: RenderContext) => SvgNode | null;
+/**
+ * Draws one element. `palette` is the colours of what it sits on: as chosen on paper and on a
+ * light canvas, derived tones loose on a dark canvas. Every colour drawn goes through it.
+ */
+type Renderer<T extends Element> = (
+  element: Frozen<T>,
+  ctx: RenderContext,
+  palette: Palette,
+) => SvgNode | null;
 
 /**
  * Renderers per element type. A type without one, or a renderer that returns null (a shape kind
  * not built yet), is drawn as a dashed placeholder box until its block is built (M2 issues add
- * entries here).
+ * entries here; lines and arrows, #15, take their colours from the palette like the rest).
  */
 export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, { type: K }>> } = {
   text: renderText,
@@ -42,12 +51,24 @@ export function canvasInk(canvas: Frozen<Document['canvas']>): string | undefine
   return canvas.color === null ? undefined : inkStyle(inkOn(canvas.color));
 }
 
+/**
+ * The palette for elements outside a sheet: derived tones when the canvas is dark, from its own
+ * colour or, when it has none, from `theme` (the tone the editor's theme gives the desk).
+ */
+export function loosePalette(canvas: Frozen<Document['canvas']>, theme: Tone): Palette {
+  return paletteFor(canvasTone(canvas.color, theme));
+}
+
 const PLACEHOLDER = '#8e8aa8';
 
-/** One element, wrapped in a group that carries its id. */
-export function renderElement(element: Frozen<Element>, ctx: RenderContext): SvgNode {
+/** One element in `palette`'s colours, wrapped in a group that carries its id. */
+export function renderElement(
+  element: Frozen<Element>,
+  ctx: RenderContext,
+  palette: Palette = AS_CHOSEN,
+): SvgNode {
   const render = elementRenderers[element.type] as Renderer<Element> | undefined;
-  const drawn = render?.(element, ctx) ?? placeholder(element);
+  const drawn = render?.(element, ctx, palette) ?? placeholder(element);
   return h('g', { 'data-id': element.id }, [drawn]);
 }
 
@@ -95,9 +116,18 @@ export function sceneOrder(doc: Frozen<Document>): SceneOrder {
   };
 }
 
-/** The whole document as one SVG group in world coordinates, without a DOM. */
-export function renderScene(doc: Frozen<Document>, ctx: RenderContext): SvgNode {
+/**
+ * The whole document as one SVG group in world coordinates, without a DOM. `theme` stands in for
+ * the editor's theme when the canvas has no colour of its own (default light): with the editor's
+ * theme, elements outside a sheet get the same colours as on screen.
+ */
+export function renderScene(
+  doc: Frozen<Document>,
+  ctx: RenderContext,
+  theme: Tone = 'light',
+): SvgNode {
   const order = sceneOrder(doc);
+  const palette = loosePalette(doc.canvas, theme);
   const origins = sheetOrigins(doc);
   const sheets = order.sheets.map(({ sheet, elements }) => {
     const group = renderSheet(sheet, ctx, origins.get(sheet.id));
@@ -109,9 +139,13 @@ export function renderScene(doc: Frozen<Document>, ctx: RenderContext): SvgNode 
     h('g', { 'data-layer': 'sheets' }, sheets),
     h(
       'g',
-      // Exported without the editor's stylesheet: the light theme's (dark) ink.
-      { 'data-layer': 'loose', style: canvasInk(doc.canvas) ?? inkStyle(INK.dark) },
-      order.loose.map((el) => renderElement(el, ctx)),
+      // Exported without the editor's stylesheet: the theme's ink is set here.
+      {
+        'data-layer': 'loose',
+        'data-tone': palette.dark ? 'dark' : 'light',
+        style: inkStyle(palette.dark ? INK.light : INK.dark),
+      },
+      order.loose.map((el) => renderElement(el, ctx, palette)),
     ),
   ]);
 }

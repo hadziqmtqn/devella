@@ -1,10 +1,12 @@
 // A table as SVG, as the prototype's `tableSvg`: the header row's fill, the grid, the outline and
 // each cell's text, wrapped by core. Neat tables have a rounded outline and straight lines;
-// hand-drawn ones (`strokeStyle: 'hand'`) wobble, seeded by `seed`. Runs without a DOM.
+// hand-drawn ones (`strokeStyle: 'hand'`) wobble, seeded by `seed`. Colours go through the
+// palette of what the table sits on (derived tones on a dark canvas). Runs without a DOM.
 
+import { AS_CHOSEN, luminance, type Palette } from '../color';
 import type { TableElement, TextStyle } from '../model';
 import { centerOf, rotationOf } from '../model/geometry';
-import { luminance } from '../render/desk';
+import type { RenderContext } from '../render/scene';
 import { h, num, type SvgNode } from '../render/svg';
 import { INK } from '../render/text';
 import type { Frozen } from '../store';
@@ -39,13 +41,14 @@ function hasHeaderFill(el: Table): boolean {
 }
 
 /**
- * The colour cell text in `row` is drawn in, or null for the automatic ink (`--devella-ink`).
- * Automatic text on a filled header is dark or light by the fill, so it reads on any paper.
+ * The colour cell text in `row` is drawn in as `palette` shows it, or null for the automatic ink
+ * (`--devella-ink`). Automatic text on a filled header is dark or light by the fill as drawn, so
+ * it reads on any paper and on a dark canvas.
  */
-export function cellInk(el: Table, row: number): string | null {
-  if (el.style.color !== 'auto') return el.style.color;
+export function cellInk(el: Table, row: number, palette: Palette = AS_CHOSEN): string | null {
+  if (el.style.color !== 'auto') return palette.ink(el.style.color);
   if (row !== 0 || !hasHeaderFill(el)) return null;
-  const l = luminance(el.headerFill);
+  const l = luminance(palette.fill(el.headerFill));
   if (l === null) return null;
   return l < 0.35 ? INK.light : INK.dark;
 }
@@ -94,7 +97,7 @@ export function tablePaths(
 }
 
 // One cell's lines, inside its padding.
-function cellText(el: Table, layout: TableLayout, at: CellRef): SvgNode | null {
+function cellText(el: Table, layout: TableLayout, at: CellRef, palette: Palette): SvgNode | null {
   const lines = layout.cells[at.row]?.[at.col];
   if (!lines || lines.lines.every((line) => line.text === '')) return null;
   const style: Frozen<TextStyle> = el.style;
@@ -104,7 +107,7 @@ function cellText(el: Table, layout: TableLayout, at: CellRef): SvgNode | null {
   const x =
     style.align === 'center' ? left + width / 2 : style.align === 'right' ? left + width : left;
   const anchor = style.align === 'center' ? 'middle' : style.align === 'right' ? 'end' : undefined;
-  const ink = cellInk(el, at.row);
+  const ink = cellInk(el, at.row, palette);
   return h(
     'text',
     {
@@ -122,16 +125,21 @@ function cellText(el: Table, layout: TableLayout, at: CellRef): SvgNode | null {
   );
 }
 
-/** A table: header fill, grid, outline and cell text, turned around its centre. */
-export function renderTable(el: Table): SvgNode {
+/** A table: header fill, grid, outline and cell text in `palette`, turned around its centre. */
+export function renderTable(
+  el: Table,
+  _ctx?: RenderContext,
+  palette: Palette = AS_CHOSEN,
+): SvgNode {
   const layout = tableLayout(el);
   const paths = tablePaths(el, layout);
   const auto = el.stroke === 'auto';
-  const stroke = auto ? undefined : el.stroke;
+  const stroke = auto ? undefined : palette.ink(el.stroke);
   const strokeStyle = auto ? `stroke:${AUTO_INK}` : undefined;
   const nodes: SvgNode[] = [];
   if (hasHeaderFill(el) && el.cells.length > 0) {
-    nodes.push(h('path', { 'data-header': '', d: paths.head, fill: el.headerFill }));
+    const fill = palette.fill(el.headerFill);
+    nodes.push(h('path', { 'data-header': '', d: paths.head, fill }));
   }
   if (paths.inner) {
     nodes.push(
@@ -162,7 +170,7 @@ export function renderTable(el: Table): SvgNode {
   el.cells.forEach((row, r) => {
     row.forEach((_, c) => {
       if (c >= el.colWidths.length) return;
-      const text = cellText(el, layout, { row: r, col: c });
+      const text = cellText(el, layout, { row: r, col: c }, palette);
       if (text) nodes.push(text);
     });
   });

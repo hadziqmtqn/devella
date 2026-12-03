@@ -42,7 +42,7 @@ export function tableCellTarget(at: CellRef): EditTarget {
         wrap: true,
       };
     },
-    ink: (el) => cellInk(el as Table, cell.row),
+    ink: (el, palette) => cellInk(el as Table, cell.row, palette),
     // An empty table is kept: its grid is still there to fill.
     end: () => null,
     next(el, back) {

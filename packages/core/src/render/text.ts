@@ -1,13 +1,14 @@
 // Text boxes and sticky notes as SVG: lines broken by core (text/layout.ts), each a <tspan>, so
 // the editor and an SVG export look the same. Plain text for now; formatting comes in M3.
 
+import { AS_CHOSEN, type Palette, toneOfColor } from '../color';
 import type { NoteElement, TextElement, TextStyle } from '../model';
 import { type Box, centerOf, rotationOf } from '../model/geometry';
 import type { Frozen } from '../store';
 import { blockLayout, noteBox, textBox } from '../text/blocks';
 import type { TextLayout } from '../text/layout';
 import { fontFamily } from '../text/measure';
-import { luminance } from './desk';
+import type { RenderContext } from './scene';
 import { h, num, type SvgNode } from './svg';
 
 /** Ink for `color: 'auto'`: dark on paper and light canvases, light on dark ones. */
@@ -16,9 +17,24 @@ export const INK: Readonly<{ dark: string; light: string }> = Object.freeze({
   light: '#ecebf3',
 });
 
-/** The automatic ink on a surface of `color` (paper or canvas): light when it is dark. */
+/** The automatic ink on a surface of `color` (paper, canvas or card): light when it is dark. */
 export function inkOn(color: string | null | undefined): string {
-  return (luminance(color ?? '') ?? 1) < 0.2 ? INK.light : INK.dark;
+  return toneOfColor(color ?? '') === 'dark' ? INK.light : INK.dark;
+}
+
+/** `style` with its colour as `palette` shows it (`auto` stays, for `--devella-ink`). */
+export function shownStyle(style: Frozen<TextStyle>, palette: Palette): Frozen<TextStyle> {
+  if (style.color === 'auto') return style;
+  const color = palette.ink(style.color);
+  return color === style.color ? style : { ...style, color };
+}
+
+/**
+ * A sticky note's text colour: its own (as `palette` shows it), or for `auto`, the ink that reads
+ * on its card as drawn: dark on a pastel card, light on its dark tone on a dark canvas.
+ */
+export function noteInk(el: Frozen<NoteElement>, palette: Palette = AS_CHOSEN): string {
+  return el.style.color === 'auto' ? inkOn(palette.fill(el.color)) : palette.ink(el.style.color);
 }
 
 /**
@@ -72,19 +88,32 @@ function turned(el: Frozen<TextElement> | Frozen<NoteElement>, box: Box, nodes: 
   return h('g', { transform }, nodes);
 }
 
-/** A text box: its lines, wrapped at its width unless it follows its text. */
-export function renderText(el: Frozen<TextElement>): SvgNode {
+/**
+ * A text box: its lines, wrapped at its width unless it follows its text. `palette`: the colours
+ * of what it sits on (default as chosen); the scene passes it, as to every renderer.
+ */
+export function renderText(
+  el: Frozen<TextElement>,
+  _ctx?: RenderContext,
+  palette: Palette = AS_CHOSEN,
+): SvgNode {
   const box = textBox(el);
-  return turned(el, box, [textNode(blockLayout(el), el.style, box)]);
+  return turned(el, box, [textNode(blockLayout(el), shownStyle(el.style, palette), box)]);
 }
 
-/** A sticky note: a pastel card, tape or a pin at the top, and its text inside the padding. */
-export function renderNote(el: Frozen<NoteElement>): SvgNode {
+/**
+ * A sticky note: a pastel card (a dark tone of it loose on a dark canvas), tape or a pin at the
+ * top, and its text inside the padding.
+ */
+export function renderNote(
+  el: Frozen<NoteElement>,
+  _ctx?: RenderContext,
+  palette: Palette = AS_CHOSEN,
+): SvgNode {
   const box = noteBox(el);
   const cx = box.x + box.width / 2;
   const pad = el.padding;
-  // Notes are light, so automatic ink is always dark on them.
-  const style = el.style.color === 'auto' ? { ...el.style, color: INK.dark } : el.style;
+  const style = { ...el.style, color: noteInk(el, palette) };
   const inner = { x: box.x + pad, y: box.y + pad, width: Math.max(10, box.width - 2 * pad) };
   return turned(el, box, [
     h('rect', {
@@ -94,7 +123,7 @@ export function renderNote(el: Frozen<NoteElement>): SvgNode {
       width: box.width,
       height: box.height,
       rx: 6,
-      fill: el.color,
+      fill: palette.fill(el.color),
       stroke: 'rgba(43, 40, 64, 0.1)',
       'stroke-width': 1,
     }),
