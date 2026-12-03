@@ -59,3 +59,5 @@ Tasks live in [GitHub Issues](https://github.com/hadziqmtqn/devella/issues), gro
 ## License
 
 [GNU AGPLv3](LICENSE) with an attribution term under section 7(b): the Devella watermark and its link stay visible in every copy and modified version. See [NOTICE](NOTICE).
+
+The bundled handwriting fonts (Patrick Hand, Caveat, Gochi Hand, Kalam and Pacifico) are under the SIL Open Font License 1.1, each with its licence in [`packages/core/fonts`](packages/core/fonts).

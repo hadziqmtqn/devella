@@ -1,3 +1,4 @@
+import { type FontSource, registerFonts } from './fonts';
 import { createTranslator, type TranslatorOptions } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
@@ -28,6 +29,11 @@ export interface EditorOptions {
   toolbar?: boolean;
   /** Hides parts of the built-in UI, for example `{ zoom: false }`. */
   ui?: UiOptions;
+  /**
+   * Fonts to add, or to use instead of a bundled font with the same name (Patrick Hand, Caveat,
+   * Gochi Hand, Kalam, Pacifico), for example `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
+   */
+  fonts?: readonly FontSource[];
 }
 
 export interface EditorChangeEvent {
@@ -99,6 +105,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
 
   const doc = container.ownerDocument;
   const win = doc.defaultView;
+  // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
+  registerFonts(doc, options.fonts);
   const svg = doc.createElementNS(SVG_NS, 'svg') as SVGSVGElement;
   svg.setAttribute('class', 'devella-canvas');
   svg.setAttribute('role', 'application');

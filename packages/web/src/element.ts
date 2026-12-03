@@ -3,7 +3,10 @@ import {
   type Document,
   type Editor,
   type EditorChangeEvent,
+  type FontSource,
   type Frozen,
+  registerFonts,
+  resolveFonts,
 } from '@devella/core';
 import { Autosave, type AutosaveStep } from './autosave/autosave';
 import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
@@ -42,6 +45,7 @@ export class DevellaCanvas extends Base {
   #autosave: Autosave | null = null;
   // A stored document may still be shown: nothing has set, loaded or changed the document yet.
   #mayRestore = true;
+  #fonts: readonly FontSource[] | undefined;
 
   /** The current document (frozen), or the one waiting to be shown. */
   get document(): Frozen<Document> | undefined {
@@ -62,6 +66,22 @@ export class DevellaCanvas extends Base {
    */
   get editor(): Editor | null {
     return this.#editor;
+  }
+
+  /**
+   * Fonts to add, or to use instead of a bundled font with the same name: the `fonts` option of
+   * `createEditor`. Best set before the element is on the page. Set later, the fonts are added to
+   * the page at once; a bundled font it replaces stays on the page too.
+   */
+  get fonts(): readonly FontSource[] | undefined {
+    return this.#fonts;
+  }
+
+  set fonts(value: readonly FontSource[] | undefined) {
+    if (this.#editor) registerFonts(this.ownerDocument, value);
+    // Checks the entries now, rather than when the element connects.
+    else resolveFonts(value);
+    this.#fonts = value;
   }
 
   load(document: unknown): void {
@@ -103,7 +123,7 @@ export class DevellaCanvas extends Base {
       shadow.append(style, this.#root);
     }
     if (this.#editor) return;
-    this.#editor = createEditor(this.#root, { document: this.#document });
+    this.#editor = createEditor(this.#root, { document: this.#document, fonts: this.#fonts });
     this.#document = undefined;
     this.#editor.on('change', (detail: EditorChangeEvent) => {
       this.#mayRestore = false;
