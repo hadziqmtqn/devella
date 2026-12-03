@@ -2,6 +2,7 @@
 // (text/layout.ts), wrapped to the label area, at the top or in the middle. Labels are plain
 // text (spec: "Label shape … tetap teks biasa"), not Markdown.
 
+import { AS_CHOSEN, type Palette } from '../color';
 import type { ShapeElement, TextStyle } from '../model';
 import type { Box } from '../model/geometry';
 import type { Frozen } from '../store';
@@ -22,13 +23,20 @@ export interface LabelLayout {
   layout: TextLayout;
   /** Where the lines go: the label area's left and width, and the top of the first line. */
   box: Box;
-  /** The style the label is drawn in: `auto` ink resolved against a solid fill. */
+  /** The style the label is drawn in on paper: `auto` ink resolved against a solid fill. */
   style: TextStyle;
 }
 
-/** The label's colour as drawn: `auto` becomes `labelInk` (still `auto` without a solid fill). */
-export function labelStyle(el: BoxShape, style: Frozen<TextStyle>): TextStyle {
-  const color = style.color === 'auto' ? labelInk(el) : style.color;
+/**
+ * The label's colour as `palette` draws it: `auto` becomes `labelInk` (still `auto` without a
+ * fill), a chosen colour goes through `palette.ink`.
+ */
+export function labelStyle(
+  el: BoxShape,
+  style: Frozen<TextStyle>,
+  palette: Palette = AS_CHOSEN,
+): TextStyle {
+  const color = style.color === 'auto' ? labelInk(el, palette) : palette.ink(style.color);
   return { ...(style as TextStyle), color };
 }
 

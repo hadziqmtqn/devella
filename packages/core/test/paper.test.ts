@@ -8,7 +8,7 @@ import {
   type Sheet,
   toSvgString,
 } from '../src';
-import { luminance } from '../src/render/desk';
+import { luminance } from '../src/color';
 import { SceneView } from '../src/render/view';
 import { FakeDocument, type FakeElement } from './fake-dom';
 import { example, rect } from './fixtures';

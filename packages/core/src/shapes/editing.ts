@@ -26,9 +26,9 @@ export const shapeLabelTarget: EditTarget = {
     const { box } = labelLayout(shape, value, style);
     return { x: box.x, y: box.y, width: box.width, style, wrap: true };
   },
-  ink(el) {
+  ink(el, palette) {
     const shape = el as BoxShape;
-    const { color } = labelStyle(shape, shape.label?.style ?? DEFAULT_LABEL_STYLE);
+    const { color } = labelStyle(shape, shape.label?.style ?? DEFAULT_LABEL_STYLE, palette);
     return color === 'auto' ? null : color;
   },
   end(el: Frozen<Element>) {

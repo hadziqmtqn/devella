@@ -82,7 +82,7 @@ export function todoLineTarget(field: TodoField, options: TodoLineOptions = {}):
       else if (el.items[field]) el.items[field] = { ...el.items[field], text: value };
     },
     frame,
-    ink: (el) => todoInk(el as Frozen<TodoElement>),
+    ink: (el, palette) => todoInk(el as Frozen<TodoElement>, palette),
     end(el) {
       if (!isTodo(el)) return null;
       if (added && field !== 'title' && !el.items[field]?.text.trim()) return 'discard';

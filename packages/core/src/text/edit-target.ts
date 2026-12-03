@@ -3,6 +3,7 @@
 // next cell, a to-do list's next line). Each kind implements it in its own module; targets.ts says
 // which kind uses which.
 
+import type { Palette } from '../color';
 import type { Translate } from '../i18n';
 import type { Element, TextStyle } from '../model';
 import type { Draft, Frozen } from '../store';
@@ -31,8 +32,11 @@ export interface EditTarget {
   /** Stores what is typed, `value`, in `el` (a draft copy). */
   write(el: Element, value: string, before: EditText): void;
   frame(el: Frozen<Element>, value: string): EditFrame;
-  /** The ink typed text shows in, or null for the automatic ink where the block is drawn. */
-  ink(el: Frozen<Element>): string | null;
+  /**
+   * The ink typed text shows in, as `palette` (the colours of what the block sits on) shows it,
+   * or null for the automatic ink where the block is drawn.
+   */
+  ink(el: Frozen<Element>, palette: Palette): string | null;
   /**
    * At the end of an edit: `remove` takes the block away (an empty text box), `discard` takes the
    * edit back when the block was readied for it (a to-do item added for it and left empty), a

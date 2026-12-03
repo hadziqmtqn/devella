@@ -1,4 +1,5 @@
 export type { Editor, EditorChangeEvent, EditorOptions } from './api';
+export * from './color';
 export { createEditor } from './editor';
 export {
   BUNDLED_FONTS,
@@ -46,10 +47,4 @@ export * from './text';
 export * from './todo';
 export type { ToolChangeEvent, ToolId } from './tools';
 export type { UiOptions } from './ui';
-export {
-  renderWatermark,
-  type Tone,
-  toneOfColor,
-  WATERMARK_HREF,
-  WATERMARK_NAME,
-} from './watermark';
+export { renderWatermark, WATERMARK_HREF, WATERMARK_NAME } from './watermark';

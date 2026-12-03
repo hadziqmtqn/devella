@@ -1,7 +1,9 @@
 // A to-do list as SVG, from `todoLayout`: a rounded card in its colour, the title, a progress bar
 // with "done/total", each item with a round or square checkbox (checked ones green and their text
-// faded), and in the editor a "+ Add task" row. Follows the prototype's `todoSvg`; no DOM.
+// faded), and in the editor a "+ Add task" row. Follows the prototype's `todoSvg`; no DOM. Card and
+// text colours go through the palette of what the list sits on (a dark tone on a dark canvas).
 
+import { AS_CHOSEN, type Palette } from '../color';
 import { createTranslator, type Translate } from '../i18n';
 import { centerOf, rotationOf } from '../model/geometry';
 import type { TodoElement } from '../model/types';
@@ -14,9 +16,12 @@ import { fontFamily } from '../text/measure';
 import { checkSeed, renderCheck } from './checks';
 import { CHECK_COLOR, type TodoLayout, todoLayout } from './layout';
 
-/** The colour of a to-do's text: its own, or for `auto`, dark on a light card, light on a dark one. */
-export function todoInk(el: Frozen<TodoElement>): string {
-  return el.style.color === 'auto' ? inkOn(el.color) : el.style.color;
+/**
+ * The colour of a to-do's text as `palette` shows it: its own, or for `auto`, dark on a light card
+ * and light on a dark one (the card as drawn: a dark tone of it on a dark canvas).
+ */
+export function todoInk(el: Frozen<TodoElement>, palette: Palette = AS_CHOSEN): string {
+  return el.style.color === 'auto' ? inkOn(palette.fill(el.color)) : palette.ink(el.style.color);
 }
 
 /**
@@ -33,11 +38,18 @@ function english(): Translate {
   return englishTranslator;
 }
 
-/** A to-do list card. `ctx.interactive` adds the "+ Add task" row, which only the editor draws. */
-export function renderTodo(el: Frozen<TodoElement>, ctx: RenderContext): SvgNode {
+/**
+ * A to-do list card in `palette`. `ctx.interactive` adds the "+ Add task" row, which only the
+ * editor draws.
+ */
+export function renderTodo(
+  el: Frozen<TodoElement>,
+  ctx: RenderContext,
+  palette: Palette = AS_CHOSEN,
+): SvgNode {
   const L = todoLayout(el);
   const t = ctx.t ?? english();
-  const ink = todoInk(el);
+  const ink = todoInk(el, palette);
   const family = fontFamily(el.style.font);
   const { x, y } = el;
   const left = x + L.pad;
@@ -63,7 +75,7 @@ export function renderTodo(el: Frozen<TodoElement>, ctx: RenderContext): SvgNode
       'data-todo-card': '',
       ...box,
       rx: 14,
-      fill: el.color,
+      fill: palette.fill(el.color),
       stroke: 'rgba(43, 40, 64, 0.1)',
       'stroke-width': 1,
     }),

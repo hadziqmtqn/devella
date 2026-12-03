@@ -2,9 +2,9 @@
 // shape labels (shapes/editing.ts), table cells (table/editing.ts) and to-do lines
 // (todo/editing.ts).
 
-import type { Element, ElementType } from '../model';
+import type { Element, ElementType, NoteElement } from '../model';
 import { localBox } from '../model/geometry';
-import { INK } from '../render/text';
+import { noteInk } from '../render/text';
 import { shapeLabelTarget } from '../shapes/editing';
 import type { Frozen } from '../store';
 import { tableCellTarget } from '../table/editing';
@@ -44,9 +44,9 @@ const textTarget: EditTarget = {
           : 0;
     return { x: box.x - shift, y: box.y, width, style, wrap: false };
   },
-  ink: (el) => {
+  ink: (el, palette) => {
     const color = (el as TextBlock).style.color;
-    return color === 'auto' ? null : color;
+    return color === 'auto' ? null : palette.ink(color);
   },
   end: (el) => (markdownToPlain((el as TextBlock).text).trim() ? null : 'remove'),
 };
@@ -66,11 +66,8 @@ const noteTarget: EditTarget = {
       wrap: true,
     };
   },
-  // Notes are light, so automatic ink is always dark on them.
-  ink: (el) => {
-    const color = (el as TextBlock).style.color;
-    return color === 'auto' ? INK.dark : color;
-  },
+  // Notes carry their own card, so automatic ink follows the card as drawn.
+  ink: (el, palette) => noteInk(el as Frozen<NoteElement>, palette),
   end: () => null,
 };
 

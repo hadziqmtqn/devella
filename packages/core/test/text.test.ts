@@ -338,12 +338,16 @@ describe('drawing text and notes', () => {
     };
     const svg = toSvgString(renderScene(createDocumentStore(dark).document, { idPrefix: 'd' }));
     expect(svg).toContain(`style="--devella-ink:${INK.light}"><g data-id="t">`);
-    expect(svg).toContain(`<g data-layer="loose" style="--devella-ink:${INK.light}">`);
+    expect(svg).toContain(
+      `<g data-layer="loose" data-tone="dark" style="--devella-ink:${INK.light}">`,
+    );
 
     const light = { ...dark, canvas: { color: null, template: 'blank' as const }, sheets: [sheet] };
     const lit = toSvgString(renderScene(createDocumentStore(light).document, { idPrefix: 'd' }));
     expect(lit).toContain(`style="--devella-ink:${INK.dark}"><g data-id="t">`);
-    expect(lit).toContain(`<g data-layer="loose" style="--devella-ink:${INK.dark}">`);
+    expect(lit).toContain(
+      `<g data-layer="loose" data-tone="light" style="--devella-ink:${INK.dark}">`,
+    );
   });
 
   test('drawing reads the measurer once per text and size', () => {

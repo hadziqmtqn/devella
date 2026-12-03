@@ -7,6 +7,7 @@
 // block: on Tab (a table's next cell), or on keys and line breaks it takes itself (a to-do list's
 // next item).
 
+import { AS_CHOSEN, DARK_CANVAS, type Palette } from '../color';
 import type { Translate } from '../i18n';
 import type { Element } from '../model';
 import { centerOf, localBox, rotationOf } from '../model/geometry';
@@ -213,7 +214,8 @@ export class TextEditing {
     s.lineHeight = String(style.lineHeight);
     s.textAlign = style.align;
     s.whiteSpace = wrap ? 'pre-wrap' : 'pre';
-    s.color = found.target.ink(el) ?? this.#autoInk(el.id);
+    const surface = this.#surface(el.id);
+    s.color = found.target.ink(el, surface.palette) ?? surface.ink();
     // Turned with the block, around the block's centre.
     const rotation = rotationOf(el);
     const c = centerOf(box);
@@ -292,13 +294,19 @@ export class TextEditing {
     );
   }
 
-  // Automatic ink comes from the stylesheet (paper, canvas colour or theme) through
-  // `--devella-ink`, so it is read back from where the block is drawn.
-  #autoInk(id: string): string {
+  // What the block is drawn on, read back from where it is drawn: its palette (loose on a dark
+  // canvas, the scene marks its layer `data-tone="dark"` and colours are derived tones) and its
+  // automatic ink, from the stylesheet (paper, canvas colour or theme) through `--devella-ink`.
+  #surface(id: string): { palette: Palette; ink: () => string } {
     const node = this.#host.svg.querySelector?.(`[data-id="${CSS.escape(id)}"]`);
-    const win = this.#host.container.ownerDocument.defaultView;
-    const ink = node && win?.getComputedStyle(node).getPropertyValue('--devella-ink').trim();
-    return ink || INK.dark;
+    const layer = node?.closest?.('[data-layer="loose"]');
+    const palette = layer?.getAttribute('data-tone') === 'dark' ? DARK_CANVAS : AS_CHOSEN;
+    const ink = () => {
+      const win = this.#host.container.ownerDocument.defaultView;
+      const value = node && win?.getComputedStyle(node).getPropertyValue('--devella-ink').trim();
+      return value || INK.dark;
+    };
+    return { palette, ink };
   }
 
   #input(): void {
