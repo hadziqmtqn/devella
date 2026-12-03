@@ -17,10 +17,10 @@ const drawnIds = (root: FakeElement) =>
     .map((el) => el.getAttribute('data-id'));
 
 describe('createEditor', () => {
-  test('mounts a labelled SVG and the UI over it, and removes both on destroy', () => {
+  test('mounts a labelled SVG, the watermark and the UI, and removes them on destroy', () => {
     const { container, root } = fakeContainer();
     const editor = createEditor(container);
-    expect(root.children.map((el) => el.tagName)).toEqual(['svg', 'div']);
+    expect(root.children.map((el) => el.tagName)).toEqual(['svg', 'div', 'div']);
     expect(svgOf(root).getAttribute('aria-label')).toBe('Notes canvas');
     editor.destroy();
     expect(root.children).toHaveLength(0);
@@ -197,10 +197,11 @@ describe('the viewport', () => {
     const noZoom = fakeContainer();
     createEditor(noZoom.container, { ui: { zoom: false } });
     expect(noZoom.root.find('data-zoom')).toHaveLength(0);
-    expect(noZoom.root.children).toHaveLength(2);
+    expect(noZoom.root.children).toHaveLength(3);
 
     const bare = fakeContainer();
     createEditor(bare.container, { toolbar: false });
-    expect(bare.root.children.map((el) => el.tagName)).toEqual(['svg']);
+    // The watermark is not part of the optional UI: it stays.
+    expect(bare.root.children.map((el) => el.tagName)).toEqual(['svg', 'div']);
   });
 });

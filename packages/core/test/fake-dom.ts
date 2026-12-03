@@ -59,6 +59,9 @@ export class FakeElement extends FakeNode {
   readonly childNodes: FakeNode[] = [];
   readonly attributes: Map<string, string> = new Map();
   readonly style: Record<string, string> = {};
+  textContent = '';
+  /** The shadow root from `attachShadow`, open or closed, so tests can look inside. */
+  shadow: FakeElement | null = null;
 
   constructor(
     doc: FakeDocument,
@@ -77,6 +80,11 @@ export class FakeElement extends FakeNode {
 
   get children(): FakeElement[] {
     return this.childNodes.filter((n): n is FakeElement => n instanceof FakeElement);
+  }
+
+  attachShadow(_init: { mode: string }): FakeElement {
+    this.shadow = new FakeElement(this.ownerDocument, '#shadow-root');
+    return this.shadow;
   }
 
   setAttribute(name: string, value: string): void {

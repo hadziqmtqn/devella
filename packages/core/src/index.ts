@@ -19,3 +19,10 @@ export * from './model';
 export * from './render';
 export * from './store';
 export type { UiOptions } from './ui';
+export {
+  renderWatermark,
+  type Tone,
+  toneOfColor,
+  WATERMARK_HREF,
+  WATERMARK_NAME,
+} from './watermark';

@@ -6,6 +6,7 @@ import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
 import { type ChangeOrigin, createDocumentStore, type Frozen } from './store';
 import { mountUi, type UiOptions } from './ui';
+import { mountWatermark } from './watermark';
 
 /** Options for `createEditor`. */
 export interface EditorOptions {
@@ -76,9 +77,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   svg.setAttribute('height', '100%');
   svg.style.display = 'block';
   container.append(svg);
-  if (win?.getComputedStyle?.(container).position === 'static') {
-    container.style.position = 'relative';
-  }
 
   editors += 1;
   const view = new SceneView(svg, { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}` });
@@ -90,6 +88,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   };
   view.setSize(measure());
   view.update(store.document);
+  // Always on: the NOTICE attribution term. No option, style or API removes it.
+  const watermark = mountWatermark(container, svg, t);
+  watermark.update(store.document);
 
   // Draw at most once per frame, and only after a change. Background tabs get no frames at all.
   const schedule = (fn: () => void): (() => void) => {
@@ -106,6 +107,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const draw = () => {
     cancelDraw = null;
     view.update(store.document);
+    watermark.update(store.document);
     const { viewport } = store.document;
     const { x, y, zoom } = shownViewport;
     if (viewport.x === x && viewport.y === y && viewport.zoom === zoom) return;
@@ -180,6 +182,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       resize?.disconnect();
       store.destroy();
       view.destroy();
+      watermark.destroy();
       svg.remove();
     },
   };
