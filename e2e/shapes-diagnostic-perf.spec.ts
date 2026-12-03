@@ -65,6 +65,7 @@ const variant = (change: (el: El) => El): Doc => {
 };
 
 test('what pan frames pay for, by shape feature', async ({ page }) => {
+  test.setTimeout(240_000);
   const variants: [string, unknown][] = [
     ['blank page', { ...bigDocument(2000), elements: [] }],
     ['as drawn', bigDocument(2000)],
@@ -84,7 +85,11 @@ test('what pan frames pay for, by shape feature', async ({ page }) => {
     ],
   ];
   const report: Record<string, { p50: number; p95: number }> = {};
-  for (const [name, doc] of variants) report[name] = await pan(page, doc);
-  for (const [name, doc] of variants.slice(0, 2)) report[`${name} (again)`] = await pan(page, doc);
-  console.log(`[shapes-diagnostic] ${JSON.stringify(report)}`);
+  const run = async (name: string, doc: unknown) => {
+    report[name] = await pan(page, doc);
+    console.log(`[shapes-diagnostic] ${name}: ${JSON.stringify(report[name])}`);
+  };
+  for (const [name, doc] of variants) await run(name, doc);
+  for (const [name, doc] of variants.slice(0, 2)) await run(`${name} (again)`, doc);
+  console.log(`[shapes-diagnostic] all ${JSON.stringify(report)}`);
 });
