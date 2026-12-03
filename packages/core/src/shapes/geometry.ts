@@ -6,7 +6,8 @@
 import type { Element, ShapeElement } from '../model';
 import { type Box, distanceToSegment, localBox, type Point } from '../model/geometry';
 import type { Frozen } from '../store';
-import { type BoxShapeKind, geometryOf, insidePolygon, outlinePolygon } from './paths';
+import { insidePolygon, outlinePolygon } from './outline';
+import { type BoxShapeKind, geometryOf } from './paths';
 
 export type BoxShape = Frozen<ShapeElement> & { shape: BoxShapeKind };
 
