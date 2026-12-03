@@ -2,6 +2,9 @@
 // transform instead of repainting it: the browser's compositor moves the layer, and only content
 // that changes (or comes in at the edges) is painted. Once the viewport settles, the content is
 // drawn again for it, so text is sharp at the new zoom.
+//
+// DIAGNOSTIC (#65 prototype): modes 'layer' (overflow visible), 'pin' (overflow visible with the
+// layer's bounds pinned) and 'box' (a fixed box of screen + margins, overflow hidden).
 
 import type { Document } from '../model';
 import type { Frozen } from '../store';
@@ -19,16 +22,19 @@ export function layerTransform(
 }
 
 const SETTLE_MS = 200;
+const PIN = 20000;
 
 /** Keeps the scene's `<svg>` as a layer the compositor moves while the viewport changes. */
 export class PanLayer {
   readonly node: SVGSVGElement;
   readonly #win: Window | null;
   readonly #settled: () => void;
+  readonly #mode: string;
   #painted: Frozen<Viewport> | null = null;
   #anchor = true;
   #timer: ReturnType<typeof setTimeout> | null = null;
-  readonly #mode: string;
+  #size: { width: number; height: number } | null = null;
+  #margin = { x: 0, y: 0 };
 
   /** Puts the layer right after `canvas`, over it. `settled` asks for a frame once a pan stops. */
   constructor(canvas: SVGSVGElement, settled: () => void, mode = 'layer') {
@@ -43,37 +49,79 @@ export class PanLayer {
     s.top = '0';
     s.width = '100%';
     s.height = '100%';
-    s.overflow = 'visible';
+    s.overflow = mode === 'box' ? 'hidden' : 'visible';
     s.pointerEvents = 'none';
     s.transformOrigin = '0 0';
     s.willChange = 'transform';
+    if (mode === 'pin') {
+      for (const at of [-PIN, PIN]) {
+        const pin = canvas.ownerDocument.createElementNS(SVG_NS, 'rect');
+        pin.setAttribute('x', String(at));
+        pin.setAttribute('y', String(at));
+        pin.setAttribute('width', '1');
+        pin.setAttribute('height', '1');
+        pin.setAttribute('fill', 'none');
+        node.appendChild(pin);
+      }
+    }
     canvas.after(node);
     this.node = node;
   }
 
+  setSize(size: { width: number; height: number } | null): void {
+    this.#size = size;
+    this.#anchor = true;
+  }
+
   /**
-   * Shows `viewport`. Returns the viewport the content must be drawn for: the same object as
-   * before while the layer only moves, a new one when the content is drawn again.
+   * Shows `viewport`. Returns the viewport the content must be drawn for (the same object while
+   * the layer only moves) and where, in the layer, the screen's top-left corner was then.
    */
-  show(viewport: Frozen<Viewport>): Frozen<Viewport> {
+  show(viewport: Frozen<Viewport>): { painted: Frozen<Viewport>; dx: number; dy: number } {
     const painted = this.#painted;
-    if (!painted || this.#anchor || !this.#win) {
-      this.#anchor = false;
-      this.#painted = viewport;
-      this.node.style.transform = '';
-      return viewport;
+    if (painted && !this.#anchor && this.#win) {
+      const { x, y, scale } = layerTransform(painted, viewport);
+      const m = this.#margin;
+      if (scale >= 0.5 && scale <= 2 && this.#covers(x - m.x * scale, y - m.y * scale, scale)) {
+        const tx = x - m.x * scale;
+        const ty = y - m.y * scale;
+        const move = `translate(${tx}px, ${ty}px)`;
+        this.node.style.transform = scale === 1 ? move : `${move} scale(${scale})`;
+        if (x !== 0 || y !== 0 || scale !== 1) this.#wait();
+        return { painted, dx: m.x, dy: m.y };
+      }
     }
-    const { x, y, scale } = layerTransform(painted, viewport);
-    const move =
-      this.#mode === '3d' ? `translate3d(${x}px, ${y}px, 0)` : `translate(${x}px, ${y}px)`;
-    this.node.style.transform = scale === 1 ? move : `${move} scale(${scale})`;
-    if (x !== 0 || y !== 0 || scale !== 1) this.#wait();
-    return painted;
+    this.#anchor = false;
+    this.#painted = viewport;
+    const size = this.#size;
+    if (this.#mode === 'box' && size) {
+      this.#margin = { x: size.width, y: size.height };
+      const s = this.node.style;
+      s.width = `${size.width * 3}px`;
+      s.height = `${size.height * 3}px`;
+      s.transform = `translate(${-size.width}px, ${-size.height}px)`;
+    } else {
+      this.node.style.transform = '';
+    }
+    return { painted: viewport, dx: this.#margin.x, dy: this.#margin.y };
   }
 
   destroy(): void {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.node.remove();
+  }
+
+  // Whether the layer, moved by (tx, ty) and scaled, still covers the screen.
+  #covers(tx: number, ty: number, scale: number): boolean {
+    const size = this.#size;
+    if (!size) return true;
+    if (this.#mode === 'box') {
+      const w = size.width * 3 * scale;
+      const h = size.height * 3 * scale;
+      return tx <= 0 && ty <= 0 && tx + w >= size.width && ty + h >= size.height;
+    }
+    if (this.#mode === 'pin') return Math.abs(tx) < PIN / 2 && Math.abs(ty) < PIN / 2;
+    return true;
   }
 
   #wait(): void {

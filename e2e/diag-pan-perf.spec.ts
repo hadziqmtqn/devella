@@ -12,7 +12,9 @@ const r = (n: number) => Math.round(n * 10) / 10;
 
 async function open(page: Page, mode: string) {
   await page.addInitScript((mode) => {
-    (window as unknown as { __devellaPan?: string }).__devellaPan = mode;
+    const g = window as unknown as { __devellaPan?: string; __devellaDesk?: boolean };
+    g.__devellaPan = mode.split('+')[0];
+    g.__devellaDesk = mode.includes('+desk');
     const raf = window.requestAnimationFrame.bind(window);
     const w = window as unknown as { __script: number[] };
     w.__script = [];
@@ -30,6 +32,7 @@ async function open(page: Page, mode: string) {
 interface Run {
   frames: number[];
   script: number[];
+  added: number[];
   drawn: number;
 }
 
@@ -52,6 +55,12 @@ async function pan(
       const box = svg.getBoundingClientRect();
       const frames: number[] = [];
       const script: number[] = [];
+      const added: number[] = [];
+      let adds = 0;
+      const observer = new MutationObserver((records) => {
+        for (const rec of records) adds += rec.addedNodes.length + rec.removedNodes.length;
+      });
+      if (el.shadowRoot) observer.observe(el.shadowRoot, { childList: true, subtree: true });
       let last = await nextFrame();
       const page = (doc.sheets[0] as { height: number } | undefined) ?? { height: 8000 };
       const step = Math.max(4, (page.height * zoom - box.height) / (count / 2) / 2);
@@ -73,11 +82,17 @@ async function pan(
           );
         }
         const handlers = performance.now() - start;
+        adds = 0;
         const now = await nextFrame();
+        observer.takeRecords().forEach((rec) => {
+          adds += rec.addedNodes.length + rec.removedNodes.length;
+        });
         frames.push(now - last);
+        added.push(adds);
         script.push(handlers + w.__script.reduce((sum, t) => sum + t, 0));
         last = now;
       }
+      observer.disconnect();
       // After the pan stops: the frames while it settles (the layer is drawn again).
       for (let i = 0; i < settle; i++) {
         w.__script = [];
@@ -88,14 +103,24 @@ async function pan(
         script.push(w.__script.reduce((sum, t) => sum + t, 0));
         last = now;
       }
-      return { frames, script, drawn: el.shadowRoot?.querySelectorAll('[data-id]').length ?? 0 };
+      return {
+        frames,
+        script,
+        added,
+        drawn: el.shadowRoot?.querySelectorAll('[data-id]').length ?? 0,
+      };
     },
     { doc: doc as ReturnType<typeof bigDocument>, zoom, count, ms, ctrl, settle },
   );
 }
 
+const mean = (v: number[]) => (v.length ? r(v.reduce((a, b) => a + b, 0) / v.length) : 0);
 const sum = (run: Run) => ({
   n: run.frames.length,
+  // Frames where nodes came or went (culling, fill) against frames where none did.
+  dom: mean(run.frames.filter((_, i) => (run.added[i] ?? 0) > 0)),
+  domN: run.added.filter((a) => a > 0).length,
+  still: mean(run.frames.filter((_, i) => (run.added[i] ?? 0) === 0)),
   drawn: run.drawn,
   p50: r(percentile(run.frames, 50)),
   p95: r(percentile(run.frames, 95)),
@@ -104,7 +129,7 @@ const sum = (run: Run) => ({
   s95: r(percentile(run.script, 95)),
 });
 
-for (const mode of ['main', 'layer', '3d']) {
+for (const mode of ['main', 'pin', 'box', 'pin+desk']) {
   test(`diag pan ${mode}`, async ({ page }, info) => {
     test.setTimeout(180_000);
     await open(page, mode);

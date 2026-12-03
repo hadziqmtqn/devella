@@ -14,7 +14,7 @@ import { toneOfColor } from '../color';
 import type { CanvasTemplate, Document } from '../model';
 import type { Frozen } from '../store';
 import type { RenderContext } from './scene';
-import { h, num, type SvgAttrs, type SvgNode, toDom } from './svg';
+import { h, num, SVG_NS, type SvgAttrs, type SvgNode, toDom } from './svg';
 
 type Canvas = Document['canvas'];
 type Viewport = Document['viewport'];
@@ -272,6 +272,9 @@ export class Desk {
   #canvas: Frozen<Canvas> | null = null;
   #size: { width: number; height: number } | null = null;
   #key = '';
+  // DIAGNOSTIC (#65 prototype 'desk'): lines and dots on their own compositor layer.
+  readonly #layer: SVGSVGElement | null = null;
+  #layerOn = false;
 
   /** Puts the desk first in `svg`, so everything added after it is drawn on top. */
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
@@ -281,6 +284,29 @@ export class Desk {
     this.#node = toDom(h('g', { 'data-layer': 'desk' }), doc);
     svg.insertBefore(this.#node, svg.firstChild);
     svg.insertBefore(this.#style, this.#node);
+    if ((globalThis as { __devellaDesk?: boolean }).__devellaDesk === true) {
+      const layer = doc.createElementNS(SVG_NS, 'svg') as SVGSVGElement;
+      layer.setAttribute('class', 'devella-desk-lines');
+      const st = layer.style;
+      st.position = 'absolute';
+      st.left = '0';
+      st.top = '0';
+      st.width = '100%';
+      st.height = '100%';
+      st.overflow = 'visible';
+      st.pointerEvents = 'none';
+      st.willChange = 'transform';
+      svg.after(layer);
+      this.#layer = layer;
+    }
+  }
+
+  #offset(canvas: Frozen<Canvas>, viewport: Frozen<Viewport>): string {
+    const tile = tileFor(canvas.template, viewport.zoom);
+    if (!tile) return '';
+    const x = Math.round(wrap(viewport.x - tile.dx, tile.width) - tile.width);
+    const y = Math.round(wrap(viewport.y - tile.dy, tile.height) - tile.height);
+    return `translate(${x}px, ${y}px)`;
   }
 
   setCanvas(canvas: Frozen<Canvas>): void {
@@ -306,7 +332,9 @@ export class Desk {
     const size = this.#size;
     const key = [canvas.template, canvas.color, width, height, size?.width, size?.height].join('|');
     if (key === this.#key) {
-      if (this.#lines) {
+      if (this.#layerOn && this.#layer) {
+        this.#layer.style.transform = this.#offset(canvas, viewport);
+      } else if (this.#lines) {
         const transform = linesTransform(canvas, viewport);
         if (transform) this.#lines.setAttribute('transform', transform);
       } else if (this.#pattern) {
@@ -316,6 +344,45 @@ export class Desk {
       return;
     }
     this.#key = key;
+    const layer = this.#layer;
+    const tile = tileFor(canvas.template, viewport.zoom);
+    if (layer && size && tile) {
+      const ink = inkFor(canvas.color);
+      const colour = h('g', { 'data-layer': 'desk', 'data-template': canvas.template }, [
+        h('rect', {
+          class: 'desk',
+          width: '100%',
+          height: '100%',
+          'pointer-events': 'none',
+          ...ink.fill,
+        }),
+      ]);
+      const node = toDom(colour, this.#node.ownerDocument);
+      this.#node.replaceWith(node);
+      this.#node = node;
+      this.#pattern = null;
+      this.#lines = null;
+      const width = (Math.ceil(size.width / tile.width) + 2) * tile.width;
+      const height = (Math.ceil(size.height / tile.height) + 2) * tile.height;
+      const id = `${this.#ctx.idPrefix}-desk-dots`;
+      const content =
+        canvas.template === 'dot'
+          ? [
+              h(
+                'pattern',
+                { id, width: tile.width, height: tile.height, patternUnits: 'userSpaceOnUse' },
+                tileContent(canvas.template, viewport.zoom, ink),
+              ),
+              h('rect', { width, height, fill: `url(#${id})` }),
+            ]
+          : deskLines(canvas.template, viewport.zoom, ink, size);
+      layer.replaceChildren(toDom(h('g', {}, content), layer.ownerDocument));
+      layer.style.transform = this.#offset(canvas, viewport);
+      this.#layerOn = true;
+      return;
+    }
+    this.#layerOn = false;
+    layer?.replaceChildren();
     const drawn =
       size && canvas.template !== 'dot'
         ? renderDeskOnScreen(canvas, viewport, size)
@@ -332,5 +399,6 @@ export class Desk {
   destroy(): void {
     this.#node.remove();
     this.#style.remove();
+    this.#layer?.remove();
   }
 }
