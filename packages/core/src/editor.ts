@@ -11,25 +11,21 @@ import { type ElementCommands, Elements } from './selection/api';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
-import { SelectTool } from './selection/tool';
 import { createShapeCommands, type ShapeCommands } from './shapes/api';
 import { shapeDefaults } from './shapes/commands';
-import { BOX_SHAPES } from './shapes/geometry';
 import type { BoxShapeKind } from './shapes/paths';
-import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
+import type { ShapeToolOptions } from './shapes/tool';
 import { type ChangeOrigin, createDocumentStore, type Frozen } from './store';
 import { SettledChanges } from './store/settled';
 import { createTableCommands, type TableCommands } from './table/api';
-import { columnDrag, columnUnder } from './table/gestures';
-import type { CellRef } from './table/layout';
-import { TableTool, type TableToolOptions } from './table/tool';
-import { editKey, TextEditing } from './text/editing';
+import type { TableToolOptions } from './table/tool';
+import { TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
-import { type NoteToolOptions, PlaceTool, type TextToolOptions } from './text/tool';
+import type { NoteToolOptions, TextToolOptions } from './text/tool';
 import { Typing, type TypingCommands } from './text/typing';
 import { type TodoCommands, Todos } from './todo/api';
-import { TodoTool, type TodoToolOptions } from './todo/tool';
-import { isToolId, ToolDefaults, type ToolId, type ToolOptions } from './tools';
+import type { TodoToolOptions } from './todo/tool';
+import { Toolbox, type ToolChangeEvent, type ToolId, type ToolOptions } from './tools';
 import { mountUi, type UiOptions } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -52,10 +48,6 @@ export interface EditorOptions {
    * Gochi Hand, Kalam, Pacifico), for example `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
    */
   fonts?: readonly FontSource[];
-}
-
-export interface ToolChangeEvent {
-  tool: ToolId;
 }
 
 export interface EditorChangeEvent {
@@ -203,8 +195,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     view.index.sync(doc.elements, sheetOrigins(doc));
     return view.index;
   };
-  // Column border drags on the one selected table.
-  const tableHost = { store, selection: () => selection.ids };
   const show = (state: ToolOverlay) => {
     toolOverlay = state;
     redraw(false);
@@ -220,7 +210,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       if (kept) selection.set([id], store.document);
     },
   });
-  const defaults = new ToolDefaults();
   const todos = new Todos({
     store,
     t,
@@ -234,82 +223,21 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     selection,
     editing,
     todos,
-    text: () => defaults.text,
-    shape: () => defaults.shape,
+    text: () => tools.defaults.text,
+    shape: () => tools.defaults.shape,
   });
-  const edit = (id: string, key?: string, cell?: CellRef) => typing.edit(id, key, cell);
 
-  const toolListeners = new Set<(event: ToolChangeEvent) => void>();
-  const pickTool = (tool: ToolId) => {
-    if (input.tool === tool) return;
-    input.setTool(tool);
-    const event = { tool };
-    for (const listener of [...toolListeners]) listener(event);
-  };
-
-  input.register(
-    new SelectTool({
-      store,
-      selection,
-      index,
-      visibleWorld: () => size && visibleWorld(store.document.viewport, size.width, size.height),
-      show,
-      doubleClick: (pointer, el) => typing.doubleClick(pointer, el),
-      // A selected table's column border: drag it to change the column's width.
-      press: (pointer) => columnDrag(tableHost, pointer),
-      pressCursor: (pointer) => (columnUnder(tableHost, pointer) ? 'col-resize' : null),
-      // A to-do's checkbox or "+ Add task": a press acts at once.
-      action: (pointer, el) => (el.type === 'todo' ? todos.action(el, pointer.world) : null),
-    }),
-  );
-  for (const kind of ['text', 'note'] as const) {
-    input.register(
-      new PlaceTool(kind, {
-        store,
-        index,
-        show,
-        text: () => defaults.text,
-        note: () => defaults.note,
-        editKey,
-        edit,
-        placed: () => pickTool('select'),
-      }),
-    );
-  }
-  for (const kind of BOX_SHAPES) {
-    input.register(
-      new ShapeTool(kind, {
-        store,
-        defaults: () => defaults.shape,
-        made: (id) => {
-          selection.set([id], store.document);
-          pickTool('select');
-        },
-      }),
-    );
-  }
-  input.register(
-    new TableTool({
-      store,
-      show,
-      defaults: () => defaults.table,
-      editKey,
-      edit,
-      placed: () => pickTool('select'),
-    }),
-  );
-  input.register(
-    new TodoTool({
-      store,
-      show,
-      defaults: () => defaults.todo,
-      title: () => t('todo.title'),
-      editKey,
-      editItem: (id, index, key) => todos.edit(id, index, key),
-      placed: () => pickTool('select'),
-    }),
-  );
-  input.setTool('select');
+  const tools = new Toolbox({
+    store,
+    selection,
+    input,
+    t,
+    typing,
+    todos,
+    index,
+    visibleWorld: () => size && visibleWorld(store.document.viewport, size.width, size.height),
+    show,
+  });
   selection.on(() => redraw(false));
 
   const elements = new Elements({ store, selection });
@@ -322,9 +250,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     duplicateSelection: () => elements.duplicateSelection(),
     nudge: (dx, dy, repeat) => elements.nudge(dx, dy, repeat),
     clearSelection: () => selection.set([], store.document),
-    tool: () => input.tool ?? 'select',
-    setTool: (tool) => pickTool(tool),
-    editSelection: () => selection.size === 1 && edit(selection.ids[0] as string),
+    tool: () => tools.tool,
+    setTool: (tool) => tools.pick(tool),
+    editSelection: () => selection.size === 1 && typing.edit(selection.ids[0] as string),
   });
 
   // Text is measured with the fonts available; when one finishes loading, measure it all again.
@@ -355,7 +283,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       store,
       selection: () => selection.ids,
       keepStyle: (style) => {
-        defaults.shape = shapeDefaults(defaults.shape, style);
+        tools.defaults.shape = shapeDefaults(tools.defaults.shape, style);
       },
     }),
     load(document) {
@@ -384,12 +312,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection.set(ids, store.document);
     },
     setTool(tool: ToolId, options?: ToolOptions) {
-      if (!isToolId(tool)) throw new Error(`Unknown tool: ${String(tool)}`);
-      defaults.apply(tool, options);
-      pickTool(tool);
+      tools.set(tool, options);
     },
     getTool() {
-      return (input.tool ?? 'select') as ToolId;
+      return tools.tool;
     },
     on(
       type: 'change' | 'viewport' | 'selectionchange' | 'toolchange',
@@ -398,11 +324,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       if (type === 'selectionchange') {
         return selection.on(listener as (event: SelectionChangeEvent) => void);
       }
-      if (type === 'toolchange') {
-        const fn = listener as (event: ToolChangeEvent) => void;
-        toolListeners.add(fn);
-        return () => toolListeners.delete(fn);
-      }
+      if (type === 'toolchange') return tools.on(listener as (event: ToolChangeEvent) => void);
       if (type === 'change') return changes.on(listener as (event: EditorChangeEvent) => void);
       const fn = listener as (viewport: Frozen<Viewport>) => void;
       viewportListeners.add(fn);
@@ -413,7 +335,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       editing.destroy();
       changes.flush();
       changes.clearListeners();
-      toolListeners.clear();
+      tools.clearListeners();
       viewportListeners.clear();
       selection.clearListeners();
       frames.cancel();

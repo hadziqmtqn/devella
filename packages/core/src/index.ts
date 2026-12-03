@@ -3,7 +3,6 @@ export {
   type Editor,
   type EditorChangeEvent,
   type EditorOptions,
-  type ToolChangeEvent,
 } from './editor';
 export {
   BUNDLED_FONTS,
@@ -49,7 +48,7 @@ export * from './table';
 export type { TableCommands } from './table/api';
 export * from './text';
 export * from './todo';
-export type { ToolId } from './tools';
+export type { ToolChangeEvent, ToolId } from './tools';
 export type { UiOptions } from './ui';
 export {
   renderWatermark,
