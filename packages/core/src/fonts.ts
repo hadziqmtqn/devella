@@ -1,9 +1,11 @@
-// The handwriting fonts Devella ships with, and adding fonts to the page when an editor mounts.
+// The handwriting fonts Devella ships with, adding fonts to the page when an editor mounts, and
+// hearing when the page's fonts have finished loading, so text can be measured again.
 //
 // The files sit in the package's `fonts/` folder, each with its SIL Open Font License (see the
 // README there). `new URL('../fonts/…', import.meta.url)` finds them from `src/` and from `dist/`
 // alike, and bundlers copy each file into the host's own build, so fonts load from wherever
-// Devella is served and never from a font service. The list needs no DOM; `registerFonts` does.
+// Devella is served and never from a font service. The list needs no DOM; `registerFonts` and
+// `onFontsLoaded` do.
 
 /** A font file for the editor. */
 export interface FontSource {
@@ -125,4 +127,41 @@ export function registerFonts(
     faces.set(key, face);
     set.add(face);
   }
+}
+
+/**
+ * Calls `loaded` each time a wave of font loading on the page is over, so that text measured with
+ * a fallback font can be measured again. Returns a function that stops it; `loaded` is not called
+ * after that, even for a wave already under way. Does nothing without the CSS Font Loading API.
+ */
+export function onFontsLoaded(
+  doc: Pick<globalThis.Document, 'fonts'> | undefined,
+  loaded: () => void,
+): () => void {
+  const fonts = doc?.fonts;
+  let stopped = false;
+  // Once per wave of loading, when it is over. WebKit fires `loading` but never `loadingdone` for
+  // FontFace objects, so `ready` is what tells; `loadingdone` comes before `ready` settles.
+  let waiting = false;
+  const afterLoading = () => {
+    if (waiting || !fonts?.ready) return;
+    waiting = true;
+    fonts.ready.then(
+      () => {
+        waiting = false;
+        if (!stopped) loaded();
+      },
+      () => {
+        waiting = false;
+      },
+    );
+  };
+  fonts?.addEventListener?.('loading', afterLoading);
+  fonts?.addEventListener?.('loadingdone', afterLoading);
+  if (fonts?.status === 'loading') afterLoading();
+  return () => {
+    stopped = true;
+    fonts?.removeEventListener?.('loading', afterLoading);
+    fonts?.removeEventListener?.('loadingdone', afterLoading);
+  };
 }

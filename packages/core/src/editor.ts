@@ -1,4 +1,4 @@
-import { type FontSource, registerFonts } from './fonts';
+import { type FontSource, onFontsLoaded, registerFonts } from './fonts';
 import { createTranslator, type TranslatorOptions } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
@@ -458,34 +458,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   });
 
   // Text is measured with the fonts available; when one finishes loading, measure it all again.
-  const fonts = (doc as globalThis.Document | undefined)?.fonts;
-  let destroyed = false;
-  const remeasure = () => {
-    if (destroyed) return;
+  const unwatchFonts = onFontsLoaded(doc, () => {
     resetTextLayouts();
     view.remeasure();
     overlay.clear();
     redraw(true);
-  };
-  // Once per wave of loading, when it is over. WebKit fires `loading` but never `loadingdone` for
-  // FontFace objects, so `ready` is what tells; `loadingdone` comes before `ready` settles.
-  let waiting = false;
-  const afterLoading = () => {
-    if (waiting || !fonts?.ready) return;
-    waiting = true;
-    fonts.ready.then(
-      () => {
-        waiting = false;
-        remeasure();
-      },
-      () => {
-        waiting = false;
-      },
-    );
-  };
-  fonts?.addEventListener?.('loading', afterLoading);
-  fonts?.addEventListener?.('loadingdone', afterLoading);
-  if (fonts?.status === 'loading') afterLoading();
+  });
 
   const listeners = new Set<(event: EditorChangeEvent) => void>();
   let pending: ChangeOrigin | null = null;
@@ -594,10 +572,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       return () => set.delete(listener);
     },
     destroy() {
-      destroyed = true;
+      unwatchFonts();
       editing.destroy();
-      fonts?.removeEventListener?.('loading', afterLoading);
-      fonts?.removeEventListener?.('loadingdone', afterLoading);
       announce();
       listeners.clear();
       toolListeners.clear();
