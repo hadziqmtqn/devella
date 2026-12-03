@@ -6,16 +6,17 @@ import { createEmptyDocument, type Document, loadDocument, measureBlock, newId }
 import { createPageCommands, type PageCommands, sheetOrigins } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
-import { deleteElements, duplicateElements, moveElements, setLocked } from './selection/commands';
+import { type ElementCommands, Elements } from './selection/api';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
 import { SelectTool } from './selection/tool';
-import { type ShapeChanges, shapeDefaults, updateShapes } from './shapes/commands';
+import { createShapeCommands, type ShapeCommands } from './shapes/api';
+import { shapeDefaults } from './shapes/commands';
 import { BOX_SHAPES } from './shapes/geometry';
 import type { BoxShapeKind } from './shapes/paths';
 import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
-import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from './store';
+import { type ChangeOrigin, createDocumentStore, type Frozen } from './store';
 import { createTableCommands, type TableCommands } from './table/api';
 import { columnDrag, columnUnder } from './table/gestures';
 import type { CellRef } from './table/layout';
@@ -63,7 +64,13 @@ export interface EditorChangeEvent {
 }
 
 /** A mounted editor. Remove it from the page with `destroy()`. */
-export interface Editor extends PageCommands, TableCommands, TodoCommands, TypingCommands {
+export interface Editor
+  extends PageCommands,
+    ElementCommands,
+    ShapeCommands,
+    TableCommands,
+    TodoCommands,
+    TypingCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -82,21 +89,6 @@ export interface Editor extends PageCommands, TableCommands, TodoCommands, Typin
   /** Selects these elements; ids not in the document are ignored. `[]` clears the selection. */
   setSelection(ids: Iterable<string>): void;
   /**
-   * Deletes elements (default: the selection) and the lines attached to them, as one undo step.
-   * Locked elements are kept. Returns the ids removed, lines included.
-   */
-  deleteElements(ids?: Iterable<string>): string[];
-  /**
-   * Copies elements (default: the selection) a little right and down, and selects the copies.
-   * A copied line stays attached only to blocks copied with it. Returns the new ids.
-   */
-  duplicateElements(ids?: Iterable<string>): string[];
-  /** Moves elements (default: the selection) by `dx`, `dy`. Locked elements stay. */
-  moveElements(dx: number, dy: number, ids?: Iterable<string>): boolean;
-  /** Locks elements (default: the selection): they can be selected but not moved or resized. */
-  lockElements(ids?: Iterable<string>): boolean;
-  unlockElements(ids?: Iterable<string>): boolean;
-  /**
    * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note` (a
    * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
    * circle; a click makes one of the default size), `table` (a 3 × 3 table; typing starts in its
@@ -111,13 +103,6 @@ export interface Editor extends PageCommands, TableCommands, TodoCommands, Typin
   setTool(tool: 'table', options?: TableToolOptions): void;
   setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;
-  /**
-   * Changes the rectangles, ellipses and diamonds among `ids` (default: the selection), as one
-   * undo step: their style, or their kind (`shape`), which keeps the label. The style is also
-   * kept for new shapes, as the spec's "new shapes use the last fill style". Returns the ids
-   * that changed.
-   */
-  updateShapes(changes: ShapeChanges, ids?: Iterable<string>): string[];
   /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
   /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
@@ -356,42 +341,15 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   input.setTool('select');
   selection.on(() => redraw(false));
 
-  // One store change per command: one undo step.
-  const run = <T>(
-    origin: 'user' | 'api',
-    command: (draft: Draft) => T,
-    fallback: T,
-    key?: string,
-  ): T => {
-    let result = fallback;
-    store.change(
-      (draft) => {
-        result = command(draft);
-      },
-      { origin, key },
-    );
-    return result;
-  };
-  const targets = (ids: Iterable<string> | undefined) => [...(ids ?? selection.ids)];
-  const duplicate = (origin: 'user' | 'api', ids: Iterable<string> | undefined) => {
-    const copies = run(origin, (draft) => duplicateElements(draft, targets(ids)), []);
-    if (copies.length > 0) selection.set(copies, store.document);
-    return copies;
-  };
-  let nudges = 0;
+  const elements = new Elements({ store, selection });
   const unbindKeys = bindKeys(container, {
     busy: () => input.gesturing,
     hasSelection: () => selection.size > 0,
     undo: () => store.undo(),
     redo: () => store.redo(),
-    deleteSelection: () => run('user', (draft) => deleteElements(draft, selection.ids), []),
-    duplicateSelection: () => duplicate('user', undefined),
-    nudge: (dx, dy, repeat) => {
-      // Holding an arrow down is one undo step; each new press is another.
-      if (!repeat) nudges += 1;
-      const ids = selection.ids;
-      run('user', (draft) => moveElements(draft, ids, dx, dy), [], `nudge-${nudges}`);
-    },
+    deleteSelection: () => elements.deleteSelection(),
+    duplicateSelection: () => elements.duplicateSelection(),
+    nudge: (dx, dy, repeat) => elements.nudge(dx, dy, repeat),
     clearSelection: () => selection.set([], store.document),
     tool: () => input.tool ?? 'select',
     setTool: (tool) => pickTool(tool),
@@ -434,6 +392,14 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     }),
     ...todos.commands,
     ...typing.commands,
+    ...elements.commands,
+    ...createShapeCommands({
+      store,
+      selection: () => selection.ids,
+      keepStyle: (style) => {
+        defaults.shape = shapeDefaults(defaults.shape, style);
+      },
+    }),
     load(document) {
       editing.commit();
       store.load(read(document));
@@ -459,21 +425,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     setSelection(ids) {
       selection.set(ids, store.document);
     },
-    deleteElements(ids) {
-      return run('api', (draft) => deleteElements(draft, targets(ids)), []);
-    },
-    duplicateElements(ids) {
-      return duplicate('api', ids);
-    },
-    moveElements(dx, dy, ids) {
-      return run('api', (draft) => moveElements(draft, targets(ids), dx, dy).length > 0, false);
-    },
-    lockElements(ids) {
-      return run('api', (draft) => setLocked(draft, targets(ids), true), false);
-    },
-    unlockElements(ids) {
-      return run('api', (draft) => setLocked(draft, targets(ids), false), false);
-    },
     setTool(tool: ToolId, options?: ToolOptions) {
       if (!isToolId(tool)) throw new Error(`Unknown tool: ${String(tool)}`);
       defaults.apply(tool, options);
@@ -481,11 +432,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     getTool() {
       return (input.tool ?? 'select') as ToolId;
-    },
-    updateShapes(changes, ids) {
-      const { shape: _kind, ...style } = changes ?? {};
-      defaults.shape = shapeDefaults(defaults.shape, style);
-      return run('api', (draft) => updateShapes(draft, targets(ids), changes ?? {}), []);
     },
     on(
       type: 'change' | 'viewport' | 'selectionchange' | 'toolchange',
