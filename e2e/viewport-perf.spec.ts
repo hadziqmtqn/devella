@@ -24,16 +24,34 @@ const FRAMES = 240;
 // code. Measured there: a blank page alone 17-41 ms a frame from run to run, and anti-aliased page
 // lines or 400 placeholder outlines add 20-30 ms (the same content costs nothing on a Mac or in
 // Chromium and Firefox). So there the frame checks only catch breakage, such as the full-screen
-// patterns that once ran the spec into its timeout: at most twice the control run plus 8 ms. In
-// every other engine they stay tight. Script time, which is this code's own work, has the same
-// budget in every engine.
+// patterns that once ran the spec into its timeout: by default at most twice the control run plus
+// 8 ms. In every other engine they stay tight. Script time, which is this code's own work, has the
+// same budget in every engine.
 const softwareWebKit = (browserName: string) =>
   !!process.env.CI && browserName === 'webkit' && process.platform === 'linux';
 
-/** The most frame time may be, given a control run's and the usual factor and margin. */
-function frameBound(software: boolean, control: number, factor: number, margin: number): number {
-  return software ? control * 2 + 8 : control * factor + margin;
+/**
+ * The most frame time may be, given a control run's and the usual factor and margin. In software
+ * WebKit on CI it is `control × softwareFactor + 8 ms` instead.
+ */
+function frameBound(
+  software: boolean,
+  control: number,
+  factor: number,
+  margin: number,
+  softwareFactor = 2,
+): number {
+  return software ? control * softwareFactor + 8 : control * factor + margin;
 }
+
+// The 2,000-element pan in software WebKit, once shapes were drawn for real (PR #61, run
+// 47065760288, 40% zoom, frame P50): blank page 28 ms, text boxes only 30, shapes as neat outlines
+// with no fill or label 42, no labels 47, no fill 49, as drawn 53. No single feature dominates: the
+// CPU rasterizer repaints every visible shape on every pan frame, so frame time grows with what is
+// on screen (as drawn: P50 55-58 ms against a 26-30 ms control, P95 94-100 against 31-39). Its
+// bounds are therefore wider than the default, still well below breakage like the timeouts.
+const SOFTWARE_P50 = 2.5;
+const SOFTWARE_P95 = 3.5;
 // Each pan stops after this long even if frames are slow, so a slow engine reports its numbers
 // and fails an assertion instead of running into the test timeout.
 const PAN_MS = 7000;
@@ -168,9 +186,13 @@ for (const zoom of [1, 0.4]) {
     expect(report.scriptP95).toBeLessThan(10);
     // The elements cost the browser little on top of an empty page: a typical frame at most 20%
     // + 4 ms slower, slow frames at most 50% + 8 ms. Without culling, WebKit on a Mac goes from
-    // 17 to ~30 ms here. (Looser in software WebKit on CI, see `softwareWebKit`.)
-    expect(report.frameP50).toBeLessThanOrEqual(frameBound(software, control.frameP50, 1.2, 4));
-    expect(report.frameP95).toBeLessThanOrEqual(frameBound(software, control.frameP95, 1.5, 8));
+    // 17 to ~30 ms here. (Looser in software WebKit on CI, see `SOFTWARE_P50`.)
+    expect(report.frameP50).toBeLessThanOrEqual(
+      frameBound(software, control.frameP50, 1.2, 4, SOFTWARE_P50),
+    );
+    expect(report.frameP95).toBeLessThanOrEqual(
+      frameBound(software, control.frameP95, 1.5, 8, SOFTWARE_P95),
+    );
   });
 }
 

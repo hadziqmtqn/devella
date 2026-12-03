@@ -35,6 +35,7 @@ function inputsOf(
     inputs.push(textLayoutGeneration());
   }
   if (el.type === 'shape') {
+    if (el.label) inputs.push(textLayoutGeneration());
     if (el.startBinding) inputs.push(elements.get(el.startBinding.elementId));
     if (el.endBinding) inputs.push(elements.get(el.endBinding.elementId));
   }
@@ -80,17 +81,21 @@ const same = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
 // Makes `nodes`, in this order, the children of `container`, moving only nodes that are out of
-// place. Children not in `nodes` (deleted, or culled) are taken out.
+// place. Children not in `nodes` (deleted, or culled) are taken out first: left in, the ones
+// before the kept nodes (a strip that scrolled away) would make every kept node look out of place
+// and move.
 function arrange(container: SVGElement, nodes: readonly SVGElement[]): void {
+  const keep = new Set<Node>(nodes);
+  let child = container.firstChild;
+  while (child) {
+    const next = child.nextSibling;
+    if (!keep.has(child)) container.removeChild(child);
+    child = next;
+  }
   let cursor = container.firstChild;
   for (const node of nodes) {
     if (node === cursor) cursor = cursor.nextSibling;
     else container.insertBefore(node, cursor);
-  }
-  while (cursor) {
-    const next = cursor.nextSibling;
-    container.removeChild(cursor);
-    cursor = next;
   }
 }
 
@@ -110,6 +115,21 @@ const covers = (outer: Box, inner: Box) =>
   inner.y >= outer.y &&
   inner.x + inner.width <= outer.x + outer.width &&
   inner.y + inner.height <= outer.y + outer.height;
+
+const grow = (box: Box, dx: number, dy: number): Box => ({
+  x: box.x - dx,
+  y: box.y - dy,
+  width: box.width + 2 * dx,
+  height: box.height + 2 * dy,
+});
+
+/**
+ * How many off-screen elements a pan step puts into the DOM per frame. A step at 40% zoom brings
+ * in ~120 elements, ~13 nodes each with wrapped labels; in one frame the browser's style and text
+ * layout for them took two frames on the CI runners. They are off screen when the step happens
+ * (it happens while a quarter screen of margin is left), so a few frames of filling is invisible.
+ */
+const FILL_PER_FRAME = 40;
 
 /**
  * Keeps an `<svg>` in step with the document. `update` rebuilds only what changed; pan and zoom
@@ -141,6 +161,9 @@ export class SceneView {
   // The world area the DOM holds, larger than the screen so a short pan needs no DOM work.
   // Null: everything (the size is not known).
   #area: Box | null = null;
+  // Element ids allowed in the DOM while a pan step is still filling the area; null: all of it.
+  #allowed: Set<string> | null = null;
+  #filling = false;
   #origins: ReadonlyMap<string, SheetOrigin> = new Map();
   #editing: string | null = null;
   #editingPart: string | null = null;
@@ -189,15 +212,28 @@ export class SceneView {
     if (!last || !onlyViewport(last, doc)) {
       this.#sync(doc);
       this.#area = this.#areaFor(doc.viewport, null);
-      this.#draw();
+      this.#draw(Infinity);
     } else {
       const area = this.#areaFor(doc.viewport, resized ? null : this.#area);
       if (area !== this.#area) {
         this.#area = area;
-        this.#draw();
+        this.#draw(FILL_PER_FRAME);
       }
     }
     this.setViewport(doc.viewport);
+  }
+
+  /**
+   * True while a pan step has off-screen elements still to put into the DOM: call `fill` on the
+   * next frames until it is false.
+   */
+  get filling(): boolean {
+    return this.#filling;
+  }
+
+  /** Puts the next few off-screen elements of a pan step into the DOM. */
+  fill(): void {
+    if (this.#filling) this.#draw(FILL_PER_FRAME);
   }
 
   /**
@@ -287,13 +323,16 @@ export class SceneView {
 
   // Puts what is in the area into the DOM, in drawing order, and takes the rest out. A sheet
   // stays whole (paper, clip path, template pattern) while any part of it is in the area.
-  #draw(): void {
+  // `budget`: how many elements that are in the area but off screen may come in now; elements on
+  // screen always do. The rest wait for `fill`.
+  #draw(budget: number): void {
     const area = this.#area;
     const near = area && this.index.search(area);
+    const allowed = near && this.#allow(near, budget);
     const sheets = this.#sheetById;
     const elements = this.#elementById;
     const shown = (list: Frozen<Element>[]) =>
-      (near ? list.filter((el) => near.has(el.id)) : list).map((el) =>
+      (allowed ? list.filter((el) => allowed.has(el.id)) : list).map((el) =>
         this.#drawElement(el, sheets, elements),
       );
 
@@ -307,6 +346,35 @@ export class SceneView {
     }
     arrange(this.#sheetLayer, sheetNodes);
     arrange(this.#looseLayer, shown(this.#order.loose));
+  }
+
+  // Which of `near` go into the DOM now: those already there, those on screen, and up to `budget`
+  // more, nearest the screen first.
+  #allow(near: Set<string>, budget: number): Set<string> {
+    const viewport = this.#drawn?.viewport;
+    if (budget === Infinity || !viewport || !this.#size) {
+      this.#allowed = null;
+      this.#filling = false;
+      return near;
+    }
+    const screen = visibleWorld(viewport, this.#size.width, this.#size.height);
+    const allowed = new Set<string>();
+    for (const id of this.#allowed ?? []) if (near.has(id)) allowed.add(id);
+    for (const id of this.index.search(screen)) if (near.has(id)) allowed.add(id);
+    let left = budget;
+    const ring = this.index.search(grow(screen, screen.width / 4, screen.height / 4));
+    for (const ids of [ring, near]) {
+      for (const id of ids) {
+        if (left === 0) break;
+        if (near.has(id) && !allowed.has(id)) {
+          allowed.add(id);
+          left -= 1;
+        }
+      }
+    }
+    this.#filling = allowed.size < near.size;
+    this.#allowed = this.#filling ? allowed : null;
+    return allowed;
   }
 
   #drawSheet(sheet: Frozen<Sheet>, at: SheetOrigin): Drawn<{ content: SVGElement }> {

@@ -2,7 +2,14 @@ import { type FontSource, registerFonts } from './fonts';
 import { createTranslator, type TranslatorOptions } from './i18n';
 import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
-import { createEmptyDocument, type Document, loadDocument, measureBlock, newId } from './model';
+import {
+  createEmptyDocument,
+  type Document,
+  type Element,
+  loadDocument,
+  measureBlock,
+  newId,
+} from './model';
 import { createPageCommands, type PageCommands, sheetOrigins } from './pages';
 import { SVG_NS } from './render/svg';
 import { SceneView } from './render/view';
@@ -12,9 +19,22 @@ import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection, type SelectionChangeEvent } from './selection/selection';
 import { SelectTool } from './selection/tool';
+import {
+  DEFAULT_SHAPE,
+  newLabel,
+  type ShapeChanges,
+  type ShapeDefaults,
+  type ShapeStyle,
+  shapeDefaults,
+  updateShapes,
+} from './shapes/commands';
+import { BOX_SHAPES, isBoxShape, isBoxShapeKind } from './shapes/geometry';
+import type { BoxShapeKind } from './shapes/paths';
+import { ShapeTool } from './shapes/tool';
 import { type ChangeOrigin, createDocumentStore, type Draft, type Frozen } from './store';
 import { createTableCommands, type TableCommands } from './table/api';
 import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
+import { tableCellTarget } from './table/editing';
 import { tableCellAt } from './table/hit';
 import type { CellRef } from './table/layout';
 import { columnDrag, columnUnder, TableTool } from './table/tool';
@@ -25,7 +45,7 @@ import {
   type NoteDefaults,
   type TextDefaults,
 } from './text/commands';
-import { editKey, TextEditing } from './text/editing';
+import { editKey, editTargetOf, TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { PlaceTool } from './text/tool';
 import { mountUi, type UiOptions } from './ui';
@@ -53,7 +73,7 @@ export interface EditorOptions {
 }
 
 /** The tools this build has. */
-export type ToolId = 'select' | 'text' | 'note' | 'table';
+export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | 'table';
 
 /** Defaults for new text boxes, as the spec's `setTool('text', { font, fontSize, color })`. */
 export interface TextToolOptions {
@@ -76,6 +96,13 @@ export interface NoteToolOptions extends Omit<TextToolOptions, 'color'> {
   /** A push pin instead of tape. */
   pinned?: boolean;
 }
+
+/**
+ * Defaults for new rectangles, ellipses and diamonds, shared by the three tools: `stroke` (also
+ * the label's colour), `fill`, `fillStyle`, `edges`, `strokeStyle` (sloppiness), `strokeDash`,
+ * `wobble`, and the label's `font` and `fontSize`.
+ */
+export type ShapeToolOptions = ShapeStyle;
 
 /** Defaults for new tables. */
 export interface TableToolOptions extends TextToolOptions {
@@ -139,19 +166,22 @@ export interface Editor extends PageCommands, TableCommands {
   lockElements(ids?: Iterable<string>): boolean;
   unlockElements(ids?: Iterable<string>): boolean;
   /**
-   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note`
-   * (a sticky note) or `table` (a 3 × 3 table; typing starts in its first cell). Options set
-   * what new blocks look like and are kept for the next time. After placing a block the editor
-   * goes back to `select`.
+   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note` (a
+   * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
+   * circle; a click makes one of the default size), or `table` (a 3 × 3 table; typing starts in
+   * its first cell). Options set what new blocks look like and are kept for the next time. After
+   * placing a block the editor goes back to `select`.
    */
   setTool(tool: 'select'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
   setTool(tool: 'note', options?: NoteToolOptions): void;
+  setTool(tool: BoxShapeKind, options?: ShapeToolOptions): void;
   setTool(tool: 'table', options?: TableToolOptions): void;
   getTool(): ToolId;
   /**
-   * Starts typing into text box or sticky note `id` and selects it. Esc or a click outside ends
-   * it. Returns false when `id` is not an unlocked text box or note.
+   * Starts typing into text box, sticky note or shape `id` (a rectangle, ellipse or diamond gets
+   * its label) and selects it. Esc or a click outside ends it. Returns false when `id` is not an
+   * unlocked block with text.
    */
   editText(id: string): boolean;
   /**
@@ -160,6 +190,13 @@ export interface Editor extends PageCommands, TableCommands {
    * not an unlocked table or has no such cell.
    */
   editTableCell(id: string, row: number, col: number): boolean;
+  /**
+   * Changes the rectangles, ellipses and diamonds among `ids` (default: the selection), as one
+   * undo step: their style, or their kind (`shape`), which keeps the label. The style is also
+   * kept for new shapes, as the spec's "new shapes use the last fill style". Returns the ids
+   * that changed.
+   */
+  updateShapes(changes: ShapeChanges, ids?: Iterable<string>): string[];
   /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
   /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
@@ -247,7 +284,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       view.update(doc);
       watermark.update(doc);
       editing.position();
+    } else {
+      view.fill();
     }
+    // A pan step puts its off-screen elements in over a few frames, not all in one.
+    if (view.filling) cancelDraw = schedule(draw);
     overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
     const { viewport } = doc;
     const { x, y, zoom } = shownViewport;
@@ -298,25 +339,38 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       if (kept) selection.set([id], store.document);
     },
   });
-  // Starts typing into a block (a table: into `cell`), selected; `key` when it was just made
-  // under that undo key.
+  const defaults: {
+    text: TextDefaults;
+    note: NoteDefaults;
+    shape: ShapeDefaults;
+    table: TableDefaults;
+  } = {
+    text: DEFAULT_TEXT,
+    note: DEFAULT_NOTE,
+    shape: DEFAULT_SHAPE,
+    table: DEFAULT_TABLE,
+  };
+  // Starts typing into a block, selected (a table: into `cell`, default its first); `key` when it
+  // was just made under that undo key.
   const edit = (id: string, key?: string, cell?: CellRef): boolean => {
     const el = elementsById(store.document).get(id);
-    if (!el || el.locked || (el.type !== 'text' && el.type !== 'note' && el.type !== 'table')) {
-      return false;
-    }
+    if (!el || el.locked || !editTargetOf(el)) return false;
     // Another block's edit ends first (and selects that block), then this one is selected.
     if (editing.editing !== id) editing.commit();
     selection.set([id], store.document);
-    return editing.start(id, key, cell);
+    // A shape without a label gets one, in the style new labels have, with the first keystroke.
+    const style = defaults.shape;
+    const prepare =
+      isBoxShape(el) && !el.label
+        ? (draft: Element) => {
+            if (draft.type === 'shape' && !draft.label) draft.label = newLabel(draft, style);
+          }
+        : undefined;
+    const target = cell && el.type === 'table' ? tableCellTarget(cell) : undefined;
+    return editing.start(id, { key, prepare, target });
   };
 
   const toolListeners = new Set<(event: ToolChangeEvent) => void>();
-  const defaults: { text: TextDefaults; note: NoteDefaults; table: TableDefaults } = {
-    text: DEFAULT_TEXT,
-    note: DEFAULT_NOTE,
-    table: DEFAULT_TABLE,
-  };
   const pickTool = (tool: ToolId) => {
     if (input.tool === tool) return;
     input.setTool(tool);
@@ -366,6 +420,18 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         editKey,
         edit,
         placed: () => pickTool('select'),
+      }),
+    );
+  }
+  for (const kind of BOX_SHAPES) {
+    input.register(
+      new ShapeTool(kind, {
+        store,
+        defaults: () => defaults.shape,
+        made: (id) => {
+          selection.set([id], store.document);
+          pickTool('select');
+        },
       }),
     );
   }
@@ -520,14 +586,19 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     unlockElements(ids) {
       return run('api', (draft) => setLocked(draft, targets(ids), false), false);
     },
-    setTool(tool: ToolId, options?: TextToolOptions | NoteToolOptions | TableToolOptions) {
-      if (tool !== 'select' && tool !== 'text' && tool !== 'note' && tool !== 'table') {
+    setTool(
+      tool: ToolId,
+      options?: TextToolOptions | NoteToolOptions | ShapeToolOptions | TableToolOptions,
+    ) {
+      const shape = isBoxShapeKind(tool);
+      if (tool !== 'select' && tool !== 'text' && tool !== 'note' && tool !== 'table' && !shape) {
         throw new Error(`Unknown tool: ${String(tool)}`);
       }
       if (tool === 'text' && options) defaults.text = textDefaults(defaults.text, options);
       if (tool === 'note' && options) {
         defaults.note = noteDefaults(defaults.note, options as NoteToolOptions);
       }
+      if (shape && options) defaults.shape = shapeDefaults(defaults.shape, options as ShapeStyle);
       if (tool === 'table' && options) {
         defaults.table = tableDefaults(defaults.table, options as TableToolOptions);
       }
@@ -544,6 +615,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       return (
         elementsById(store.document).get(id)?.type === 'table' && edit(id, undefined, { row, col })
       );
+    },
+    updateShapes(changes, ids) {
+      const { shape: _kind, ...style } = changes ?? {};
+      defaults.shape = shapeDefaults(defaults.shape, style);
+      return run('api', (draft) => updateShapes(draft, targets(ids), changes ?? {}), []);
     },
     on(
       type: 'change' | 'viewport' | 'selectionchange' | 'toolchange',

@@ -129,6 +129,72 @@ describe('viewport culling', () => {
     expect(node('r2')).toBe(r2); // unchanged while away: not rebuilt
   });
 
+  test('a big pan step puts what is on screen in at once and the rest over a few frames', () => {
+    // 10 × 10 squares every 20 px: 100 columns, 30 rows, in z order left to right, top to bottom.
+    const grid = Array.from({ length: 3000 }, (_, i) => ({
+      ...rect(`g${i}`, (i % 100) * 20, Math.floor(i / 100) * 20, 10, 10),
+      z: i,
+    }));
+    const { store, view, ids, draw, svg } = setup(doc([], grid), { width: 400, height: 300 });
+    expect(view.filling).toBe(false); // a new document is drawn whole
+
+    store.setViewport({ x: -400, y: 0, zoom: 1 }); // the screen is now x 400 … 800, y 0 … 300
+    draw();
+    const onScreen = grid.filter((el) => el.x + 10 >= 400 && el.x <= 800 && el.y <= 300);
+    const present = new Set(ids());
+    expect(onScreen.every((el) => present.has(el.id))).toBe(true);
+    expect(view.filling).toBe(true);
+
+    // The area is now x 200 … 1000, y -150 … 450: the rest comes 40 at a time.
+    const area = grid.filter((el) => el.x + 10 >= 200 && el.x <= 1000 && el.y <= 450);
+    let frames = 0;
+    let before = present.size;
+    while (view.filling) {
+      view.fill();
+      frames += 1;
+      const now = ids().length;
+      expect(now - before).toBeLessThanOrEqual(40);
+      before = now;
+    }
+    expect(ids()).toEqual(area.map((el) => el.id));
+    expect(frames).toBe(Math.ceil((area.length - present.size) / 40));
+
+    // Drawing order is z order, whatever order the elements came in.
+    const layer = svg.find('data-layer', 'loose')[0] as FakeElement;
+    const order = layer.children.map((el) => Number(el.getAttribute('data-id')?.slice(1)));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  test('a document change while filling draws the whole area at once', () => {
+    const grid = Array.from({ length: 3000 }, (_, i) =>
+      rect(`g${i}`, (i % 100) * 20, Math.floor(i / 100) * 20, 10, 10),
+    );
+    const { store, view, ids, draw } = setup(doc([], grid), { width: 400, height: 300 });
+    store.setViewport({ x: -400, y: 0, zoom: 1 });
+    draw();
+    expect(view.filling).toBe(true);
+    store.change((d) => d.set('title', 'renamed'));
+    draw();
+    expect(view.filling).toBe(false);
+    const area = grid.filter((el) => el.x + 10 >= 200 && el.x <= 1000 && el.y <= 450);
+    expect(ids()).toHaveLength(area.length);
+  });
+
+  test('a pan that drops the first elements moves none of the kept ones', () => {
+    const { store, ids, node, draw, svg } = setup(doc([], row(20)), { width: 400, height: 300 });
+    const kept = ['r1', 'r2', 'r3'].map((id) => node(id));
+    const loose = svg.find('data-layer', 'loose')[0] as FakeElement;
+    const insert = vi.spyOn(loose, 'insertBefore');
+
+    store.setViewport({ x: -400, y: 0, zoom: 1 }); // x 400 … 800, kept: 200 … 1000
+    draw();
+    expect(ids()).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
+    // Only the new ones go in; the ones that stay are not taken out and put back.
+    const inserted = insert.mock.calls.map(([n]) => (n as FakeElement).getAttribute('data-id'));
+    expect(inserted).toEqual(['r4', 'r5']);
+    expect(['r1', 'r2', 'r3'].map((id) => node(id))).toEqual(kept);
+  });
+
   test('zooming out brings more in; zooming far back in lets them go', () => {
     const { store, ids, draw } = setup(doc([], row(20)), { width: 400, height: 300 });
     store.setViewport({ x: 0, y: 0, zoom: 0.25 }); // x 0 … 1600, kept: -800 … 2400
@@ -150,7 +216,9 @@ describe('viewport culling', () => {
     expect(node('r15')).toBeUndefined();
     store.setViewport({ x: -3000, y: 0, zoom: 1 });
     draw();
-    expect(node('r15')?.find('data-placeholder')[0]?.getAttribute('y')).toBe('40');
+    expect(node('r15')?.find('data-shape')[0]?.getAttribute('transform')).toBe(
+      'translate(3000 40)',
+    );
   });
 
   test('editing moves an element into and out of view', () => {
