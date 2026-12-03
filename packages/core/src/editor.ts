@@ -4,7 +4,8 @@ import { InputController } from './input/controller';
 import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
 import { createEmptyDocument, type Document, loadDocument, measureBlock, newId } from './model';
 import { createPageCommands, type PageCommands, sheetOrigins } from './pages';
-import { SVG_NS } from './render/svg';
+import { canvasSize, mountCanvas } from './render/canvas';
+import { FrameLoop } from './render/frames';
 import { SceneView } from './render/view';
 import { type ElementCommands, Elements } from './selection/api';
 import { bindKeys } from './selection/keys';
@@ -17,6 +18,7 @@ import { BOX_SHAPES } from './shapes/geometry';
 import type { BoxShapeKind } from './shapes/paths';
 import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
 import { type ChangeOrigin, createDocumentStore, type Frozen } from './store';
+import { SettledChanges } from './store/settled';
 import { createTableCommands, type TableCommands } from './table/api';
 import { columnDrag, columnUnder } from './table/gestures';
 import type { CellRef } from './table/layout';
@@ -124,7 +126,6 @@ let editors = 0;
  */
 export function createEditor(container: HTMLElement, options: EditorOptions = {}): Editor {
   const t = createTranslator({ locale: options.locale, messages: options.messages });
-  const changeDelay = options.changeDelay ?? 250;
   const doc = container.ownerDocument;
   // Text is measured with Canvas 2D where there is one; v1 lines attach to text by its size.
   useCanvasMeasurer(doc);
@@ -135,19 +136,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       : read(options.document),
   );
 
-  const win = doc.defaultView;
   // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
   registerFonts(doc, options.fonts);
-  const svg = doc.createElementNS(SVG_NS, 'svg') as SVGSVGElement;
-  svg.setAttribute('class', 'devella-canvas');
-  svg.setAttribute('role', 'application');
-  svg.setAttribute('aria-label', t('canvas.label'));
-  svg.setAttribute('width', '100%');
-  svg.setAttribute('height', '100%');
-  // Focusable, so the editor's keys stay with it when a page has more than one.
-  svg.setAttribute('tabindex', '0');
-  svg.style.display = 'block';
-  container.append(svg);
+  const svg = mountCanvas(container, t('canvas.label'));
 
   editors += 1;
   const view = new SceneView(svg, {
@@ -155,13 +146,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     t,
     interactive: true,
   });
-  // Culling needs the canvas size; without layout (Node, a detached container) all is drawn.
-  const measure = () => {
-    if (typeof svg.getBoundingClientRect !== 'function' || !svg.isConnected) return null;
-    const { width, height } = svg.getBoundingClientRect();
-    return { width, height };
-  };
-  let size = measure();
+  let size = canvasSize(svg);
   view.setSize(size);
   view.update(store.document);
   const selection = new Selection();
@@ -171,51 +156,37 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const watermark = mountWatermark(container, svg, t);
   watermark.update(store.document);
 
-  // Draw at most once per frame, and only after a change. Background tabs get no frames at all.
-  const schedule = (fn: () => void): (() => void) => {
-    if (win?.requestAnimationFrame) {
-      const id = win.requestAnimationFrame(fn);
-      return () => win.cancelAnimationFrame(id);
-    }
-    const id = setTimeout(fn, 16);
-    return () => clearTimeout(id);
-  };
-  let cancelDraw: (() => void) | null = null;
-  // The scene is drawn again only after a document change or a resize; the selection overlay,
-  // which is cheap, follows the selection and the tool without touching the scene.
-  let sceneDirty = false;
   const viewportListeners = new Set<(viewport: Frozen<Viewport>) => void>();
   let shownViewport = store.document.viewport;
-  const draw = () => {
-    cancelDraw = null;
-    const doc = store.document;
-    if (sceneDirty) {
-      sceneDirty = false;
-      view.update(doc);
-      watermark.update(doc);
-      editing.position();
-    } else {
-      view.fill();
-    }
-    // A pan step puts its off-screen elements in over a few frames, not all in one.
-    if (view.filling) cancelDraw = schedule(draw);
-    overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
-    const { viewport } = doc;
-    const { x, y, zoom } = shownViewport;
-    if (viewport.x === x && viewport.y === y && viewport.zoom === zoom) return;
-    shownViewport = viewport;
-    for (const listener of [...viewportListeners]) listener(viewport);
-  };
-
-  const redraw = (scene: boolean) => {
-    if (scene) sceneDirty = true;
-    cancelDraw ??= schedule(draw);
-  };
+  const win = doc.defaultView;
+  const frames = new FrameLoop(win, {
+    draw: (scene) => {
+      const doc = store.document;
+      if (scene) {
+        view.update(doc);
+        watermark.update(doc);
+        editing.position();
+      } else {
+        view.fill();
+      }
+      return view.filling;
+    },
+    drawn: () => {
+      const doc = store.document;
+      overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
+      const { viewport } = doc;
+      const { x, y, zoom } = shownViewport;
+      if (viewport.x === x && viewport.y === y && viewport.zoom === zoom) return;
+      shownViewport = viewport;
+      for (const listener of [...viewportListeners]) listener(viewport);
+    },
+  });
+  const redraw = (scene: boolean) => frames.request(scene);
 
   const resize = win?.ResizeObserver
     ? new win.ResizeObserver(() => {
         input.moved();
-        size = measure();
+        size = canvasSize(svg);
         view.setSize(size);
         redraw(true);
       })
@@ -364,24 +335,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redraw(true);
   });
 
-  const listeners = new Set<(event: EditorChangeEvent) => void>();
-  let pending: ChangeOrigin | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const announce = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    if (pending === null) return;
-    const event = { document: store.document, origin: pending };
-    pending = null;
-    for (const listener of [...listeners]) listener(event);
-  };
-
+  const changes = new SettledChanges(store, options.changeDelay ?? 250);
   store.on('change', ({ origin }) => {
     selection.prune(store.document);
     redraw(true);
-    pending = origin;
-    if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(announce, changeDelay);
+    changes.changed(origin);
   });
 
   const editor: Editor = {
@@ -445,19 +403,20 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         toolListeners.add(fn);
         return () => toolListeners.delete(fn);
       }
-      const set = (type === 'viewport' ? viewportListeners : listeners) as Set<typeof listener>;
-      set.add(listener);
-      return () => set.delete(listener);
+      if (type === 'change') return changes.on(listener as (event: EditorChangeEvent) => void);
+      const fn = listener as (viewport: Frozen<Viewport>) => void;
+      viewportListeners.add(fn);
+      return () => viewportListeners.delete(fn);
     },
     destroy() {
       unwatchFonts();
       editing.destroy();
-      announce();
-      listeners.clear();
+      changes.flush();
+      changes.clearListeners();
       toolListeners.clear();
       viewportListeners.clear();
       selection.clearListeners();
-      cancelDraw?.();
+      frames.cancel();
       unbindKeys();
       ui?.destroy();
       input.destroy();
