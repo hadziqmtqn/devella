@@ -2,11 +2,13 @@
 // every sheet. Drawn in screen space, like the prototype's CSS background: lines stay 1 px at any
 // zoom and the grid steps by 5 when it gets too dense. Panning only moves the lines.
 //
-// On screen, Grid and Lined are plain paths, not an SVG <pattern>: WebKit without a GPU (the
-// Linux CI runners) spent ~10 ms a frame filling the screen with a pattern while panning, and
-// nothing drawing the same lines as paths. Dots stay a pattern: as geometry, a screen of dots at
-// the densest spacing costs Chromium and Firefox more than the pattern costs software WebKit.
-// `renderDesk` (the pattern) is also what export uses.
+// On screen, Grid and Lined are plain paths drawn with crisp edges, at whole-pixel offsets.
+// WebKit without a GPU (the Linux CI runners) repaints the whole canvas on every pan frame, and
+// what costs there is anti-aliasing: the grid as a pattern or as smooth paths took 28-64 ms a
+// frame against 31 ms for a blank desk, and as crisp paths 22 ms. Desk lines are 1 px and
+// screen-aligned, so crisp ones look the same. Dots stay a pattern (offset by whole pixels too):
+// as geometry, a screen of dots at the densest spacing costs Chromium and Firefox more than the
+// pattern costs software WebKit. `renderDesk` (the pattern) is also what export uses.
 
 import type { CanvasTemplate, Document } from '../model';
 import type { Frozen } from '../store';
@@ -121,8 +123,8 @@ const wrap = (value: number, period: number) => ((value % period) + period) % pe
 export function deskTransform(canvas: Frozen<Canvas>, viewport: Frozen<Viewport>): string | null {
   const tile = tileFor(canvas.template, viewport.zoom);
   if (!tile) return null;
-  const x = wrap(viewport.x - tile.dx, tile.width);
-  const y = wrap(viewport.y - tile.dy, tile.height);
+  const x = Math.round(wrap(viewport.x - tile.dx, tile.width));
+  const y = Math.round(wrap(viewport.y - tile.dy, tile.height));
   return `translate(${num(x)} ${num(y)})`;
 }
 
@@ -131,8 +133,8 @@ export function deskTransform(canvas: Frozen<Canvas>, viewport: Frozen<Viewport>
 function linesTransform(canvas: Frozen<Canvas>, viewport: Frozen<Viewport>): string | null {
   const tile = tileFor(canvas.template, viewport.zoom);
   if (!tile) return null;
-  const x = wrap(viewport.x - tile.dx, tile.width) - tile.width;
-  const y = wrap(viewport.y - tile.dy, tile.height) - tile.height;
+  const x = Math.round(wrap(viewport.x - tile.dx, tile.width) - tile.width);
+  const y = Math.round(wrap(viewport.y - tile.dy, tile.height) - tile.height);
   return `translate(${num(x)} ${num(y)})`;
 }
 
@@ -155,7 +157,12 @@ function deskLines(
   // Grid and Lined only; dots are drawn by `renderDesk`.
   const width = (Math.ceil(size.width / tile.width) + 2) * tile.width;
   const height = (Math.ceil(size.height / tile.height) + 2) * tile.height;
-  const line = { fill: 'none', 'stroke-width': 1, 'pointer-events': 'none' };
+  const line = {
+    fill: 'none',
+    'stroke-width': 1,
+    'shape-rendering': 'crispEdges',
+    'pointer-events': 'none',
+  };
   if (template === 'grid') {
     // A 1 px line every `minor`, every fifth one darker; the same as the pattern tile's rects.
     let minorPath = '';
