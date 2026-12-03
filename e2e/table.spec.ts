@@ -36,6 +36,26 @@ const tables = (page: Page): Promise<Table[]> =>
     JSON.parse(JSON.stringify(el.getDocument()?.elements.filter((e) => e.type === 'table') ?? [])),
   );
 
+// The tables in the autosaved document: what a reload brings back.
+const storedTables = (page: Page): Promise<Table[]> =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('devella-autosave', 1);
+        open.onsuccess = () => {
+          const get = open.result
+            .transaction('documents')
+            .objectStore('documents')
+            .get('playground');
+          get.onsuccess = () => {
+            open.result.close();
+            const elements: { type: string }[] = get.result?.document?.elements ?? [];
+            resolve(JSON.parse(JSON.stringify(elements.filter((e) => e.type === 'table'))));
+          };
+        };
+      }),
+  );
+
 async function at(page: Page, x: number, y: number) {
   const box = await svg(page).boundingBox();
   if (!box) throw new Error('canvas not laid out');
@@ -115,12 +135,6 @@ test('build a 3 × 3 table with Tab, resize a column, toggle the header, undo an
   await expect(svg(page).locator(`[data-id="${made.id}"] [data-header]`)).toHaveCount(0);
 
   // Undo turns it back on; the column keeps its new width.
-  await canvas(page).evaluate((el: DevellaCanvas) => {
-    const w = window as unknown as { saved: unknown };
-    el.addEventListener('devella-save', (e) => {
-      w.saved = (e as CustomEvent).detail.document;
-    });
-  });
   await svg(page).focus();
   await page.keyboard.press('ControlOrMeta+z');
   await frame(page);
@@ -128,15 +142,10 @@ test('build a 3 × 3 table with Tab, resize a column, toggle the header, undo an
   const expected = await tables(page);
   expect(expected[0]).toMatchObject({ header: true, colWidths: [200, 150, 150] });
 
-  // Autosaved, so it comes back after a reload.
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const doc = (window as unknown as { saved?: { elements: Table[] } }).saved;
-        return doc?.elements.find((e) => e.type === 'table')?.header;
-      }),
-    )
-    .toBe(true);
+  // Autosaved, so it comes back after a reload. Undo can bring back the very document autosave
+  // has already written (when the header change and the undo fall within one change delay), and
+  // then no save follows: wait for the stored record, not for a save event.
+  await expect.poll(() => storedTables(page)).toEqual(expected);
   await page.reload();
   await expect(svg(page)).toHaveCount(1);
   await expect.poll(() => tables(page)).toEqual(expected);

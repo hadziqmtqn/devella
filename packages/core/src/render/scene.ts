@@ -1,9 +1,11 @@
+import type { Translate } from '../i18n';
 import type { Document, Element, ElementType, Sheet } from '../model';
 import { centerOf, isLine, localBox, rotationOf } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import { renderShape } from '../shapes/render';
 import type { Frozen } from '../store';
 import { renderTable } from '../table/render';
+import { renderTodo } from '../todo/render';
 import { paperLines } from './paper';
 import { h, num, type SvgNode } from './svg';
 import { INK, inkOn, inkStyle, renderNote, renderText } from './text';
@@ -11,6 +13,10 @@ import { INK, inkOn, inkStyle, renderNote, renderText } from './text';
 export interface RenderContext {
   /** Starts every id the scene defines (clip paths), so two editors on one page don't clash. */
   idPrefix: string;
+  /** The editor's translator, for words and numbers drawn on blocks. Default English. */
+  t?: Translate;
+  /** Drawn for the editor: controls that only act on a click (a to-do's "+ Add task") are drawn too. */
+  interactive?: boolean;
 }
 
 type Renderer<T extends Element> = (element: Frozen<T>, ctx: RenderContext) => SvgNode | null;
@@ -24,6 +30,7 @@ export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, 
   text: renderText,
   note: renderNote,
   shape: renderShape,
+  todo: renderTodo,
   table: renderTable,
 };
 

@@ -53,6 +53,7 @@ export * from './store';
 export * from './table';
 export type { TableCommands } from './table/api';
 export * from './text';
+export * from './todo';
 export type { UiOptions } from './ui';
 export {
   renderWatermark,

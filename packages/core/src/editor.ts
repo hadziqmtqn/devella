@@ -45,9 +45,13 @@ import {
   type NoteDefaults,
   type TextDefaults,
 } from './text/commands';
-import { editKey, editTargetOf, TextEditing } from './text/editing';
+import { type EditTarget, editKey, editTargetOf, TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { PlaceTool } from './text/tool';
+import { type TodoCommands, Todos } from './todo/api';
+import { DEFAULT_TODO, type TodoDefaults } from './todo/commands';
+import type { TodoField } from './todo/editing';
+import { TodoTool, type TodoToolOptions, todoDefaults } from './todo/tool';
 import { mountUi, type UiOptions } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -73,7 +77,7 @@ export interface EditorOptions {
 }
 
 /** The tools this build has. */
-export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | 'table';
+export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | 'table' | 'todo';
 
 /** Defaults for new text boxes, as the spec's `setTool('text', { font, fontSize, color })`. */
 export interface TextToolOptions {
@@ -132,7 +136,7 @@ export interface EditorChangeEvent {
 }
 
 /** A mounted editor. Remove it from the page with `destroy()`. */
-export interface Editor extends PageCommands, TableCommands {
+export interface Editor extends PageCommands, TableCommands, TodoCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -168,22 +172,26 @@ export interface Editor extends PageCommands, TableCommands {
   /**
    * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note` (a
    * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
-   * circle; a click makes one of the default size), or `table` (a 3 × 3 table; typing starts in
-   * its first cell). Options set what new blocks look like and are kept for the next time. After
-   * placing a block the editor goes back to `select`.
+   * circle; a click makes one of the default size), `table` (a 3 × 3 table; typing starts in its
+   * first cell) or `todo` (a to-do list; typing starts in its first item). Options set what new
+   * blocks look like and are kept for the next time. After placing a block the editor goes back
+   * to `select`.
    */
   setTool(tool: 'select'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
   setTool(tool: 'note', options?: NoteToolOptions): void;
   setTool(tool: BoxShapeKind, options?: ShapeToolOptions): void;
   setTool(tool: 'table', options?: TableToolOptions): void;
+  setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;
   /**
-   * Starts typing into text box, sticky note or shape `id` (a rectangle, ellipse or diamond gets
-   * its label) and selects it. Esc or a click outside ends it. Returns false when `id` is not an
-   * unlocked block with text.
+   * Starts typing into text box, sticky note, shape or to-do list `id` (a rectangle, ellipse or
+   * diamond gets its label) and selects it. Esc or a click outside ends it. In a to-do list,
+   * `field` is the line: `'title'` or an item's index (default: the last item, or the title when
+   * there is none). Returns false when `id` is not an unlocked block with text, or the list has
+   * no such line.
    */
-  editText(id: string): boolean;
+  editText(id: string, field?: TodoField): boolean;
   /**
    * Starts typing into the cell at `row`, `col` of table `id` and selects the table. Tab and
    * Shift + Tab move between cells; Tab on the last cell adds a row. Returns false when `id` is
@@ -244,7 +252,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   container.append(svg);
 
   editors += 1;
-  const view = new SceneView(svg, { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}` });
+  const view = new SceneView(svg, {
+    idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`,
+    t,
+    interactive: true,
+  });
   // Culling needs the canvas size; without layout (Node, a detached container) all is drawn.
   const measure = () => {
     if (typeof svg.getBoundingClientRect !== 'function' || !svg.isConnected) return null;
@@ -344,17 +356,21 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     note: NoteDefaults;
     shape: ShapeDefaults;
     table: TableDefaults;
+    todo: TodoDefaults;
   } = {
     text: DEFAULT_TEXT,
     note: DEFAULT_NOTE,
     shape: DEFAULT_SHAPE,
     table: DEFAULT_TABLE,
+    todo: DEFAULT_TODO,
   };
-  // Starts typing into a block, selected (a table: into `cell`, default its first); `key` when it
-  // was just made under that undo key.
-  const edit = (id: string, key?: string, cell?: CellRef): boolean => {
+  // Starts typing into a block, selected (a table: into `cell`, default its first; any block:
+  // into `target`, one part of it); `key` when it was just made under that undo key. A to-do list
+  // picks its line (`Todos.edit`).
+  const edit = (id: string, key?: string, cell?: CellRef, target?: EditTarget): boolean => {
     const el = elementsById(store.document).get(id);
     if (!el || el.locked || !editTargetOf(el)) return false;
+    if (el.type === 'todo' && !target) return todos.edit(id, undefined, key);
     // Another block's edit ends first (and selects that block), then this one is selected.
     if (editing.editing !== id) editing.commit();
     selection.set([id], store.document);
@@ -366,9 +382,17 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
             if (draft.type === 'shape' && !draft.label) draft.label = newLabel(draft, style);
           }
         : undefined;
-    const target = cell && el.type === 'table' ? tableCellTarget(cell) : undefined;
-    return editing.start(id, { key, prepare, target });
+    const part = target ?? (cell && el.type === 'table' ? tableCellTarget(cell) : undefined);
+    return editing.start(id, { key, prepare, target: part });
   };
+  const todos = new Todos({
+    store,
+    t,
+    selection: () => selection.ids,
+    editing: () => editing.editing,
+    commit: () => editing.commit(),
+    startEdit: (id, target, key) => edit(id, key, undefined, target),
+  });
 
   const toolListeners = new Set<(event: ToolChangeEvent) => void>();
   const pickTool = (tool: ToolId) => {
@@ -387,6 +411,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       show,
       doubleClick: (pointer, el) => {
         if (el) {
+          if (el.type === 'todo') {
+            todos.edit(el.id, todos.lineAt(el, pointer.world));
+            return;
+          }
           const doc = store.document;
           const cell =
             el.type === 'table' ? tableCellAt(el, originOf(doc, el), pointer.world) : null;
@@ -407,6 +435,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       // A selected table's column border: drag it to change the column's width.
       press: (pointer) => columnDrag(tableHost, pointer),
       pressCursor: (pointer) => (columnUnder(tableHost, pointer) ? 'col-resize' : null),
+      // A to-do's checkbox or "+ Add task": a press acts at once.
+      action: (pointer, el) => (el.type === 'todo' ? todos.action(el, pointer.world) : null),
     }),
   );
   for (const kind of ['text', 'note'] as const) {
@@ -442,6 +472,17 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       defaults: () => defaults.table,
       editKey,
       edit: (id, key, cell) => edit(id, key, cell),
+      placed: () => pickTool('select'),
+    }),
+  );
+  input.register(
+    new TodoTool({
+      store,
+      show,
+      defaults: () => defaults.todo,
+      title: () => t('todo.title'),
+      editKey,
+      editItem: (id, index, key) => todos.edit(id, index, key),
       placed: () => pickTool('select'),
     }),
   );
@@ -546,6 +587,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...createTableCommands(store, (id) => {
       if (editing.editing === id) editing.commit();
     }),
+    ...todos.commands,
     load(document) {
       editing.commit();
       store.load(read(document));
@@ -588,12 +630,19 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     setTool(
       tool: ToolId,
-      options?: TextToolOptions | NoteToolOptions | ShapeToolOptions | TableToolOptions,
+      options?:
+        | TextToolOptions
+        | NoteToolOptions
+        | ShapeToolOptions
+        | TableToolOptions
+        | TodoToolOptions,
     ) {
       const shape = isBoxShapeKind(tool);
-      if (tool !== 'select' && tool !== 'text' && tool !== 'note' && tool !== 'table' && !shape) {
+      const known = ['select', 'text', 'note', 'table', 'todo'];
+      if (!known.includes(tool) && !shape) {
         throw new Error(`Unknown tool: ${String(tool)}`);
       }
+      if (tool === 'todo' && options) defaults.todo = todoDefaults(defaults.todo, options);
       if (tool === 'text' && options) defaults.text = textDefaults(defaults.text, options);
       if (tool === 'note' && options) {
         defaults.note = noteDefaults(defaults.note, options as NoteToolOptions);
@@ -607,8 +656,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     getTool() {
       return (input.tool ?? 'select') as ToolId;
     },
-    editText(id) {
+    editText(id, field) {
       const el = elementsById(store.document).get(id);
+      if (el?.type === 'todo') return todos.edit(id, field);
       return el?.type !== 'table' && edit(id);
     },
     editTableCell(id, row, col) {

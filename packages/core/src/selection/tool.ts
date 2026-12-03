@@ -50,6 +50,11 @@ export interface SelectHost {
   press?(pointer: PointerInfo): Gesture | null;
   /** The cursor over a spot `press` would take, or null. */
   pressCursor?(pointer: PointerInfo): string | null;
+  /**
+   * A part of `element` under the pointer that acts on a press (a to-do's checkbox), instead of
+   * selecting: the cursor over it and what a press does. Null when there is none.
+   */
+  action?(pointer: PointerInfo, element: Frozen<Element>): { cursor: string; run(): void } | null;
 }
 
 let gestures = 0;
@@ -86,17 +91,18 @@ export class SelectTool implements Tool {
       return;
     }
     const el = hitTest(doc, this.#host.index(), pointer.world, HIT_PX / zoom);
-    this.#cursor = el && !el.locked ? 'move' : '';
+    const action = el && this.#host.action?.(pointer, el);
+    this.#cursor = action ? action.cursor : el && !el.locked ? 'move' : '';
   }
 
   doubleClick(pointer: PointerInfo): void {
     const host = this.#host;
     if (!host.doubleClick || this.#handleUnder(pointer.world)) return;
     const doc = host.store.document;
-    host.doubleClick(
-      pointer,
-      hitTest(doc, host.index(), pointer.world, HIT_PX / doc.viewport.zoom),
-    );
+    const el = hitTest(doc, host.index(), pointer.world, HIT_PX / doc.viewport.zoom);
+    // Two quick clicks on a checkbox tick it twice; they don't also start typing.
+    if (el && host.action?.(pointer, el)) return;
+    host.doubleClick(pointer, el);
   }
 
   down(pointer: PointerInfo): Gesture | null {
@@ -115,6 +121,11 @@ export class SelectTool implements Tool {
 
     const el = hitTest(doc, host.index(), pointer.world, HIT_PX / zoom);
     if (!el) return this.#marquee(pointer);
+    const action = pointer.shift ? null : host.action?.(pointer, el);
+    if (action) {
+      action.run();
+      return idle();
+    }
 
     // A press selects the element and its group; Shift adds them, or takes them out again. A
     // press on something already selected keeps the selection, so all of it can be dragged.

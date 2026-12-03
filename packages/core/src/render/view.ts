@@ -1,6 +1,6 @@
 import { visibleWorld } from '../input/viewport';
 import type { Document, Element, Sheet } from '../model';
-import type { Box } from '../model/geometry';
+import { type Box, elementBoxes } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { textLayoutGeneration } from '../text/layout';
@@ -24,16 +24,15 @@ interface Drawn<T> {
 }
 
 // Everything an element's drawing depends on: itself, its sheet, blocks its ends attach to, and
-// for text, the fonts it was measured with.
+// for blocks whose box is measured (text, notes, to-do lists, tables), the fonts they were
+// measured with.
 function inputsOf(
   el: Frozen<Element>,
   sheets: Map<string, Frozen<Sheet>>,
   elements: Map<string, Frozen<Element>>,
 ): unknown[] {
   const inputs: unknown[] = [el, el.parentId === null ? null : sheets.get(el.parentId)];
-  if (el.type === 'text' || el.type === 'note' || el.type === 'table') {
-    inputs.push(textLayoutGeneration());
-  }
+  if (elementBoxes[el.type]) inputs.push(textLayoutGeneration());
   if (el.type === 'shape') {
     if (el.label) inputs.push(textLayoutGeneration());
     if (el.startBinding) inputs.push(elements.get(el.startBinding.elementId));

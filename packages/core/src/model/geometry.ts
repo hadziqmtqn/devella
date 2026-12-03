@@ -4,6 +4,7 @@
 import type { Frozen } from '../store/freeze';
 import { tableBox } from '../table/layout';
 import { noteBox, textBox } from '../text/blocks';
+import { todoBox } from '../todo/layout';
 import type { Element, ElementType, ShapeElement } from './types';
 
 export interface Box {
@@ -118,11 +119,12 @@ type Measure<T extends Element> = (element: Frozen<T>) => Box;
 export const elementBoxes: { [K in ElementType]?: Measure<Extract<Element, { type: K }>> } = {
   text: textBox,
   note: noteBox,
+  todo: todoBox,
   table: tableBox,
 };
 
 /**
- * The laid-out size of a block that measures its content (text, notes, tables), for
+ * The laid-out size of a block that measures its content (text, notes, to-do lists, tables), for
  * `loadDocument`'s `measure` option: v1 lines attach to blocks by it. Null for other types.
  */
 export function measureBlock(el: Element): { width: number; height: number } | null {
