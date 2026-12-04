@@ -1,7 +1,8 @@
 // A table as SVG, as the prototype's `tableSvg`: the header row's fill, the grid, the outline and
 // each cell's text, wrapped by core. Neat tables have a rounded outline and straight lines;
-// hand-drawn ones (`strokeStyle: 'hand'`) wobble, seeded by `seed`. Colours go through the
-// palette of what the table sits on (derived tones on a dark canvas). Runs without a DOM.
+// hand-drawn ones (`strokeStyle: 'hand'`) are drawn in ink, seeded by `seed` (paths.ts). Colours
+// go through the palette of what the table sits on (derived tones on a dark canvas). Runs without
+// a DOM.
 
 import { AS_CHOSEN, luminance, type Palette } from '../color';
 import type { TableElement, TextStyle } from '../model';
@@ -19,12 +20,10 @@ import {
   type TableLayout,
   tableLayout,
 } from './layout';
-import { jitteredCorners, seededRandom, sketchLine, sketchPolygon } from './sketch';
+import { RULE_SHARE, TABLE_STROKE, tablePaths } from './paths';
 
-/** Outline width, px: the shapes' stroke, a little thinner. Inner lines are thinner still. */
-const STROKE = 2.2 * 0.9;
-/** Corner radius of a neat table, px. */
-const RADIUS = 10;
+/** Opacity of the rules between rows and columns. */
+const RULE_OPACITY = 0.75;
 
 const AUTO_INK = `var(--devella-ink,${INK.dark})`;
 
@@ -51,49 +50,6 @@ export function cellInk(el: Table, row: number, palette: Palette = AS_CHOSEN): s
   const l = luminance(palette.fill(el.headerFill));
   if (l === null) return null;
   return l < 0.35 ? INK.light : INK.dark;
-}
-
-/** The table's outline, grid and header in its parent's coordinates. */
-export function tablePaths(
-  el: Table,
-  layout: TableLayout,
-): { outer: string; inner: string; head: string } {
-  const hand = el.strokeStyle === 'hand';
-  const random = seededRandom(el.seed || 1);
-  const { x, y } = el;
-  const w = layout.width;
-  const ht = layout.height;
-  const r = hand ? 0 : Math.min(RADIUS, w / 2, ht / 2);
-  const n = num;
-
-  let outer: string;
-  if (hand) {
-    const amount = Math.min(2.5, Math.max(0.8, Math.min(w, ht) * 0.01));
-    outer = sketchPolygon(jitteredCorners(x, y, w, ht, random, amount), random, amount);
-  } else {
-    outer =
-      `M${n(x + r)} ${n(y)}H${n(x + w - r)}Q${n(x + w)} ${n(y)} ${n(x + w)} ${n(y + r)}` +
-      `V${n(y + ht - r)}Q${n(x + w)} ${n(y + ht)} ${n(x + w - r)} ${n(y + ht)}` +
-      `H${n(x + r)}Q${n(x)} ${n(y + ht)} ${n(x)} ${n(y + ht - r)}V${n(y + r)}` +
-      `Q${n(x)} ${n(y)} ${n(x + r)} ${n(y)}Z`;
-  }
-
-  let inner = '';
-  for (let i = 1; i < layout.colX.length - 1; i++) {
-    const cx = x + (layout.colX[i] as number);
-    inner += sketchLine(cx, y, cx, y + ht, random, hand);
-  }
-  for (let j = 1; j < layout.rowY.length - 1; j++) {
-    const ry = y + (layout.rowY[j] as number);
-    inner += sketchLine(x, ry, x + w, ry, random, hand);
-  }
-
-  const h0 = layout.rowH[0] ?? 0;
-  const rh = Math.min(r, h0);
-  const head =
-    `M${n(x)} ${n(y + rh)}Q${n(x)} ${n(y)} ${n(x + rh)} ${n(y)}H${n(x + w - rh)}` +
-    `Q${n(x + w)} ${n(y)} ${n(x + w)} ${n(y + rh)}V${n(y + h0)}H${n(x)}Z`;
-  return { outer, inner, head };
 }
 
 // One cell's lines, inside its padding.
@@ -141,32 +97,48 @@ export function renderTable(
     const fill = palette.fill(el.headerFill);
     nodes.push(h('path', { 'data-header': '', d: paths.head, fill }));
   }
-  if (paths.inner) {
+  if (paths.outerInk) {
+    const fill = { fill: stroke, style: auto ? `fill:${AUTO_INK}` : undefined };
+    if (paths.innerInk) {
+      nodes.push(
+        h('path', {
+          'data-grid': '',
+          'data-ink': '',
+          d: paths.innerInk,
+          ...fill,
+          'fill-opacity': RULE_OPACITY,
+        }),
+      );
+    }
+    nodes.push(h('path', { 'data-outline': '', 'data-ink': '', d: paths.outerInk, ...fill }));
+  } else {
+    if (paths.inner) {
+      nodes.push(
+        h('path', {
+          'data-grid': '',
+          d: paths.inner,
+          fill: 'none',
+          stroke,
+          style: strokeStyle,
+          'stroke-width': num(TABLE_STROKE * RULE_SHARE),
+          'stroke-linecap': 'round',
+          'stroke-opacity': RULE_OPACITY,
+        }),
+      );
+    }
     nodes.push(
       h('path', {
-        'data-grid': '',
-        d: paths.inner,
+        'data-outline': '',
+        d: paths.outer,
         fill: 'none',
         stroke,
         style: strokeStyle,
-        'stroke-width': num(STROKE * 0.7),
+        'stroke-width': num(TABLE_STROKE),
         'stroke-linecap': 'round',
-        'stroke-opacity': 0.75,
+        'stroke-linejoin': 'round',
       }),
     );
   }
-  nodes.push(
-    h('path', {
-      'data-outline': '',
-      d: paths.outer,
-      fill: 'none',
-      stroke,
-      style: strokeStyle,
-      'stroke-width': num(STROKE),
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round',
-    }),
-  );
   el.cells.forEach((row, r) => {
     row.forEach((_, c) => {
       if (c >= el.colWidths.length) return;

@@ -85,16 +85,18 @@ describe('seeded hand-drawn outlines', () => {
       const drawn = shapePaths(g);
       clearShapeCache();
       expect(shapePaths({ ...g })).toEqual(drawn);
-      // Another seed wobbles differently; the fill area of an ellipse stays exact.
+      // Another seed wobbles differently, in ink and in the plain outline; an ellipse's colour
+      // keeps its size and only sits a touch elsewhere.
       const other = shapePaths({ ...g, seed: 43 });
       expect(other.stroke).not.toBe(drawn.stroke);
-      if (kind === 'ellipse') expect(other.fill).toBe(drawn.fill);
+      expect(other.ink).not.toBe(drawn.ink);
+      if (kind === 'ellipse') expect(other.fill).toMatch(/^M\S+ \S+A50 30 0 1 0 /);
     },
   );
 
   test('a known seed draws a known outline (stable across builds and engines)', () => {
     expect(shapePaths(geometry({ shape: 'diamond', seed: 1842 })).fill).toMatchInlineSnapshot(
-      `"M49.93 0.34L101.54 29.31L51.58 58.58L-0.37 30.71Z"`,
+      `"M50.01 0.53L101.61 29.5L51.65 58.76L-0.29 30.9Z"`,
     );
   });
 

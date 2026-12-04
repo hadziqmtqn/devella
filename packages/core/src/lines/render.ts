@@ -1,13 +1,14 @@
-// Lines and arrows as SVG: the stroke (neat or hand-drawn, solid, dashed or dotted, with a whole
-// arrowhead) and the label half-way along. The stroke is cut under the label with a mask, so the
-// paper or grid shows through around the words, which stay upright. Attached ends are worked out
-// from their blocks as the line is drawn (attach.ts), so a drawing never lags behind them.
+// Lines and arrows as SVG: the stroke (neat, or hand-drawn in ink; solid, dashed or dotted, with a
+// whole arrowhead; dashed and dotted lines stay plain strokes) and the label half-way along. The
+// stroke is cut under the label with a mask, so the paper or grid shows through around the words,
+// which stay upright. Attached ends are worked out from their blocks as the line is drawn
+// (attach.ts), so a drawing never lags behind them.
 
 import { AS_CHOSEN, type Palette } from '../color';
 import type { ShapeElement } from '../model';
 import type { RenderContext } from '../render/scene';
 import { h, type SvgNode } from '../render/svg';
-import { AUTO_STROKE, textNode } from '../render/text';
+import { AUTO_FILL, AUTO_STROKE, textNode } from '../render/text';
 import { dashArray, SHAPE_STROKE } from '../shapes/paths';
 import type { Frozen } from '../store';
 import { placedLine } from './attach';
@@ -27,21 +28,28 @@ export function renderLine(
   const el = ctx?.scene ? placedLine(element, ctx.scene) : element;
   const paths = linePaths(el);
   const auto = el.stroke === 'auto';
+  const ink = auto ? undefined : palette.ink(el.stroke);
   const look = {
     fill: 'none',
-    stroke: auto ? undefined : palette.ink(el.stroke),
+    stroke: ink,
     style: auto ? AUTO_STROKE : undefined,
     'stroke-width': SHAPE_STROKE,
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
   };
   const dash = dashArray(el.strokeDash);
-  const strokes: SvgNode[] = dash
-    ? [
-        h('path', { 'data-line': '', d: paths.body, ...look, 'stroke-dasharray': dash }),
-        ...(paths.head ? [h('path', { 'data-head': '', d: paths.head, ...look })] : []),
-      ]
-    : [h('path', { 'data-line': '', d: paths.body + paths.head, ...look })];
+  let strokes: SvgNode[];
+  if (dash) {
+    strokes = [
+      h('path', { 'data-line': '', d: paths.body, ...look, 'stroke-dasharray': dash }),
+      ...(paths.head ? [h('path', { 'data-head': '', d: paths.head, ...look })] : []),
+    ];
+  } else if (paths.ink) {
+    const fill = { fill: ink, style: auto ? AUTO_FILL : undefined };
+    strokes = [h('path', { 'data-line': '', 'data-ink': '', d: paths.ink, ...fill })];
+  } else {
+    strokes = [h('path', { 'data-line': '', d: paths.body + paths.head, ...look })];
+  }
 
   const nodes: SvgNode[] = [];
   if (el.label) {

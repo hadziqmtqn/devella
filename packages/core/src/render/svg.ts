@@ -23,8 +23,21 @@ export function h(
 
 /** A number for an attribute: at most two decimals, no `-0`. */
 export function num(value: number): string {
-  const rounded = Math.round(value * 100) / 100;
-  return String(Object.is(rounded, -0) ? 0 : rounded);
+  // Hundredths as an integer, written out digit groups at a time: the same text as
+  // `String(Math.round(value * 100) / 100)`, at about half the cost. Ink outlines write
+  // hundreds of numbers per element.
+  const n = Math.round(value * 100);
+  if (!Number.isFinite(n)) return String(n);
+  const abs = n < 0 ? -n : n;
+  const whole = Math.floor(abs / 100);
+  const cents = abs - whole * 100;
+  const text =
+    cents === 0
+      ? `${whole}`
+      : cents % 10 === 0
+        ? `${whole}.${cents / 10}`
+        : `${whole}.${cents < 10 ? '0' : ''}${cents}`;
+  return n < 0 ? `-${text}` : text;
 }
 
 function attrValue(value: string | number): string {

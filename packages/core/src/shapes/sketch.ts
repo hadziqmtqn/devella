@@ -1,32 +1,9 @@
-// Hand-drawn strokes for shapes, without a DOM: a generator seeded with the shape's `seed`, so a
-// shape wobbles the same way every time it is drawn and in every export, and the curves and
-// polygons its outline is drawn with.
+// The curves and polygons a hand-drawn shape's plain outline is drawn with (dashed and dotted
+// outlines, and the points its ink follows). The seeded randomness and the ink itself live in the
+// sketch module, shared with lines and tables.
 
-import { num } from '../render/svg';
+import { jit, type P, pt, type Rand } from '../sketch';
 
-/**
- * A pseudo-random generator (mulberry32) seeded with `seed`: the same seed gives the same
- * numbers, in every engine.
- */
-export function seededRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export type Rand = () => number;
-/** A point, [x, y]. */
-export type P = [number, number];
-
-/** A random offset in −`amount`..`amount`. */
-export const jit = (rand: Rand, amount: number): number => (rand() * 2 - 1) * amount;
-/** A point as SVG path data. */
-export const pt = (p: P): string => `${num(p[0])} ${num(p[1])}`;
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /** A smooth curve through the points (Catmull-Rom as cubic Béziers). */

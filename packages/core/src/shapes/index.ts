@@ -29,11 +29,13 @@ export {
   type FillStyle,
   type HatchPaths,
   hatchPaths,
+  INK_WIDTH,
   SHAPE_STROKE,
   type ShapeGeometry,
   type ShapePaths,
+  shadePaths,
   shapePaths,
 } from './paths';
 export { renderShape } from './render';
-export { seededRandom } from './sketch';
+export { SHADE_MIN_SIDE } from './shade';
 export type { ShapeToolOptions } from './tool';

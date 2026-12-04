@@ -1,8 +1,9 @@
-// A shape's outline as a convex polygon, for its fill patterns and hit tests, and the corner radius
-// of a rectangle.
+// A shape's outline as a convex polygon, for its fill patterns, shading and hit tests, and the
+// corner radius of a rectangle.
 
+import type { P } from '../sketch';
 import type { ShapeGeometry } from './paths';
-import { clamp, type P, roundRectPoints } from './sketch';
+import { clamp, roundRectPoints } from './sketch';
 
 /**
  * Corner radius of a rectangle: round edges use 16% of the shorter side (8–48 px), also when
@@ -72,4 +73,35 @@ export function insidePolygon(poly: readonly (readonly number[])[], x: number, y
     if (pos && neg) return false;
   }
   return true;
+}
+
+/**
+ * Where the line p + t·d enters and leaves the convex polygon `poly`, as [t0, t1], or null when it
+ * misses (or only grazes it).
+ */
+export function chord(
+  poly: P[],
+  px: number,
+  py: number,
+  dx: number,
+  dy: number,
+): [number, number] | null {
+  let t0 = Infinity;
+  let t1 = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i] as P;
+    const b = poly[(i + 1) % poly.length] as P;
+    const ex = b[0] - a[0];
+    const ey = b[1] - a[1];
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const qx = a[0] - px;
+    const qy = a[1] - py;
+    const t = (qx * ey - qy * ex) / den;
+    const u = (qx * dy - qy * dx) / den;
+    if (u < -1e-9 || u > 1 + 1e-9) continue;
+    t0 = Math.min(t0, t);
+    t1 = Math.max(t1, t);
+  }
+  return t1 - t0 > 1 ? [t0, t1] : null;
 }

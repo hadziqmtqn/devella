@@ -1,26 +1,12 @@
-// Seeded, slightly hand-drawn lines for a table's grid, as the prototype draws them: the same
-// seed always gives the same wobble, so a table looks the same after a reload or an export.
+// Seeded, slightly hand-drawn plain lines for a table's grid (and a to-do's square checkboxes), as
+// the prototype draws them: the same seed always gives the same wobble, so a table looks the same
+// after a reload or an export. A hand-drawn table's ink is drawn in paths.ts.
 
 import { num } from '../render/svg';
+import { jit as jitter, type Rand as Random } from '../sketch';
 
-/** A seeded random number generator (mulberry32): numbers in [0, 1). */
-export function seededRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-type Random = () => number;
 type Pt = readonly [number, number];
-
-/** A random offset in −`amount`..`amount`. */
-const jitter = (random: Random, amount: number) => (random() * 2 - 1) * amount;
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const pt = (x: number, y: number) => `${num(x)} ${num(y)}`;
 
 /** A straight line, or with `hand` a slightly bowed one with loose ends. */
