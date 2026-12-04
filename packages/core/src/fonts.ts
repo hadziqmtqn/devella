@@ -138,6 +138,8 @@ export function onFontsLoaded(
   doc: Pick<globalThis.Document, 'fonts'> | undefined,
   loaded: () => void,
 ): () => void {
+  // The closures below hold `fonts` for as long as this listens: WebKit garbage-collects a
+  // `document.fonts` wrapper that no script holds, and the listeners on it go with it (#83).
   const fonts = doc?.fonts;
   let stopped = false;
   // Once per wave of loading, when it is over. WebKit fires `loading` but never `loadingdone` for
