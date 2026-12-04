@@ -51,9 +51,13 @@ test('the five fonts load from the page itself, with Google Fonts blocked', asyn
   const network = await watchNetwork(page);
   await page.addInitScript(() => {
     const events: string[] = [];
-    Object.assign(window, { fontEvents: events });
+    // WebKit garbage-collects a `document.fonts` wrapper that no script holds, and the listeners
+    // added to it go with it. Nothing on the page holds it this early (the editor takes its own
+    // reference when it mounts), so the test keeps one, or WebKit can miss every event (#83).
+    const fonts = document.fonts;
+    Object.assign(window, { fontEvents: events, fontSet: fonts });
     for (const type of ['loading', 'loadingdone', 'loadingerror'] as const) {
-      document.fonts.addEventListener(type, (event) => {
+      fonts.addEventListener(type, (event) => {
         events.push(type);
         // `loading` lists no faces; Firefox and WebKit send it as a plain Event.
         for (const face of event.fontfaces ?? []) {
