@@ -108,6 +108,11 @@ async function load(page: Page, els: unknown[]) {
     el.document = d;
   }, docWith(els));
   await frame(page);
+  // Patrick Hand loads on first use, and the editor then draws its text again with new nodes. Wait
+  // for that, or a table cell measured meanwhile is swapped out and has no box (seen on busy
+  // machines).
+  await page.evaluate(() => document.fonts.ready);
+  await frame(page);
 }
 
 async function at(page: Page, x: number, y: number) {
