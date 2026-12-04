@@ -48,6 +48,7 @@ export type { ElementCommands } from './selection/api';
 export type { ArrangeOrder } from './selection/arrange';
 export type { SelectionChangeEvent } from './selection/selection';
 export * from './shapes';
+export { seededRandom } from './sketch';
 export * from './store';
 export * from './table';
 export type { TableCommands } from './table/api';

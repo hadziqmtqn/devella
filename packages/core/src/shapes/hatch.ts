@@ -2,35 +2,12 @@
 // shape's outline. Hand-drawn, each line is drawn twice with its own wobble, as rough.js does.
 
 import { num } from '../render/svg';
-import { insidePolygon, outlinePolygon } from './outline';
+import { jit, seededRandom } from '../sketch';
+import { chord, insidePolygon, outlinePolygon } from './outline';
 import type { FillStyle, HatchPaths, ShapeGeometry } from './paths';
-import { jit, type P, seededRandom } from './sketch';
 
 /** Space between pattern lines, px (spec: "jarak garis sekitar 7 px"). */
 export const HATCH_GAP = 7;
-
-// Where the line p + t·d enters and leaves a convex polygon, or null when it misses (or only
-// grazes it).
-function chord(poly: P[], px: number, py: number, dx: number, dy: number): [number, number] | null {
-  let t0 = Infinity;
-  let t1 = -Infinity;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i] as P;
-    const b = poly[(i + 1) % poly.length] as P;
-    const ex = b[0] - a[0];
-    const ey = b[1] - a[1];
-    const den = dx * ey - dy * ex;
-    if (Math.abs(den) < 1e-9) continue;
-    const qx = a[0] - px;
-    const qy = a[1] - py;
-    const t = (qx * ey - qy * ex) / den;
-    const u = (qx * dy - qy * dx) / den;
-    if (u < -1e-9 || u > 1 + 1e-9) continue;
-    t0 = Math.min(t0, t);
-    t1 = Math.max(t1, t);
-  }
-  return t1 - t0 > 1 ? [t0, t1] : null;
-}
 
 const circlePath = (cx: number, cy: number, r: number) =>
   `M${num(cx - r)} ${num(cy)}a${num(r)} ${num(r)} 0 1 0 ${num(2 * r)} 0a${num(r)} ${num(r)} 0 1 0 ${num(-2 * r)} 0Z`;

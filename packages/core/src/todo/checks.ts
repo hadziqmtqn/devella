@@ -3,7 +3,8 @@
 // the list's id, so it is drawn the same way after a reload or in an export.
 
 import { h, num, type SvgNode } from '../render/svg';
-import { jitteredCorners, seededRandom, sketchPolygon } from '../table/sketch';
+import { seededRandom } from '../sketch';
+import { jitteredCorners, sketchPolygon } from '../table/sketch';
 import { CHECK_COLOR, type TodoItemLayout } from './layout';
 
 /** How one list's checkboxes are drawn. */
