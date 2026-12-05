@@ -15,11 +15,13 @@ export {
   setSheetPaper,
   setSheetSize,
 } from './commands';
+export { addCover, coverOf, isCover } from './cover';
 export {
   FREE_LAYOUT_GAP,
   type LayoutMode,
   pageOrder,
   type SheetOrigin,
+  sheetBox,
   sheetOrigins,
 } from './layout';
 export {
@@ -35,3 +37,4 @@ export {
   RULED_TEMPLATES,
   sheetSize,
 } from './paper';
+export { type ReadingGroup, readingOrder } from './reading';

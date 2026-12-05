@@ -3,7 +3,8 @@
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-type Shape =
+/** One part of an icon, in its 24 × 24 box. */
+export type IconShape =
   | ['path', string]
   | ['dashed', string]
   | ['rect', number, number, number, number, number]
@@ -28,9 +29,16 @@ export type IconName =
   | 'table'
   | 'image'
   | 'sticker'
-  | 'washi';
+  | 'washi'
+  | 'sidebar'
+  | 'cover'
+  | 'plus'
+  | 'search'
+  | 'up'
+  | 'down'
+  | 'close';
 
-const ICONS: Readonly<Record<IconName, readonly Shape[]>> = {
+const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   select: [['path', 'M6.3 4.2 18 11l-5 1.5-2.5 5.1z']],
   lasso: [
     ['dashed', 'M12 4.6c-4.4 0-8 2.3-8 5.1s3.6 5.1 8 5.1 8-2.3 8-5.1-3.6-5.1-8-5.1z'],
@@ -102,20 +110,43 @@ const ICONS: Readonly<Record<IconName, readonly Shape[]>> = {
     ['path', 'M3.8 10.2l14.6-4.6 1.8 5.9-14.6 4.6z'],
     ['path', 'M7.6 9l1.8 5.9M11.4 7.8l1.8 5.9M15.2 6.6l1.8 5.9'],
   ],
+  // The Pages panel and the find bar.
+  sidebar: [
+    ['rect', 3.5, 5, 17, 14, 3],
+    ['path', 'M9.5 5v14'],
+  ],
+  cover: [
+    ['rect', 5.5, 3.5, 13, 17, 2],
+    ['path', 'M15.5 3.5v17'],
+    ['rect', 8, 8, 5, 3, 0.6],
+  ],
+  plus: [['path', 'M12 5.5v13M5.5 12h13']],
+  search: [
+    ['circle', 10.5, 10.5, 5.5],
+    ['path', 'M14.6 14.6 19 19'],
+  ],
+  up: [['path', 'M6.5 14.5 12 9l5.5 5.5']],
+  down: [['path', 'M6.5 9.5 12 15l5.5-5.5']],
+  close: [['path', 'M7 7l10 10M17 7 7 17']],
 };
 
 /** A new `<svg>` for icon `name`, hidden from assistive technology (its button has a label). */
 export function icon(doc: Document, name: IconName): SVGSVGElement {
+  return drawIcon(doc, name, ICONS[name]);
+}
+
+/** A new `<svg>` named `name` drawn from `shapes` (other UI parts keep icon sets of their own). */
+export function drawIcon(doc: Document, name: string, shapes: readonly IconShape[]): SVGSVGElement {
   const svg = doc.createElementNS(SVG, 'svg') as SVGSVGElement;
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('data-icon', name);
-  for (const shape of ICONS[name]) svg.append(part(doc, shape));
+  for (const shape of shapes) svg.append(part(doc, shape));
   return svg;
 }
 
-function part(doc: Document, shape: Shape): SVGElement {
+function part(doc: Document, shape: IconShape): SVGElement {
   const [kind] = shape;
   const tag = kind === 'dashed' ? 'path' : kind;
   const el = doc.createElementNS(SVG, tag) as SVGElement;

@@ -29,4 +29,5 @@ export {
   fontFamily,
   type TextMeasurer,
 } from './measure';
+export { type NoteStyleChange, TEXT_SIZES, type TextStyleChange } from './style';
 export type { NoteToolOptions, TextToolOptions } from './tool';

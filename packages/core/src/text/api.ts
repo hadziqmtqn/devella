@@ -1,10 +1,11 @@
 // The editor's text block commands that are not typing (typing.ts has those): turning a text box,
-// sticky note or to-do list into another of them, and their handwriting feel. One store change
-// each, so one undo step.
+// sticky note or to-do list into another of them, restyling blocks with text, and their
+// handwriting feel. Each is one store change, so one undo step.
 
 import type { Translate } from '../i18n';
-import type { DocumentStore } from '../store';
+import type { DocumentStore, Draft } from '../store';
 import { type BlockKind, convertBlock } from './convert';
+import { type NoteStyleChange, styleNotes, styleTextBlocks, type TextStyleChange } from './style';
 
 /** Text block commands on the editor. */
 export interface TextCommands {
@@ -23,22 +24,47 @@ export interface TextCommands {
    * Returns whether anything changed.
    */
   setHandwriting(natural: boolean, ids?: Iterable<string>): boolean;
+  /**
+   * Sets the font, size or ink of text boxes, sticky notes, to-do lists and tables among `ids`
+   * (default: the selection), as one undo step. Returns the ids that changed.
+   */
+  setTextStyle(change: TextStyleChange, ids?: Iterable<string>): string[];
+  /**
+   * Sets the colour, or pin (true) or tape (false), of the sticky notes among `ids` (default: the
+   * selection), as one undo step. Returns the ids that changed.
+   */
+  setNoteStyle(change: NoteStyleChange, ids?: Iterable<string>): string[];
 }
 
 export interface TextHost {
   readonly store: DocumentStore;
   readonly t: Translate;
+  /** The selected ids. */
+  selection(): readonly string[];
   /** The id of the block being typed in, or null. */
   editing(): string | null;
   /** Ends the edit in progress. */
   commit(): void;
-  /** The selected ids. */
-  selection(): readonly string[];
 }
 
 /** The text block commands for an editor's store. */
 export function createTextCommands(host: TextHost): TextCommands {
+  const restyle = (command: (draft: Draft, ids: string[]) => string[], ids?: Iterable<string>) => {
+    let changed: string[] = [];
+    const targets = [...(ids ?? host.selection())];
+    host.store.change(
+      (draft) => {
+        changed = command(draft, targets);
+      },
+      { origin: 'api' },
+    );
+    return changed;
+  };
   return {
+    setTextStyle: (change, ids) =>
+      restyle((draft, targets) => styleTextBlocks(draft, targets, change ?? {}), ids),
+    setNoteStyle: (change, ids) =>
+      restyle((draft, targets) => styleNotes(draft, targets, change ?? {}), ids),
     convertBlock(id, to) {
       // Typing in the block ends first, so its words are converted too.
       if (host.editing() === id) host.commit();

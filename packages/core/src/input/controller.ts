@@ -50,6 +50,8 @@ export interface InputHost {
   getViewport(): Viewport;
   /** Pan and zoom only change the viewport, which is saved but is not an undo step. */
   setViewport(viewport: Viewport): void;
+  /** A press with a tool started (on its first move) or stopped being dragged. Pans don't count. */
+  dragging?(dragging: boolean): void;
 }
 
 /** Whether a key event's target is a text field, where keys type instead of acting. */
@@ -71,7 +73,7 @@ export class InputController {
   readonly #win: Window | null;
   readonly #tools = new Map<string, Tool>();
   #tool: Tool | null = null;
-  #gesture: { pointerId: number; gesture: Gesture } | null = null;
+  #gesture: { pointerId: number; gesture: Gesture; drag: 'no' | 'ready' | 'moving' } | null = null;
   #space = false;
   #hovered = false;
   // Safari reports a trackpad pinch as gesture events; ctrl + wheel is ignored meanwhile.
@@ -155,6 +157,7 @@ export class InputController {
     const current = this.#gesture;
     if (!current) return;
     this.#gesture = null;
+    this.#dragEnded(current);
     if (this.#svg.hasPointerCapture?.(current.pointerId)) {
       this.#svg.releasePointerCapture(current.pointerId);
     }
@@ -213,7 +216,7 @@ export class InputController {
     const gesture = pan ? this.#pan(info) : this.#tool?.down(info);
     if (!gesture) return;
     event.preventDefault(); // no text selection, no middle-click autoscroll
-    this.#gesture = { pointerId: event.pointerId, gesture };
+    this.#gesture = { pointerId: event.pointerId, gesture, drag: pan ? 'no' : 'ready' };
     this.#svg.setPointerCapture?.(event.pointerId);
     this.#cursor();
   }
@@ -221,7 +224,12 @@ export class InputController {
   #move(event: PointerEvent): void {
     const current = this.#gesture;
     if (current) {
-      if (event.pointerId === current.pointerId) current.gesture.move(this.#info(event));
+      if (event.pointerId !== current.pointerId) return;
+      if (current.drag === 'ready') {
+        current.drag = 'moving';
+        this.#host.dragging?.(true);
+      }
+      current.gesture.move(this.#info(event));
     } else if (!this.#space && this.#tool?.hover) {
       this.#tool.hover(this.#info(event));
       this.#cursor(); // the tool may want another cursor over what is under the pointer
@@ -233,7 +241,12 @@ export class InputController {
     if (!current || event.pointerId !== current.pointerId) return;
     this.#gesture = null;
     current.gesture.end(this.#info(event));
+    this.#dragEnded(current);
     this.#cursor();
+  }
+
+  #dragEnded(gesture: { drag: 'no' | 'ready' | 'moving' }): void {
+    if (gesture.drag === 'moving') this.#host.dragging?.(false);
   }
 
   #double(event: MouseEvent): void {

@@ -95,13 +95,22 @@ export function renderSheet(
 ): SvgNode {
   const clipId = `${ctx.idPrefix}-clip-${sheet.id}`;
   const size = { width: sheet.width, height: sheet.height };
+  const color = paperColor(sheet);
   return h('g', { 'data-sheet': sheet.id, transform: `translate(${num(at.x)} ${num(at.y)})` }, [
     h('clipPath', { id: clipId }, [h('rect', size)]),
-    h('rect', { class: 'paper', ...size, fill: sheet.paper.color }),
+    h('rect', { class: 'paper', ...size, fill: color }),
     paperLines(sheet, ctx),
     // Elements on the paper: automatic ink follows the paper's colour.
-    h('g', { 'clip-path': `url(#${clipId})`, style: inkStyle(inkOn(sheet.paper.color)) }),
+    h('g', { 'clip-path': `url(#${clipId})`, style: inkStyle(inkOn(color)) }),
   ]);
+}
+
+/**
+ * The colour a sheet is filled with: its paper's, or a cover's cloth. (The cover's pattern and
+ * title label come with #33.)
+ */
+export function paperColor(sheet: Frozen<Sheet>): string {
+  return sheet.paper.template === 'cover' && sheet.cover ? sheet.cover.color : sheet.paper.color;
 }
 
 export interface SceneOrder {

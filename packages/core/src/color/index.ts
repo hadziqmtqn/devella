@@ -10,3 +10,4 @@ export {
   toneOfColor,
 } from './palette';
 export { luminance, parseColor, type Rgba, tone } from './parse';
+export { FILL_SWATCHES, INK_SWATCHES, TAPE_SWATCHES } from './swatches';

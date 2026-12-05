@@ -1,0 +1,138 @@
+// The quick-settings bubble: the most used settings of the selected blocks, next to them (spec,
+// "Bubble menu, strip alat, dan panel"). It is placed again after every frame the editor draws, so
+// it follows the canvas while it pans, and hides while typing, dragging, while a toolbar menu is
+// open, while the find bar is open (it would cover the hit being shown), and when the selection
+// is off screen. Beside an open Pages panel, never over it. Reading mode (#34) will hide it too.
+// Only the public editor API is used.
+
+import type { Editor } from '../../api';
+import type { Translate } from '../../i18n';
+import type { Element } from '../../model';
+import type { Frozen } from '../../store';
+import type { UiLayout } from '../layout';
+import type { UiState } from '../state';
+import { QuickBar } from './bar';
+import { bubbleEntries } from './contents';
+import { placeBubble } from './place';
+
+export interface BubbleHost {
+  readonly editor: Editor;
+  readonly t: Translate;
+  readonly layout: UiLayout;
+  readonly state: UiState;
+}
+
+/** Room kept under a toolbar at the top, or from the top edge when it is at the bottom, px. */
+const TOOLBAR_ROOM = 8;
+const TOP_ROOM = 64;
+
+export class Bubble {
+  readonly #host: BubbleHost;
+  readonly #bar: QuickBar;
+  readonly #offs: (() => void)[] = [];
+  /** The selection the bar was built for: its document and ids. */
+  #doc: unknown = null;
+  #ids: readonly string[] = [];
+  #elements: readonly Frozen<Element>[] = [];
+  #size: { width: number; height: number } | null = null;
+
+  constructor(root: HTMLElement, host: BubbleHost) {
+    this.#host = host;
+    const { editor, t, layout, state } = host;
+    this.#bar = new QuickBar(root.ownerDocument, {
+      className: 'devella-bubble',
+      label: t('bubble.label'),
+      escape: () => editor.focus(),
+      drawn: () => {
+        this.#size = null;
+      },
+    });
+    root.append(this.#bar.element);
+    const update = () => this.update();
+    this.#offs.push(
+      editor.on('draw', update),
+      editor.on('selectionchange', update),
+      editor.on('activity', update),
+      editor.on('toolchange', update),
+      state.on(update),
+      layout.on(update),
+    );
+    this.update();
+  }
+
+  get element(): HTMLElement {
+    return this.#bar.element;
+  }
+
+  /** Builds the bar again when the selection or its blocks changed, and places it. */
+  update(): void {
+    const { editor, state, layout } = this.#host;
+    const ids = editor.getSelection();
+    const activity = editor.getActivity();
+    if (
+      ids.length === 0 ||
+      activity.typing !== null ||
+      activity.dragging ||
+      state.menuOpen ||
+      layout.box('find')
+    ) {
+      this.#hide();
+      return;
+    }
+    this.#refresh(ids);
+    const box = editor.getScreenBounds(ids);
+    if (!box) {
+      this.#hide();
+      return;
+    }
+    const el = this.#bar.element;
+    el.hidden = false;
+    this.#size ??= { width: el.offsetWidth ?? 0, height: el.offsetHeight ?? 0 };
+    const host = layout.host();
+    const toolbar = layout.toolbar();
+    const top = toolbar && !toolbar.bottom ? toolbar.y + toolbar.height + TOOLBAR_ROOM : TOP_ROOM;
+    const at = placeBubble({ box, size: this.#size, host, top, panel: layout.box('pages') });
+    if (!at) {
+      this.#hide();
+      return;
+    }
+    const transform = `translate(${at.x}px, ${at.y}px)`;
+    if (el.style.transform !== transform) el.style.transform = transform;
+  }
+
+  destroy(): void {
+    for (const off of this.#offs.splice(0)) off();
+    this.#bar.element.remove();
+  }
+
+  #hide(): void {
+    if (this.#bar.element.hidden) return;
+    this.#bar.close();
+    this.#bar.element.hidden = true;
+  }
+
+  // The bar is built again only when the document or the selection changed and with them one of
+  // the selected blocks; a pan changes neither.
+  #refresh(ids: readonly string[]): void {
+    const { editor, t, state } = this.#host;
+    const doc = editor.getDocument();
+    const sameIds =
+      ids === this.#ids ||
+      (ids.length === this.#ids.length && ids.every((id, i) => id === this.#ids[i]));
+    if (doc === this.#doc && sameIds) return;
+    this.#doc = doc;
+    const wanted = new Set(ids);
+    const elements = doc.elements.filter((el) => wanted.has(el.id));
+    if (
+      sameIds &&
+      elements.length === this.#elements.length &&
+      elements.every((el, i) => el === this.#elements[i])
+    ) {
+      return;
+    }
+    if (!sameIds) this.#bar.close();
+    this.#ids = ids;
+    this.#elements = elements;
+    this.#bar.set(bubbleEntries({ editor, t, ids, elements }, () => state.openSettings('bubble')));
+  }
+}

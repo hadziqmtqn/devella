@@ -2,19 +2,23 @@
 // built-in UI) and wires them together. The API it returns is declared in api.ts; what each part
 // does lives in that part's own module.
 
-import type { Editor, EditorChangeEvent, EditorOptions } from './api';
+import type { Editor, EditorOptions } from './api';
 import { createAlignCommands } from './arrange/api';
 import { Clipboard } from './clipboard/api';
 import { bindClipboardEvents } from './clipboard/events';
 import { Connector } from './connect/api';
 import { ContextRequests } from './context/requests';
-import type { ContextMenuEvent } from './context/target';
+import { createDrawingCommands } from './drawing/api';
+import { EditorEvents, type EditorEventType } from './events';
+import { Finder } from './find/api';
+import { FindHighlights } from './find/overlay';
 import { onFontsLoaded, registerFonts } from './fonts';
 import { createGroupCommands } from './groups/api';
 import { createTranslator } from './i18n';
+import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
-import { clampZoom, type Viewport, visibleWorld } from './input/viewport';
+import { clampZoom, visibleWorld } from './input/viewport';
 import { createInsertCommands } from './insert/api';
 import { createLineCommands } from './lines/api';
 import { lineDefaults } from './lines/commands';
@@ -25,14 +29,14 @@ import { canvasSize, mountCanvas } from './render/canvas';
 import { FrameLoop } from './render/frames';
 import { SceneView } from './render/view';
 import { RichTextActions } from './richtext/api';
-import { keepOnRules } from './ruled/sync';
+import { withRules } from './ruled/sync';
 import { Elements } from './selection/api';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
-import { Selection, type SelectionChangeEvent } from './selection/selection';
+import { Selection } from './selection/selection';
 import { createShapeCommands } from './shapes/api';
 import { shapeDefaults } from './shapes/commands';
-import { createDocumentStore, type Frozen } from './store';
+import { createDocumentStore } from './store';
 import { SettledChanges } from './store/settled';
 import { createTableCommands } from './table/api';
 import { createTextCommands } from './text/api';
@@ -40,7 +44,7 @@ import { TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { Typing } from './text/typing';
 import { Todos } from './todo/api';
-import { isToolId, Toolbox, type ToolChangeEvent, type ToolId, type ToolOptions } from './tools';
+import { isToolId, Toolbox, type ToolId, type ToolOptions } from './tools';
 import { mountUi } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -61,14 +65,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     options.document === undefined
       ? createEmptyDocument(t('document.untitled'))
       : read(options.document),
-    // Text on ruled paper keeps its baseline on its rule, and lines attached to blocks follow
-    // them, in the same change.
-    {
-      normalize: (draft, before) => {
-        keepOnRules(draft, before);
-        syncLines(draft, before);
-      },
-    },
+    // Ruled text keeps its baseline on its rule; attached lines follow their blocks.
+    { normalize: withRules(syncLines) },
   );
 
   // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
@@ -87,13 +85,23 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   view.update(store.document);
   const selection = new Selection();
   const overlay = new OverlayView(view.overlay, t);
+  const findHighlights = new FindHighlights(view.world, view.overlay);
   let toolOverlay: ToolOverlay = {};
   // Always on: the NOTICE attribution term. No option, style or API removes it.
   const watermark = mountWatermark(container, svg, t);
   watermark.update(store.document);
 
-  const viewportListeners = new Set<(viewport: Frozen<Viewport>) => void>();
-  let shownViewport = store.document.viewport;
+  const activity = new Activity();
+  const events = new EditorEvents(
+    {
+      change: (listener) => changes.on(listener),
+      selectionchange: (listener) => selection.on(listener),
+      toolchange: (listener) => tools.on(listener),
+      contextmenu: (listener) => context.on(listener),
+      activity: (listener) => activity.on(listener),
+    },
+    store.document.viewport,
+  );
   const win = doc.defaultView;
   const frames = new FrameLoop(win, {
     draw: (scene) => {
@@ -110,14 +118,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     drawn: () => {
       const doc = store.document;
       overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
-      const { viewport } = doc;
-      const { x, y, zoom } = shownViewport;
-      if (viewport.x === x && viewport.y === y && viewport.zoom === zoom) return;
-      shownViewport = viewport;
-      for (const listener of [...viewportListeners]) listener(viewport);
+      findHighlights.update(finder.highlights, doc.viewport.zoom);
+      events.drawn(doc.viewport);
     },
   });
   const redraw = (scene: boolean) => frames.request(scene);
+  const finder = new Finder({ store, size: () => size, redraw: () => redraw(false) });
 
   const resize = win?.ResizeObserver
     ? new win.ResizeObserver(() => {
@@ -132,6 +138,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const input = new InputController(svg, {
     getViewport: () => store.document.viewport,
     setViewport: (viewport) => store.setViewport(viewport, 'user'),
+    dragging: (dragging) => activity.set({ dragging }),
   });
   const index = () => {
     // The view indexes on its next frame; a press before then needs today's document.
@@ -149,7 +156,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     t,
     container,
     svg,
-    setEditing: (id, part) => view.setEditing(id, part ?? null),
+    setEditing: (id, part) => {
+      view.setEditing(id, part ?? null);
+      activity.set({ typing: id });
+    },
     ended: (id, kept) => {
       if (kept) selection.set([id], store.document);
     },
@@ -259,6 +269,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const changes = new SettledChanges(store, options.changeDelay ?? 250);
   store.on('change', ({ origin }) => {
     selection.prune(store.document);
+    finder.changed();
     redraw(true);
     changes.changed(origin);
   });
@@ -294,9 +305,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...createTextCommands({
       store,
       t,
+      selection: () => selection.ids,
       editing: () => editing.editing,
       commit: () => editing.commit(),
-      selection: () => selection.ids,
     }),
     ...richText.commands,
     ...createInsertCommands({
@@ -308,6 +319,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       commit: () => editing.commit(),
     }),
     ...createViewCommands({ store, size: () => size }),
+    ...createDrawingCommands({
+      store,
+      defaults: tools.defaults.drawing,
+      selection: () => selection.ids,
+    }),
+    ...finder.commands,
     load(document) {
       editing.commit();
       store.load(read(document));
@@ -339,27 +356,20 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     getTool() {
       return tools.tool;
     },
+    getToolOptions(tool: ToolId) {
+      return tools.defaults.get(tool) as never; // the overloads say what each tool returns
+    },
     hasTool(tool: unknown): tool is ToolId {
       return isToolId(tool);
     },
     focus() {
       svg.focus?.({ preventScroll: true });
     },
-    on(
-      type: 'change' | 'viewport' | 'selectionchange' | 'toolchange' | 'contextmenu',
-      listener: (event: never) => void,
-    ) {
-      if (type === 'contextmenu') {
-        return context.on(listener as (event: ContextMenuEvent) => void);
-      }
-      if (type === 'selectionchange') {
-        return selection.on(listener as (event: SelectionChangeEvent) => void);
-      }
-      if (type === 'toolchange') return tools.on(listener as (event: ToolChangeEvent) => void);
-      if (type === 'change') return changes.on(listener as (event: EditorChangeEvent) => void);
-      const fn = listener as (viewport: Frozen<Viewport>) => void;
-      viewportListeners.add(fn);
-      return () => viewportListeners.delete(fn);
+    getActivity() {
+      return activity.state;
+    },
+    on(type: EditorEventType, listener: (event: never) => void) {
+      return events.on(type, listener);
     },
     destroy() {
       unwatchFonts();
@@ -367,7 +377,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       changes.flush();
       changes.clearListeners();
       tools.clearListeners();
-      viewportListeners.clear();
+      events.clear();
+      activity.clearListeners();
       selection.clearListeners();
       frames.cancel();
       unbindKeys();

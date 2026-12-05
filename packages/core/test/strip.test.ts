@@ -1,0 +1,222 @@
+import { describe, expect, test } from 'vitest';
+import {
+  createEditor,
+  createTranslator,
+  DEFAULT_DRAWING,
+  type Document,
+  HIGHLIGHTS,
+  INK_SWATCHES,
+  TAPE_SWATCHES,
+} from '../src';
+import type { BarEntry } from '../src/ui/bubble/model';
+import { isStripTool, type StripTool, stripEntries } from '../src/ui/strip/model';
+import {
+  type ColorStorage,
+  MAX_RECENT,
+  RECENT_KEY,
+  RecentColors,
+  withRecent,
+} from '../src/ui/strip/recent';
+import { type FakeElement, fakeContainer } from './fake-dom';
+
+const t = createTranslator();
+
+const emptyDoc: Document = {
+  schemaVersion: 2,
+  id: 'doc_strip',
+  title: 'Strip',
+  layout: { mode: 'free', notebookGap: 48 },
+  viewport: { x: 0, y: 0, zoom: 1 },
+  canvas: { color: null, template: 'blank' },
+  sheets: [],
+  elements: [],
+  assets: {},
+};
+
+function memoryStorage(): ColorStorage & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => {
+      data.set(key, value);
+    },
+  };
+}
+
+describe('recent custom colours', () => {
+  test('newest first, once each, at most three, never a swatch of the list', () => {
+    expect(MAX_RECENT).toBe(3);
+    let list: string[] = [];
+    for (const c of ['#111111', '#222222', '#111111', '#E5484D', '#333333', '#444444']) {
+      list = withRecent(list, c, INK_SWATCHES);
+    }
+    expect(list).toEqual(['#444444', '#333333', '#111111']);
+  });
+
+  test('kept per list in storage, and read back by a new strip', () => {
+    const storage = memoryStorage();
+    const recent = new RecentColors(storage);
+    recent.add('pen', '#123456', INK_SWATCHES);
+    recent.add('highlighter', '#abcdef', Object.values(HIGHLIGHTS));
+    expect(JSON.parse(storage.data.get(RECENT_KEY) ?? '{}')).toEqual({
+      pen: ['#123456'],
+      highlighter: ['#abcdef'],
+    });
+    const again = new RecentColors(storage);
+    expect(again.get('pen')).toEqual(['#123456']);
+    expect(again.get('washi')).toEqual([]);
+  });
+
+  test('bad or missing storage is no error', () => {
+    const broken: ColorStorage = {
+      getItem: () => '{"pen": ["#123456", 5, "red"], "x": 3',
+      setItem: () => {
+        throw new Error('full');
+      },
+    };
+    const recent = new RecentColors(broken);
+    expect(recent.get('pen')).toEqual([]);
+    expect(recent.add('pen', '#654321')).toEqual(['#654321']);
+    expect(new RecentColors(null).add('pen', '#000001')).toEqual(['#000001']);
+  });
+});
+
+describe('what each tool strip holds', () => {
+  const make = (tool: StripTool, recent = new RecentColors(memoryStorage())) => {
+    const { container } = fakeContainer();
+    const editor = createEditor(container, { document: emptyDoc, toolbar: false });
+    let changed = 0;
+    const entries = () =>
+      stripEntries({ editor, t, tool, recent, changed: () => changed++, more: () => {} });
+    return { editor, entries, recent, changes: () => changed };
+  };
+  const idsOf = (entries: BarEntry[]) => entries.map((e) => (e === 'sep' ? '|' : e.id));
+  const find = (entries: BarEntry[], id: string) => {
+    const e = entries.find((x) => x !== 'sep' && x.id === id);
+    if (!e || e === 'sep') throw new Error(`no ${id}`);
+    return e;
+  };
+
+  test('the tools with a strip', () => {
+    for (const tool of [
+      'pen',
+      'highlighter',
+      'washi',
+      'rect',
+      'ellipse',
+      'diamond',
+      'line',
+      'arrow',
+    ]) {
+      expect(isStripTool(tool)).toBe(true);
+    }
+    for (const tool of ['select', 'text', 'note', 'table', 'todo', 'eraser']) {
+      expect(isStripTool(tool)).toBe(false);
+    }
+  });
+
+  test('pen: every colour, the picker, thickness, ⋯', () => {
+    const { entries } = make('pen');
+    expect(idsOf(entries())).toEqual([
+      ...INK_SWATCHES.map((c) => `color-${c}`),
+      '|',
+      'picker',
+      '|',
+      'size-S',
+      'size-M',
+      'size-L',
+      'size-XL',
+      '|',
+      'more',
+    ]);
+    expect(find(entries(), 'color-auto')).toMatchObject({ pressed: true });
+    expect(find(entries(), 'size-M')).toMatchObject({ pressed: true });
+  });
+
+  test('a tap sets what the pen draws with next, through the public API', () => {
+    const { editor, entries, changes } = make('pen');
+    const red = find(entries(), 'color-#e5484d');
+    if (red.kind !== 'button') throw new Error('not a button');
+    red.run();
+    const thick = find(entries(), 'size-XL');
+    if (thick.kind !== 'button') throw new Error('not a button');
+    thick.run();
+    expect(editor.getDrawingDefaults('pen')).toEqual({ color: '#e5484d', size: 10 });
+    expect(changes()).toBe(2);
+    expect(find(entries(), 'color-#e5484d')).toMatchObject({ pressed: true });
+  });
+
+  test('a picked colour is set and joins the recent colours of its tool only', () => {
+    const { editor, entries, recent } = make('highlighter');
+    const picker = find(entries(), 'picker');
+    if (picker.kind !== 'picker') throw new Error('not a picker');
+    expect(picker.value).toBe('#ffe27a');
+    picker.pick('#00ff88');
+    expect(editor.getDrawingDefaults('highlighter').color).toBe('#00ff88');
+    expect(idsOf(entries())).toContain('recent-#00ff88');
+    expect(find(entries(), 'recent-#00ff88')).toMatchObject({ pressed: true });
+    expect(recent.get('pen')).toEqual([]);
+  });
+
+  test('washi tape: its colours, three widths, pattern and recall cover', () => {
+    const { editor, entries } = make('washi');
+    const ids = idsOf(entries());
+    expect(ids.slice(0, TAPE_SWATCHES.length)).toEqual(TAPE_SWATCHES.map((c) => `color-${c}`));
+    expect(ids).toEqual(expect.arrayContaining(['size-S', 'size-M', 'size-L', 'pattern', 'cover']));
+    expect(ids).not.toContain('size-XL');
+    const pattern = find(entries(), 'pattern');
+    if (pattern.kind !== 'chip') throw new Error('not a chip');
+    pattern.choices.find((c) => c.id === 'pattern-dots')?.run();
+    const cover = find(entries(), 'cover');
+    if (cover.kind !== 'button') throw new Error('not a button');
+    cover.run();
+    expect(editor.getDrawingDefaults('washi')).toMatchObject({ pattern: 'dots', cover: true });
+  });
+
+  test('shapes: outline colours kept as the tool option; no thickness', () => {
+    const { editor, entries } = make('ellipse');
+    expect(idsOf(entries())).not.toContain('size-M');
+    const blue = find(entries(), 'color-#3b7fc4');
+    if (blue.kind !== 'button') throw new Error('not a button');
+    blue.run();
+    expect(editor.getToolOptions('ellipse').stroke).toBe('#3b7fc4');
+    expect(editor.getToolOptions('rect').stroke).toBe('#3b7fc4');
+  });
+});
+
+describe('drawing settings in the API', () => {
+  test('defaults, and bad values ignored', () => {
+    const { container } = fakeContainer();
+    const editor = createEditor(container, { document: emptyDoc, toolbar: false });
+    expect(editor.getDrawingDefaults('highlighter')).toEqual(DEFAULT_DRAWING.highlighter);
+    editor.setDrawingDefaults('pen', { color: '', size: -2, pattern: 'dots' } as never);
+    expect(editor.getDrawingDefaults('pen')).toEqual(DEFAULT_DRAWING.pen);
+    expect(editor.setDrawingDefaults('pen', { size: 6 })).toEqual({ color: 'auto', size: 6 });
+  });
+});
+
+describe('the strip in the built-in UI', () => {
+  const stripIn = (root: FakeElement) =>
+    root.descendants().find((el) => el.getAttribute('aria-label') === 'Tool settings') as
+      | (FakeElement & { hidden: boolean })
+      | undefined;
+
+  test('shows for a drawing tool with nothing selected; hides for select', () => {
+    const { container, root } = fakeContainer();
+    const editor = createEditor(container, { document: emptyDoc });
+    const el = stripIn(root);
+    expect(el?.hidden).toBe(true);
+    editor.setTool('ellipse');
+    expect(el?.hidden).toBe(false);
+    expect(el?.find('data-id', 'color-#e5484d')).toHaveLength(1);
+    editor.setTool('select');
+    expect(el?.hidden).toBe(true);
+  });
+
+  test('can be turned off', () => {
+    const { container, root } = fakeContainer();
+    createEditor(container, { document: emptyDoc, ui: { strip: false } });
+    expect(stripIn(root)).toBeUndefined();
+  });
+});

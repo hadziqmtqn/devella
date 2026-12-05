@@ -57,3 +57,12 @@ export function rowRight(doc: Frozen<Document>, sheet: Frozen<Sheet>): number {
   }
   return right;
 }
+
+/** Where page `sheet` is drawn, as a world box: its drawn corner and its size. */
+export function sheetBox(
+  doc: Frozen<Document>,
+  sheet: Frozen<Sheet>,
+): { x: number; y: number; width: number; height: number } {
+  const at = sheetOrigins(doc).get(sheet.id) ?? sheet;
+  return { x: at.x, y: at.y, width: sheet.width, height: sheet.height };
+}

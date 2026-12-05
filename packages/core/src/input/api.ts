@@ -3,10 +3,10 @@
 
 import type { Document } from '../model';
 import { type Box, unionBox, worldBox } from '../model/geometry';
-import { sheetOrigins } from '../pages';
+import { sheetBox, sheetOrigins } from '../pages';
 import { elementsById, originOf } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
-import { fitViewport, revealViewport } from './viewport';
+import { centerViewport, fitViewport, revealViewport, worldToScreen } from './viewport';
 
 /** View commands on the editor. */
 export interface ViewCommands {
@@ -20,6 +20,22 @@ export interface ViewCommands {
    * screen. Returns false when there are no such elements.
    */
   scrollIntoView(ids: Iterable<string>): boolean;
+  /**
+   * Pans, keeping the zoom, so elements `ids` are centred on screen even when they are on screen
+   * already. Returns false when there are no such elements.
+   */
+  centerOn(ids: Iterable<string>): boolean;
+  /**
+   * Pans and zooms so page `id` fills the screen, centred, at 100% at most. Returns false when
+   * there is no such page.
+   */
+  zoomToSheet(id: string): boolean;
+  /**
+   * Where elements `ids` are drawn now, in CSS px from the canvas's top-left corner: the box
+   * around their turned outlines at the current pan and zoom. Null when there are no such
+   * elements. UI that sits next to the selection (the quick-settings bubble) places itself by it.
+   */
+  getScreenBounds(ids: Iterable<string>): Box | null;
 }
 
 export interface ViewHost {
@@ -48,6 +64,30 @@ export function createViewCommands(host: ViewHost): ViewCommands {
       const next = revealViewport(doc.viewport, box, size.width, size.height);
       if (next !== doc.viewport) store.setViewport(next);
       return true;
+    },
+    centerOn(ids) {
+      const size = host.size();
+      const doc = store.document;
+      const box = elementsBox(doc, ids ?? []);
+      if (!size || !box) return false;
+      store.setViewport(centerViewport(box, size.width, size.height, doc.viewport.zoom));
+      return true;
+    },
+    zoomToSheet(id) {
+      const size = host.size();
+      const doc = store.document;
+      const sheet = doc.sheets.find((s) => s.id === id);
+      if (!size || !sheet) return false;
+      store.setViewport(fitViewport(sheetBox(doc, sheet), size.width, size.height));
+      return true;
+    },
+    getScreenBounds(ids) {
+      const doc = store.document;
+      const box = elementsBox(doc, ids ?? []);
+      if (!box) return null;
+      const { zoom } = doc.viewport;
+      const at = worldToScreen(doc.viewport, box);
+      return { x: at.x, y: at.y, width: box.width * zoom, height: box.height * zoom };
     },
   };
 }

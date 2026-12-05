@@ -53,6 +53,19 @@ export function keepOnRules(draft: Draft, before: Frozen<Document> | null): void
   }
 }
 
+/**
+ * A store normalizer that keeps text on its rules (`keepOnRules`) and then runs `next`, in the
+ * same change.
+ */
+export function withRules(
+  next: (draft: Draft, before: Frozen<Document> | null) => void,
+): (draft: Draft, before: Frozen<Document> | null) => void {
+  return (draft, before) => {
+    keepOnRules(draft, before);
+    next(draft, before);
+  };
+}
+
 // Whether `el`'s sheet (or the canvas, for loose text) has rules.
 function onRuledPaper(doc: Frozen<Document>, el: Frozen<Element>): boolean {
   if (el.parentId === null) return doc.canvas.template === 'lined';

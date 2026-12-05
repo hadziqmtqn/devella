@@ -1,0 +1,103 @@
+// The bubble's and strip's own icons, 24 × 24 and stroked like the toolbar's. Block icons (shapes,
+// lines, to-do, table) come from the toolbar's set.
+
+import { drawIcon, type IconName, type IconShape, icon } from '../toolbar/icons';
+
+export type BubbleIconName =
+  | 'trash'
+  | 'more'
+  | 'bold'
+  | 'underline'
+  | 'link'
+  | 'list'
+  | 'pin'
+  | 'tape'
+  | 'label'
+  | 'add-row'
+  | 'add-column'
+  | 'add-task'
+  | 'route-straight'
+  | 'route-curve'
+  | 'route-elbow'
+  | 'route-smooth'
+  | 'align'
+  | 'group'
+  | 'ungroup'
+  | 'cover';
+
+const ICONS: Readonly<Record<BubbleIconName, readonly IconShape[]>> = {
+  trash: [
+    ['path', 'M4.5 7h15M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7'],
+    [
+      'path',
+      'M6.5 7l.9 11.6c.1 1 .9 1.9 2 1.9h5.2c1 0 1.9-.8 2-1.9L17.5 7M10.2 10.5v6M13.8 10.5v6',
+    ],
+  ],
+  more: [
+    ['circle', 6, 12, 1.3],
+    ['circle', 12, 12, 1.3],
+    ['circle', 18, 12, 1.3],
+  ],
+  bold: [['path', 'M7.5 5h5.3a3.3 3.3 0 0 1 0 6.6H7.5zM7.5 11.6h6.2a3.7 3.7 0 0 1 0 7.4H7.5z']],
+  underline: [['path', 'M7.5 4.5v6.5a4.5 4.5 0 0 0 9 0V4.5M6 19.5h12']],
+  link: [
+    ['path', 'M10.4 13.6a3.6 3.6 0 0 0 5.1 0l3-3a3.6 3.6 0 0 0-5.1-5.1l-1.1 1.1'],
+    ['path', 'M13.6 10.4a3.6 3.6 0 0 0-5.1 0l-3 3a3.6 3.6 0 0 0 5.1 5.1l1.1-1.1'],
+  ],
+  list: [
+    ['circle', 5.5, 7, 1],
+    ['circle', 5.5, 12, 1],
+    ['circle', 5.5, 17, 1],
+    ['path', 'M9.5 7h9M9.5 12h9M9.5 17h9'],
+  ],
+  pin: [
+    ['circle', 12, 8, 3.6],
+    ['path', 'M12 11.6v8.4'],
+  ],
+  tape: [
+    ['path', 'M5 8.5l13.5-2.8 1 4.8L6 13.3z'],
+    ['path', 'M8.5 7.8l1 4.7M12.5 7l1 4.7M16.2 6.2l1 4.7'],
+  ],
+  label: [
+    ['rect', 3.8, 3.8, 16.4, 16.4, 4],
+    ['path', 'M8.6 16.2 12 7.8l3.4 8.4M9.9 13.1h4.2'],
+  ],
+  'add-row': [
+    ['rect', 3.5, 4.5, 17, 9, 2.5],
+    ['path', 'M3.5 9h17M12 16.5v5M9.5 19h5'],
+  ],
+  'add-column': [
+    ['rect', 3.5, 3.5, 9, 17, 2.5],
+    ['path', 'M8 3.5v17M16.5 12h5M19 9.5v5'],
+  ],
+  'add-task': [
+    ['circle', 12, 12, 8],
+    ['path', 'M12 8.5v7M8.5 12h7'],
+  ],
+  'route-straight': [['path', 'M5 18 19 6']],
+  'route-curve': [['path', 'M5 18C7 9 13 6 19 6']],
+  'route-elbow': [['path', 'M5 18h7V6h7']],
+  'route-smooth': [['path', 'M5 18c7 0 7-12 14-12']],
+  align: [['path', 'M5 4v16M8.5 7.5h10M8.5 12h6M8.5 16.5h8']],
+  group: [
+    ['dashed', 'M4 4h16v16H4z'],
+    ['rect', 7, 7, 5, 5, 1],
+    ['rect', 12, 12, 5, 5, 1],
+  ],
+  ungroup: [
+    ['rect', 4, 4, 7, 7, 1.5],
+    ['rect', 13, 13, 7, 7, 1.5],
+  ],
+  cover: [
+    ['path', 'M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z'],
+    ['circle', 12, 12, 2.6],
+    ['path', 'M4.5 19.5l15-15'],
+  ],
+};
+
+/** An icon from the bubble's set or the toolbar's. */
+export function bubbleIcon(doc: Document, name: BubbleIconName | IconName): SVGSVGElement {
+  return name in ICONS
+    ? drawIcon(doc, name, ICONS[name as BubbleIconName])
+    : icon(doc, name as IconName);
+}
