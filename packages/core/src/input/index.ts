@@ -7,6 +7,7 @@ export {
   type Tool,
 } from './controller';
 export {
+  centerViewport,
   clampZoom,
   FIT_PADDING,
   fitViewport,

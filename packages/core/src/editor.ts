@@ -9,6 +9,8 @@ import { bindClipboardEvents } from './clipboard/events';
 import { Connector } from './connect/api';
 import { ContextRequests } from './context/requests';
 import type { ContextMenuEvent } from './context/target';
+import { Finder } from './find/api';
+import { FindHighlights } from './find/overlay';
 import { onFontsLoaded, registerFonts } from './fonts';
 import { createGroupCommands } from './groups/api';
 import { createTranslator } from './i18n';
@@ -79,6 +81,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   view.update(store.document);
   const selection = new Selection();
   const overlay = new OverlayView(view.overlay, t);
+  const findHighlights = new FindHighlights(view.world, view.overlay);
   let toolOverlay: ToolOverlay = {};
   // Always on: the NOTICE attribution term. No option, style or API removes it.
   const watermark = mountWatermark(container, svg, t);
@@ -102,6 +105,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     drawn: () => {
       const doc = store.document;
       overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
+      findHighlights.update(finder.highlights, doc.viewport.zoom);
       const { viewport } = doc;
       const { x, y, zoom } = shownViewport;
       if (viewport.x === x && viewport.y === y && viewport.zoom === zoom) return;
@@ -110,6 +114,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
   });
   const redraw = (scene: boolean) => frames.request(scene);
+  const finder = new Finder({ store, size: () => size, redraw: () => redraw(false) });
 
   const resize = win?.ResizeObserver
     ? new win.ResizeObserver(() => {
@@ -251,6 +256,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const changes = new SettledChanges(store, options.changeDelay ?? 250);
   store.on('change', ({ origin }) => {
     selection.prune(store.document);
+    finder.changed();
     redraw(true);
     changes.changed(origin);
   });
@@ -299,6 +305,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       commit: () => editing.commit(),
     }),
     ...createViewCommands({ store, size: () => size }),
+    ...finder.commands,
     load(document) {
       editing.commit();
       store.load(read(document));
