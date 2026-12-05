@@ -130,15 +130,6 @@ export class FakeElement extends FakeNode {
     for (const node of nodes) this.appendChild(node);
   }
 
-  replaceChildren(...nodes: FakeNode[]): void {
-    for (const node of [...this.childNodes]) this.removeChild(node);
-    this.append(...nodes);
-  }
-
-  hasAttribute(name: string): boolean {
-    return this.attributes.has(name);
-  }
-
   /** The text inside, as the browser's `textContent` reads it once there are child nodes. */
   get text(): string {
     return this.childNodes
