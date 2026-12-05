@@ -2,7 +2,9 @@
 // and it closes again once the mouse has left both the button and the menu. A short delay before
 // opening keeps a mouse sweeping across the toolbar from flashing menus open; a short grace
 // period before closing leaves time to cross the gap into the menu. Only a mouse hovers: touch
-// and pen keep tap-to-open. A menu opened by a click or from the keyboard is left alone.
+// and pen keep tap-to-open. A menu opened by a click or from the keyboard is left alone. A press
+// on the button is the user acting on it (a group's click picks its tool), so it cancels a hover
+// that hasn't opened yet; the button opens on hover again once the mouse has left it.
 
 /** How long the mouse rests on a button before its menu opens, ms. */
 export const HOVER_OPEN_MS = 120;
@@ -30,22 +32,35 @@ export class HoverMenus {
 
   /** Opens `button`'s menu on hover. */
   watch(button: HTMLElement, target: HoverTarget): void {
+    // Set by a press on the button; cleared when the mouse leaves it.
+    let pressed = false;
     const enter = (event: PointerEvent) => {
       if (!isMouse(event)) return;
+      pressed = false;
       this.#cancelClose();
       if (this.#current === target && target.isHoverOpen()) return;
       this.#cancelOpen();
-      this.#openTimer = setTimeout(() => this.#open(target), HOVER_OPEN_MS);
+      this.#openTimer = setTimeout(() => {
+        if (!pressed) this.#open(target);
+      }, HOVER_OPEN_MS);
+    };
+    const down = (event: PointerEvent) => {
+      if (!isMouse(event)) return;
+      pressed = true;
+      this.#cancelOpen();
     };
     const leave = (event: PointerEvent) => {
       if (!isMouse(event)) return;
+      pressed = false;
       this.#cancelOpen();
       if (this.#current === target) this.#scheduleClose();
     };
     button.addEventListener('pointerenter', enter);
+    button.addEventListener('pointerdown', down);
     button.addEventListener('pointerleave', leave);
     this.#offs.push(() => {
       button.removeEventListener('pointerenter', enter);
+      button.removeEventListener('pointerdown', down);
       button.removeEventListener('pointerleave', leave);
     });
   }

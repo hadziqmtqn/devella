@@ -268,3 +268,24 @@ test.describe('hover', () => {
     await expect(menu(page)).toBeVisible();
   });
 });
+
+test.describe('hover after a click', () => {
+  test.beforeEach(({ page }) => open(page, 1440, 900));
+
+  test('clicking a group picks its tool and no menu opens while the mouse rests there', async ({
+    page,
+  }) => {
+    const b = (await slot(page, 'shape').boundingBox()) as Box;
+    // Click at once, before the hover delay is up, then rest on the button.
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    expect(await tool(page)).toBe('rect');
+    await page.waitForTimeout(400);
+    await expect(menu(page)).toHaveCount(0);
+    // Leaving and coming back opens it on hover again.
+    await page.mouse.move(700, 600);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(menu(page)).toBeVisible();
+  });
+});
