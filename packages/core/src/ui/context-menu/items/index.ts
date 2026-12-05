@@ -3,6 +3,7 @@
 import type { MenuRegistry, MenuSection } from '../registry';
 import { canvasSections } from './canvas';
 import { clipboardSections } from './clipboard';
+import { inkSections } from './ink';
 import { pageSections } from './page';
 import { selectionSections } from './selection';
 import { shapeSections } from './shapes';
@@ -14,6 +15,7 @@ export const BUILT_IN_SECTIONS: readonly MenuSection[] = [
   ...textSections,
   ...shapeSections,
   ...todoSections,
+  ...inkSections,
   ...tableSections,
   ...selectionSections,
   ...clipboardSections,
