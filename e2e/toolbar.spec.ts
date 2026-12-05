@@ -193,3 +193,78 @@ test.describe('keyboard', () => {
     await expect(menu(page)).toHaveCount(0);
   });
 });
+
+test.describe('hover', () => {
+  test.beforeEach(({ page }) => open(page, 1440, 900));
+
+  const centre = async (page: Page, id: string) => {
+    const b = (await slot(page, id).boundingBox()) as Box;
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+
+  test('resting the mouse on a group opens its menu; leaving button and menu closes it', async ({
+    page,
+  }) => {
+    const shape = await centre(page, 'shape');
+    await page.mouse.move(shape.x, shape.y);
+    await expect(menu(page)).toBeVisible();
+    await expect(slot(page, 'shape')).toHaveAttribute('aria-expanded', 'true');
+    // Across the gap and into the menu: it stays.
+    const m = (await menu(page).boundingBox()) as Box;
+    await page.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
+    await page.waitForTimeout(500);
+    await expect(menu(page)).toBeVisible();
+    // Away from both: it closes.
+    await page.mouse.move(700, 600, { steps: 4 });
+    await expect(menu(page)).toHaveCount(0);
+    await expect(slot(page, 'shape')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('hovering another menu button switches menus; Insert+ opens on hover too', async ({
+    page,
+  }) => {
+    const pen = await centre(page, 'pen');
+    await page.mouse.move(pen.x, pen.y);
+    await expect(menu(page)).toHaveAttribute('aria-label', /pen/i);
+    const insert = await centre(page, 'insert');
+    await page.mouse.move(insert.x, insert.y, { steps: 6 });
+    await expect(menu(page)).toHaveCount(1);
+    await expect(slot(page, 'insert')).toHaveAttribute('aria-expanded', 'true');
+    await expect(slot(page, 'pen')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('a click on a hover-opened Insert+ keeps its menu open after the mouse leaves', async ({
+    page,
+  }) => {
+    const insert = await centre(page, 'insert');
+    await page.mouse.move(insert.x, insert.y);
+    await expect(menu(page)).toBeVisible();
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.mouse.move(700, 600, { steps: 4 });
+    await page.waitForTimeout(600);
+    await expect(menu(page)).toBeVisible();
+    await svg(page).click({ position: { x: 600, y: 500 } });
+    await expect(menu(page)).toHaveCount(0);
+  });
+
+  test('a mouse passing quickly over the toolbar opens nothing', async ({ page }) => {
+    const shape = await centre(page, 'shape');
+    await page.mouse.move(shape.x - 300, shape.y);
+    await page.mouse.move(shape.x + 300, shape.y, { steps: 3 });
+    await page.mouse.move(700, 600);
+    await page.waitForTimeout(400);
+    await expect(menu(page)).toHaveCount(0);
+  });
+
+  test('a menu picked from the keyboard is not closed by the mouse', async ({ page }) => {
+    await slot(page, 'insert').focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu(page)).toBeVisible();
+    const insert = await centre(page, 'insert');
+    await page.mouse.move(insert.x, insert.y);
+    await page.mouse.move(700, 600, { steps: 4 });
+    await page.waitForTimeout(600);
+    await expect(menu(page)).toBeVisible();
+  });
+});

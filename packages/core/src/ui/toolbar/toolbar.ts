@@ -5,10 +5,13 @@
 // A group button (Pen▾, Shape▾) shows its last tool: a click picks that tool, and a click while
 // it is on opens the menu of the group's tools (one tap for the usual tool; the spec's reason
 // for groups). Down or Up arrow opens the menu from the keyboard. Insert+ always opens its menu.
+// Resting the mouse on a group or Insert+ opens its menu too (hover.ts); a click on the button
+// then keeps that menu open instead of closing it.
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { GroupMemory } from './groups';
+import { HoverMenus } from './hover';
 import { icon } from './icons';
 import { ToolMenu, type ToolMenuItem } from './menu';
 import {
@@ -41,7 +44,9 @@ class Toolbar {
   readonly #buttons: HTMLButtonElement[] = [];
   readonly #offs: (() => void)[] = [];
   #size: ToolbarSize = 'full';
-  #menu: { id: string; menu: ToolMenu } | null = null;
+  /** The open menu; `hover` while it was opened by resting the mouse and not clicked since. */
+  #menu: { id: string; menu: ToolMenu; hover: boolean } | null = null;
+  readonly #hover = new HoverMenus();
   #stop: HTMLButtonElement | null = null;
 
   constructor(root: HTMLElement, editor: Editor, t: Translate) {
@@ -72,6 +77,7 @@ class Toolbar {
   }
 
   destroy(): void {
+    this.#hover.destroy();
     this.#menu?.menu.close(false);
     for (const off of this.#offs.splice(0)) off();
     this.#bar.remove();
@@ -144,12 +150,14 @@ class Toolbar {
       const spec = this.#shown(slot);
       // Its tool is on already (or not built yet): open the menu of the group's tools.
       if (this.#editor.getTool() === spec.tool || !this.#editor.hasTool(spec.tool)) {
+        if (this.#pin(slot.id)) return;
         this.#toggle(slot.id, button, event.detail === 0);
       } else {
         this.#pick(spec, event);
       }
     });
     this.#groups.set(slot.id, { slot, button });
+    this.#watchHover(slot.id, button);
     return button;
   }
 
@@ -162,9 +170,11 @@ class Toolbar {
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-expanded', 'false');
     button.append(icon(this.#root.ownerDocument, 'insert'));
-    button.addEventListener('click', (event: MouseEvent) =>
-      this.#toggle(slot.id, button, event.detail === 0),
-    );
+    button.addEventListener('click', (event: MouseEvent) => {
+      if (this.#pin(slot.id)) return;
+      this.#toggle(slot.id, button, event.detail === 0);
+    });
+    this.#watchHover(slot.id, button);
     return button;
   }
 
@@ -189,8 +199,19 @@ class Toolbar {
       open.menu.close(false);
       if (open.id === id) return;
     }
+    this.#open(id, anchor, fromKeyboard);
+  }
+
+  // Opens menu `id` under `anchor`, closing any other. Returns it, or null if it has no items.
+  #open(
+    id: string,
+    anchor: HTMLButtonElement,
+    fromKeyboard: boolean,
+    hover = false,
+  ): ToolMenu | null {
+    if (this.#menu && this.#menu.id !== id) this.#menu.menu.close(false);
     const items = this.#items(id);
-    if (!items) return;
+    if (!items) return null;
     const group = this.#groups.get(id);
     const menu = new ToolMenu({
       anchor,
@@ -206,9 +227,31 @@ class Toolbar {
       },
     });
     anchor.setAttribute('aria-expanded', 'true');
-    this.#menu = { id, menu };
+    this.#menu = { id, menu, hover };
     // The keyboard moves into the menu; a pointer leaves focus where it is.
     if (fromKeyboard) menu.focus();
+    return menu;
+  }
+
+  // A click on the button of a menu the mouse opened keeps it open (it no longer closes when the
+  // mouse leaves). True when that happened, so the click does nothing else.
+  #pin(id: string): boolean {
+    if (this.#menu?.id !== id || !this.#menu.hover) return false;
+    this.#menu.hover = false;
+    return true;
+  }
+
+  #watchHover(id: string, button: HTMLButtonElement): void {
+    this.#hover.watch(button, {
+      open: () => {
+        if (this.#menu?.id === id) return null; // already open, by a click or the keyboard
+        return this.#open(id, button, false, true)?.element ?? null;
+      },
+      close: () => {
+        if (this.#menu?.id === id && this.#menu.hover) this.#menu.menu.close(false);
+      },
+      isHoverOpen: () => this.#menu?.id === id && this.#menu.hover && this.#menu.menu.isOpen,
+    });
   }
 
   #items(id: string): ToolMenuItem[] | null {
