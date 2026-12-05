@@ -1,7 +1,7 @@
 // An empty spot on a page: Insert here; Select all on this page; Paper (template and colour) and
 // Page settings (the settings panel, when the UI has it);
 // Duplicate page, Move page, Rename; Delete page, in red at the bottom. Paste here is in clipboard.ts,
-// paper texture and the notebook templates with #79, Export this page with #78.
+// paper texture and the notebook templates with #79, Export this page in export.ts.
 
 import type { CanvasTemplate } from '../../../model';
 import { PAPER_COLORS, pageOrder } from '../../../pages';
