@@ -8,6 +8,7 @@ import type { EditorClipboard } from './clipboard/host';
 import type { ConnectCommands } from './connect/api';
 import type { ContextMenuEvent } from './context/target';
 import type { DrawingCommands } from './drawing/api';
+import type { ExportCommands } from './export/api';
 import type { FindCommands } from './find/api';
 import type { FontSource } from './fonts';
 import type { GroupCommands } from './groups/api';
@@ -92,7 +93,8 @@ export interface Editor
     InsertCommands,
     DrawingCommands,
     ViewCommands,
-    FindCommands {
+    FindCommands,
+    ExportCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */

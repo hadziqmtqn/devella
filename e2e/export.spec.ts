@@ -1,0 +1,358 @@
+import { readFile } from 'node:fs/promises';
+import { type Download, expect, type Page, test } from '@playwright/test';
+import type { DevellaCanvas } from '../packages/web/src/element';
+
+// The export dialog (#31): each format is exported through the dialog and the downloaded file is
+// checked: PNG and JPEG magic bytes and pixel size, the PDF's pages, the ZIP's entries.
+
+const canvas = (page: Page) => page.locator('devella-canvas');
+const svg = (page: Page) => canvas(page).locator('svg.devella-canvas');
+const dialog = (page: Page) => canvas(page).locator('.devella-export');
+const segment = (page: Page, row: string, value: string) =>
+  dialog(page).locator(`[data-row="${row}"] [data-value="${value}"]`);
+
+const style = {
+  font: 'Patrick Hand',
+  fontSize: 20,
+  color: 'auto',
+  align: 'left',
+  lineHeight: 1.3,
+};
+const common = { rotation: 0, z: 0, locked: false };
+const sheet = (id: string, name: string, x: number, order: number) => ({
+  id,
+  name,
+  x,
+  y: 0,
+  width: 400,
+  height: 300,
+  paper: { color: '#fffdf9', template: 'lined', spacing: 32, lineColor: '#d8d4e8' },
+  order,
+});
+
+/** Loads a document titled "Project Plan" with three 400 × 300 pages and a few blocks. */
+async function loadDocument(page: Page) {
+  await canvas(page).evaluate(
+    (el: DevellaCanvas, { sheets, common, style }) => {
+      const editor = el.editor;
+      if (!editor) throw new Error('no editor');
+      const doc = structuredClone(editor.getDocument()) as Record<string, unknown>;
+      editor.load({
+        ...doc,
+        title: 'Project Plan',
+        layout: { mode: 'free', notebookGap: 48 },
+        viewport: { x: 40, y: 40, zoom: 1 },
+        sheets,
+        elements: [
+          {
+            ...common,
+            id: 'text-1',
+            parentId: 'p1',
+            type: 'text',
+            x: 40,
+            y: 60,
+            text: 'Hello export',
+            style,
+            width: 220,
+            autoWidth: false,
+          },
+          {
+            ...common,
+            id: 'box-1',
+            parentId: 'p2',
+            type: 'shape',
+            shape: 'rect',
+            x: 60,
+            y: 60,
+            width: 120,
+            height: 80,
+            stroke: '#e0457b',
+            fill: null,
+            strokeStyle: 'neat',
+            wobble: 0,
+            seed: 1,
+          },
+        ],
+      });
+      editor.setSelection([]);
+    },
+    {
+      sheets: [
+        sheet('p1', 'Page 1', 0, 0),
+        sheet('p2', 'Page 2', 490, 1),
+        sheet('p3', 'Page 3', 980, 2),
+      ],
+      common,
+      style,
+    },
+  );
+}
+
+async function openDialog(page: Page) {
+  await canvas(page).locator('.devella-export-button').click();
+  await expect(dialog(page)).toBeVisible();
+}
+
+async function exportFile(page: Page): Promise<{ download: Download; bytes: Buffer }> {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog(page).locator('.devella-export-go').click(),
+  ]);
+  const path = await download.path();
+  const bytes = await readFile(path);
+  return { download, bytes };
+}
+
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+function pngSize(bytes: Buffer): { width: number; height: number } {
+  expect([...bytes.subarray(0, 8)]).toEqual(PNG_MAGIC);
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+function jpegSize(bytes: Buffer): { width: number; height: number } {
+  expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+  let at = 2;
+  while (at < bytes.length) {
+    if (bytes[at] !== 0xff) throw new Error(`bad JPEG marker at ${at}`);
+    const marker = bytes[at + 1] as number;
+    const length = bytes.readUInt16BE(at + 2);
+    // SOF0 to SOF15, except DHT (C4), JPG (C8) and DAC (CC).
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7) };
+    }
+    at += 2 + length;
+  }
+  throw new Error('no JPEG frame');
+}
+
+/** The names in a ZIP's central directory. */
+function zipNames(bytes: Buffer): string[] {
+  const names: string[] = [];
+  for (let at = 0; at < bytes.length - 4; at += 1) {
+    if (bytes.readUInt32LE(at) !== 0x02014b50) continue;
+    const length = bytes.readUInt16LE(at + 28);
+    names.push(bytes.subarray(at + 46, at + 46 + length).toString('utf8'));
+  }
+  return names;
+}
+
+/** The alpha of the picture's top-left pixel, decoded by the browser. */
+async function cornerAlpha(page: Page, bytes: Buffer): Promise<number> {
+  return page.evaluate(async (base64) => {
+    const data = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([data], { type: 'image/png' }));
+    const c = document.createElement('canvas');
+    c.width = bitmap.width;
+    c.height = bitmap.height;
+    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    ctx.drawImage(bitmap, 0, 0);
+    return ctx.getImageData(1, 1, 1, 1).data[3] as number;
+  }, bytes.toString('base64'));
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(svg(page)).toHaveCount(1);
+  await loadDocument(page);
+});
+
+test('this page as PNG: named after the title and page, at 2×', async ({ page }) => {
+  await openDialog(page);
+  // Nothing selected: the dialog starts on the page most in view.
+  await expect(segment(page, 'scope', 'page')).toHaveAttribute('aria-checked', 'true');
+  await expect(segment(page, 'scope', 'selection')).toBeDisabled();
+  await expect(segment(page, 'format', 'png')).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog(page).locator('.devella-export-info')).toContainText('800 × 600 pixels');
+  await expect(dialog(page).locator('.devella-export-preview img')).toHaveAttribute(
+    'src',
+    /^blob:/,
+  );
+
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-page-1.png');
+  expect(pngSize(bytes)).toEqual({ width: 800, height: 600 });
+  await expect(dialog(page)).toBeHidden();
+});
+
+test('this page as JPG at 1×', async ({ page }) => {
+  await openDialog(page);
+  await segment(page, 'format', 'jpg').click();
+  await segment(page, 'scale', '1').click();
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-page-1.jpg');
+  expect(jpegSize(bytes)).toEqual({ width: 400, height: 300 });
+});
+
+test('all pages as one PDF, a page each', async ({ page }) => {
+  await openDialog(page);
+  await segment(page, 'scope', 'pages').click();
+  await segment(page, 'format', 'pdf').click();
+  await expect(dialog(page).locator('[data-row="scale"]')).toBeHidden();
+  await expect(dialog(page).locator('.devella-export-badge')).toHaveText('3 pages');
+  await expect(dialog(page).locator('.devella-export-copy')).toBeHidden();
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-all-pages.pdf');
+  const text = bytes.toString('latin1');
+  expect(text.startsWith('%PDF-1.4')).toBe(true);
+  expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
+  expect(text).toContain('/Count 3');
+  expect(text.match(/\/Type \/Page\b(?!s)/g)).toHaveLength(3);
+  expect(text.match(/\/Filter \/DCTDecode/g)).toHaveLength(3);
+  // 400 × 300 px pages are 300 × 225 pt.
+  expect(text.match(/\/MediaBox \[0 0 300 225\]/g)).toHaveLength(3);
+  expect(text).toMatch(/startxref\n\d+\n%%EOF/);
+});
+
+test('all pages as PNG come in a ZIP, numbered by page', async ({ page }) => {
+  await openDialog(page);
+  await segment(page, 'scope', 'pages').click();
+  await expect(dialog(page).locator('.devella-export-info')).toContainText('3 PNG images');
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-all-pages.zip');
+  expect(bytes.readUInt32LE(0)).toBe(0x04034b50);
+  expect(zipNames(bytes)).toEqual(['01-page-1.png', '02-page-2.png', '03-page-3.png']);
+});
+
+test('the selection as transparent PNG, opened with Ctrl/Cmd + Shift + E', async ({ page }) => {
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setSelection(['box-1']));
+  await svg(page).focus();
+  await page.keyboard.press('ControlOrMeta+Shift+E');
+  await expect(dialog(page)).toBeVisible();
+  await expect(segment(page, 'scope', 'selection')).toHaveAttribute('aria-checked', 'true');
+  await expect(segment(page, 'background', 'transparent')).toHaveAttribute('aria-checked', 'true');
+  await segment(page, 'scale', '1').click();
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-selection.png');
+  // The rectangle's box and 24 px around it.
+  const size = pngSize(bytes);
+  expect(size.width).toBeGreaterThanOrEqual(120 + 48);
+  expect(size.width).toBeLessThanOrEqual(120 + 48 + 4);
+  expect(await cornerAlpha(page, bytes)).toBe(0);
+
+  // With the paper colour behind, the corner is opaque.
+  await page.keyboard.press('ControlOrMeta+Shift+E');
+  await segment(page, 'background', 'paper').click();
+  const paper = await exportFile(page);
+  expect(await cornerAlpha(page, paper.bytes)).toBe(255);
+});
+
+test('the whole canvas as PNG; Esc closes the dialog', async ({ page }) => {
+  await openDialog(page);
+  await segment(page, 'scope', 'canvas').click();
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-canvas.png');
+  // Three pages 1,380 px across and 300 high, 48 px around them, at 2×.
+  expect(pngSize(bytes)).toEqual({ width: (1380 + 96) * 2, height: (300 + 96) * 2 });
+
+  await openDialog(page);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+});
+
+test('every export carries the watermark and embeds the fonts its text uses', async ({ page }) => {
+  const svgs = await canvas(page).evaluate((el: DevellaCanvas) =>
+    el.editor?.exportSvg({ scope: 'page', sheet: 'p1' }),
+  );
+  expect(svgs).toHaveLength(1);
+  const [doc] = svgs as string[];
+  expect(doc).toContain('data-layer="watermark"');
+  expect(doc).toContain('Devella');
+  expect(doc).toMatch(/@font-face\{font-family:"Patrick Hand";src:url\(data:font\/woff2;base64,/);
+  expect(doc).toMatch(/@font-face\{font-family:"Caveat"/);
+});
+
+test('copy as image where the browser can write images', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  await openDialog(page);
+  const copy = dialog(page).locator('.devella-export-copy');
+  const can = await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.canCopyImage());
+  if (!can) {
+    // The button is only offered where the clipboard takes PNG.
+    await expect(copy).toBeHidden();
+    test.skip(true, `${browserName} cannot write images to the clipboard here`);
+    return;
+  }
+  await copy.click();
+  const status = dialog(page).locator('.devella-export-status');
+  await expect(status).not.toBeEmpty();
+  const text = (await status.textContent()) ?? '';
+  // Playwright can only grant Chromium the clipboard; other engines may refuse the write.
+  test.skip(
+    browserName !== 'chromium' && !text.includes('copied'),
+    `${browserName} refused the clipboard write in automation`,
+  );
+  expect(text).toContain('Image copied');
+  if (browserName === 'chromium') {
+    const types = await page.evaluate(async () => {
+      const items = await navigator.clipboard.read();
+      return items.flatMap((item) => [...item.types]);
+    });
+    expect(types).toContain('image/png');
+  }
+});
+
+test('text in a picture is drawn in its own font, from the first export', async ({ page }) => {
+  // A picture drawn through an <img> cannot use the page's fonts, so export embeds them. Text in
+  // Pacifico must come out unlike text in a font that does not exist (the fallback), and the same
+  // on every export, including the first, before anything on screen asked for Pacifico.
+  const sums = await canvas(page).evaluate(async (el: DevellaCanvas) => {
+    const editor = el.editor;
+    if (!editor) throw new Error('no editor');
+    const out: number[] = [];
+    for (const font of ['Pacifico', 'No Such Font', 'Pacifico']) {
+      const doc = structuredClone(editor.getDocument()) as Record<string, unknown>;
+      editor.load({
+        ...doc,
+        sheets: [
+          {
+            id: 'p',
+            name: 'P',
+            x: 0,
+            y: 0,
+            width: 300,
+            height: 100,
+            paper: { color: '#ffffff', template: 'blank', spacing: 32, lineColor: '#cccccc' },
+            order: 0,
+          },
+        ],
+        elements: [
+          {
+            id: 't',
+            type: 'text',
+            parentId: 'p',
+            x: 10,
+            y: 10,
+            rotation: 0,
+            z: 0,
+            locked: false,
+            text: 'Hello Wg',
+            width: 280,
+            autoWidth: false,
+            style: { font, fontSize: 40, color: '#000000', align: 'left', lineHeight: 1.3 },
+          },
+        ],
+      });
+      const file = await editor.export({ scope: 'page', sheet: 'p', scale: 1 });
+      const bitmap = await createImageBitmap(file);
+      const c = document.createElement('canvas');
+      c.width = bitmap.width;
+      c.height = bitmap.height;
+      const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+      ctx.drawImage(bitmap, 0, 0);
+      // The text's band only, above the watermark; ink weighted by where it is.
+      const data = ctx.getImageData(0, 0, 300, 70).data;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) sum += (255 - (data[i] as number)) * (i % 997);
+      out.push(sum);
+    }
+    return out;
+  });
+  const [first, fallback, again] = sums as [number, number, number];
+  // WebKit anti-aliases the first picture a hair differently (well under 0.1%); a fallback font
+  // changes the ink by half.
+  expect(Math.abs(first - again) / again).toBeLessThan(0.002);
+  expect(Math.abs(first - fallback) / again).toBeGreaterThan(0.2);
+});

@@ -38,6 +38,9 @@ export const DESK_THEME = {
   },
 } as const;
 
+/** The theme's desk colours as CSS variables, for a `style` attribute (export sets them itself). */
+export const deskVars = (tone: 'light' | 'dark'): string => vars(DESK_THEME[tone]);
+
 const vars = (set: (typeof DESK_THEME)['light' | 'dark']) =>
   `--devella-desk:${set.desk};--devella-desk-minor:${set.minor};` +
   `--devella-desk-major:${set.major};--devella-desk-dot:${set.dot};--devella-ink:${set.ink}`;

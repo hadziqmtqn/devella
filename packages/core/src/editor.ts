@@ -10,9 +10,10 @@ import { Connector } from './connect/api';
 import { ContextRequests } from './context/requests';
 import { createDrawingCommands } from './drawing/api';
 import { EditorEvents, type EditorEventType } from './events';
+import { createExportCommands } from './export/api';
 import { Finder } from './find/api';
 import { FindHighlights } from './find/overlay';
-import { onFontsLoaded, registerFonts } from './fonts';
+import { onFontsLoaded, registerFonts, resolveFonts } from './fonts';
 import { createGroupCommands } from './groups/api';
 import { createTranslator } from './i18n';
 import { Activity } from './input/activity';
@@ -27,6 +28,7 @@ import { createEmptyDocument, loadDocument, measureBlock, newId } from './model'
 import { createPageCommands, sheetOrigins } from './pages';
 import { canvasSize, mountCanvas } from './render/canvas';
 import { FrameLoop } from './render/frames';
+import { themeTone } from './render/theme';
 import { SceneView } from './render/view';
 import { RichTextActions } from './richtext/api';
 import { withRules } from './ruled/sync';
@@ -329,6 +331,18 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection: () => selection.ids,
     }),
     ...finder.commands,
+    ...createExportCommands({
+      store,
+      t,
+      selection: () => selection.ids,
+      visible: () => size && visibleWorld(store.document.viewport, size.width, size.height),
+      theme: () => themeTone(svg) ?? 'light',
+      fonts: resolveFonts(options.fonts),
+      win,
+      clipboard: options.clipboard,
+      commit: () => editing.commit(),
+      relayout: resetTextLayouts,
+    }),
     load(document) {
       editing.commit();
       store.load(read(document));

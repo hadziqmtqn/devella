@@ -1,0 +1,262 @@
+// The export dialog's behaviour (spec, Ekspor, impor, dan lisensi): it opens on the scope that
+// fits (the selection, else the page most in view) or the one asked for, keeps the format,
+// quality and background between openings, shows a preview of the result, and exports, or copies
+// the picture where the browser allows it. Esc, Cancel, × or a click beside it close it. Only the
+// public editor API is used.
+
+import type { Editor } from '../../api';
+import type { ExportScope } from '../../export/scope';
+import type { Translate } from '../../i18n';
+import { pageOrder } from '../../pages/layout';
+import type { ExportRequest } from '../state';
+import { saveFile } from './download';
+import {
+  BACKGROUNDS,
+  copies,
+  type ExportChoice,
+  exportOptions,
+  FIRST_CHOICE,
+  FORMATS,
+  infoText,
+  SCALES,
+  SCOPES,
+  settle,
+  showsBackground,
+  showsQuality,
+} from './model';
+import { buildDialog, type DialogParts } from './view';
+
+/** The longest side of the preview picture, px. */
+const PREVIEW_SIDE = 520;
+
+export class ExportDialog {
+  readonly #editor: Editor;
+  readonly #t: Translate;
+  readonly #parts: DialogParts;
+  #choice: ExportChoice = { ...FIRST_CHOICE };
+  /** Counts previews asked for, so a late one does not replace a newer one. */
+  #previewRun = 0;
+  #previewUrl: string | null = null;
+  #busy = false;
+
+  constructor(root: HTMLElement, editor: Editor, t: Translate) {
+    this.#editor = editor;
+    this.#t = t;
+    const doc = root.ownerDocument;
+    const parts = buildDialog(
+      doc,
+      t,
+      [
+        {
+          name: 'scope',
+          label: t('export.scope'),
+          options: SCOPES.map((value) => ({ value, label: t(`export.scope.${value}`) })),
+        },
+        {
+          name: 'format',
+          label: t('export.format'),
+          options: FORMATS.map((value) => ({ value, label: t(`export.format.${value}`) })),
+        },
+        {
+          name: 'scale',
+          label: t('export.quality'),
+          options: SCALES.map((value) => ({
+            value: String(value),
+            label: t('export.scale', { scale: value }),
+          })),
+        },
+        {
+          name: 'background',
+          label: t('export.background'),
+          options: BACKGROUNDS.map((value) => ({
+            value,
+            label: t(`export.background.${value}`),
+          })),
+        },
+      ],
+      (row, value) => this.#choose(row, value),
+    );
+    this.#parts = parts;
+    root.append(parts.backdrop);
+
+    parts.close.addEventListener('click', () => this.close());
+    parts.cancel.addEventListener('click', () => this.close());
+    parts.go.addEventListener('click', () => void this.#export());
+    parts.copy.addEventListener('click', () => void this.#copy());
+    parts.backdrop.addEventListener('pointerdown', (event) => {
+      if (event.target === parts.backdrop) this.close();
+    });
+    parts.dialog.addEventListener('keydown', (event) => this.#key(event));
+  }
+
+  get isOpen(): boolean {
+    return !this.#parts.backdrop.hidden;
+  }
+
+  /** Opens on `request`'s scope, or on the one that fits what is selected and in view. */
+  open(request: ExportRequest = {}): void {
+    const start = request.scope ? request : this.#editor.getExportScope();
+    this.#choice = { ...this.#choice, scope: start.scope ?? 'page' };
+    if (start.sheet) this.#choice.sheet = start.sheet;
+    else if (this.#choice.scope === 'page') {
+      const fit = this.#editor.getExportScope();
+      if (fit.sheet) this.#choice.sheet = fit.sheet;
+    }
+    this.#parts.status.textContent = '';
+    this.#parts.backdrop.hidden = false;
+    this.#update();
+    const checked = this.#parts.scope.row.querySelector<HTMLElement>('[aria-checked="true"]');
+    (checked ?? this.#parts.go).focus({ preventScroll: true });
+  }
+
+  close(): void {
+    if (!this.isOpen) return;
+    this.#parts.backdrop.hidden = true;
+    this.#previewRun += 1;
+    this.#setPreview(null);
+    this.#editor.focus();
+  }
+
+  destroy(): void {
+    this.#previewRun += 1;
+    this.#setPreview(null);
+    this.#parts.backdrop.remove();
+  }
+
+  #available = (scope: ExportScope) => this.#editor.measureExport({ scope }) !== null;
+
+  #choose(row: string, value: string): void {
+    const choice = { ...this.#choice };
+    if (row === 'scope') {
+      choice.scope = value as ExportScope;
+      if (choice.scope === 'page' && !choice.sheet) {
+        const fit = this.#editor.getExportScope();
+        if (fit.sheet) choice.sheet = fit.sheet;
+      }
+    } else if (row === 'format') choice.format = value as ExportChoice['format'];
+    else if (row === 'scale') choice.scale = Number(value);
+    else if (row === 'background') choice.background = value as ExportChoice['background'];
+    this.#choice = choice;
+    this.#parts.status.textContent = '';
+    this.#update();
+  }
+
+  #update(): void {
+    const parts = this.#parts;
+    const choice = settle(this.#choice, this.#available);
+    this.#choice = choice;
+    for (const scope of SCOPES) parts.scope.enable(scope, this.#available(scope));
+    parts.background.enable('transparent', choice.format === 'png');
+    parts.scope.show(choice.scope);
+    parts.format.show(choice.format);
+    parts.scale.show(String(choice.scale));
+    parts.background.show(choice.background);
+    parts.scale.row.hidden = !showsQuality(choice);
+    parts.background.row.hidden = !showsBackground(choice);
+
+    const measure = this.#editor.measureExport(exportOptions(choice));
+    parts.info.textContent = infoText(choice, measure, this.#t);
+    parts.go.disabled = !measure || this.#busy;
+    parts.copy.hidden = !copies(choice) || !this.#editor.canCopyImage();
+    parts.copy.disabled = !measure || this.#busy;
+    const many = choice.scope === 'pages' && (measure?.pages ?? 0) > 1;
+    parts.badge.hidden = !many;
+    if (many) parts.badge.textContent = this.#t('export.pages', { count: measure?.pages ?? 0 });
+    void this.#preview(choice, measure);
+  }
+
+  // A small picture of the result: for all pages, the first page.
+  async #preview(choice: ExportChoice, measure: ReturnType<Editor['measureExport']>) {
+    const run = ++this.#previewRun;
+    if (!measure) {
+      this.#setPreview(null);
+      return;
+    }
+    const options = exportOptions(choice);
+    if (choice.scope === 'pages') {
+      options.scope = 'page';
+      const first = pageOrder(this.#editor.getDocument())[0];
+      if (first) options.sheet = first.id;
+    }
+    const scale = Math.min(2, PREVIEW_SIDE / Math.max(measure.width, measure.height, 1));
+    try {
+      const file = await this.#editor.export({
+        ...options,
+        format: choice.format === 'jpg' ? 'jpg' : 'png',
+        scale,
+      });
+      if (run === this.#previewRun) this.#setPreview(file);
+    } catch {
+      if (run === this.#previewRun) this.#setPreview(null);
+    }
+  }
+
+  #setPreview(file: Blob | null): void {
+    const win = this.#parts.preview.ownerDocument.defaultView;
+    if (this.#previewUrl) win?.URL.revokeObjectURL(this.#previewUrl);
+    this.#previewUrl = file && win ? win.URL.createObjectURL(file) : null;
+    if (this.#previewUrl) this.#parts.preview.src = this.#previewUrl;
+    else this.#parts.preview.removeAttribute('src');
+  }
+
+  #setBusy(busy: boolean): void {
+    this.#busy = busy;
+    this.#parts.go.textContent = this.#t(busy ? 'export.preparing' : 'export.go');
+    this.#parts.go.disabled = busy;
+    this.#parts.copy.disabled = busy;
+  }
+
+  async #export(): Promise<void> {
+    if (this.#busy) return;
+    this.#setBusy(true);
+    this.#parts.status.textContent = '';
+    try {
+      const file = await this.#editor.export(exportOptions(this.#choice));
+      saveFile(this.#parts.dialog.ownerDocument, file);
+      this.#setBusy(false);
+      this.close();
+    } catch {
+      this.#setBusy(false);
+      this.#parts.status.textContent = this.#t('export.failed');
+    }
+  }
+
+  // Not async before the write: Safari takes a clipboard write only inside the click.
+  #copy(): Promise<void> {
+    if (this.#busy) return Promise.resolve();
+    const copying = this.#editor.copyImage(exportOptions(this.#choice));
+    this.#setBusy(true);
+    return copying.then((ok) => {
+      this.#setBusy(false);
+      this.#parts.status.textContent = this.#t(ok ? 'export.copied' : 'export.copyFailed');
+    });
+  }
+
+  #key(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.close();
+      return;
+    }
+    // The editor's own keys stay out while the dialog is open.
+    event.stopPropagation();
+    if (event.key !== 'Tab') return;
+    // Focus stays in the dialog.
+    const focusable = [...this.#parts.dialog.querySelectorAll<HTMLElement>('button')].filter(
+      (b) => !(b as HTMLButtonElement).disabled && b.tabIndex >= 0 && b.offsetParent !== null,
+    );
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = this.#parts.dialog.ownerDocument.activeElement;
+    const shadowActive = (this.#parts.dialog.getRootNode() as Document | ShadowRoot).activeElement;
+    const at = shadowActive ?? active;
+    if (event.shiftKey && at === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && at === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
+}
