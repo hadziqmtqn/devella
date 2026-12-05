@@ -2,9 +2,13 @@
 // declares its own commands next to their code (`PageCommands` in pages.ts, `TableCommands` in
 // table/api.ts, …) and `Editor` extends them; editor.ts makes the parts and wires them together.
 
+import type { AlignCommands } from './arrange/api';
+import type { ClipboardCommands } from './clipboard/api';
+import type { EditorClipboard } from './clipboard/host';
 import type { ConnectCommands } from './connect/api';
 import type { ContextMenuEvent } from './context/target';
 import type { FontSource } from './fonts';
+import type { GroupCommands } from './groups/api';
 import type { TranslatorOptions } from './i18n';
 import type { ViewCommands } from './input/api';
 import type { Viewport } from './input/viewport';
@@ -49,6 +53,12 @@ export interface EditorOptions {
    * Gochi Hand, Kalam, Pacifico), for example `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
    */
   fonts?: readonly FontSource[];
+  /**
+   * The system clipboard, for Cut, Copy and Paste in the menu (keyboard shortcuts use the
+   * browser's own clipboard events). Without it they work inside the editor only. `@devella/web`
+   * passes the browser's.
+   */
+  clipboard?: EditorClipboard;
 }
 
 export interface EditorChangeEvent {
@@ -62,6 +72,9 @@ export interface EditorChangeEvent {
 export interface Editor
   extends PageCommands,
     ElementCommands,
+    ClipboardCommands,
+    GroupCommands,
+    AlignCommands,
     ShapeCommands,
     LineCommands,
     ConnectCommands,

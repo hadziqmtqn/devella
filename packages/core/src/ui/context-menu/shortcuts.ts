@@ -5,9 +5,30 @@ import type { Translate } from '../../i18n';
 import type { Shortcut } from './model';
 
 /** The spec's shortcuts the menu shows. */
-export const SHORTCUTS: Readonly<Record<'edit' | 'duplicate' | 'delete', Shortcut>> = {
+export const SHORTCUTS: Readonly<
+  Record<
+    | 'edit'
+    | 'cut'
+    | 'copy'
+    | 'paste'
+    | 'duplicate'
+    | 'copyStyle'
+    | 'pasteStyle'
+    | 'group'
+    | 'ungroup'
+    | 'delete',
+    Shortcut
+  >
+> = {
   edit: { key: 'Enter' },
+  cut: { key: 'X', mod: true },
+  copy: { key: 'C', mod: true },
+  paste: { key: 'V', mod: true },
   duplicate: { key: 'D', mod: true },
+  copyStyle: { key: 'C', mod: true, alt: true },
+  pasteStyle: { key: 'V', mod: true, alt: true },
+  group: { key: 'G', mod: true },
+  ungroup: { key: 'G', mod: true, shift: true },
   delete: { key: 'Delete' },
 };
 
