@@ -73,6 +73,8 @@ export class RichSurface {
   #composing = false;
   // The last selection inside the surface, for when the browser cannot report it.
   #range: RichRange | null = null;
+  // The person has typed or moved the caret since the surface opened.
+  #touched = false;
 
   constructor(host: RichSurfaceHost) {
     this.#host = host;
@@ -138,6 +140,7 @@ export class RichSurface {
     this.#root.hidden = false;
     this.#draw();
     this.#range = null;
+    this.#touched = false;
   }
 
   /** Puts the caret at the end, focused. */
@@ -149,7 +152,7 @@ export class RichSurface {
 
   /** Whether typing has moved the caret since it opened (then focusing leaves it). */
   get touched(): boolean {
-    return this.#range !== null;
+    return this.#touched;
   }
 
   /** Redraws when the block's text size or font changed while typing. */
@@ -290,6 +293,7 @@ export class RichSurface {
 
   #input(event: InputEvent | null): void {
     if (this.#composing) return;
+    this.#touched = true;
     const before = this.#snapshot();
     const text = readRich(this.#root);
     const caret = this.#selection()?.end ?? wholeRange(text).end;
@@ -345,6 +349,7 @@ export class RichSurface {
 
   // A change made by the surface itself: kept for undo, drawn, and passed on.
   #apply(edit: RichEdit, join: boolean, keep?: RichRange): void {
+    this.#touched = true;
     this.#history.record(this.#snapshot(), join);
     this.#commit(edit, keep);
   }
@@ -376,6 +381,7 @@ export class RichSurface {
   // ---- selection ----
 
   #keepRange(): void {
+    this.#touched = true;
     const range = this.#selection();
     if (range) this.#range = range;
   }

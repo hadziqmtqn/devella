@@ -160,6 +160,7 @@ test('highlights and links; Ctrl/Cmd + click on a page link shows that page', as
   await expect(svg(page).locator('[data-highlight]')).toHaveCount(1);
   const link = svg(page).locator('tspan[data-link="#Ideas board"]');
   await expect(link).toHaveText('ideas');
+  await expect(link).toBeVisible();
 
   // A plain click selects; Ctrl/Cmd + click follows the link to its page.
   const before = await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getViewport());
@@ -212,14 +213,8 @@ test('a click on a checklist box ticks it, on the canvas and while typing', asyn
   await frame(page);
   const boxes = svg(page).locator('[data-marker="check"]');
   await expect(boxes).toHaveCount(2);
-  const second = await boxes.nth(1).boundingBox();
-  const origin = await svg(page).boundingBox();
-  if (!second || !origin) throw new Error('not drawn');
-  await click(
-    page,
-    second.x - origin.x + second.width / 2,
-    second.y - origin.y + second.height / 2,
-  );
+  // A plain press on the second box (the overlay lies over the canvas, so no hit check).
+  await boxes.nth(1).click({ force: true });
   expect(await texts(page)).toEqual(['Today\n☐ write\n☑ read']);
   await expect(svg(page).locator('[data-marker="check"][data-checked]')).toHaveCount(1);
 
