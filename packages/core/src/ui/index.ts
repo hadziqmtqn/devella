@@ -3,11 +3,17 @@
 
 import type { Editor } from '../api';
 import type { Translate } from '../i18n';
+import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
 import { FIND_STYLE, mountFindBar } from './find-bar';
+import { UiLayout } from './layout';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
+import { UiState } from './state';
+import { mountStrip } from './strip';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
+
+export { SETTINGS_EVENT, type SettingsRequest } from './state';
 
 /** Parts of the built-in UI to show. Each is on unless set to false. */
 export interface UiOptions {
@@ -24,6 +30,10 @@ export interface UiOptions {
   pages?: boolean;
   /** The find bar, Ctrl/Cmd + F. Without it the browser's own find keeps the key. */
   find?: boolean;
+  /** The quick-settings bubble next to the selected blocks. */
+  bubble?: boolean;
+  /** The strip of settings under the toolbar for drawing tools. */
+  strip?: boolean;
 }
 
 // No backdrop blur: it is recomputed every frame while the canvas pans (see the spec, Performa).
@@ -64,25 +74,38 @@ export function mountUi(
   const tools = options.tools !== false;
   const pages = options.pages !== false;
   const find = options.find !== false;
+  const bubble = options.bubble !== false;
+  const strip = options.strip !== false;
   style.textContent =
     STYLE +
     (menu ? MENU_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
     (pages ? PAGES_STYLE : '') +
-    (find ? FIND_STYLE : '');
+    (find ? FIND_STYLE : '') +
+    (bubble || strip ? BAR_STYLE : '');
   root.append(style);
-  const cleanups: (() => void)[] = [];
+  const layout = new UiLayout(root);
+  const state = new UiState(container);
+  const cleanups: (() => void)[] = [() => layout.destroy(), () => state.clear()];
 
   if (options.zoom !== false) cleanups.push(mountZoom(root, editor, t));
-  if (tools) cleanups.push(mountToolbar(root, editor, t), mountTooltips(root));
+  if (tools) {
+    cleanups.push(
+      mountToolbar(root, editor, t, (open) => state.setMenuOpen(open)),
+      mountTooltips(root),
+    );
+  }
   if (pages) cleanups.push(mountPagesPanel(root, container, editor, t));
   if (find) cleanups.push(mountFindBar(root, container, editor, t));
+  const floating = { editor, t, layout, state };
+  if (bubble) cleanups.push(mountBubble(root, floating));
+  if (strip) cleanups.push(mountStrip(root, floating));
   if (menu) cleanups.push(mountContextMenu(root, editor, t, () => watermarkBoxes(container, root)));
 
   container.append(root);
   return {
     destroy() {
-      for (const cleanup of cleanups.splice(0)) cleanup();
+      for (const cleanup of cleanups.splice(0).reverse()) cleanup();
       root.remove();
     },
   };

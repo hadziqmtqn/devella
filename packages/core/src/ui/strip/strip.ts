@@ -1,0 +1,136 @@
+// The tool strip: the settings the active drawing tool uses next, under the toolbar (over it when
+// the toolbar is at the bottom), and under the find bar while that is open. It shows when such a tool is on and nothing is selected, stays
+// while drawing, hides while typing or a toolbar menu is open, and comes back as soon as the menu
+// closes, so it appears right after a tool is picked from Pen▾, Shape▾ or Insert+. Only the
+// public editor API is used.
+
+import type { Editor } from '../../api';
+import type { Translate } from '../../i18n';
+import { QuickBar } from '../bubble/bar';
+import { EDGE } from '../bubble/place';
+import type { UiLayout } from '../layout';
+import type { UiState } from '../state';
+import { isStripTool, stripEntries } from './model';
+import { type ColorStorage, RecentColors } from './recent';
+
+export interface StripHost {
+  readonly editor: Editor;
+  readonly t: Translate;
+  readonly layout: UiLayout;
+  readonly state: UiState;
+}
+
+/** Gap between the toolbar and the strip, px. */
+const GAP = 8;
+/** Where the strip sits without a toolbar, px from the top. */
+const TOP = 12;
+
+export class Strip {
+  readonly #host: StripHost;
+  readonly #bar: QuickBar;
+  readonly #recent: RecentColors;
+  readonly #offs: (() => void)[] = [];
+  #tool: string | null = null;
+  #size: { width: number; height: number } | null = null;
+
+  constructor(root: HTMLElement, host: StripHost) {
+    this.#host = host;
+    const { editor, t, layout, state } = host;
+    this.#recent = new RecentColors(storageOf(root));
+    this.#bar = new QuickBar(root.ownerDocument, {
+      className: 'devella-strip',
+      label: t('strip.label'),
+      escape: () => editor.focus(),
+      drawn: () => {
+        this.#size = null;
+        if (!this.#bar?.element.hidden) this.#place();
+      },
+    });
+    root.append(this.#bar.element);
+    const update = () => this.update();
+    this.#offs.push(
+      editor.on('toolchange', update),
+      editor.on('selectionchange', update),
+      editor.on('activity', update),
+      state.on(update),
+      layout.on(update),
+    );
+    this.update();
+  }
+
+  get element(): HTMLElement {
+    return this.#bar.element;
+  }
+
+  update(): void {
+    const { editor, state } = this.#host;
+    const tool = editor.getTool();
+    const shown =
+      isStripTool(tool) &&
+      editor.getSelection().length === 0 &&
+      editor.getActivity().typing === null &&
+      !state.menuOpen;
+    const el = this.#bar.element;
+    if (!shown) {
+      this.#tool = null;
+      this.#bar.close();
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    if (tool !== this.#tool) {
+      this.#tool = tool;
+      this.#build();
+    } else {
+      this.#place();
+    }
+  }
+
+  destroy(): void {
+    for (const off of this.#offs.splice(0)) off();
+    this.#bar.element.remove();
+  }
+
+  #build(): void {
+    const { editor, t, state } = this.#host;
+    const tool = this.#tool;
+    if (!isStripTool(tool)) return;
+    this.#bar.set(
+      stripEntries({
+        editor,
+        t,
+        tool,
+        recent: this.#recent,
+        changed: () => this.#build(),
+        more: () => state.openSettings('strip'),
+      }),
+    );
+  }
+
+  #place(): void {
+    const { layout } = this.#host;
+    const el = this.#bar.element;
+    this.#size ??= { width: el.offsetWidth ?? 0, height: el.offsetHeight ?? 0 };
+    const { width, height } = this.#size;
+    const host = layout.host();
+    const bar = layout.toolbar();
+    const centre = bar ? bar.x + bar.width / 2 : host.width / 2;
+    let y = TOP;
+    if (bar) y = bar.bottom ? bar.y - height - GAP : bar.y + bar.height + GAP;
+    // The find bar opens under the toolbar too: the strip goes under it.
+    const find = layout.box('find');
+    if (find && (!bar || !bar.bottom)) y = Math.max(y, find.y + find.height + GAP);
+    const x = Math.max(EDGE, Math.min(centre - width / 2, host.width - width - EDGE));
+    const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    if (el.style.transform !== transform) el.style.transform = transform;
+  }
+}
+
+// The page's localStorage, when the browser allows it.
+function storageOf(root: HTMLElement): ColorStorage | null {
+  try {
+    return root.ownerDocument.defaultView?.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}

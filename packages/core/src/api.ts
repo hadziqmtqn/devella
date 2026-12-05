@@ -7,15 +7,17 @@ import type { ClipboardCommands } from './clipboard/api';
 import type { EditorClipboard } from './clipboard/host';
 import type { ConnectCommands } from './connect/api';
 import type { ContextMenuEvent } from './context/target';
+import type { DrawingCommands } from './drawing/api';
 import type { FindCommands } from './find/api';
 import type { FontSource } from './fonts';
 import type { GroupCommands } from './groups/api';
 import type { TranslatorOptions } from './i18n';
+import type { EditorActivity } from './input/activity';
 import type { ViewCommands } from './input/api';
 import type { Viewport } from './input/viewport';
 import type { InsertCommands } from './insert/api';
 import type { LineCommands } from './lines/api';
-import type { LineKind } from './lines/commands';
+import type { LineDefaults, LineKind } from './lines/commands';
 import type { LineToolOptions } from './lines/tool';
 import type { Document } from './model';
 import type { PageCommands } from './pages';
@@ -23,6 +25,7 @@ import type { RichTextCommands } from './richtext/api';
 import type { ElementCommands } from './selection/api';
 import type { SelectionChangeEvent } from './selection/selection';
 import type { ShapeCommands } from './shapes/api';
+import type { ShapeDefaults } from './shapes/commands';
 import type { BoxShapeKind } from './shapes/paths';
 import type { ShapeToolOptions } from './shapes/tool';
 import type { ChangeOrigin, Frozen } from './store';
@@ -86,6 +89,7 @@ export interface Editor
     TextCommands,
     RichTextCommands,
     InsertCommands,
+    DrawingCommands,
     ViewCommands,
     FindCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
@@ -124,18 +128,37 @@ export interface Editor
   setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;
   /**
+   * What `tool` places next: the options `setTool` and restyling commands have kept for it, as a
+   * frozen copy. Null for `select`. The tool strip and the settings panel show these.
+   */
+  getToolOptions(tool: BoxShapeKind): Readonly<ShapeDefaults>;
+  getToolOptions(tool: LineKind): Readonly<LineDefaults>;
+  getToolOptions(tool: ToolId): unknown;
+  /**
    * Whether this build has `tool`. The built-in toolbar shows tools later versions add (lasso,
    * pen, highlighter, eraser) and disables those this returns false for.
    */
   hasTool(tool: unknown): tool is ToolId;
   /** Puts keyboard focus on the canvas, so the editor's shortcuts reach it. */
   focus(): void;
+  /**
+   * What the user is busy with on the canvas: the block being typed in, and whether a press is
+   * being dragged (moving, resizing, rotating, drawing; a pan is not a drag).
+   */
+  getActivity(): Readonly<EditorActivity>;
   /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
   /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
   on(type: 'viewport', listener: (viewport: Frozen<Viewport>) => void): () => void;
   /** Fires when the selection changes, at once (not debounced). */
   on(type: 'selectionchange', listener: (event: SelectionChangeEvent) => void): () => void;
+  /** Fires when typing in a block starts or ends, or a drag on the canvas starts or ends. */
+  on(type: 'activity', listener: (activity: Readonly<EditorActivity>) => void): () => void;
+  /**
+   * Fires after a frame drew the document, the selection or the viewport anew, at most once per
+   * frame. UI that sits next to blocks on screen re-places itself here.
+   */
+  on(type: 'draw', listener: () => void): () => void;
   /** Fires when the tool changes (`setTool`, a key, or back to select after placing a block). */
   on(type: 'toolchange', listener: (event: ToolChangeEvent) => void): () => void;
   /**

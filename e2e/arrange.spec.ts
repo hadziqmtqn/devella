@@ -68,10 +68,11 @@ test('align three blocks and undo', async ({ page }) => {
 
 test('distribute horizontally evens out the gaps', async ({ page }) => {
   await load(page, [rect('a', 60, 60), rect('b', 200, 160), rect('c', 460, 260)]);
+  // Right to left, so the quick-settings bubble of the blocks picked so far is clear of the next.
   for (const [x, y, shift] of [
-    [100, 90, false],
+    [500, 290, false],
     [240, 190, true],
-    [500, 290, true],
+    [100, 90, true],
   ] as const) {
     await click(page, x, y, shift);
   }

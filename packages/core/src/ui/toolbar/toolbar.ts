@@ -24,9 +24,17 @@ import {
 } from './model';
 import { isGrouped, type ToolbarSize, watchSize } from './responsive';
 
-/** Puts the toolbar in `root` (the built-in UI's layer). Returns a function that removes it. */
-export function mountToolbar(root: HTMLElement, editor: Editor, t: Translate): () => void {
-  const toolbar = new Toolbar(root, editor, t);
+/**
+ * Puts the toolbar in `root` (the built-in UI's layer). `menu` hears when one of its menus opens
+ * or closes (the bubble and the tool strip hide meanwhile). Returns a function that removes it.
+ */
+export function mountToolbar(
+  root: HTMLElement,
+  editor: Editor,
+  t: Translate,
+  menu?: (open: boolean) => void,
+): () => void {
+  const toolbar = new Toolbar(root, editor, t, menu);
   return () => toolbar.destroy();
 }
 
@@ -48,9 +56,11 @@ class Toolbar {
   #menu: { id: string; menu: ToolMenu; hover: boolean } | null = null;
   readonly #hover = new HoverMenus();
   #stop: HTMLButtonElement | null = null;
+  readonly #menuOpen: (open: boolean) => void;
 
-  constructor(root: HTMLElement, editor: Editor, t: Translate) {
+  constructor(root: HTMLElement, editor: Editor, t: Translate, menu?: (open: boolean) => void) {
     this.#root = root;
+    this.#menuOpen = menu ?? (() => {});
     this.#editor = editor;
     this.#t = t;
     const bar = root.ownerDocument.createElement('div');
@@ -223,11 +233,15 @@ class Toolbar {
       up: this.#size === 'bottom',
       closed: () => {
         anchor.setAttribute('aria-expanded', 'false');
-        if (this.#menu?.menu === menu) this.#menu = null;
+        if (this.#menu?.menu === menu) {
+          this.#menu = null;
+          this.#menuOpen(false);
+        }
       },
     });
     anchor.setAttribute('aria-expanded', 'true');
     this.#menu = { id, menu, hover };
+    this.#menuOpen(true);
     // The keyboard moves into the menu; a pointer leaves focus where it is.
     if (fromKeyboard) menu.focus();
     return menu;

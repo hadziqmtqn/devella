@@ -91,7 +91,7 @@ describe('the built-in toolbar', () => {
   const mount = (options = {}) => {
     const { container, root } = fakeContainer();
     const editor = createEditor(container, options);
-    const bar = root.descendants().find((el) => el.getAttribute('role') === 'toolbar');
+    const bar = root.descendants().find((el) => el.getAttribute('aria-label') === 'Tools');
     const slot = (id: string) =>
       bar?.descendants().find((el) => el.getAttribute('data-slot') === id) as FakeElement;
     const click = (el: FakeElement, detail = 1) =>
