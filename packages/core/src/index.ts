@@ -6,6 +6,7 @@ export * from './connect';
 export type { ContextMenuEvent, ContextSource, ContextTarget } from './context/target';
 export * from './drawing';
 export { createEditor } from './editor';
+export * from './export';
 export * from './find';
 export {
   BUNDLED_FONTS,
@@ -69,5 +70,5 @@ export type { TableCommands } from './table/api';
 export * from './text';
 export * from './todo';
 export type { InkToolId, ToolChangeEvent, ToolId } from './tools';
-export type { UiOptions } from './ui';
+export { EXPORT_EVENT, type ExportRequest, type UiOptions } from './ui';
 export { renderWatermark, WATERMARK_HREF, WATERMARK_NAME } from './watermark';

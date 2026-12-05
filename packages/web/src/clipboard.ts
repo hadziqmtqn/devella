@@ -13,7 +13,20 @@ export function browserClipboard(
     ? undefined
     : navigator.clipboard,
 ): EditorClipboard {
+  const Item = typeof ClipboardItem === 'undefined' ? undefined : ClipboardItem;
   return {
+    // Copy as image: `ClipboardItem` with PNG, in browsers that have it (Chromium, Safari 13.1+,
+    // Firefox 127+), on a secure page.
+    canWriteImage() {
+      if (!Item || typeof clipboard?.write !== 'function') return false;
+      return typeof Item.supports === 'function' ? Item.supports('image/png') : true;
+    },
+    async writeImage(png) {
+      if (!Item || !clipboard?.write) throw new Error('no image clipboard');
+      // The item is made at once with the picture still to come: Safari only takes a write
+      // started inside the click.
+      await clipboard.write([new Item({ 'image/png': png })]);
+    },
     async write(text) {
       await clipboard?.writeText(text);
     },
