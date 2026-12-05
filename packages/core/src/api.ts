@@ -119,6 +119,11 @@ export interface Editor
   setTool(tool: 'table', options?: TableToolOptions): void;
   setTool(tool: 'todo', options?: TodoToolOptions): void;
   getTool(): ToolId;
+  /**
+   * Whether this build has `tool`. The built-in toolbar shows tools later versions add (lasso,
+   * pen, highlighter, eraser) and disables those this returns false for.
+   */
+  hasTool(tool: unknown): tool is ToolId;
   /** Puts keyboard focus on the canvas, so the editor's shortcuts reach it. */
   focus(): void;
   /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */

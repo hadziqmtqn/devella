@@ -1,42 +1,20 @@
-// Keyboard shortcuts for tools, the selection and history, from the spec's list: V, T and N pick
-// the select, text and sticky note tools, R, O and D the rectangle, ellipse and diamond, L and A
-// the line and arrow; arrows nudge (Shift for 10 px), Delete or Backspace deletes, Enter types
-// into a selected text, note, shape or line label, Ctrl/Cmd + D duplicates, Ctrl/Cmd + X, C and V
-// cut, copy and paste, Ctrl/Cmd + G groups and Ctrl/Cmd + Shift + G ungroups, Ctrl/Cmd + Alt + C
-// and V copy and paste style, Ctrl/Cmd + Z undoes
-// and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select tool or clears the selection, Tab
-// and Shift + Tab add a connected block to the right or left of a selected shape or note, and
-// Shift + F10 or the menu key opens the context menu. They
-// listen on the editor's container, so they act only while focus is inside this editor, and never
-// while typing in a text field.
+// Keyboard shortcuts for tools, the selection and history, from the spec's list. The keys are in
+// one registry, shortcuts/: single keys pick tools (tools.ts); Ctrl/Cmd + X, C, V, D, G,
+// Shift + G, Alt + C, Alt + V, Z and Shift + Z cut, copy, paste, duplicate, group, ungroup, copy
+// and paste style, undo and redo (editing.ts). Arrows nudge (Shift for 10 px), Delete or
+// Backspace deletes, Enter types into a selected text, note, shape or line label, Esc goes back
+// to the select tool or clears the selection, Tab and Shift + Tab add a connected block to the
+// right or left of a selected shape or note, and Shift + F10 or the menu key opens the context
+// menu. They listen on the editor's container, so they act only while focus is inside this
+// editor, and never while typing in a text field.
 
 import type { ClipboardAction } from '../clipboard/events';
 import { isEditable } from '../input/controller';
+import { editAction } from '../shortcuts/editing';
+import { type ShortcutTool, toolForKey } from '../shortcuts/tools';
 
 /** Px an arrow key moves the selection, and with Shift. */
 export const NUDGE = { step: 1, shift: 10 } as const;
-
-/** Tools a single key picks. */
-export type KeyTool =
-  | 'select'
-  | 'text'
-  | 'note'
-  | 'rect'
-  | 'ellipse'
-  | 'diamond'
-  | 'line'
-  | 'arrow';
-
-const TOOL_KEYS: Record<string, KeyTool> = {
-  v: 'select',
-  t: 'text',
-  n: 'note',
-  r: 'rect',
-  o: 'ellipse',
-  d: 'diamond',
-  l: 'line',
-  a: 'arrow',
-};
 
 export interface KeyActions {
   /** A drag is in progress: edits wait until it ends (Esc then cancels the drag). */
@@ -60,7 +38,9 @@ export interface KeyActions {
   clearSelection(): void;
   /** The active tool's id. */
   tool(): string;
-  setTool(tool: KeyTool): void;
+  /** Whether this editor has `tool`: keys for tools a later milestone adds do nothing yet. */
+  hasTool(tool: ShortcutTool): boolean;
+  setTool(tool: ShortcutTool): void;
   /**
    * Starts typing into the selected text, note, shape label or line label. Returns false when
    * there is none to type in.
@@ -77,8 +57,6 @@ export interface KeyActions {
    */
   contextMenu(): boolean;
 }
-
-const CLIPBOARD_KEYS: Record<string, ClipboardAction> = { x: 'cut', c: 'copy', v: 'paste' };
 
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -109,41 +87,45 @@ export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
     }
 
     if (mod) {
-      if (event.altKey) {
-        // By code: on a Mac, Option changes the letter a key types.
-        if (event.shiftKey || !actions.hasSelection()) return;
-        if (event.code === 'KeyC' || event.code === 'KeyV') {
+      const action = editAction(event);
+      const selected = actions.hasSelection();
+      switch (action) {
+        case 'cut':
+        case 'copy':
+        case 'paste':
+          // No preventDefault: the browser's cut, copy or paste event carries the clipboard.
+          actions.clipboard(action);
+          break;
+        case 'group':
+        case 'ungroup':
+          if (!selected) break;
+          event.preventDefault(); // not the browser's find-next
+          actions.group(action);
+          break;
+        case 'copyStyle':
+        case 'pasteStyle':
+          if (!selected) break;
           event.preventDefault();
-          actions.style(event.code === 'KeyC' ? 'copy' : 'paste');
-        }
-        return;
-      }
-      const lower = key.toLowerCase();
-      const clip = CLIPBOARD_KEYS[lower];
-      if (clip && !event.shiftKey) {
-        // No preventDefault: the browser's cut, copy or paste event carries the clipboard.
-        actions.clipboard(clip);
-        return;
-      }
-      if (lower === 'g' && actions.hasSelection()) {
-        event.preventDefault(); // not the browser's find-next
-        actions.group(event.shiftKey ? 'ungroup' : 'group');
-        return;
-      }
-      if (lower === 'z') {
-        event.preventDefault();
-        if (event.shiftKey) actions.redo();
-        else actions.undo();
-      } else if (lower === 'd' && !event.shiftKey && actions.hasSelection()) {
-        event.preventDefault(); // not the browser's bookmark dialog
-        actions.duplicateSelection();
+          actions.style(action === 'copyStyle' ? 'copy' : 'paste');
+          break;
+        case 'undo':
+        case 'redo':
+          event.preventDefault();
+          if (action === 'redo') actions.redo();
+          else actions.undo();
+          break;
+        case 'duplicate':
+          if (!selected) break;
+          event.preventDefault(); // not the browser's bookmark dialog
+          actions.duplicateSelection();
+          break;
       }
       return;
     }
     if (event.altKey) return;
 
-    const tool = event.shiftKey ? undefined : TOOL_KEYS[key.toLowerCase()];
-    if (tool) {
+    const tool = event.shiftKey ? undefined : toolForKey(key);
+    if (tool && actions.hasTool(tool)) {
       event.preventDefault();
       actions.setTool(tool);
       return;
