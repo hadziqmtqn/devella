@@ -26,6 +26,15 @@ const OPACITY = 0.5;
 // about as large as 12 px of a sans serif.
 const NAME_SIZE = 18;
 const LABEL_SIZE = 11;
+// The link's padding and the gap between "made with" and the name, px. On screen they are CSS;
+// export draws the text where the screen does, so it adds them up itself.
+const PAD_X = 4;
+const PAD_Y = 2;
+const GAP = 5;
+// On screen the name sits in an 18 px line box (line-height 1) with its baseline 3 px above the
+// box's bottom (Caveat's metrics; measured the same in Blink, Gecko and WebKit). The label's
+// baseline is aligned to it and stays higher, so the name sets where the baseline is.
+const NAME_BELOW_BASELINE = 3;
 // Caveat is bundled (see fonts.ts) and registered when the editor mounts. While it loads, or if
 // a host's replacement fails to, a locally installed handwriting font stands in.
 const HAND_FONT = `Caveat, 'Patrick Hand', 'Segoe Print', 'Bradley Hand', 'Chalkboard SE', cursive`;
@@ -44,8 +53,9 @@ export function renderWatermark(
     h(
       'text',
       {
-        x: num(frame.x + frame.width - MARGIN),
-        y: num(frame.y + frame.height - MARGIN),
+        // Where the screen's text is: in from the margin by the padding, on the name's baseline.
+        x: num(frame.x + frame.width - MARGIN - PAD_X),
+        y: num(frame.y + frame.height - MARGIN - PAD_Y - NAME_BELOW_BASELINE),
         'text-anchor': 'end',
         fill: INK[tone],
         'fill-opacity': OPACITY,
@@ -53,12 +63,19 @@ export function renderWatermark(
       [
         label
           ? h('tspan', { 'font-family': UI_FONT, 'font-size': LABEL_SIZE, 'font-weight': 500 }, [
-              `${label} `,
+              label,
             ])
           : null,
-        h('tspan', { 'font-family': HAND_FONT, 'font-size': NAME_SIZE, 'font-weight': 600 }, [
-          WATERMARK_NAME,
-        ]),
+        h(
+          'tspan',
+          {
+            'font-family': HAND_FONT,
+            'font-size': NAME_SIZE,
+            'font-weight': 600,
+            dx: label ? GAP : undefined,
+          },
+          [WATERMARK_NAME],
+        ),
       ],
     ),
   ]);
@@ -90,8 +107,8 @@ const STYLE = `
 a {
   display: flex;
   align-items: baseline;
-  gap: 5px;
-  padding: 2px 4px;
+  gap: ${GAP}px;
+  padding: ${PAD_Y}px ${PAD_X}px;
   border-radius: 6px;
   color: ${INK.light};
   opacity: ${OPACITY};

@@ -101,12 +101,15 @@ describe('toneOfColor', () => {
 describe('renderWatermark (export, no DOM)', () => {
   const frame = { x: 10, y: 20, width: 800, height: 600 };
 
-  test('draws "made with Devella" with the link, 16 px in from the bottom-right corner', () => {
+  test('draws "made with Devella" with the link where the screen draws it, bottom-right', () => {
     const svg = toSvgString(renderWatermark(frame, 'light'));
     expect(svg).toMatch(/^<a data-layer="watermark" href="[^"]+" target="_blank">/);
     expect(svg).toContain(`href="${WATERMARK_HREF}"`);
-    expect(svg).toContain('x="794" y="604" text-anchor="end" fill="#2b2840" fill-opacity="0.5"');
-    expect(svg).toContain('>made with </tspan>');
+    // 16 px margin, then the screen's 4 × 2 px padding, on the name's baseline 3 px up.
+    expect(svg).toContain('x="790" y="599" text-anchor="end" fill="#2b2840" fill-opacity="0.5"');
+    expect(svg).toContain('>made with</tspan>');
+    // The screen's 5 px gap between the label and the name.
+    expect(svg).toMatch(/<tspan [^>]*dx="5"[^>]*>Devella<\/tspan>/);
     expect(svg).toContain('>Devella</tspan>');
   });
 
@@ -114,13 +117,14 @@ describe('renderWatermark (export, no DOM)', () => {
     const t = createTranslator({ messages: { 'watermark.madeWith': 'dibuat dengan' } });
     const svg = toSvgString(renderWatermark(frame, 'dark', t));
     expect(svg).toContain('fill="#ecebf6"');
-    expect(svg).toContain('>dibuat dengan </tspan>');
+    expect(svg).toContain('>dibuat dengan</tspan>');
   });
 
   test('keeps the name when "made with" is translated to nothing', () => {
     const t = createTranslator({ messages: { 'watermark.madeWith': '' } });
     const svg = toSvgString(renderWatermark(frame, 'light', t));
     expect(svg).not.toContain('made with');
+    expect(svg).not.toContain('dx=');
     expect(svg).toContain('>Devella</tspan>');
   });
 });
