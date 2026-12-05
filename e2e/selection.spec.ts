@@ -86,8 +86,12 @@ async function drag(
   for (const key of modifiers) await page.keyboard.up(key);
 }
 
-// Where a handle is drawn, in canvas coordinates (world = canvas at this viewport).
+// Where a handle is drawn, in canvas coordinates (world = canvas at this viewport). The overlay is
+// drawn on the next animation frame, so right after a drag it can still show the handles of an
+// earlier pointer move; under load (#85) the knob was read two resize steps behind, the press
+// missed it and started a box selection. Waiting a frame reads where the handle is now.
 async function handle(page: Page, name: string) {
+  await frame(page);
   const node = overlay(page).locator(`[data-handle="${name}"]`);
   await expect(node).toHaveCount(1);
   const cx = Number(await node.getAttribute('cx'));
