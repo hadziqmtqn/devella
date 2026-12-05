@@ -113,6 +113,15 @@ export class FakeElement extends FakeNode {
     this.attributes.delete(name);
   }
 
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+
+  replaceChildren(...nodes: FakeNode[]): void {
+    for (const child of [...this.childNodes]) this.removeChild(child);
+    this.append(...nodes);
+  }
+
   appendChild(node: FakeNode): FakeNode {
     return this.insertBefore(node, null);
   }

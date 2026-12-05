@@ -5,9 +5,12 @@ import type { Editor } from '../api';
 import type { Translate } from '../i18n';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
+import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 
 /** Parts of the built-in UI to show. Each is on unless set to false. */
 export interface UiOptions {
+  /** The tool toolbar, top centre (bottom on narrow screens). */
+  tools?: boolean;
   /** The zoom bar, bottom-left. */
   zoom?: boolean;
   /**
@@ -52,11 +55,13 @@ export function mountUi(
   root.className = 'devella-ui';
   const style = doc.createElement('style');
   const menu = options.contextMenu !== false;
-  style.textContent = menu ? STYLE + MENU_STYLE : STYLE;
+  const tools = options.tools !== false;
+  style.textContent = STYLE + (menu ? MENU_STYLE : '') + (tools ? TOOLBAR_STYLE : '');
   root.append(style);
   const cleanups: (() => void)[] = [];
 
   if (options.zoom !== false) cleanups.push(mountZoom(root, editor, t));
+  if (tools) cleanups.push(mountToolbar(root, editor, t), mountTooltips(root));
   if (menu) cleanups.push(mountContextMenu(root, editor, t, () => watermarkBoxes(container, root)));
 
   container.append(root);

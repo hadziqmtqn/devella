@@ -2,14 +2,25 @@
 // Ctrl+Shift+D elsewhere.
 
 import type { Translate } from '../../i18n';
+import { EDIT_SHORTCUTS } from '../../shortcuts/editing';
 import type { Shortcut } from './model';
 
-/** The spec's shortcuts the menu shows. */
-export const SHORTCUTS: Readonly<Record<'edit' | 'duplicate' | 'delete', Shortcut>> = {
-  edit: { key: 'Enter' },
-  duplicate: { key: 'D', mod: true },
-  delete: { key: 'Delete' },
-};
+/** The spec's shortcuts the menu shows (from the one registry, shortcuts/editing.ts). */
+export const SHORTCUTS: Readonly<
+  Record<
+    | 'edit'
+    | 'cut'
+    | 'copy'
+    | 'paste'
+    | 'duplicate'
+    | 'copyStyle'
+    | 'pasteStyle'
+    | 'group'
+    | 'ungroup'
+    | 'delete',
+    Shortcut
+  >
+> = EDIT_SHORTCUTS;
 
 const MAC_KEYS: Record<string, string> = { Delete: '⌫', Enter: '↩' };
 

@@ -1,0 +1,195 @@
+import { expect, type Page, test } from '@playwright/test';
+import type { DevellaCanvas } from '../packages/web/src/element';
+
+const canvas = (page: Page) => page.locator('devella-canvas');
+const svg = (page: Page) => canvas(page).locator('svg.devella-canvas');
+const bar = (page: Page) => canvas(page).getByRole('toolbar', { name: 'Tools' });
+const slot = (page: Page, id: string) => bar(page).locator(`[data-slot="${id}"]`);
+const menu = (page: Page) => canvas(page).locator('.devella-tool-menu');
+const tool = (page: Page) => canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getTool());
+
+async function open(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.goto('/');
+  await expect(bar(page)).toBeVisible();
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+const SIZES = [
+  { width: 1440, height: 900, size: 'full', at: 'top', buttons: 8 },
+  { width: 820, height: 1180, size: 'grouped', at: 'top', buttons: 7 },
+  { width: 390, height: 844, size: 'bottom', at: 'bottom', buttons: 7 },
+] as const;
+
+for (const s of SIZES) {
+  test.describe(`at ${s.width} px`, () => {
+    test.beforeEach(({ page }) => open(page, s.width, s.height));
+
+    test(`${s.buttons} buttons at the ${s.at}, clear of the zoom bar and the watermark`, async ({
+      page,
+    }) => {
+      await expect(bar(page)).toHaveAttribute('data-size', s.size);
+      const shown = bar(page).locator('button:visible');
+      await expect(shown).toHaveCount(s.buttons);
+      const box = (await bar(page).boundingBox()) as Box;
+      if (s.at === 'top') expect(box.y).toBeLessThan(20);
+      else expect(box.y + box.height).toBeGreaterThan(s.height - 120);
+      // Every button fits on screen; the page never scrolls sideways.
+      for (const b of await shown.all()) {
+        const r = (await b.boundingBox()) as Box;
+        expect(r.x).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.width).toBeLessThanOrEqual(s.width);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(s.width);
+      const zoom = (await canvas(page).locator('.devella-zoom').boundingBox()) as Box;
+      const mark = (await canvas(page).locator('[data-devella-watermark]').boundingBox()) as Box;
+      expect(overlaps(box, zoom)).toBe(false);
+      expect(overlaps(box, mark)).toBe(false);
+    });
+
+    test('a click picks a tool and shows it pressed', async ({ page }) => {
+      await slot(page, 'note').click();
+      expect(await tool(page)).toBe('note');
+      await expect(slot(page, 'note')).toHaveAttribute('aria-pressed', 'true');
+      await expect(slot(page, 'select')).toHaveAttribute('aria-pressed', 'false');
+      // Tools not built yet are there, disabled.
+      await expect(slot(page, 'lasso')).toHaveAttribute('aria-disabled', 'true');
+      await slot(page, 'lasso').click({ force: true });
+      expect(await tool(page)).toBe('note');
+    });
+
+    test('the shape group remembers its last tool; a second click opens its menu', async ({
+      page,
+    }) => {
+      const shape = slot(page, 'shape');
+      await expect(shape).toHaveAttribute('data-tool', 'rect');
+      await shape.click();
+      expect(await tool(page)).toBe('rect');
+      await expect(menu(page)).toHaveCount(0);
+      await shape.click();
+      await expect(menu(page)).toBeVisible();
+      await expect(shape).toHaveAttribute('aria-expanded', 'true');
+      const m = (await menu(page).boundingBox()) as Box;
+      const b = (await bar(page).boundingBox()) as Box;
+      if (s.at === 'top') expect(m.y).toBeGreaterThan(b.y + b.height);
+      else expect(m.y + m.height).toBeLessThan(b.y);
+      await menu(page).getByRole('menuitemradio', { name: 'Ellipse' }).click();
+      expect(await tool(page)).toBe('ellipse');
+      await expect(menu(page)).toHaveCount(0);
+      await expect(shape).toHaveAttribute('data-tool', 'ellipse');
+      // Back to select and to the group: one click gives the ellipse again.
+      await page.keyboard.press('v');
+      expect(await tool(page)).toBe('select');
+      await shape.click();
+      expect(await tool(page)).toBe('ellipse');
+    });
+
+    test('the Insert menu shows its items with keys; a key picks one', async ({ page }) => {
+      await slot(page, 'insert').click();
+      const items = menu(page).getByRole('menuitem');
+      await expect(items).toHaveText([
+        /To-do list\s*C/,
+        /Table\s*G/,
+        /Image.*I/,
+        /Stickers/,
+        /Washi tape.*W/,
+      ]);
+      await expect(menu(page).getByRole('menuitem', { name: /^Image/ })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      await menu(page).getByRole('menuitem', { name: 'To-do list' }).click();
+      expect(await tool(page)).toBe('todo');
+      await expect(menu(page)).toHaveCount(0);
+
+      // From the keyboard: Down opens it with focus inside, a key picks, Esc closes.
+      await slot(page, 'insert').focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(menu(page).getByRole('menuitem', { name: 'To-do list' })).toBeFocused();
+      await page.keyboard.press('g');
+      expect(await tool(page)).toBe('table');
+      await slot(page, 'insert').focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(menu(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toHaveCount(0);
+      await expect(slot(page, 'insert')).toBeFocused();
+      expect(await tool(page)).toBe('table');
+    });
+  });
+}
+
+test.describe('keyboard', () => {
+  test.beforeEach(({ page }) => open(page, 1440, 900));
+
+  test("the spec's tool keys pick tools; keys for tools not built yet do nothing", async ({
+    page,
+  }) => {
+    await svg(page).focus();
+    const keys: [string, string][] = [
+      ['t', 'text'],
+      ['n', 'note'],
+      ['r', 'rect'],
+      ['o', 'ellipse'],
+      ['d', 'diamond'],
+      ['l', 'line'],
+      ['a', 'arrow'],
+      ['c', 'todo'],
+      ['g', 'table'],
+      ['v', 'select'],
+    ];
+    for (const [key, name] of keys) {
+      await page.keyboard.press(key);
+      expect(await tool(page)).toBe(name);
+    }
+    for (const key of ['h', 'p', 'e', 's', 'i', 'w']) {
+      await page.keyboard.press(key);
+      expect(await tool(page)).toBe('select');
+    }
+    // A key's tool shows in its group.
+    await page.keyboard.press('d');
+    await expect(slot(page, 'shape')).toHaveAttribute('data-tool', 'diamond');
+    await expect(slot(page, 'shape')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    expect(await tool(page)).toBe('select');
+  });
+
+  test('arrows move along the toolbar, Down opens a group, Enter picks', async ({ page }) => {
+    await slot(page, 'select').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(slot(page, 'lasso')).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(slot(page, 'insert')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(slot(page, 'shape')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu(page).getByRole('menuitemradio', { name: 'Rectangle' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(menu(page).getByRole('menuitemradio', { name: 'Diamond' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    expect(await tool(page)).toBe('diamond');
+    await expect(menu(page)).toHaveCount(0);
+    // One tab stop: the toolbar's roving focus.
+    await expect(bar(page).locator('button[tabindex="0"]')).toHaveCount(1);
+  });
+
+  test('a tooltip names the tool and its key', async ({ page }) => {
+    await slot(page, 'text').hover();
+    const tip = canvas(page).locator('.devella-tooltip');
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveText(/Text\s*T/);
+    await svg(page).hover({ position: { x: 600, y: 500 } });
+    await expect(tip).toBeHidden();
+  });
+
+  test('a press outside closes a menu', async ({ page }) => {
+    await slot(page, 'insert').click();
+    await expect(menu(page)).toBeVisible();
+    await svg(page).click({ position: { x: 600, y: 500 } });
+    await expect(menu(page)).toHaveCount(0);
+  });
+});

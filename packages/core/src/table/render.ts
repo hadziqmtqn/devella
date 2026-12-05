@@ -82,11 +82,7 @@ function cellText(el: Table, layout: TableLayout, at: CellRef, palette: Palette)
 }
 
 /** A table: header fill, grid, outline and cell text in `palette`, turned around its centre. */
-export function renderTable(
-  el: Table,
-  _ctx?: RenderContext,
-  palette: Palette = AS_CHOSEN,
-): SvgNode {
+export function renderTable(el: Table, ctx?: RenderContext, palette: Palette = AS_CHOSEN): SvgNode {
   const layout = tableLayout(el);
   const paths = tablePaths(el, layout);
   const auto = el.stroke === 'auto';
@@ -97,7 +93,8 @@ export function renderTable(
     const fill = palette.fill(el.headerFill);
     nodes.push(h('path', { 'data-header': '', d: paths.head, fill }));
   }
-  if (paths.outerInk) {
+  // Zoomed out (render/detail.ts), a hand-drawn table's ink gives way to its plain strokes.
+  if (paths.outerInk && ctx?.detail !== 'low') {
     const fill = { fill: stroke, style: auto ? `fill:${AUTO_INK}` : undefined };
     if (paths.innerInk) {
       nodes.push(

@@ -3,10 +3,14 @@
 // does lives in that part's own module.
 
 import type { Editor, EditorChangeEvent, EditorOptions } from './api';
+import { createAlignCommands } from './arrange/api';
+import { Clipboard } from './clipboard/api';
+import { bindClipboardEvents } from './clipboard/events';
 import { Connector } from './connect/api';
 import { ContextRequests } from './context/requests';
 import type { ContextMenuEvent } from './context/target';
 import { onFontsLoaded, registerFonts } from './fonts';
+import { createGroupCommands } from './groups/api';
 import { createTranslator } from './i18n';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
@@ -35,7 +39,7 @@ import { TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { Typing } from './text/typing';
 import { Todos } from './todo/api';
-import { Toolbox, type ToolChangeEvent, type ToolId, type ToolOptions } from './tools';
+import { isToolId, Toolbox, type ToolChangeEvent, type ToolId, type ToolOptions } from './tools';
 import { mountUi } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -202,6 +206,15 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   });
 
   const elements = new Elements({ store, selection });
+  const clipboard = new Clipboard({
+    store,
+    selection,
+    clipboard: options.clipboard,
+    size: () => size,
+    commit: () => editing.commit(),
+  });
+  const clipboardEvents = bindClipboardEvents(container, clipboard);
+  const groups = createGroupCommands({ store, selection });
   const unbindKeys = bindKeys(container, {
     busy: () => input.gesturing,
     hasSelection: () => selection.size > 0,
@@ -209,10 +222,19 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redo: () => store.redo(),
     deleteSelection: () => elements.deleteSelection(),
     duplicateSelection: () => elements.duplicateSelection(),
+    clipboard: (action) => clipboardEvents.key(action),
+    group: (action) => groups.run(action, 'user'),
+    style: (action) => {
+      if (action === 'copy') clipboard.commands.copyStyle();
+      else clipboard.commands.pasteStyle();
+    },
     nudge: (dx, dy, repeat) => elements.nudge(dx, dy, repeat),
     clearSelection: () => selection.set([], store.document),
     tool: () => tools.tool,
-    setTool: (tool) => tools.pick(tool),
+    hasTool: (tool) => isToolId(tool),
+    setTool: (tool) => {
+      if (isToolId(tool)) tools.pick(tool);
+    },
     editSelection: () => selection.size === 1 && typing.edit(selection.ids[0] as string),
     connect: (back) => connector.tab(back),
     contextMenu: () => context.keyboard(),
@@ -242,6 +264,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...todos.commands,
     ...typing.commands,
     ...elements.commands,
+    ...clipboard.commands,
+    groupElements: groups.groupElements,
+    ungroupElements: groups.ungroupElements,
+    ...createAlignCommands({ store, selection }),
     ...createShapeCommands({
       store,
       selection: () => selection.ids,
@@ -304,6 +330,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     getTool() {
       return tools.tool;
     },
+    hasTool(tool: unknown): tool is ToolId {
+      return isToolId(tool);
+    },
     focus() {
       svg.focus?.({ preventScroll: true });
     },
@@ -333,6 +362,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection.clearListeners();
       frames.cancel();
       unbindKeys();
+      clipboardEvents.stop();
       ui?.destroy();
       context.destroy();
       input.destroy();
