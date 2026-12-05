@@ -16,6 +16,7 @@ import {
   setSheetPaper,
   setSheetSize,
 } from './commands';
+import { addCover } from './cover';
 import type { LayoutMode } from './layout';
 import type { Orientation, PaperSizeInput } from './paper';
 
@@ -32,7 +33,12 @@ export interface PageCommands {
   renameSheet(id: string, name: string): boolean;
   /** Removes a page and the blocks on it. */
   removeSheet(id: string): boolean;
-  /** Moves a page to `index` (0 is first) in page order. */
+  /**
+   * Adds a cover as the first page, named "Cover", the size of the first page. Returns its id, or
+   * null when the document has a cover already. A cover stays the first page.
+   */
+  addCover(): string | null;
+  /** Moves a page to `index` (0 is first) in page order. A cover stays first. */
   reorderSheet(id: string, index: number): boolean;
   setSheetSize(id: string, change: { size?: PaperSizeInput; orientation?: Orientation }): boolean;
   setSheetPaper(id: string, change: PaperChange): boolean;
@@ -58,6 +64,13 @@ export function createPageCommands(store: DocumentStore, t: Translate): PageComm
         if (sheet) copy = duplicateSheet(draft, id, t('page.copyName', { name: sheet.name }));
       });
       return copy;
+    },
+    addCover() {
+      let id: string | null = null;
+      store.change((draft) => {
+        id = addCover(draft, t('page.coverName'));
+      });
+      return id;
     },
     renameSheet: (id, name) => store.change((draft) => renameSheet(draft, id, name)),
     removeSheet: (id) => store.change((draft) => removeSheet(draft, id)),

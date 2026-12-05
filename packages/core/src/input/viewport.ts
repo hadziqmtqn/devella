@@ -79,7 +79,7 @@ export function fitViewport(
       Math.max(1, height - 2 * padding) / Math.max(1, box.height),
     ),
   );
-  return centreOn(box, width, height, zoom);
+  return centerViewport(box, width, height, zoom);
 }
 
 /**
@@ -98,10 +98,11 @@ export function revealViewport(
     box.y >= s.y &&
     box.x + box.width <= s.x + s.width &&
     box.y + box.height <= s.y + s.height;
-  return inside ? viewport : centreOn(box, width, height, viewport.zoom);
+  return inside ? viewport : centerViewport(box, width, height, viewport.zoom);
 }
 
-function centreOn(box: Box, width: number, height: number, zoom: number): Viewport {
+/** The viewport at `zoom` that centres world box `box` on a `width` × `height` canvas. */
+export function centerViewport(box: Box, width: number, height: number, zoom: number): Viewport {
   return {
     x: width / 2 - (box.x + box.width / 2) * zoom,
     y: height / 2 - (box.y + box.height / 2) * zoom,

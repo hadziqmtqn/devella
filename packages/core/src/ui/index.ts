@@ -5,6 +5,8 @@ import type { Editor } from '../api';
 import type { Translate } from '../i18n';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
+import { FIND_STYLE, mountFindBar } from './find-bar';
+import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 
 /** Parts of the built-in UI to show. Each is on unless set to false. */
@@ -18,6 +20,10 @@ export interface UiOptions {
    * browser's own menu opens on the canvas.
    */
   contextMenu?: boolean;
+  /** The Pages panel (page thumbnails and the outline) and its button, top-left. */
+  pages?: boolean;
+  /** The find bar, Ctrl/Cmd + F. Without it the browser's own find keeps the key. */
+  find?: boolean;
 }
 
 // No backdrop blur: it is recomputed every frame while the canvas pans (see the spec, Performa).
@@ -56,12 +62,21 @@ export function mountUi(
   const style = doc.createElement('style');
   const menu = options.contextMenu !== false;
   const tools = options.tools !== false;
-  style.textContent = STYLE + (menu ? MENU_STYLE : '') + (tools ? TOOLBAR_STYLE : '');
+  const pages = options.pages !== false;
+  const find = options.find !== false;
+  style.textContent =
+    STYLE +
+    (menu ? MENU_STYLE : '') +
+    (tools ? TOOLBAR_STYLE : '') +
+    (pages ? PAGES_STYLE : '') +
+    (find ? FIND_STYLE : '');
   root.append(style);
   const cleanups: (() => void)[] = [];
 
   if (options.zoom !== false) cleanups.push(mountZoom(root, editor, t));
   if (tools) cleanups.push(mountToolbar(root, editor, t), mountTooltips(root));
+  if (pages) cleanups.push(mountPagesPanel(root, container, editor, t));
+  if (find) cleanups.push(mountFindBar(root, container, editor, t));
   if (menu) cleanups.push(mountContextMenu(root, editor, t, () => watermarkBoxes(container, root)));
 
   container.append(root);

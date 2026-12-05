@@ -28,7 +28,14 @@ export type IconName =
   | 'table'
   | 'image'
   | 'sticker'
-  | 'washi';
+  | 'washi'
+  | 'sidebar'
+  | 'cover'
+  | 'plus'
+  | 'search'
+  | 'up'
+  | 'down'
+  | 'close';
 
 const ICONS: Readonly<Record<IconName, readonly Shape[]>> = {
   select: [['path', 'M6.3 4.2 18 11l-5 1.5-2.5 5.1z']],
@@ -102,6 +109,24 @@ const ICONS: Readonly<Record<IconName, readonly Shape[]>> = {
     ['path', 'M3.8 10.2l14.6-4.6 1.8 5.9-14.6 4.6z'],
     ['path', 'M7.6 9l1.8 5.9M11.4 7.8l1.8 5.9M15.2 6.6l1.8 5.9'],
   ],
+  // The Pages panel and the find bar.
+  sidebar: [
+    ['rect', 3.5, 5, 17, 14, 3],
+    ['path', 'M9.5 5v14'],
+  ],
+  cover: [
+    ['rect', 5.5, 3.5, 13, 17, 2],
+    ['path', 'M15.5 3.5v17'],
+    ['rect', 8, 8, 5, 3, 0.6],
+  ],
+  plus: [['path', 'M12 5.5v13M5.5 12h13']],
+  search: [
+    ['circle', 10.5, 10.5, 5.5],
+    ['path', 'M14.6 14.6 19 19'],
+  ],
+  up: [['path', 'M6.5 14.5 12 9l5.5 5.5']],
+  down: [['path', 'M6.5 9.5 12 15l5.5-5.5']],
+  close: [['path', 'M7 7l10 10M17 7 7 17']],
 };
 
 /** A new `<svg>` for icon `name`, hidden from assistive technology (its button has a label). */
