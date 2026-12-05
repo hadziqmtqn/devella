@@ -6,7 +6,9 @@ import type { Translate } from '../i18n';
 import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
+import { isApple } from './context-menu/shortcuts';
 import { FIND_STYLE, mountFindBar } from './find-bar';
+import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { UiState } from './state';
@@ -32,6 +34,11 @@ export interface UiOptions {
   find?: boolean;
   /** The quick-settings bubble next to the selected blocks. */
   bubble?: boolean;
+  /**
+   * The format bubble over words selected while typing in a text box or sticky note, with its
+   * link box (Ctrl/Cmd + K).
+   */
+  formatBubble?: boolean;
   /** The strip of settings under the toolbar for drawing tools. */
   strip?: boolean;
 }
@@ -76,13 +83,14 @@ export function mountUi(
   const find = options.find !== false;
   const bubble = options.bubble !== false;
   const strip = options.strip !== false;
+  const formatBubble = options.formatBubble !== false;
   style.textContent =
     STYLE +
     (menu ? MENU_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
     (pages ? PAGES_STYLE : '') +
     (find ? FIND_STYLE : '') +
-    (bubble || strip ? BAR_STYLE : '');
+    (bubble || strip || formatBubble ? BAR_STYLE : '');
   root.append(style);
   const layout = new UiLayout(root);
   const state = new UiState(container);
@@ -100,6 +108,11 @@ export function mountUi(
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, floating));
+  if (formatBubble) {
+    const nav = doc.defaultView?.navigator;
+    const mac = isApple(nav?.platform || nav?.userAgent);
+    cleanups.push(mountFormatBubble(root, { ...floating, mac }));
+  }
   if (menu) cleanups.push(mountContextMenu(root, editor, t, () => watermarkBoxes(container, root)));
 
   container.append(root);

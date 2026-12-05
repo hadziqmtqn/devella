@@ -99,6 +99,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       toolchange: (listener) => tools.on(listener),
       contextmenu: (listener) => context.on(listener),
       activity: (listener) => activity.on(listener),
+      textselection: (listener) => richText.events.onSelection(listener),
+      linkrequest: (listener) => richText.events.onLink(listener),
     },
     store.document.viewport,
   );
@@ -166,6 +168,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     // Tab in a shape's or note's label: typing goes on in a new connected block.
     tab: (id, back) => connector.typingTab(id, back),
     follow: (href) => richText.openLink(href),
+    selected: () => richText.selected(),
+    link: (id) => richText.events.askLink(id),
   });
   const richText = new RichTextActions({
     store,
@@ -332,21 +336,13 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     getDocument() {
       return store.document;
     },
-    undo() {
-      return store.undo();
-    },
-    redo() {
-      return store.redo();
-    },
-    getViewport() {
-      return store.document.viewport;
-    },
+    undo: () => store.undo(),
+    redo: () => store.redo(),
+    getViewport: () => store.document.viewport,
     setViewport({ x, y, zoom }) {
       store.setViewport({ x, y, zoom: clampZoom(zoom) });
     },
-    getSelection() {
-      return selection.ids;
-    },
+    getSelection: () => selection.ids,
     setSelection(ids) {
       selection.set(ids, store.document);
     },
@@ -378,6 +374,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       changes.clearListeners();
       tools.clearListeners();
       events.clear();
+      richText.events.clear();
       activity.clearListeners();
       selection.clearListeners();
       frames.cancel();

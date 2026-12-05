@@ -30,4 +30,5 @@ export {
   type TextMeasurer,
 } from './measure';
 export { type NoteStyleChange, TEXT_SIZES, type TextStyleChange } from './style';
+export { KEEPS_TYPING } from './surfaces';
 export type { NoteToolOptions, TextToolOptions } from './tool';

@@ -195,6 +195,29 @@ export function backspaceAtStart(text: RichText, index: number): RichEdit | null
   return { text: next, caret: { block: index - 1, offset } };
 }
 
+/**
+ * Backspace (`back`) or Delete on `range` where the browser would get it wrong: across lines, or
+ * at a line's start or end. Undefined leaves the key to the browser; null takes it and does
+ * nothing (Delete at the very end).
+ */
+export function keyDeletion(
+  text: RichText,
+  range: RichRange,
+  back: boolean,
+): RichEdit | null | undefined {
+  const { start, end } = ordered(range);
+  if (!collapsed(range)) {
+    return start.block === end.block ? undefined : deleteRange(text, range);
+  }
+  if (back && start.offset === 0) return backspaceAtStart(text, start.block);
+  const block = text[start.block] as RichBlock;
+  if (!back && start.offset === blockText(block).length) {
+    if (start.block === text.length - 1) return null;
+    return deleteRange(text, { start, end: { block: start.block + 1, offset: 0 } });
+  }
+  return undefined;
+}
+
 // Calls `fn` on every run (cut at the range's ends) inside `range`.
 function mapRange(text: RichText, range: RichRange, fn: (run: RichRun) => RichRun): RichText {
   const { start, end } = ordered(range);

@@ -164,7 +164,13 @@ describe('rich text commands', () => {
     const actions = new RichTextActions({
       store,
       selection: () => selected,
-      editing: { editing: null, format: () => false, formatState: () => null },
+      editing: {
+        editing: null,
+        format: () => false,
+        formatState: () => null,
+        selection: () => null,
+        refocus: () => false,
+      },
       size: () => ({ width: 800, height: 600 }),
       open,
     });

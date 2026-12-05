@@ -1,7 +1,9 @@
 // The two surfaces text is typed in, made on the first edit that needs each (an editor nobody
 // types in has neither): a <textarea> for plain text (shape and line labels, table cells, to-do
 // lines) and the rich text surface for text boxes and sticky notes. The text editing
-// (editing.ts) places them, and says what their input means.
+// (editing.ts) places them, and says what their input means. Focus may move from a surface into
+// UI marked `data-devella-keeps-typing` (the format bubble's link box) without ending the edit;
+// it ends once focus leaves that UI for anything else than the surface.
 
 import type { Element } from '../model';
 import { RichSurface } from '../richtext/surface';
@@ -21,7 +23,14 @@ export interface EditSurfacesHost {
   blur(): void;
   /** Ctrl/Cmd + click on a link. */
   follow(href: string): void;
+  /** The selection in the rich text changed. */
+  selected(): void;
+  /** Ctrl/Cmd + K in the rich text. */
+  link(): void;
 }
+
+/** UI that may take focus from a surface without ending the edit. */
+export const KEEPS_TYPING = 'data-devella-keeps-typing';
 
 const STYLE: Partial<CSSStyleDeclaration> = {
   position: 'absolute',
@@ -43,6 +52,8 @@ export class EditSurfaces {
   readonly #host: EditSurfacesHost;
   #textarea: HTMLTextAreaElement | null = null;
   #rich: RichSurface | null = null;
+  /** Stops watching the UI that took focus while keeping the edit going. */
+  #unkeep: (() => void) | null = null;
   readonly #off: (() => void)[] = [];
 
   constructor(host: EditSurfacesHost) {
@@ -65,7 +76,7 @@ export class EditSurfaces {
       this.#off.push(() => area.removeEventListener(type, fn as EventListener));
     };
     listen('input', () => host.input());
-    listen('blur', () => host.blur());
+    listen('blur', (event: FocusEvent) => this.#blur(event));
     listen('keydown', (event: KeyboardEvent) => host.key(event));
     listen('wheel', (event: WheelEvent) => {
       event.preventDefault();
@@ -81,7 +92,9 @@ export class EditSurfaces {
       container: host.container,
       changed: (markdown) => host.write(markdown),
       key: (event) => host.key(event),
-      blur: () => host.blur(),
+      blur: (event) => this.#blur(event),
+      selected: () => host.selected(),
+      link: () => host.link(),
       wheel: (event) => this.#wheel(event),
       follow: (href) => host.follow(href),
     });
@@ -148,6 +161,7 @@ export class EditSurfaces {
   }
 
   destroy(): void {
+    this.#unkeep?.();
     for (const off of this.#off.splice(0)) off();
     this.#textarea?.remove();
     this.#textarea = null;
@@ -155,9 +169,37 @@ export class EditSurfaces {
     this.#rich = null;
   }
 
+  // Focus left a surface: the edit ends, unless focus went into UI that keeps it going.
+  #blur(event: FocusEvent): void {
+    this.#unkeep?.();
+    const holder = keeper(event.relatedTarget);
+    if (!holder) {
+      this.#host.blur();
+      return;
+    }
+    const left = (out: FocusEvent) => {
+      const to = out.relatedTarget as Node | null;
+      if (to && holder.contains(to)) return;
+      this.#unkeep?.();
+      if (to && to === this.#rich?.element) return;
+      this.#host.blur();
+    };
+    holder.addEventListener('focusout', left);
+    this.#unkeep = () => {
+      holder.removeEventListener('focusout', left);
+      this.#unkeep = null;
+    };
+  }
+
   // The wheel still pans and zooms the canvas while the pointer is over the text.
   #wheel(event: WheelEvent): void {
     const Wheel = this.#host.container.ownerDocument.defaultView?.WheelEvent;
     if (Wheel) this.#host.svg.dispatchEvent(new Wheel('wheel', event));
   }
+}
+
+// The UI marked to keep the edit going that `target` is in, if any.
+function keeper(target: EventTarget | null): HTMLElement | null {
+  const el = target as HTMLElement | null;
+  return el?.closest?.<HTMLElement>(`[${KEEPS_TYPING}]`) ?? null;
 }

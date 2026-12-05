@@ -6,27 +6,33 @@
 // Backspace at the start of a line, paste, undo and the format keys go through the rich text
 // operations in edit.ts instead.
 
+import { textAction } from '../shortcuts/text';
 import type { LayoutStyle } from '../text/layout';
 import { domFromPos, drawRich, posFromDom, readRich } from './dom';
+import { domRange, type SurfaceSelection, selectDom, selectionOf } from './dom-selection';
 import {
   autoFormat,
-  backspaceAtStart,
   breakLine,
   collapsed,
-  deleteRange,
   insertText,
-  ordered,
+  keyDeletion,
   type RichEdit,
   type RichPos,
   type RichRange,
   toggleCheck,
   wholeRange,
 } from './edit';
-import { applyFormat, formatOf, type TextFormat, type TextFormatState, wordAt } from './format';
-import { CHECK_INK } from './highlights';
+import {
+  formatOf,
+  formatSelection,
+  type TextFormat,
+  type TextFormatState,
+  toggledFormat,
+} from './format';
 import { TypingHistory } from './history';
 import { parseRichText, serializeRichText } from './markdown';
-import { blockText, HEADING_SIZES, type RichBlock, type RichText } from './model';
+import { HEADING_SIZES, type RichBlock, type RichText } from './model';
+import { SURFACE_STYLE } from './surface-style';
 
 export interface RichSurfaceHost {
   /** Where the surface goes (over the canvas). */
@@ -36,31 +42,16 @@ export interface RichSurfaceHost {
   /** A key the surface does not act on itself (Esc, Tab, Ctrl/Cmd + Enter). */
   key(event: KeyboardEvent): void;
   /** Focus left the surface. */
-  blur(): void;
+  blur(event: FocusEvent): void;
+  /** The selection changed (or a press making it ended). */
+  selected(): void;
+  /** Ctrl/Cmd + K: the link box is asked for. */
+  link(): void;
   /** The wheel over the surface: it still pans and zooms the canvas. */
   wheel(event: WheelEvent): void;
   /** Ctrl/Cmd + click on a link. */
   follow(href: string): void;
 }
-
-const TICK =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.7 5.2l1.6 1.7 3.1-3.6' fill='none' stroke='%23fff' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
-
-/** The surface's stylesheet: marks, links and list markers. */
-export const SURFACE_STYLE: string = [
-  '[data-devella-rich]{white-space:pre-wrap;overflow-wrap:break-word;cursor:text}',
-  '[data-devella-rich] [data-block]{position:relative;padding-left:var(--in,0)}',
-  '[data-devella-rich] b{font-weight:700}',
-  '[data-devella-rich] u{text-decoration:underline}',
-  '[data-devella-rich] mark{color:var(--rich-marked,#2b2840);border-radius:.16em;-webkit-box-decoration-break:clone;box-decoration-break:clone}',
-  '[data-devella-rich] [data-link]{color:var(--rich-link,#2f6fd6);text-decoration:underline}',
-  "[data-devella-rich] [data-kind=bullet]::before{content:'';position:absolute;left:calc(var(--in) * .5 - .085em);top:calc(.5lh - .085em);width:.17em;height:.17em;border-radius:50%;background:currentColor}",
-  "[data-devella-rich] [data-kind=number]::before{content:attr(data-number) '.';position:absolute;right:calc(100% - var(--in) + .3em);top:0}",
-  "[data-devella-rich] [data-kind=check]::before{content:'';position:absolute;left:.06em;top:calc(.5lh - .31em);width:.62em;height:.62em;box-sizing:border-box;border:.062em solid currentColor;border-radius:50%;cursor:pointer}",
-  '[data-devella-rich][data-check-style=box] [data-kind=check]::before{border-radius:22%}',
-  `[data-devella-rich] [data-kind=check][data-checked]::before{background:${CHECK_INK} ${TICK} center/100% no-repeat;border-color:${CHECK_INK}}`,
-  '[data-devella-rich] [data-kind=check][data-checked]{color:color-mix(in srgb,currentColor 50%,transparent)}',
-].join('');
 
 export class RichSurface {
   readonly #host: RichSurfaceHost;
@@ -75,6 +66,8 @@ export class RichSurface {
   #range: RichRange | null = null;
   // The person has typed or moved the caret since the surface opened.
   #touched = false;
+  // A mouse button pressed on the surface is still down (a selection is being dragged).
+  #pressing = false;
 
   constructor(host: RichSurfaceHost) {
     this.#host = host;
@@ -112,7 +105,17 @@ export class RichSurface {
     listen('mousedown', (event: MouseEvent) => this.#mousedown(event));
     listen('keyup', () => this.#keepRange());
     listen('mouseup', () => this.#keepRange());
-    listen('blur', () => host.blur());
+    listen('blur', (event: FocusEvent) => host.blur(event));
+    const onDoc = (type: string, fn: () => void) => {
+      doc.addEventListener?.(type, fn);
+      this.#off.push(() => doc.removeEventListener?.(type, fn));
+    };
+    onDoc('selectionchange', () => this.#selectionChanged());
+    onDoc('mouseup', () => {
+      if (!this.#pressing) return;
+      this.#pressing = false;
+      host.selected();
+    });
     listen('wheel', (event: WheelEvent) => {
       event.preventDefault();
       host.wheel(event);
@@ -178,33 +181,30 @@ export class RichSurface {
     this.#root.replaceChildren();
   }
 
+  /**
+   * The selection: its words, whether it is a caret, whether a press is still making it, and
+   * where it is on the page (null when not laid out). Null while hidden.
+   */
+  selection(): SurfaceSelection | null {
+    if (this.#root.hidden) return null;
+    const range = this.#selection() ?? wholeRange(this.#text);
+    return selectionOf(this.#root, this.#text, range, this.#pressing);
+  }
+
+  /** Focuses the surface again, with the selection it had. */
+  refocus(): void {
+    if (this.#root.hidden) return;
+    const range = this.#range;
+    this.#root.focus?.({ preventScroll: true });
+    if (range) this.#select(range);
+  }
+
   /** Applies `format` to the selection (a caret: the word around it). False when it can't. */
   format(format: TextFormat): boolean {
     const range = this.#selection() ?? wholeRange(this.#text);
-    let target = range;
-    const marks =
-      format.bold !== undefined ||
-      format.underline !== undefined ||
-      format.highlight !== undefined ||
-      format.link !== undefined;
-    if (marks && collapsed(range)) target = wordAt(this.#text, range);
-    if (format.link && collapsed(target)) {
-      // A link on no words: the address (or page name) is its label.
-      const label = format.link
-        .trim()
-        .replace(/^#/, '')
-        .replace(/^[a-z]+:\/\//i, '');
-      const inserted = insertText(this.#text, target, label, {});
-      const end = inserted.caret;
-      const start = { block: end.block, offset: end.offset - label.length };
-      const linked = applyFormat(inserted.text, { start, end }, format, this.#style.fontSize);
-      if (!linked) return false;
-      this.#apply({ text: linked, caret: end }, false);
-      return true;
-    }
-    const next = applyFormat(this.#text, target, format, this.#style.fontSize);
-    if (!next) return false;
-    this.#apply({ text: next, caret: range.end }, false, range);
+    const done = formatSelection(this.#text, range, format, this.#style.fontSize);
+    if (!done) return false;
+    this.#apply(done.edit, false, done.keep);
     return true;
   }
 
@@ -232,10 +232,11 @@ export class RichSurface {
         this.#undo(key === 'y' || event.shiftKey);
         return;
       }
-      if (key === 'b' || key === 'u') {
+      const action = textAction(event);
+      if (action) {
         event.preventDefault();
-        const state = this.formatState();
-        this.format(key === 'b' ? { bold: !state.bold } : { underline: !state.underline });
+        if (action === 'link') this.#host.link();
+        else this.format(toggledFormat(action, this.formatState()));
         return;
       }
       // Italic is not part of Devella's rich text.
@@ -251,7 +252,7 @@ export class RichSurface {
       return;
     }
     if ((event.key === 'Backspace' || event.key === 'Delete') && !mod && !event.altKey && range) {
-      const edit = this.#delete(range, event.key === 'Backspace');
+      const edit = keyDeletion(this.#text, range, event.key === 'Backspace');
       if (edit !== undefined) {
         event.preventDefault();
         if (edit) this.#apply(edit, false);
@@ -259,22 +260,6 @@ export class RichSurface {
       }
     }
     this.#host.key(event);
-  }
-
-  // Deletions the browser would get wrong: across lines, or at a line's start or end. Undefined
-  // leaves the key to the browser; null takes it and does nothing.
-  #delete(range: RichRange, back: boolean): RichEdit | null | undefined {
-    const { start, end } = ordered(range);
-    if (!collapsed(range)) {
-      return start.block === end.block ? undefined : deleteRange(this.#text, range);
-    }
-    if (back && start.offset === 0) return backspaceAtStart(this.#text, start.block);
-    const block = this.#text[start.block] as RichBlock;
-    if (!back && start.offset === blockText(block).length) {
-      if (start.block === this.#text.length - 1) return null;
-      return deleteRange(this.#text, { start, end: { block: start.block + 1, offset: 0 } });
-    }
-    return undefined;
   }
 
   #beforeInput(event: InputEvent): void {
@@ -319,6 +304,7 @@ export class RichSurface {
   }
 
   #mousedown(event: MouseEvent): void {
+    if (event.button === 0) this.#pressing = true;
     const target = event.target as Element | null;
     if (!target) return;
     const link = target.closest?.('[data-link]');
@@ -387,8 +373,14 @@ export class RichSurface {
     if (range) this.#range = range;
   }
 
+  #selectionChanged(): void {
+    if (this.#root.hidden || !domRange(this.#root)) return;
+    this.#selection();
+    this.#host.selected();
+  }
+
   #selection(): RichRange | null {
-    const range = this.#domRange();
+    const range = domRange(this.#root);
     if (!range) return this.#range;
     const start = posFromDom(this.#root, range.startContainer, range.startOffset);
     const end = posFromDom(this.#root, range.endContainer, range.endOffset);
@@ -397,55 +389,10 @@ export class RichSurface {
     return this.#range;
   }
 
-  // The selection inside the surface as a DOM range, also inside a shadow root.
-  #domRange(): AbstractRange | null {
-    const root = this.#root;
-    const doc = root.ownerDocument;
-    const owner = root.getRootNode?.() ?? doc;
-    const shadow =
-      owner !== doc && owner.nodeType === 11
-        ? (owner as ShadowRoot & { getSelection?(): Selection })
-        : null;
-    const selection = shadow?.getSelection?.() ?? doc.getSelection?.();
-    if (!selection) return null;
-    const composed = (
-      selection as Selection & {
-        getComposedRanges?(options: unknown): StaticRange[];
-      }
-    ).getComposedRanges;
-    if (shadow && !shadow.getSelection && composed) {
-      try {
-        const [range] = composed.call(selection, { shadowRoots: [shadow] });
-        if (range && root.contains(range.startContainer)) return range;
-      } catch {
-        // Older engines take the shadow roots as arguments.
-        const [range] = (composed as (...roots: ShadowRoot[]) => StaticRange[]).call(
-          selection,
-          shadow,
-        );
-        if (range && root.contains(range.startContainer)) return range;
-      }
-    }
-    if (!selection.rangeCount) return null;
-    const range = selection.getRangeAt(0);
-    return root.contains(range.startContainer) ? range : null;
-  }
-
   #select(range: RichRange): void {
     this.#range = range;
     const root = this.#root;
-    const doc = root.ownerDocument;
-    const owner = (root.getRootNode?.() ?? doc) as ShadowRoot & { getSelection?(): Selection };
-    const selection =
-      (owner !== (doc as unknown) && owner.getSelection?.()) || doc.getSelection?.();
-    if (!selection) return;
-    const a = domFromPos(root, range.start);
-    const b = domFromPos(root, range.end);
-    try {
-      selection.setBaseAndExtent(a.node, a.offset, b.node, b.offset);
-    } catch {
-      // Not in the document (yet): the next selection read falls back to `#range`.
-    }
+    selectDom(root, () => [domFromPos(root, range.start), domFromPos(root, range.end)]);
   }
 }
 

@@ -14,6 +14,7 @@ import type { Element } from '../model';
 import { INK } from '../render/text';
 import type { TextFormat, TextFormatState } from '../richtext/format';
 import { LINK_INK } from '../richtext/highlights';
+import type { TextSelection } from '../richtext/selection';
 import type { RichSurface } from '../richtext/surface';
 import { elementsById } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
@@ -42,6 +43,10 @@ export interface TextEditingHost {
   tab?(id: string, back: boolean): boolean;
   /** Ctrl/Cmd + click on a link while typing. */
   follow?(href: string): void;
+  /** The selection in the rich text being typed changed. */
+  selected?(): void;
+  /** Ctrl/Cmd + K in the rich text being typed in block `id`. */
+  link?(id: string): void;
 }
 
 interface Session {
@@ -90,6 +95,8 @@ export class TextEditing {
       key: (event) => this.#key(event),
       blur: () => this.commit(),
       follow: (href) => host.follow?.(href),
+      selected: () => host.selected?.(),
+      link: () => this.#session && host.link?.(this.#session.id),
     });
   }
 
@@ -114,6 +121,32 @@ export class TextEditing {
   /** The format of the selection of the rich text being typed, or null. */
   formatState(): TextFormatState | null {
     return this.#session?.target.rich ? this.#rich.formatState() : null;
+  }
+
+  /** The selection in the rich text being typed, or null. */
+  selection(): TextSelection | null {
+    const session = this.#session;
+    const found = session?.target.rich ? this.#rich.selection() : null;
+    if (!session || !found) return null;
+    const { rect, ...rest } = found;
+    const origin = this.#host.svg.getBoundingClientRect?.();
+    const box =
+      rect && origin
+        ? {
+            x: rect.left - origin.left,
+            y: rect.top - origin.top,
+            width: rect.width,
+            height: rect.height,
+          }
+        : null;
+    return { id: session.id, ...rest, box };
+  }
+
+  /** Focuses the rich text being typed again, with its selection. False when there is none. */
+  refocus(): boolean {
+    if (!this.#session?.target.rich) return false;
+    this.#rich.refocus();
+    return true;
   }
 
   /** The id of the block being typed in, or null. */

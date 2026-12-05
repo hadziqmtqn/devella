@@ -1,7 +1,16 @@
 // Formatting a stretch of rich text: what the format commands (the editor API, and later the
 // bubble, panel and context menu) set, and what a stretch has now. Pure, on rich text data.
 
-import { collapsed, markIn, ordered, type RichRange, setBlockKind, setMark } from './edit';
+import {
+  collapsed,
+  insertText,
+  markIn,
+  ordered,
+  type RichEdit,
+  type RichRange,
+  setBlockKind,
+  setMark,
+} from './edit';
 import { normalizeLink } from './links';
 import {
   blockText,
@@ -106,6 +115,38 @@ export function applyFormat(
   return next;
 }
 
+/**
+ * Formats a selection while typing: `range` (marks on a caret: the word around it; a link on no
+ * words at all gets its address, or page name, as its words). The edit, and the range to keep
+ * selected (none: the caret goes after the new link); null when the format is not valid.
+ */
+export function formatSelection(
+  text: RichText,
+  range: RichRange,
+  format: TextFormat,
+  baseSize: number,
+): { edit: RichEdit; keep?: RichRange } | null {
+  const marks =
+    format.bold !== undefined ||
+    format.underline !== undefined ||
+    format.highlight !== undefined ||
+    format.link !== undefined;
+  const target = marks && collapsed(range) ? wordAt(text, range) : range;
+  if (format.link && collapsed(target)) {
+    const label = format.link
+      .trim()
+      .replace(/^#/, '')
+      .replace(/^[a-z]+:\/\//i, '');
+    const inserted = insertText(text, target, label, {});
+    const end = inserted.caret;
+    const start = { block: end.block, offset: end.offset - label.length };
+    const linked = applyFormat(inserted.text, { start, end }, format, baseSize);
+    return linked ? { edit: { text: linked, caret: end } } : null;
+  }
+  const next = applyFormat(text, target, format, baseSize);
+  return next ? { edit: { text: next, caret: range.end }, keep: range } : null;
+}
+
 function eachBlock(
   text: RichText,
   range: RichRange,
@@ -133,6 +174,43 @@ export function formatOf(text: RichText, range: RichRange): TextFormatState {
     list: lists.size === 1 ? ([...lists][0] as ListStyle) : null,
     heading: size ?? null,
   };
+}
+
+/** What a format toggle sets, given the format the text has now. */
+export type FormatToggle = 'bold' | 'underline' | 'numbered' | 'bulleted';
+
+/**
+ * The format a toggle (a shortcut or a bubble button) sets: bold and underline flip, and a list
+ * style goes back to no list when every line already has it.
+ */
+export function toggledFormat(toggle: FormatToggle, state: TextFormatState): TextFormat {
+  switch (toggle) {
+    case 'bold':
+      return { bold: !state.bold };
+    case 'underline':
+      return { underline: !state.underline };
+    case 'numbered':
+      return { list: state.list === 'number' ? 'none' : 'number' };
+    case 'bulleted':
+      return { list: state.list === 'bullet' ? 'none' : 'bullet' };
+  }
+}
+
+/** The words `range` of `text` covers, marks dropped; lines joined by `\n`. */
+export function wordsIn(text: RichText, range: RichRange): string {
+  const { start, end } = ordered(range);
+  const lines: string[] = [];
+  for (let i = start.block; i <= end.block; i += 1) {
+    const words = blockText(text[i] as RichBlock);
+    const from = i === start.block ? start.offset : 0;
+    lines.push(i === end.block ? words.slice(from, end.offset) : words.slice(from));
+  }
+  return lines.join('\n');
+}
+
+/** A text size button: that heading, or plain text again when the lines already have it. */
+export function headingToggle(size: HeadingSize, state: TextFormatState): TextFormat {
+  return { heading: state.heading === size ? null : size };
 }
 
 /** The word around a caret (letters and digits on both sides), or the caret itself. */

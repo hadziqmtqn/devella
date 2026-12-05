@@ -8,7 +8,7 @@ export {
 } from './format';
 export { CHECK_INK, HIGHLIGHT_YELLOW, HIGHLIGHTS, LINK_INK } from './highlights';
 export { layoutRichText, type RichLayout, type RichLine, type RichPiece } from './layout';
-export { isPageLink, normalizeLink } from './links';
+export { isPageLink, linkSuggestions, normalizeLink, pageLinkSuggestions } from './links';
 export { parseRichText, serializeRichText } from './markdown';
 export {
   HEADING_SIZES,
@@ -19,3 +19,4 @@ export {
   type RichRun,
   type RichText,
 } from './model';
+export type { LinkRequest, TextSelection } from './selection';

@@ -5,6 +5,7 @@
 import { INK_SWATCHES } from '../../../color';
 import type { NoteElement, TextElement } from '../../../model';
 import type { ListStyle } from '../../../richtext/format';
+import { pageLinkSuggestions } from '../../../richtext/links';
 import type { Frozen } from '../../../store';
 import { NOTE_COLORS } from '../../../text/blocks';
 import { TEXT_SIZES } from '../../../text/style';
@@ -86,6 +87,7 @@ export function textGroups(context: BubbleContext, blocks: readonly TextBlock[])
       value: format?.link ?? '',
       placeholder: t('bubble.linkPlaceholder'),
       apply: (value) => editor.formatText({ link: value.trim() === '' ? null : value.trim() }, ids),
+      suggest: (value) => pageLinkSuggestions(editor.getDocument(), value),
     },
   ]);
   groups.push([

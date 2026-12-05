@@ -56,6 +56,10 @@ export interface BarField {
   placeholder: string;
   /** Applies the text typed; an empty field removes it. */
   apply(value: string): void;
+  /** Suggestions for the text typed (page links), listed under it; picking one applies it. */
+  suggest?(value: string): readonly string[];
+  /** Esc closed the field without applying it. */
+  cancel?(): void;
 }
 
 /** A colour picker (the browser's own), shown as a rainbow dot. */
