@@ -145,12 +145,13 @@ describe('the built-in toolbar', () => {
     expect(shape.getAttribute('aria-expanded')).toBe('false');
   });
 
-  test('tools not built yet are shown, disabled, and do nothing', () => {
+  test('every toolbar tool is built and picks its tool', () => {
     const { editor, slot, click } = mount();
-    expect(slot('lasso').getAttribute('aria-disabled')).toBe('true');
+    // The lasso is built (#30).
+    expect(slot('lasso').getAttribute('aria-disabled')).toBeNull();
     click(slot('lasso'));
-    expect(editor.getTool()).toBe('select');
-    expect(slot('lasso').getAttribute('aria-label')).toBe('Lasso (coming soon)');
+    expect(editor.getTool()).toBe('lasso');
+    expect(slot('lasso').getAttribute('aria-label')).toBe('Lasso');
     // The pen, highlighter and eraser are built (#28).
     expect(slot('pen').getAttribute('aria-disabled')).toBeNull();
     click(slot('highlighter'));
@@ -211,10 +212,12 @@ describe('tool keys', () => {
     expect(editor.getTool()).toBe('todo');
     key('g');
     expect(editor.getTool()).toBe('table');
-    for (const k of ['s', 'i', 'w']) {
+    for (const k of ['i', 'w']) {
       expect(key(k).defaultPrevented).toBe(false);
       expect(editor.getTool()).toBe('table');
     }
+    key('s');
+    expect(editor.getTool()).toBe('lasso');
     key('h');
     expect(editor.getTool()).toBe('highlighter');
     key('p');

@@ -2,6 +2,7 @@
 // know about the selection. Each chip opens one row of choices; picking one applies it.
 
 import type { Editor } from '../../../api';
+import { INK_NAMES } from '../../../color';
 import { BUNDLED_FONTS } from '../../../fonts';
 import type { Translate } from '../../../i18n';
 import type { Element } from '../../../model';
@@ -19,11 +20,12 @@ export interface BubbleContext {
 
 export { shared };
 
-/** A colour's name for assistive technology: Automatic, None, or its hex. */
+/** A colour's name for assistive technology: Automatic, None, an ink swatch's name, or its hex. */
 export function colorName(t: Translate, color: string | null): string {
   if (color === null) return t('bubble.color.none');
   if (color === 'auto') return t('bubble.color.auto');
-  return color;
+  const ink = INK_NAMES[color.toLowerCase()];
+  return ink ? t(`color.ink.${ink}`) : color;
 }
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>

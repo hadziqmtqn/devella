@@ -144,7 +144,7 @@ test('P draws pen strokes on the canvas and on a page; each is one undo step', a
 test('the strip colour and size are what the pen draws with', async ({ page }) => {
   await slot(page, 'pen').click();
   expect(await tool(page)).toBe('pen');
-  await strip(page).getByRole('button', { name: '#e5484d', exact: true }).click();
+  await strip(page).getByRole('button', { name: 'Red', exact: true }).click();
   await strip(page).getByRole('button', { name: /XL/ }).click();
   await scribble(page, [60, 600]);
   expect((await ink(page))[0]).toMatchObject({ color: '#e5484d', size: 10 });

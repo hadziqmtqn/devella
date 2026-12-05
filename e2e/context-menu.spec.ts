@@ -257,6 +257,40 @@ test('shape: Change shape › Diamond; line: Line shape › Elbow', async ({ pag
   expect((await byId(page, 'l')).route).toBe('elbow');
 });
 
+test('pen stroke: Colour › Blue, ticked next time; undo puts it back', async ({ page }) => {
+  const points = [0, 20, 40, 60, 80, 100, 120, 140, 160].map((x) => [x, 0, 0.5]);
+  await load(page, [
+    {
+      ...base,
+      id: 's',
+      type: 'stroke',
+      tool: 'pen',
+      x: 80,
+      y: 120,
+      color: 'auto',
+      size: 10,
+      points,
+    },
+  ]);
+  await rightClick(page, 160, 120);
+  expect(await selection(page)).toEqual(['s']);
+  await item(page, 'Colour').click();
+  await expect(item(page, 'Automatic', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await item(page, 'Blue', 'menuitemradio').click();
+  await expect(menus(page)).toHaveCount(0);
+  const after = (await byId(page, 's')) as El & { color: string; points: number[][] };
+  expect(after.color).toBe('#3b7fc4');
+  expect(after.points).toEqual(points);
+
+  await rightClick(page, 160, 120);
+  await item(page, 'Colour').hover();
+  await expect(item(page, 'Blue', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());
+  expect(((await byId(page, 's')) as El & { color: string }).color).toBe('auto');
+});
+
 test('to-do list: Check all, then Uncheck all is the one left to do', async ({ page }) => {
   await load(page, [todo('d', 60, 60)]);
   await rightClick(page, 200, 80);
