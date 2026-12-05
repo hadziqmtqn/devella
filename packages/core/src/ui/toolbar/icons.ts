@@ -36,7 +36,8 @@ export type IconName =
   | 'search'
   | 'up'
   | 'down'
-  | 'close';
+  | 'close'
+  | 'export';
 
 const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   select: [['path', 'M6.3 4.2 18 11l-5 1.5-2.5 5.1z']],
@@ -128,6 +129,11 @@ const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   up: [['path', 'M6.5 14.5 12 9l5.5 5.5']],
   down: [['path', 'M6.5 9.5 12 15l5.5-5.5']],
   close: [['path', 'M7 7l10 10M17 7 7 17']],
+  // The export button: a tray with an arrow out of it.
+  export: [
+    ['path', 'M12 14.5V4.5M8 8.5l4-4 4 4'],
+    ['path', 'M5 13.5v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4'],
+  ],
 };
 
 /** A new `<svg>` for icon `name`, hidden from assistive technology (its button has a label). */
