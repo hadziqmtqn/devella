@@ -339,6 +339,115 @@ describe('selection menus', () => {
   });
 });
 
+describe('clipboard, style, align and group items', () => {
+  const locked = (el: Element): Element => ({ ...el, locked: true });
+
+  test('Cut, Copy and Paste come before Duplicate, with their shortcuts; Paste waits for a copy', () => {
+    const editor = mount([rect('a', 0, 0)]);
+    const entries = menuFor(editor, selection(['a']));
+    expect(outline(entries)).toMatch(/\| cut copy paste duplicate \|/);
+    expect(find(entries, 'cut')).toMatchObject({ label: 'Cut', shortcut: SHORTCUTS.cut });
+    expect(find(entries, 'copy')).toMatchObject({ label: 'Copy', shortcut: SHORTCUTS.copy });
+    expect(find(entries, 'paste')).toMatchObject({ label: 'Paste', shortcut: SHORTCUTS.paste });
+    expect(find(entries, 'paste').disabled).toBe(true);
+    run(entries, 'copy');
+    expect(find(menuFor(editor, selection(['a'])), 'paste').disabled).toBe(false);
+  });
+
+  test('Style: Copy style for one block; Paste style disabled until a style was copied', () => {
+    const editor = mount([rect('a', 0, 0), rect('b', 200, 0)]);
+    const entries = menuFor(editor, selection(['a']));
+    expect(outline(find(entries, 'style').submenu ?? [])).toBe('copy-style paste-style');
+    expect(find(entries, 'paste-style').disabled).toBe(true);
+    expect(find(menuFor(editor, selection(['a', 'b'])), 'copy-style').disabled).toBe(true);
+    run(entries, 'copy-style');
+    expect(find(menuFor(editor, selection(['b'])), 'paste-style').disabled).toBe(false);
+  });
+
+  test('Align with two blocks or more, Distribute needs three; Group, not Ungroup', () => {
+    const editor = mount([rect('a', 0, 0), rect('b', 200, 50), rect('c', 400, 100)]);
+    expect(outline(menuFor(editor, selection(['a'])))).not.toMatch(/align|distribute|group/);
+    const two = menuFor(editor, selection(['a', 'b']));
+    expect(outline(two)).toMatch(/\| align distribute \| group \|/);
+    expect(outline(find(two, 'align').submenu ?? [])).toBe(
+      'align-left align-center align-right align-top align-middle align-bottom',
+    );
+    expect(find(two, 'align').disabled).toBeFalsy();
+    expect(find(two, 'distribute').disabled).toBe(true);
+    expect(find(two, 'group')).toMatchObject({ shortcut: SHORTCUTS.group });
+    expect(outline(find(two, 'distribute').submenu ?? [])).toBe(
+      'distribute-horizontal distribute-vertical',
+    );
+    const three = menuFor(editor, selection(['a', 'b', 'c']));
+    expect(find(three, 'distribute').disabled).toBeFalsy();
+    run(three, 'align-top');
+    expect(editor.getDocument().elements.map((e) => e.y)).toEqual([0, 0, 0]);
+  });
+
+  test('a group: Ungroup with its shortcut; it aligns as one block', () => {
+    const editor = mount([
+      { ...rect('a', 0, 0), groupId: 'g' },
+      { ...rect('b', 200, 0), groupId: 'g' },
+    ]);
+    const entries = menuFor(editor, selection(['a', 'b']));
+    expect(find(entries, 'ungroup')).toMatchObject({ shortcut: SHORTCUTS.ungroup });
+    expect(outline(entries)).not.toMatch(/\bgroup\b|align/);
+    run(entries, 'ungroup');
+    expect(editor.getDocument().elements.some((e) => e.groupId)).toBe(false);
+  });
+
+  test('locked blocks keep Copy but disable Cut, Align, Distribute and Group', () => {
+    const editor = mount([
+      locked(rect('a', 0, 0)),
+      locked(rect('b', 200, 50)),
+      locked(rect('c', 400, 100)),
+    ]);
+    const entries = menuFor(editor, selection(['a', 'b', 'c']));
+    expect(find(entries, 'copy').disabled).toBeFalsy();
+    expect(find(entries, 'cut').disabled).toBe(true);
+    expect(find(entries, 'align').disabled).toBe(true);
+    expect(find(entries, 'distribute').disabled).toBe(true);
+    expect(find(entries, 'group').disabled).toBe(true);
+  });
+
+  test('with one block unlocked, the rest line up to the locked ones', () => {
+    const editor = mount([locked(rect('a', 0, 0)), rect('b', 200, 50)]);
+    const entries = menuFor(editor, selection(['a', 'b']));
+    expect(find(entries, 'cut').disabled).toBe(false);
+    expect(find(entries, 'align').disabled).toBe(false);
+    expect(find(entries, 'group').disabled).toBe(false);
+    run(entries, 'align-top');
+    expect(editor.getDocument().elements.map((e) => [e.id, e.y])).toEqual([
+      ['a', 0],
+      ['b', 0],
+    ]);
+  });
+
+  test('Paste here is first on a page and on the canvas, disabled until something was copied', () => {
+    const editor = mount([rect('a', 0, 0)]);
+    const sheet = editor.addSheet({ size: 'a5', x: 800, y: 0 });
+    const onPage = menuFor(editor, { kind: 'page', sheet }, { x: 900, y: 100 });
+    const onCanvas = menuFor(editor, { kind: 'canvas' }, { x: 300, y: 600 });
+    expect(outline(onPage)).toMatch(/^paste-here /);
+    expect(outline(onCanvas)).toMatch(/^paste-here /);
+    expect(find(onPage, 'paste-here')).toMatchObject({ label: 'Paste here', disabled: true });
+    expect(find(onCanvas, 'paste-here').disabled).toBe(true);
+    editor.copyElements(['a']);
+    expect(find(menuFor(editor, { kind: 'canvas' }), 'paste-here').disabled).toBe(false);
+  });
+
+  test('Paste here puts the copy at the right-clicked spot, on the page there', async () => {
+    const editor = mount([rect('a', 0, 0)]);
+    const sheet = editor.addSheet({ size: 'a5', x: 800, y: 0 });
+    editor.copyElements(['a']);
+    run(menuFor(editor, { kind: 'page', sheet }, { x: 900, y: 100 }), 'paste-here');
+    await vi.runAllTimersAsync();
+    const pasted = editor.getDocument().elements.filter((e) => e.id !== 'a');
+    expect(pasted).toHaveLength(1);
+    expect(pasted[0]).toMatchObject({ parentId: sheet, x: 100, y: 100 });
+  });
+});
+
 describe('page and canvas menus', () => {
   const withPages = () => {
     const editor = mount();
