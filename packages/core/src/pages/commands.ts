@@ -125,15 +125,20 @@ export function removeSheet(draft: Draft, id: string): boolean {
 /**
  * Moves a page to `index` in page order. In free layout the pages also trade places: a single row
  * is laid out again left to right with a fixed gap; scattered pages take each other's positions.
- * In notebook layout only the order changes.
+ * In notebook layout only the order changes. A cover that is the first page stays first: it does
+ * not move and no page moves before it.
  */
 export function reorderSheet(draft: Draft, id: string, index: number): boolean {
   const doc = draft.document;
   const before = pageOrder(doc);
   const sheet = before.find((s) => s.id === id);
   if (!sheet) return false;
+  // A cover stays the first page (see cover.ts).
+  const cover = before[0]?.paper.template === 'cover';
+  if (cover && sheet === before[0]) return false;
   const after = before.filter((s) => s !== sheet);
-  after.splice(Math.max(0, Math.min(Math.trunc(index), after.length)), 0, sheet);
+  const min = cover ? 1 : 0;
+  after.splice(Math.max(min, Math.min(Math.trunc(index), after.length)), 0, sheet);
   if (after.every((s, i) => s === before[i])) return false;
 
   if (doc.layout.mode === 'free') {

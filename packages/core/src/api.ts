@@ -7,6 +7,7 @@ import type { ClipboardCommands } from './clipboard/api';
 import type { EditorClipboard } from './clipboard/host';
 import type { ConnectCommands } from './connect/api';
 import type { ContextMenuEvent } from './context/target';
+import type { FindCommands } from './find/api';
 import type { FontSource } from './fonts';
 import type { GroupCommands } from './groups/api';
 import type { TranslatorOptions } from './i18n';
@@ -85,7 +86,8 @@ export interface Editor
     TextCommands,
     RichTextCommands,
     InsertCommands,
-    ViewCommands {
+    ViewCommands,
+    FindCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
