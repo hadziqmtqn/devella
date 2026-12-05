@@ -8,6 +8,7 @@ import type { Translate } from '../../i18n';
 import type { Viewport } from '../../input/viewport';
 import type { Element } from '../../model';
 import type { Frozen } from '../../store';
+import type { ExportRequest } from '../state';
 import { menuKey } from './keys';
 import { isItem, type MenuContext, type MenuEntry } from './model';
 import { first } from './navigation';
@@ -48,6 +49,8 @@ export interface MenuHost {
   keepOut?(): Rect[];
   /** Opens the settings panel for a page or the canvas; absent without the panel. */
   settings?(from: 'page' | 'canvas', sheet?: string): void;
+  /** Opens the export dialog on a scope; absent without the dialog. */
+  exportDialog?(request: ExportRequest): void;
 }
 
 export class ContextMenu {
@@ -130,6 +133,7 @@ export class ContextMenu {
       sheet: sheet ?? null,
       rename: (id) => this.#host.rename(id, event.screen),
       ...(this.#host.settings ? { settings: this.#host.settings } : {}),
+      ...(this.#host.exportDialog ? { exportDialog: this.#host.exportDialog } : {}),
     };
   }
 

@@ -3,6 +3,7 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
+import type { ExportRequest } from '../state';
 import { addBuiltInSections } from './items';
 import { ContextMenu } from './menu';
 import type { Rect } from './placement';
@@ -15,7 +16,8 @@ export { MENU_STYLE } from './style';
 /**
  * Shows the context menu in `root` (the built-in UI's layer). `keepOut` gives the boxes of `root`
  * a menu must not cover (the watermark); `settings` opens the settings panel for a page or the
- * canvas (Page settings, Canvas settings). Returns a function that stops.
+ * canvas (Page settings, Canvas settings); `exportDialog` opens the export dialog on a scope (the
+ * export items). Returns a function that stops.
  */
 export function mountContextMenu(
   root: HTMLElement,
@@ -23,6 +25,7 @@ export function mountContextMenu(
   t: Translate,
   keepOut?: () => Rect[],
   settings?: (from: 'page' | 'canvas', sheet?: string) => void,
+  exportDialog?: (request: ExportRequest) => void,
 ): () => void {
   const registry = new MenuRegistry();
   addBuiltInSections(registry);
@@ -37,6 +40,7 @@ export function mountContextMenu(
     root,
     keepOut,
     ...(settings ? { settings } : {}),
+    ...(exportDialog ? { exportDialog } : {}),
     rename: (id, at) => {
       closeRename?.();
       closeRename = openRename(root, editor, t, id, at, () => {

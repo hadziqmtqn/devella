@@ -11,6 +11,7 @@ import {
   type Document,
   type Editor,
   type Element,
+  type ExportRequest,
   type ShapeElement,
   type TableElement,
   type TextElement,
@@ -71,6 +72,7 @@ function menuFor(
   at = { x: 500, y: 400 },
   renamed: string[] = [],
   settings?: MenuContext['settings'],
+  exportDialog?: MenuContext['exportDialog'],
 ): MenuEntry[] {
   const doc = editor.getDocument();
   const ids = new Set(target.kind === 'selection' ? target.ids : []);
@@ -88,6 +90,7 @@ function menuFor(
     sheet: target.kind === 'page' ? (doc.sheets.find((s) => s.id === target.sheet) ?? null) : null,
     rename: (id) => renamed.push(id),
     ...(settings ? { settings } : {}),
+    ...(exportDialog ? { exportDialog } : {}),
   };
   return registry.build(context);
 }
@@ -610,6 +613,101 @@ describe('page and canvas menus', () => {
     });
     run(entries, 'zoom-100');
     expect(editor.getViewport()).toEqual({ x: at.x - world.x, y: at.y - world.y, zoom: 1 });
+  });
+});
+
+describe('export items', () => {
+  const withPages = () => {
+    const editor = mount([rect('a', 40, 40), rect('b', 200, 40)]);
+    const p1 = editor.addSheet({ size: 'a5', x: 0, y: 600 });
+    const p2 = editor.addSheet({ size: 'a5', x: 800, y: 600 });
+    return { editor, p1, p2 };
+  };
+  const recorder = () => {
+    const asked: ExportRequest[] = [];
+    return { asked, open: (request: ExportRequest) => void asked.push(request) };
+  };
+
+  test('a selection gets Export › Export selection… with the shortcut, before Delete', () => {
+    const { editor } = withPages();
+    const { asked, open } = recorder();
+    vi.spyOn(editor, 'canCopyImage').mockReturnValue(false);
+    const entries = menuFor(editor, selection(['a', 'b']), undefined, [], undefined, open);
+    expect(outline(entries)).toMatch(/\| export \| delete$/);
+    const exp = find(entries, 'export');
+    expect(exp.label).toBe('Export');
+    expect(outline(exp.submenu ?? [])).toBe('export-selection');
+    const item = find(entries, 'export-selection');
+    expect(item.label).toBe('Export selection…');
+    expect(item.shortcut).toEqual({ key: 'E', mod: true, shift: true });
+    item.run?.();
+    expect(asked).toEqual([{ scope: 'selection' }]);
+  });
+
+  test('Copy as image shows only where the clipboard takes pictures, and copies the selection', () => {
+    const { editor } = withPages();
+    const { open } = recorder();
+    const can = vi.spyOn(editor, 'canCopyImage').mockReturnValue(true);
+    const copy = vi.spyOn(editor, 'copyImage').mockResolvedValue(true);
+    const entries = menuFor(editor, selection(['a', 'b']), undefined, [], undefined, open);
+    expect(outline(find(entries, 'export').submenu ?? [])).toBe('export-selection copy-image');
+    expect(find(entries, 'copy-image').label).toBe('Copy as image');
+    run(entries, 'copy-image');
+    // Asked for at once, in the click.
+    expect(copy).toHaveBeenCalledWith({ scope: 'selection', ids: ['a', 'b'] });
+
+    can.mockReturnValue(false);
+    const without = menuFor(editor, selection(['a']), undefined, [], undefined, open);
+    expect(outline(find(without, 'export').submenu ?? [])).toBe('export-selection');
+    // Neither the dialog nor the clipboard: no Export at all.
+    expect(outline(menuFor(editor, selection(['a'])))).not.toMatch(/export/);
+    // Only the clipboard: Export holds Copy as image.
+    can.mockReturnValue(true);
+    expect(outline(find(menuFor(editor, selection(['a'])), 'export').submenu ?? [])).toBe(
+      'copy-image',
+    );
+  });
+
+  test('Export this page… opens the dialog on the page that was right-clicked', () => {
+    const { editor, p1, p2 } = withPages();
+    const { asked, open } = recorder();
+    const entries = menuFor(editor, { kind: 'page', sheet: p2 }, undefined, [], undefined, open);
+    expect(outline(entries)).toBe(
+      'paste-here insert-here | select-page | paper | duplicate-page move-page rename-page | export-page | delete-page',
+    );
+    expect(find(entries, 'export-page').label).toBe('Export this page…');
+    run(entries, 'export-page');
+    run(
+      menuFor(editor, { kind: 'page', sheet: p1 }, undefined, [], undefined, open),
+      'export-page',
+    );
+    expect(asked).toEqual([
+      { scope: 'page', sheet: p2 },
+      { scope: 'page', sheet: p1 },
+    ]);
+  });
+
+  test('Export the whole canvas… opens the dialog on the canvas; disabled when it is empty', () => {
+    const { editor } = withPages();
+    const { asked, open } = recorder();
+    const entries = menuFor(editor, { kind: 'canvas' }, undefined, [], undefined, open);
+    expect(outline(entries)).toMatch(/canvas-background \| export-canvas$/);
+    const item = find(entries, 'export-canvas');
+    expect(item.label).toBe('Export the whole canvas…');
+    expect(item.disabled).toBe(false);
+    item.run?.();
+    expect(asked).toEqual([{ scope: 'canvas' }]);
+    const empty = mount();
+    expect(
+      find(menuFor(empty, { kind: 'canvas' }, undefined, [], undefined, open), 'export-canvas')
+        .disabled,
+    ).toBe(true);
+  });
+
+  test('without the export dialog, page and canvas menus have no export items', () => {
+    const { editor, p1 } = withPages();
+    expect(outline(menuFor(editor, { kind: 'page', sheet: p1 }))).not.toMatch(/export/);
+    expect(outline(menuFor(editor, { kind: 'canvas' }))).not.toMatch(/export/);
   });
 });
 

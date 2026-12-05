@@ -13,7 +13,7 @@ import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
-import { UiState } from './state';
+import { type ExportRequest, UiState } from './state';
 import { browserStorage } from './storage';
 import { mountStrip } from './strip';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
@@ -143,8 +143,18 @@ export function mountUi(
     const openSettings = settings
       ? (from: 'page' | 'canvas', sheet?: string) => state.openSettings(from, sheet)
       : undefined;
+    const openExport = exporting
+      ? (request: ExportRequest) => state.openExport(request)
+      : undefined;
     cleanups.push(
-      mountContextMenu(root, editor, t, () => watermarkBoxes(container, root), openSettings),
+      mountContextMenu(
+        root,
+        editor,
+        t,
+        () => watermarkBoxes(container, root),
+        openSettings,
+        openExport,
+      ),
     );
   }
 
