@@ -1,5 +1,6 @@
 import { AS_CHOSEN, canvasTone, type Palette, paletteFor, type Tone } from '../color';
 import type { Translate } from '../i18n';
+import { renderHighlight, renderStroke } from '../ink/render';
 import type { LineScene } from '../lines/attach';
 import { documentScene } from '../lines/sync';
 import type { Document, Element, ElementType, Sheet } from '../model';
@@ -53,6 +54,8 @@ export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, 
   shape: renderShape,
   todo: renderTodo,
   table: renderTable,
+  stroke: renderStroke,
+  highlight: renderHighlight,
 };
 
 /**
@@ -84,6 +87,11 @@ export function renderElement(
   return h('g', { 'data-id': element.id }, [drawn]);
 }
 
+/** The id of the clip path that keeps what is on sheet `sheetId` to its paper. */
+export function sheetClipId(idPrefix: string, sheetId: string): string {
+  return `${idPrefix}-clip-${sheetId}`;
+}
+
 /**
  * A sheet's paper and the group its elements go in (the last child), clipped to the paper. `at`
  * is where the sheet is drawn (see `sheetOrigins`); default its own `x`, `y`.
@@ -93,7 +101,7 @@ export function renderSheet(
   ctx: RenderContext,
   at: SheetOrigin = sheet,
 ): SvgNode {
-  const clipId = `${ctx.idPrefix}-clip-${sheet.id}`;
+  const clipId = sheetClipId(ctx.idPrefix, sheet.id);
   const size = { width: sheet.width, height: sheet.height };
   const color = paperColor(sheet);
   return h('g', { 'data-sheet': sheet.id, transform: `translate(${num(at.x)} ${num(at.y)})` }, [

@@ -214,6 +214,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     index,
     visibleWorld: () => size && visibleWorld(store.document.viewport, size.width, size.height),
     show,
+    view,
   });
   selection.on(() => redraw(false));
 
@@ -372,7 +373,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       editing.destroy();
       changes.flush();
       changes.clearListeners();
-      tools.clearListeners();
+      tools.destroy();
       events.clear();
       richText.events.clear();
       activity.clearListeners();

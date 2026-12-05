@@ -1,20 +1,25 @@
 // The editor's tools: which there are, picking one, and what the blocks they place look like.
 // `setTool(tool, options)` merges the options into that tool's defaults, which are kept for the
 // next time. Each feature merges its own options (text/tool.ts, shapes/commands.ts, table/tool.ts,
-// todo/tool.ts), ignoring values of the wrong type, so a bad option can't make a document that
-// fails to load. After placing a block, a tool goes back to `select`.
+// todo/tool.ts, drawing/settings.ts), ignoring values of the wrong type, so a bad option can't make
+// a document that fails to load. After placing a block, a tool goes back to `select`; the pen,
+// highlighter and eraser stay picked, ready for the next stroke.
 
 import type { Connector } from './connect/api';
 import { connectCursor, connectPress } from './connect/gesture';
 import type { ConnectSide } from './connect/placement';
-import { DrawingDefaults } from './drawing/settings';
+import { type DrawingChange, DrawingDefaults, type DrawingSettings } from './drawing/settings';
 import type { Translate } from './i18n';
+import { InkTool } from './ink/draw-tool';
+import { EraserTool } from './ink/eraser-tool';
+import { LiveInk } from './ink/live';
 import type { InputController, Tool } from './input/controller';
 import { DEFAULT_LINE, type LineDefaults, type LineKind, lineDefaults } from './lines/commands';
 import { lineHandleDrag } from './lines/gestures';
 import { LineTool, type LineToolOptions } from './lines/tool';
 import type { Box, Point } from './model/geometry';
 import type { SpatialIndex } from './render/spatial';
+import type { SceneView } from './render/view';
 import type { RichTextActions } from './richtext/api';
 import { moveOnRules, textSpot } from './ruled/gesture';
 import type { ToolOverlay } from './selection/overlay';
@@ -43,7 +48,19 @@ import { DEFAULT_TODO, type TodoDefaults } from './todo/commands';
 import { TodoTool, type TodoToolOptions, todoDefaults } from './todo/tool';
 
 /** The tools this build has. */
-export type ToolId = 'select' | 'text' | 'note' | BoxShapeKind | LineKind | 'table' | 'todo';
+export type ToolId =
+  | 'select'
+  | 'text'
+  | 'note'
+  | BoxShapeKind
+  | LineKind
+  | 'table'
+  | 'todo'
+  | InkToolId
+  | 'eraser';
+
+/** The tools that draw freehand ink. Their options are the drawing settings (colour, size). */
+export type InkToolId = 'pen' | 'highlighter';
 
 export interface ToolChangeEvent {
   tool: ToolId;
@@ -56,9 +73,21 @@ export type ToolOptions =
   | ShapeToolOptions
   | LineToolOptions
   | TableToolOptions
-  | TodoToolOptions;
+  | TodoToolOptions
+  | DrawingChange;
 
-const TOOLS: readonly unknown[] = ['select', 'text', 'note', 'line', 'arrow', 'table', 'todo'];
+const TOOLS: readonly unknown[] = [
+  'select',
+  'text',
+  'note',
+  'line',
+  'arrow',
+  'table',
+  'todo',
+  'pen',
+  'highlighter',
+  'eraser',
+];
 const LINES: readonly LineKind[] = ['line', 'arrow'];
 
 /** Whether `tool` is one of this build's tools. */
@@ -76,11 +105,12 @@ export class ToolDefaults {
   line: LineDefaults = DEFAULT_LINE;
   table: TableDefaults = DEFAULT_TABLE;
   todo: TodoDefaults = DEFAULT_TODO;
-  /** Pen, highlighter and washi tape (their tools come later; the tool strip sets these). */
+  /** Pen, highlighter and washi tape (the tool strip sets these). */
   readonly drawing: DrawingDefaults = new DrawingDefaults();
 
-  /** What `tool` places next, frozen; null for `select`. */
+  /** What `tool` places next, frozen; null for `select` and the eraser. */
   get(tool: ToolId): unknown {
+    if (tool === 'pen' || tool === 'highlighter') return this.drawing.get(tool);
     let found: object | null = null;
     if (tool === 'text') found = this.text;
     else if (tool === 'note') found = this.note;
@@ -102,6 +132,7 @@ export class ToolDefaults {
       this.line = lineDefaults(this.line, options as LineToolOptions);
     }
     if (tool === 'table') this.table = tableDefaults(this.table, options as TableToolOptions);
+    if (tool === 'pen' || tool === 'highlighter') this.drawing.set(tool, options as DrawingChange);
   }
 }
 
@@ -123,6 +154,8 @@ export interface ToolboxHost {
   visibleWorld(): Box | null;
   /** Shows what a tool is doing in the overlay. */
   show(state: ToolOverlay): void;
+  /** The scene: a stroke being drawn shows in its active layer, ink to erase fades in it. */
+  readonly view: SceneView;
 }
 
 /** The tools of one editor, registered with its input, and the one picked. */
@@ -130,9 +163,11 @@ export class Toolbox {
   readonly defaults: ToolDefaults = new ToolDefaults();
   readonly #input: InputController;
   readonly #listeners = new Set<(event: ToolChangeEvent) => void>();
+  readonly #live: LiveInk;
 
   constructor(host: ToolboxHost) {
     this.#input = host.input;
+    this.#live = new LiveInk(host.view, () => host.store.document);
     for (const tool of this.#make(host)) host.input.register(tool);
     host.input.setTool('select');
   }
@@ -162,8 +197,10 @@ export class Toolbox {
     return () => this.#listeners.delete(listener);
   }
 
-  clearListeners(): void {
+  /** The editor is going: listeners and the stroke being drawn go too. */
+  destroy(): void {
     this.#listeners.clear();
+    this.#live.destroy();
   }
 
   #make(host: ToolboxHost): Tool[] {
@@ -266,7 +303,19 @@ export class Toolbox {
         editItem: (id, index, key) => todos.edit(id, index, key),
         placed,
       }),
+      ...inkTools(host, defaults.drawing, this.#live),
     );
     return tools;
   }
+}
+
+// The pen and highlighter draw with the tool strip's settings; the eraser fades what it will take.
+function inkTools(host: ToolboxHost, drawing: DrawingDefaults, live: LiveInk): Tool[] {
+  const { store, index, view } = host;
+  const settings = (tool: InkToolId) => (): Readonly<DrawingSettings> => drawing.get(tool);
+  return [
+    new InkTool('pen', { store, live, settings: settings('pen') }),
+    new InkTool('highlighter', { store, live, settings: settings('highlighter') }),
+    new EraserTool({ store, index, fade: (ids) => view.setFaded(ids) }),
+  ];
 }
