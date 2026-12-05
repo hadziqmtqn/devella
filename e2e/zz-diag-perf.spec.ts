@@ -44,33 +44,42 @@ async function pan(page: import('@playwright/test').Page, doc: unknown, zoom: nu
 
 test('diag', async ({ page, browserName }, info) => {
   test.skip(browserName !== 'firefox');
-  test.setTimeout(600_000);
-  await page.goto('/');
-  await page.locator('devella-canvas svg.devella-canvas').waitFor();
+  test.setTimeout(900_000);
   const full = bigDocument(2000);
-  const map = (f: (e: Record<string, unknown>) => Record<string, unknown>) => ({
-    ...full,
-    elements: full.elements.map((e) => (e.type === 'shape' ? f(e as Record<string, unknown>) : e)),
-  });
-  const variants: [string, unknown][] = [
-    ['blank', { ...full, elements: [] }],
-    ['as drawn', full],
-    ['neat', map((e) => ({ ...e, strokeStyle: 'neat' }))],
-    ['hand no fill', map((e) => ({ ...e, fill: null }))],
-    ['hand no label', map((e) => ({ ...e, label: undefined }))],
-    ['hand wobble0', map((e) => ({ ...e, wobble: 0 }))],
-    ['texts only', { ...full, elements: full.elements.filter((e) => e.type !== 'shape') }],
+  const variants: [string, Record<string, unknown>][] = [
+    ['step 4 (now)', {}],
+    ['step 6', { __inkStep: 6 }],
+    ['step 8', { __inkStep: 8 }],
+    ['step 12', { __inkStep: 12 }],
+    ['no retrace', { __inkNoRetrace: true }],
+    ['step 8 no retrace', { __inkStep: 8, __inkNoRetrace: true }],
   ];
   const out: Record<string, string> = {};
-  for (const zoom of [0.4, 1]) {
-    for (const [name, doc] of variants) {
-      const f = await pan(page, doc, zoom);
+  for (const [name, globals] of variants) {
+    await page.goto('about:blank');
+    await page.addInitScript((g) => Object.assign(globalThis, g), globals);
+    await page.goto('/');
+    await page.locator('devella-canvas svg.devella-canvas').waitFor();
+    for (const zoom of [0.4, 1]) {
       for (const rep of [1, 2]) {
-        const g = rep === 1 ? f : await pan(page, doc, zoom);
+        const g = await pan(page, full, zoom);
         out[`${zoom} ${name} #${rep}`] =
-          `p50 ${pct(g, 50).toFixed(1)} p95 ${pct(g, 95).toFixed(1)} p99 ${pct(g, 99).toFixed(1)} long ${g.filter((x) => x > 25).length}/${g.length}`;
+          `p50 ${pct(g, 50).toFixed(1)} p95 ${pct(g, 95).toFixed(1)} long ${g.filter((x) => x > 25).length}/${g.length}`;
       }
     }
+    const chars = await page.locator('devella-canvas').evaluate((el) => {
+      const ds = [...(el.shadowRoot?.querySelectorAll('[data-ink]') ?? [])].map(
+        (n) => n.getAttribute('d') ?? '',
+      );
+      return {
+        inkPaths: ds.length,
+        avgChars: Math.round(ds.reduce((s, d) => s + d.length, 0) / Math.max(1, ds.length)),
+        avgVerts: Math.round(
+          ds.reduce((s, d) => s + (d.match(/[ML]/g)?.length ?? 0), 0) / Math.max(1, ds.length),
+        ),
+      };
+    });
+    out[`${name} size`] = JSON.stringify(chars);
   }
   console.log(`[${info.project.name}] ${JSON.stringify(out, null, 1)}`);
 });
