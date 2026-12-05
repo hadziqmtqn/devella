@@ -1,0 +1,216 @@
+// Draws bar entries (model.ts): the bubble's and the strip's row of buttons, and under it the one
+// row a chip or field opened. A choice runs and closes the row; Esc closes it. Presses don't take
+// focus from the canvas (except the picker and the link field, which need it), so keys still
+// reach the editor.
+
+import { bubbleIcon } from './icons';
+import type { BarChip, BarEntry, BarField, BarPicker, Face } from './model';
+
+export interface QuickBarOptions {
+  className: string;
+  label: string;
+  /** Esc with no row open: hand the keyboard back to the canvas. */
+  escape(): void;
+  /** The bar was drawn again, so its size may have changed. */
+  drawn(): void;
+}
+
+export class QuickBar {
+  readonly element: HTMLElement;
+  readonly #doc: Document;
+  readonly #main: HTMLElement;
+  readonly #row: HTMLElement;
+  readonly #drawn: () => void;
+  #entries: readonly BarEntry[] = [];
+  #open: string | null = null;
+  /** The open field's input. */
+  #input: HTMLInputElement | null = null;
+
+  constructor(doc: Document, options: QuickBarOptions) {
+    this.#doc = doc;
+    this.#drawn = options.drawn;
+    const el = doc.createElement('div');
+    el.className = `devella-bar ${options.className}`;
+    el.setAttribute('role', 'toolbar');
+    el.setAttribute('aria-label', options.label);
+    el.hidden = true;
+    this.#main = doc.createElement('div');
+    this.#main.className = 'devella-bar-main';
+    this.#row = doc.createElement('div');
+    this.#row.className = 'devella-bar-row';
+    this.#row.hidden = true;
+    el.append(this.#main, this.#row);
+    el.addEventListener('pointerdown', (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.('input, .devella-bb-picker')) event.preventDefault();
+    });
+    el.addEventListener('keydown', (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      if (this.#open !== null) this.#toggle(null);
+      else options.escape();
+    });
+    this.element = el;
+  }
+
+  /** The chip or field whose row is open, or null. */
+  get open(): string | null {
+    return this.#open;
+  }
+
+  /** Shows `entries`; a row stays open while its chip is still there. */
+  set(entries: readonly BarEntry[]): void {
+    this.#entries = entries;
+    if (this.#open !== null && !this.#find(this.#open)) this.#open = null;
+    this.#render();
+  }
+
+  /** Closes the open row. */
+  close(): void {
+    if (this.#open !== null) this.#toggle(null);
+  }
+
+  #find(id: string): BarChip | BarField | undefined {
+    return this.#entries.find(
+      (e): e is BarChip | BarField =>
+        e !== 'sep' && (e.kind === 'chip' || e.kind === 'field') && e.id === id,
+    );
+  }
+
+  #toggle(id: string | null): void {
+    this.#open = id;
+    this.#render();
+    if (id !== null) this.#input?.focus();
+  }
+
+  #render(): void {
+    this.#main.replaceChildren(...this.#entries.map((entry) => this.#entry(entry)));
+    const open = this.#open === null ? undefined : this.#find(this.#open);
+    this.#row.hidden = !open;
+    this.#row.replaceChildren();
+    this.#input = null;
+    if (open) this.#rowFor(open);
+    this.#drawn();
+  }
+
+  #rowFor(open: BarChip | BarField): void {
+    this.#row.setAttribute('aria-label', open.label);
+    this.#row.setAttribute('role', 'group');
+    if (open.kind === 'field') {
+      this.#input = this.#field(open);
+      this.#row.append(this.#input);
+    } else
+      for (const choice of open.choices) {
+        const b = this.#button(choice.id, choice.label, choice.face);
+        b.className += ' devella-bb-choice';
+        b.setAttribute('aria-pressed', String(choice.checked));
+        b.addEventListener('click', () => {
+          this.#open = null;
+          choice.run();
+          this.#render();
+        });
+        this.#row.append(b);
+      }
+  }
+
+  #entry(entry: BarEntry): HTMLElement {
+    if (entry === 'sep') {
+      const sep = this.#doc.createElement('span');
+      sep.className = 'devella-bar-sep';
+      sep.setAttribute('role', 'separator');
+      return sep;
+    }
+    if (entry.kind === 'picker') return this.#picker(entry);
+    const b = this.#button(entry.id, entry.label, entry.face);
+    if (entry.kind === 'button') {
+      if (entry.pressed !== undefined) b.setAttribute('aria-pressed', String(entry.pressed));
+      if (entry.danger) b.className += ' devella-bb-danger';
+      b.addEventListener('click', () => entry.run());
+      return b;
+    }
+    if (entry.kind === 'field' && entry.pressed) b.setAttribute('data-on', '');
+    if (entry.kind === 'chip') {
+      b.className += ' devella-bb-chip';
+      const caret = this.#doc.createElement('span');
+      caret.className = 'devella-bb-caret';
+      b.append(caret);
+    }
+    b.setAttribute('aria-haspopup', 'true');
+    b.setAttribute('aria-expanded', String(this.#open === entry.id));
+    b.addEventListener('click', () => this.#toggle(this.#open === entry.id ? null : entry.id));
+    return b;
+  }
+
+  #button(id: string, label: string, face: Face): HTMLButtonElement {
+    const b = this.#doc.createElement('button');
+    b.type = 'button';
+    b.className = 'devella-bb';
+    b.setAttribute('data-id', id);
+    b.setAttribute('aria-label', label);
+    b.setAttribute('data-tip', label);
+    b.append(this.#face(face));
+    if ('color' in face) b.className += ' devella-bb-swatch';
+    return b;
+  }
+
+  #face(face: Face): Element {
+    const doc = this.#doc;
+    if ('icon' in face) return bubbleIcon(doc, face.icon);
+    const span = doc.createElement('span');
+    if ('text' in face) {
+      span.className = 'devella-bb-text';
+      span.textContent = face.text;
+      if (face.font) {
+        span.className += ' devella-bb-font';
+        span.style.fontFamily = `"${face.font.replace(/["\\]/g, '')}", cursive`;
+      }
+    } else if ('color' in face) {
+      span.className = 'devella-dot';
+      if (face.color === null) span.className += ' devella-dot-none';
+      else if (face.color === 'auto') span.className += ' devella-dot-auto';
+      else span.style.background = face.color;
+    } else {
+      span.className = 'devella-th';
+      span.style.height = `${face.bar}px`;
+    }
+    return span;
+  }
+
+  #picker(entry: BarPicker): HTMLElement {
+    const doc = this.#doc;
+    const label = doc.createElement('label');
+    label.className = 'devella-bb devella-bb-swatch devella-bb-picker';
+    label.setAttribute('data-id', entry.id);
+    label.setAttribute('data-tip', entry.label);
+    const dot = doc.createElement('span');
+    dot.className = 'devella-dot devella-dot-pick';
+    const input = doc.createElement('input');
+    input.type = 'color';
+    input.value = entry.value;
+    input.setAttribute('aria-label', entry.label);
+    input.addEventListener('change', () => entry.pick(input.value));
+    label.append(dot, input);
+    return label;
+  }
+
+  #field(entry: BarField): HTMLInputElement {
+    const input = this.#doc.createElement('input');
+    input.type = 'url';
+    input.className = 'devella-bar-field';
+    input.value = entry.value;
+    input.placeholder = entry.placeholder;
+    input.setAttribute('aria-label', entry.label);
+    input.addEventListener('keydown', (event: KeyboardEvent) => {
+      event.stopPropagation(); // typing here is not an editor shortcut
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        this.#open = null;
+        entry.apply(input.value);
+        this.#render();
+      } else if (event.key === 'Escape') {
+        this.#toggle(null);
+      }
+    });
+    return input;
+  }
+}

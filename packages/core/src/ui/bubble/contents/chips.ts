@@ -1,0 +1,139 @@
+// Chips the bubble's contents share: colour, size, font and choice chips, and what each needs to
+// know about the selection. Each chip opens one row of choices; picking one applies it.
+
+import type { Editor } from '../../../api';
+import { BUNDLED_FONTS } from '../../../fonts';
+import type { Translate } from '../../../i18n';
+import type { Element } from '../../../model';
+import type { Frozen } from '../../../store';
+import { shared } from '../../context-menu/items/common';
+import type { BarButton, BarChip, BarChoice, Face } from '../model';
+
+/** What the bubble is built from: the editor, and the selected elements and their ids. */
+export interface BubbleContext {
+  readonly editor: Editor;
+  readonly t: Translate;
+  readonly ids: readonly string[];
+  readonly elements: readonly Frozen<Element>[];
+}
+
+export { shared };
+
+/** A colour's name for assistive technology: Automatic, None, or its hex. */
+export function colorName(t: Translate, color: string | null): string {
+  if (color === null) return t('bubble.color.none');
+  if (color === 'auto') return t('bubble.color.auto');
+  return color;
+}
+
+const same = (a: string | null | undefined, b: string | null | undefined) =>
+  (a ?? null)?.toLowerCase() === (b ?? null)?.toLowerCase();
+
+/** A chip showing the colour in use that opens a row of `colors`. */
+export function colorChip(
+  context: BubbleContext,
+  id: string,
+  label: string,
+  colors: readonly (string | null)[],
+  current: string | null | undefined,
+  apply: (color: string | null) => void,
+): BarChip {
+  const { t } = context;
+  return {
+    kind: 'chip',
+    id,
+    label,
+    face: { color: current === undefined ? 'auto' : current },
+    choices: colors.map((color) => ({
+      id: `${id}-${color ?? 'none'}`,
+      label: colorName(t, color),
+      face: { color },
+      checked: current !== undefined && same(color, current),
+      run: () => apply(color),
+    })),
+  };
+}
+
+/** A chip of named choices; its face is the choice in use (or `face` when they differ). */
+export function choiceChip<T>(
+  id: string,
+  label: string,
+  options: readonly { value: T; label: string; face: Face }[],
+  current: T | undefined,
+  apply: (value: T) => void,
+  face?: Face,
+): BarChip {
+  const shown = options.find((o) => o.value === current);
+  const choices: BarChoice[] = options.map((o) => ({
+    id: `${id}-${String(o.value)}`,
+    label: o.label,
+    face: o.face,
+    checked: o.value === current,
+    run: () => apply(o.value),
+  }));
+  return { kind: 'chip', id, label, face: shown?.face ?? face ?? { text: '–' }, choices };
+}
+
+/** A size chip of steps such as S, M, L, XL; `bars` shows thickness bars instead of letters. */
+export function sizeChip(
+  context: BubbleContext,
+  id: string,
+  label: string,
+  steps: Readonly<Record<string, number>>,
+  current: number | undefined,
+  apply: (size: number) => void,
+  bars = false,
+): BarChip {
+  const { t } = context;
+  const names = Object.keys(steps);
+  const options = names.map((name, i) => ({
+    value: steps[name] as number,
+    label: t('bubble.sizeStep', { size: name }),
+    face: bars ? { bar: barHeight(i) } : { text: name },
+  }));
+  return choiceChip(id, label, options, current, apply, {
+    text: current === undefined ? '–' : String(Math.round(current)),
+  });
+}
+
+/** Thickness bars, thin to thick: 2, 4, 6 and 9 px (the prototype's). */
+export function barHeight(step: number): number {
+  return [2, 4, 6, 9][step] ?? 9;
+}
+
+/** The font families to offer: the bundled ones, each once. */
+export function fontNames(): string[] {
+  return [...new Set(BUNDLED_FONTS.map((font) => font.name))];
+}
+
+/** "Aa" in the font in use; its row writes each font's name in that font. */
+export function fontChip(
+  context: BubbleContext,
+  current: string | undefined,
+  apply: (font: string) => void,
+): BarChip {
+  const { t } = context;
+  const options = fontNames().map((name) => ({
+    value: name,
+    label: name,
+    face: { text: name, font: name },
+  }));
+  const chip = choiceChip('font', t('bubble.font'), options, current, apply);
+  return { ...chip, face: { text: 'Aa', font: current } };
+}
+
+/** A toggle button. */
+export function toggle(
+  id: string,
+  label: string,
+  face: Face,
+  pressed: boolean,
+  run: () => void,
+): BarButton {
+  return { kind: 'button', id, label, face, pressed, run };
+}
+
+/** A plain button. */
+export function action(id: string, label: string, face: Face, run: () => void): BarButton {
+  return { kind: 'button', id, label, face, run };
+}
