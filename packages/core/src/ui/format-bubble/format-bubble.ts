@@ -3,9 +3,9 @@
 // arrows select them, and follows the selection as the canvas pans. Its buttons don't take focus,
 // so the selection stays. The link button (or Ctrl/Cmd + K) opens the link box under it, which
 // suggests page names; the box takes focus without ending the edit (`data-devella-keeps-typing`)
-// and hands it back to the text when it closes. Hidden while a toolbar menu is open. The
-// quick-settings bubble hides while typing, so the two never show together. Only the public editor
-// API is used.
+// and hands it back to the text when it closes. Beside an open settings panel, never under it.
+// Hidden while a toolbar menu is open. The quick-settings bubble hides while typing, so the two
+// never show together. Only the public editor API is used.
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
@@ -105,6 +105,7 @@ export class FormatBubble {
       host: layout.host(),
       top,
       panel: layout.box('pages'),
+      rightPanel: layout.box('settings'),
       gap: GAP,
     });
     if (!at) {

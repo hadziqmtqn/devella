@@ -1,12 +1,14 @@
-// The navigation shortcuts from the spec (Navigasi): Ctrl/Cmd + F opens the find bar. The built-in
-// UI reads this table (ui/find-bar/); without the UI the browser's own find stays on the key.
+// The navigation shortcuts from the spec (Navigasi, Antarmuka editor): Ctrl/Cmd + F opens the find
+// bar and Ctrl/Cmd + \ opens or closes the settings panel. The built-in UI reads this table
+// (ui/find-bar/, ui/settings-panel/); without the UI the browser keeps the keys.
 
 import type { KeyPress, Shortcut } from './editing';
 
-export type NavAction = 'find';
+export type NavAction = 'find' | 'settings';
 
 export const NAV_SHORTCUTS: Readonly<Record<NavAction, Shortcut>> = Object.freeze({
   find: { key: 'F', mod: true },
+  settings: { key: '\\', mod: true },
 });
 
 /** The navigation shortcut `event` is, or undefined. Modifiers must match exactly. */

@@ -16,6 +16,46 @@ export interface QuickBarOptions {
   drawn(): void;
 }
 
+/** What a button shows (model.ts `Face`); the settings panel draws its buttons with it too. */
+export function faceElement(doc: Document, face: Face): Element {
+  if ('icon' in face) return bubbleIcon(doc, face.icon);
+  const span = doc.createElement('span');
+  if ('text' in face) {
+    span.className = 'devella-bb-text';
+    span.textContent = face.text;
+    if (face.font) {
+      span.className += ' devella-bb-font';
+      span.style.fontFamily = `"${face.font.replace(/["\\]/g, '')}", cursive`;
+    }
+  } else if ('color' in face) {
+    span.className = 'devella-dot';
+    if (face.color === null) span.className += ' devella-dot-none';
+    else if (face.color === 'auto') span.className += ' devella-dot-auto';
+    else span.style.background = face.color;
+  } else {
+    span.className = 'devella-th';
+    span.style.height = `${face.bar}px`;
+  }
+  return span;
+}
+
+/** The colour picker (the browser's own) as a rainbow dot. */
+export function pickerElement(doc: Document, entry: BarPicker): HTMLElement {
+  const label = doc.createElement('label');
+  label.className = 'devella-bb devella-bb-swatch devella-bb-picker';
+  label.setAttribute('data-id', entry.id);
+  label.setAttribute('data-tip', entry.label);
+  const dot = doc.createElement('span');
+  dot.className = 'devella-dot devella-dot-pick';
+  const input = doc.createElement('input');
+  input.type = 'color';
+  input.value = entry.value;
+  input.setAttribute('aria-label', entry.label);
+  input.addEventListener('change', () => entry.pick(input.value));
+  label.append(dot, input);
+  return label;
+}
+
 export class QuickBar {
   readonly element: HTMLElement;
   readonly #doc: Document;
@@ -176,42 +216,10 @@ export class QuickBar {
   }
 
   #face(face: Face): Element {
-    const doc = this.#doc;
-    if ('icon' in face) return bubbleIcon(doc, face.icon);
-    const span = doc.createElement('span');
-    if ('text' in face) {
-      span.className = 'devella-bb-text';
-      span.textContent = face.text;
-      if (face.font) {
-        span.className += ' devella-bb-font';
-        span.style.fontFamily = `"${face.font.replace(/["\\]/g, '')}", cursive`;
-      }
-    } else if ('color' in face) {
-      span.className = 'devella-dot';
-      if (face.color === null) span.className += ' devella-dot-none';
-      else if (face.color === 'auto') span.className += ' devella-dot-auto';
-      else span.style.background = face.color;
-    } else {
-      span.className = 'devella-th';
-      span.style.height = `${face.bar}px`;
-    }
-    return span;
+    return faceElement(this.#doc, face);
   }
 
   #picker(entry: BarPicker): HTMLElement {
-    const doc = this.#doc;
-    const label = doc.createElement('label');
-    label.className = 'devella-bb devella-bb-swatch devella-bb-picker';
-    label.setAttribute('data-id', entry.id);
-    label.setAttribute('data-tip', entry.label);
-    const dot = doc.createElement('span');
-    dot.className = 'devella-dot devella-dot-pick';
-    const input = doc.createElement('input');
-    input.type = 'color';
-    input.value = entry.value;
-    input.setAttribute('aria-label', entry.label);
-    input.addEventListener('change', () => entry.pick(input.value));
-    label.append(dot, input);
-    return label;
+    return pickerElement(this.#doc, entry);
   }
 }

@@ -1,8 +1,10 @@
 // Clipboard items, from the spec's "Menu konteks": Cut, Copy and Paste above Duplicate for blocks;
 // Style (copy and paste style); Align and Distribute with more than one block; Group or Ungroup;
-// and Paste here, first on an empty page or the empty canvas.
+// and Paste here, first on an empty page or the empty canvas. Locked blocks keep Copy; Cut, Align,
+// Distribute and Group are disabled when every block is locked, as Delete and Move to are.
 
-import { type AlignEdge, alignCount, type DistributeAxis } from '../../../arrange/align';
+import type { AlignEdge, DistributeAxis } from '../../../arrange/align';
+import { unitsOf } from '../../../arrange/units';
 import { canGroup, canUngroup } from '../../../groups/commands';
 import type { MenuContext, MenuItem } from '../model';
 import { BANDS, type MenuSection } from '../registry';
@@ -101,12 +103,16 @@ export const clipboardSections: readonly MenuSection[] = [
     band: BANDS.selection.align,
     items: ({ editor, t, event, doc }) => {
       const ids = targetIds(event);
-      const count = alignCount(doc, ids);
+      const units = unitsOf(doc, ids);
+      const count = units.length;
       if (count < 2) return null;
+      // Locked blocks stay put; with nothing else to move there is nothing to align.
+      const stuck = units.every((unit) => unit.fixed);
       return [
         {
           id: 'align',
           label: t('menu.align'),
+          disabled: stuck,
           submenu: edges(t).map(([edge, label]) => ({
             id: `align-${edge}`,
             label,
@@ -116,7 +122,7 @@ export const clipboardSections: readonly MenuSection[] = [
         {
           id: 'distribute',
           label: t('menu.distribute'),
-          disabled: count < 3,
+          disabled: count < 3 || stuck,
           submenu: axes(t).map(([axis, label]) => ({
             id: `distribute-${axis}`,
             label,
@@ -130,7 +136,7 @@ export const clipboardSections: readonly MenuSection[] = [
     id: 'group',
     target: 'selection',
     band: BANDS.selection.group,
-    items: ({ editor, t, event, doc }) => {
+    items: ({ editor, t, event, doc, elements }) => {
       const ids = targetIds(event);
       const items: MenuItem[] = [];
       if (canGroup(doc, ids)) {
@@ -138,6 +144,7 @@ export const clipboardSections: readonly MenuSection[] = [
           id: 'group',
           label: t('menu.group'),
           shortcut: SHORTCUTS.group,
+          disabled: elements.every((el) => el.locked),
           run: () => editor.groupElements(ids),
         });
       }

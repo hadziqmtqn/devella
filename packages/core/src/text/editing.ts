@@ -8,7 +8,7 @@
 // block: on Tab (a table's next cell), or on keys and line breaks it takes itself (a to-do list's
 // next item). Other blocks leave Tab to the host (a shape or note adds a connected block).
 
-import { AS_CHOSEN, DARK_CANVAS, type Palette, toneOfColor } from '../color';
+import { toneOfColor } from '../color';
 import type { Translate } from '../i18n';
 import type { Element } from '../model';
 import { INK } from '../render/text';
@@ -18,6 +18,7 @@ import type { TextSelection } from '../richtext/selection';
 import type { RichSurface } from '../richtext/surface';
 import { elementsById } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
+import { drawnOn } from './drawn-on';
 import type { EditMove, EditTarget, EditText } from './edit-target';
 import { placeOver } from './placement';
 import { EditSurfaces } from './surfaces';
@@ -228,7 +229,7 @@ export class TextEditing {
     const rich = session.target.rich === true;
     const node = this.#surfaces.node(rich);
     const frame = found.target.frame(el, this.#surfaces.value(rich));
-    const surface = this.#surface(el.id);
+    const surface = drawnOn(this.#host.svg, this.#host.container, el.id);
     const color = found.target.ink(el, surface.palette) ?? surface.ink();
     if (session.target.rich) {
       this.#rich.restyle(frame.style);
@@ -300,21 +301,6 @@ export class TextEditing {
       },
       step.caret,
     );
-  }
-
-  // What the block is drawn on, read back from where it is drawn: its palette (loose on a dark
-  // canvas, the scene marks its layer `data-tone="dark"` and colours are derived tones) and its
-  // automatic ink, from the stylesheet (paper, canvas colour or theme) through `--devella-ink`.
-  #surface(id: string): { palette: Palette; ink: () => string } {
-    const node = this.#host.svg.querySelector?.(`[data-id="${CSS.escape(id)}"]`);
-    const layer = node?.closest?.('[data-layer="loose"]');
-    const palette = layer?.getAttribute('data-tone') === 'dark' ? DARK_CANVAS : AS_CHOSEN;
-    const ink = () => {
-      const win = this.#host.container.ownerDocument.defaultView;
-      const value = node && win?.getComputedStyle(node).getPropertyValue('--devella-ink').trim();
-      return value || INK.dark;
-    };
-    return { palette, ink };
   }
 
   #input(): void {

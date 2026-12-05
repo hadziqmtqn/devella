@@ -11,7 +11,9 @@ import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
+import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
 import { UiState } from './state';
+import { browserStorage } from './storage';
 import { mountStrip } from './strip';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 
@@ -41,6 +43,11 @@ export interface UiOptions {
   formatBubble?: boolean;
   /** The strip of settings under the toolbar for drawing tools. */
   strip?: boolean;
+  /**
+   * The full settings panel at the right, opened from ⋯, Ctrl/Cmd + \ or the context menu.
+   * Without it, ⋯ still fires the `devella-settings` event for the host.
+   */
+  settings?: boolean;
 }
 
 // No backdrop blur: it is recomputed every frame while the canvas pans (see the spec, Performa).
@@ -84,13 +91,15 @@ export function mountUi(
   const bubble = options.bubble !== false;
   const strip = options.strip !== false;
   const formatBubble = options.formatBubble !== false;
+  const settings = options.settings !== false;
   style.textContent =
     STYLE +
     (menu ? MENU_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
     (pages ? PAGES_STYLE : '') +
     (find ? FIND_STYLE : '') +
-    (bubble || strip || formatBubble ? BAR_STYLE : '');
+    (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
+    (settings ? SETTINGS_STYLE : '');
   root.append(style);
   const layout = new UiLayout(root);
   const state = new UiState(container);
@@ -113,7 +122,17 @@ export function mountUi(
     const mac = isApple(nav?.platform || nav?.userAgent);
     cleanups.push(mountFormatBubble(root, { ...floating, mac }));
   }
-  if (menu) cleanups.push(mountContextMenu(root, editor, t, () => watermarkBoxes(container, root)));
+  if (settings) {
+    cleanups.push(mountSettingsPanel(root, container, { editor, t, layout }, browserStorage(root)));
+  }
+  if (menu) {
+    const openSettings = settings
+      ? (from: 'page' | 'canvas', sheet?: string) => state.openSettings(from, sheet)
+      : undefined;
+    cleanups.push(
+      mountContextMenu(root, editor, t, () => watermarkBoxes(container, root), openSettings),
+    );
+  }
 
   container.append(root);
   return {

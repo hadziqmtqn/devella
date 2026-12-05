@@ -46,6 +46,8 @@ export interface MenuHost {
   rename(id: string, at: { x: number; y: number }): void;
   /** Boxes of `root` a menu must keep clear of (the watermark), measured when a menu opens. */
   keepOut?(): Rect[];
+  /** Opens the settings panel for a page or the canvas; absent without the panel. */
+  settings?(from: 'page' | 'canvas', sheet?: string): void;
 }
 
 export class ContextMenu {
@@ -127,6 +129,7 @@ export class ContextMenu {
       element: element ?? null,
       sheet: sheet ?? null,
       rename: (id) => this.#host.rename(id, event.screen),
+      ...(this.#host.settings ? { settings: this.#host.settings } : {}),
     };
   }
 

@@ -195,3 +195,21 @@ test('a click outside while the link box is open ends typing', async ({ page }) 
   expect(await typing(page)).toBeNull();
   expect(await texts(page)).toEqual(['Call mum']);
 });
+
+test('Ctrl/Cmd + \\ opens the settings panel while typing; the bubble keeps clear of it', async ({
+  page,
+}) => {
+  const box = await svg(page).boundingBox();
+  if (!box) throw new Error('canvas not laid out');
+  await textBox(page, 'Water the plants on the balcony', box.width - 260, 300);
+  await page.keyboard.press('ControlOrMeta+\\');
+  const panel = canvas(page).locator('.devella-settings');
+  await expect(panel).toBeVisible();
+  await expect(surface(page)).toBeFocused();
+  await selectBack(page, 7);
+  await expect(formatBubble(page)).toBeVisible();
+  const bubble = await formatBubble(page).boundingBox();
+  const side = await panel.boundingBox();
+  if (!bubble || !side) throw new Error('not laid out');
+  expect(bubble.x + bubble.width).toBeLessThanOrEqual(side.x);
+});
