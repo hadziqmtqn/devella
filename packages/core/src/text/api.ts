@@ -1,5 +1,6 @@
-// The editor's text block commands that are not typing (typing.ts has those): for now, turning a
-// text box, sticky note or to-do list into another of them. One store change, so one undo step.
+// The editor's text block commands that are not typing (typing.ts has those): turning a text box,
+// sticky note or to-do list into another of them, and their handwriting feel. One store change
+// each, so one undo step.
 
 import type { Translate } from '../i18n';
 import type { DocumentStore } from '../store';
@@ -15,6 +16,13 @@ export interface TextCommands {
    * when `id` is not such a block, is locked, or already is a `to`.
    */
   convertBlock(id: string, to: BlockKind): boolean;
+  /**
+   * Handwriting feel of text boxes and sticky notes `ids` (default: the selection): Natural
+   * (`true`: each letter leans and sits a little differently, the same on every render and export)
+   * or Uniform (`false`). Stored as `style.natural`. Locked blocks are left alone. One undo step.
+   * Returns whether anything changed.
+   */
+  setHandwriting(natural: boolean, ids?: Iterable<string>): boolean;
 }
 
 export interface TextHost {
@@ -24,6 +32,8 @@ export interface TextHost {
   editing(): string | null;
   /** Ends the edit in progress. */
   commit(): void;
+  /** The selected ids. */
+  selection(): readonly string[];
 }
 
 /** The text block commands for an editor's store. */
@@ -36,6 +46,21 @@ export function createTextCommands(host: TextHost): TextCommands {
       return host.store.change(
         (draft) => {
           convertBlock(draft, id, to, title);
+        },
+        { origin: 'api' },
+      );
+    },
+    setHandwriting(natural, ids) {
+      const targets = new Set(ids ?? host.selection());
+      return host.store.change(
+        (draft) => {
+          for (const id of targets) {
+            draft.updateElement(id, (el) => {
+              if ((el.type !== 'text' && el.type !== 'note') || el.locked) return;
+              if (natural) el.style.natural = true;
+              else delete el.style.natural;
+            });
+          }
         },
         { origin: 'api' },
       );

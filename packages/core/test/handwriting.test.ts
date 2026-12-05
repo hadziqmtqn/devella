@@ -1,0 +1,103 @@
+import { describe, expect, test, vi } from 'vitest';
+import { createDocumentStore, type Document, renderText, toSvgString } from '../src';
+import {
+  hashText,
+  lineSeed,
+  NATURAL_TILT,
+  NATURAL_WAVE,
+  NATURAL_WOBBLE,
+  naturalAttrs,
+  naturalLetters,
+} from '../src/handwriting/natural';
+import { SETTLE_MS } from '../src/render/motion';
+import { SceneView } from '../src/render/view';
+import { FakeDocument } from './fake-dom';
+import { example, rect, textBox } from './fixtures';
+
+describe('natural handwriting', () => {
+  test('the same seed gives the same letters; another seed other letters', () => {
+    const a = naturalLetters('Hello world', 24, 42);
+    expect(naturalLetters('Hello world', 24, 42)).toEqual(a);
+    expect(naturalLetters('Hello world', 24, 43)).not.toEqual(a);
+  });
+
+  test('letters lean at most 3°, and sit within the wave and wobble', () => {
+    const size = 30;
+    const { rotate, offset } = naturalLetters('the quick brown fox jumps over', size, 7);
+    expect(rotate).toHaveLength(30);
+    for (const r of rotate) expect(Math.abs(r)).toBeLessThanOrEqual(NATURAL_TILT);
+    const most = size * (NATURAL_WAVE + NATURAL_WOBBLE) + 0.01;
+    for (const y of offset) expect(Math.abs(y)).toBeLessThanOrEqual(most);
+    expect(new Set(rotate).size).toBeGreaterThan(5);
+  });
+
+  test('dy steps add up to each letter’s offset', () => {
+    const { offset } = naturalLetters('wavy', 24, 9);
+    const attrs = naturalAttrs('wavy', 24, 9);
+    let y = 0;
+    const sums = (attrs?.dy ?? '').split(' ').map((d) => {
+      y += Number(d);
+      return y;
+    });
+    for (const [i, s] of sums.entries()) expect(s).toBeCloseTo(offset[i] as number, 6);
+    expect(naturalAttrs('', 24, 9)).toBe(null);
+  });
+
+  test('a line’s seed comes from the block id and its words', () => {
+    expect(hashText('abc')).toBe(hashText('abc'));
+    expect(lineSeed('el_1', 0, 'hi')).toBe(lineSeed('el_1', 0, 'hi'));
+    expect(lineSeed('el_1', 0, 'hi')).not.toBe(lineSeed('el_2', 0, 'hi'));
+    expect(lineSeed('el_1', 0, 'hi')).not.toBe(lineSeed('el_1', 1, 'hi'));
+  });
+
+  test('a Natural text box draws each letter turned and moved; a Uniform one does not', () => {
+    const uniform = textBox('el_a', 0, 0, 'Hello\nworld');
+    const natural = { ...uniform, style: { ...uniform.style, natural: true } };
+    const plain = toSvgString(renderText(uniform));
+    expect(plain).not.toContain('rotate="');
+    const svg = toSvgString(renderText(natural));
+    expect(svg.match(/rotate="/g)).toHaveLength(2);
+    expect(svg.match(/dy="/g)).toHaveLength(2);
+    // The same on every render (and so in every export).
+    expect(toSvgString(renderText(structuredClone(natural)))).toBe(svg);
+  });
+});
+
+describe('natural handwriting while the view moves', () => {
+  test('letters stand upright while panning (the wave stays) and turn once the view settles', () => {
+    vi.useFakeTimers();
+    try {
+      const text = textBox('t', 10, 10, 'Hello');
+      const doc: Document = {
+        ...(structuredClone(example) as Document),
+        viewport: { x: 0, y: 0, zoom: 1 },
+        sheets: [],
+        elements: [{ ...text, style: { ...text.style, natural: true } }, rect('r', 300, 20)],
+      };
+      const dom = new FakeDocument();
+      const svg = dom.createElementNS('', 'svg');
+      const settled = vi.fn();
+      const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' }, settled);
+      const store = createDocumentStore(doc);
+      view.setSize({ width: 1200, height: 800 });
+      view.update(store.document);
+      const line = () => svg.find('data-id', 't')[0]?.find('data-text')[0]?.children[0];
+      const shape = svg.find('data-id', 'r')[0];
+      expect(line()?.getAttribute('rotate')).toBeTruthy();
+
+      store.setViewport({ x: -5, y: 0, zoom: 1 });
+      view.update(store.document);
+      expect(line()?.getAttribute('rotate')).toBe(null);
+      expect(line()?.getAttribute('dy')).toBeTruthy();
+      expect(svg.find('data-id', 'r')[0]).toBe(shape); // other blocks are not redrawn
+
+      vi.advanceTimersByTime(SETTLE_MS + 1);
+      expect(settled).toHaveBeenCalledTimes(1);
+      view.update(store.document);
+      expect(line()?.getAttribute('rotate')).toBeTruthy();
+      view.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

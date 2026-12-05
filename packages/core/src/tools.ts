@@ -15,6 +15,7 @@ import { LineTool, type LineToolOptions } from './lines/tool';
 import type { Box, Point } from './model/geometry';
 import type { SpatialIndex } from './render/spatial';
 import type { RichTextActions } from './richtext/api';
+import { moveOnRules, textSpot } from './ruled/gesture';
 import type { ToolOverlay } from './selection/overlay';
 import type { Selection } from './selection/selection';
 import { SelectTool } from './selection/tool';
@@ -187,6 +188,8 @@ export class Toolbox {
         // A line's ends attach to the block they are dropped on; its bend handle bends it.
         handleDrag: (el, handle, pointer, snapTargets) =>
           lineHandleDrag({ store, index, show }, el, handle, pointer, snapTargets),
+        // A text box moved onto ruled paper sits on the rules.
+        moveSnap: (els, dx, dy, alt) => moveOnRules(store.document, els, dx, dy, alt),
       }),
     ];
     for (const kind of ['text', 'note'] as const) {
@@ -200,6 +203,7 @@ export class Toolbox {
           editKey,
           edit: (id, key) => typing.edit(id, key),
           placed,
+          spot: (p) => textSpot(store.document, p, defaults.text.style.fontSize),
         }),
       );
     }

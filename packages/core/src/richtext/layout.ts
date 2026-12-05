@@ -3,6 +3,7 @@
 // format stays whole and bold words are measured bold. Drawing (render.ts), the measured boxes
 // (text/blocks.ts), the typing surface's indents and link hit tests all read this.
 
+import { ruledLine, ruledSpacing } from '../ruled/spacing';
 import type { LayoutStyle } from '../text/layout';
 import { textLayoutGeneration, textMeasurer } from '../text/layout';
 import type { FontSpec } from '../text/measure';
@@ -110,7 +111,7 @@ export function layoutRichText(
 ): RichLayout {
   if (maxWidth !== null && !Number.isFinite(maxWidth)) maxWidth = null;
   const generation = textLayoutGeneration();
-  const key = `${style.font}\u0001${style.fontSize}\u0001${style.lineHeight}\u0001${maxWidth ?? ''}\u0001${markdown}`;
+  const key = `${style.font}\u0001${style.fontSize}\u0001${style.lineHeight}\u0001${ruledSpacing(style.ruled) ?? ''}\u0001${maxWidth ?? ''}\u0001${markdown}`;
   const cached = cache.get(key);
   if (cached?.generation === generation) return cached.layout;
   const layout = layoutRich(parseRichText(markdown), style, maxWidth);
@@ -119,7 +120,10 @@ export function layoutRichText(
   return layout;
 }
 
-/** `text` laid out in `style`, lines no wider than `maxWidth` (null: only at line breaks). */
+/**
+ * `text` laid out in `style`, lines no wider than `maxWidth` (null: only at line breaks). On ruled
+ * paper (`style.ruled`) each line is a whole number of rules tall and its baseline sits on a rule.
+ */
 export function layoutRich(
   text: RichText,
   style: LayoutStyle,
@@ -127,6 +131,7 @@ export function layoutRich(
 ): RichLayout {
   const measurer = textMeasurer();
   const numbers = listNumbers(text);
+  const rules = ruledSpacing(style.ruled);
   const lines: RichLine[] = [];
   let y = 0;
   text.forEach((block, index) => {
@@ -136,9 +141,9 @@ export function layoutRich(
     const measure = (s: string, marks: RichMarks) => measurer.width(s, marks.bold ? bold : font);
     const indent = listIndent(block, size, numbers[index] ?? 0, style);
     const room = maxWidth === null ? null : Math.max(1, maxWidth - indent);
-    const height = size * style.lineHeight;
-    const { ascent, descent } = measurer.metrics(font);
-    const baseline = (height - (ascent + descent)) / 2 + ascent;
+    const { height, baseline } = rules
+      ? ruledLine(size, rules)
+      : centredLine(size, style.lineHeight, measurer.metrics(font));
     const marker: RichMarker | undefined =
       block.kind === 'bullet'
         ? { kind: 'bullet' }
@@ -179,7 +184,8 @@ export function layoutRich(
     });
   });
   const first = lines[0];
-  const base = Math.max(1, style.fontSize) * style.lineHeight;
+  const fontSize = Math.max(1, style.fontSize);
+  const base = rules ? ruledLine(fontSize, rules).height : fontSize * style.lineHeight;
   return {
     text,
     lines,
@@ -188,6 +194,19 @@ export function layoutRich(
     lineHeight: base,
     baseline: first?.baseline ?? 0,
   };
+}
+
+/**
+ * A line `size` px tall at `lineHeight` (a multiple of it), its baseline where CSS puts it: half
+ * the leading plus the ascent.
+ */
+export function centredLine(
+  size: number,
+  lineHeight: number,
+  metrics: { ascent: number; descent: number },
+): { height: number; baseline: number } {
+  const height = size * lineHeight;
+  return { height, baseline: (height - (metrics.ascent + metrics.descent)) / 2 + metrics.ascent };
 }
 
 function sameLook(a: RichMarks, b: RichMarks): boolean {

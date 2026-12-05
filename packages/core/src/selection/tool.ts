@@ -66,6 +66,28 @@ export interface SelectHost {
    * selecting: the cursor over it and what a press does. Null when there is none.
    */
   action?(pointer: PointerInfo, element: Frozen<Element>): { cursor: string; run(): void } | null;
+  /**
+   * A move that a feature lines up itself (text on ruled paper sits on the rules): for
+   * `elements` moved by `dx`, `dy` (world px), the `dy` they move by instead, an edit to make to
+   * each of them, and what the overlay shows. Null leaves the move to the alignment guides. With
+   * Alt (`alt`) nothing snaps, but the feature can still edit what moves.
+   */
+  moveSnap?(
+    elements: readonly Frozen<Element>[],
+    dx: number,
+    dy: number,
+    alt: boolean,
+  ): MoveSnap | null;
+}
+
+/** A move a feature lines up itself (`SelectHost.moveSnap`). */
+export interface MoveSnap {
+  /** How far down the elements move instead; absent: the alignment guides decide. */
+  dy?: number;
+  /** Changes each moved element (a copy being edited) as it lands. */
+  edit?(element: Element): void;
+  /** Shown in the overlay with the guides. */
+  overlay?: Partial<ToolOverlay>;
 }
 
 let gestures = 0;
@@ -224,7 +246,7 @@ export class SelectTool implements Tool {
     // What each element is moved from: as the drag started, or for a line that let go of its
     // blocks, where it was then drawn.
     let bases = elements;
-    const apply = (dx: number, dy: number) => {
+    const apply = (dx: number, dy: number, edit?: (element: Element) => void) => {
       const first = !changed;
       changed =
         store.change(
@@ -234,9 +256,10 @@ export class SelectTool implements Tool {
               bases = elements.map((el) => draft.element(el.id) ?? el);
             }
             for (const el of bases) {
-              draft.updateElement(el.id, (edit) => {
-                edit.x = el.x + dx;
-                edit.y = el.y + dy;
+              draft.updateElement(el.id, (copy) => {
+                copy.x = el.x + dx;
+                copy.y = el.y + dy;
+                edit?.(copy);
               });
             }
           },
@@ -252,17 +275,23 @@ export class SelectTool implements Tool {
         let dx = p.world.x - start.world.x;
         let dy = p.world.y - start.world.y;
         let guides: ToolOverlay['guides'];
-        if (!p.alt) {
+        let own: MoveSnap | null = null;
+        if (p.alt) {
+          own = this.#host.moveSnap?.(elements, dx, dy, true) ?? null;
+        } else {
           const zoom = store.document.viewport.zoom;
           const box = { ...startBox, x: startBox.x + dx, y: startBox.y + dy };
           const snap = snapBox(box, targets, SNAP_PX / zoom);
           if (snap.x) dx += snap.x.d;
-          if (snap.y) dy += snap.y.d;
+          own = this.#host.moveSnap?.(elements, dx, dy, false) ?? null;
+          // Lined up by its feature: the guides only line it up across.
+          const y = own?.dy === undefined ? snap.y : null;
+          dy = own?.dy ?? dy + (y?.d ?? 0);
           const moved = { ...startBox, x: startBox.x + dx, y: startBox.y + dy };
-          guides = guidesFor(moved, targets, [snap.x, snap.y], 0.5 / zoom);
+          guides = guidesFor(moved, targets, [snap.x, y], 0.5 / zoom);
         }
-        apply(dx, dy);
-        this.#host.show({ mode: 'move', guides });
+        apply(dx, dy, own?.edit);
+        this.#host.show({ ...own?.overlay, mode: 'move', guides });
       },
       end: () => {
         // Dropped on another sheet (or off one): the blocks move there, in the same undo step.

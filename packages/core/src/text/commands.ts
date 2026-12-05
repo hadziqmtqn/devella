@@ -4,6 +4,7 @@ import { newId } from '../model/create';
 import type { Point } from '../model/geometry';
 import type { NoteElement, TextElement, TextStyle } from '../model/types';
 import { sheetOrigins } from '../pages';
+import { firstBaseline } from '../ruled/placement';
 import { maxZ, sheetAt } from '../selection/commands';
 import type { Draft } from '../store';
 import { DEFAULT_TEXT_STYLE, NOTE_COLORS, NOTE_PADDING } from './blocks';
@@ -22,9 +23,12 @@ export interface NoteDefaults {
   pinned: boolean;
 }
 
-export const DEFAULT_TEXT: Readonly<TextDefaults> = Object.freeze({ style: DEFAULT_TEXT_STYLE });
+/** New text boxes and notes are written in natural handwriting; older blocks stay uniform. */
+const NEW_TEXT_STYLE: Readonly<TextStyle> = Object.freeze({ ...DEFAULT_TEXT_STYLE, natural: true });
+
+export const DEFAULT_TEXT: Readonly<TextDefaults> = Object.freeze({ style: NEW_TEXT_STYLE });
 export const DEFAULT_NOTE: Readonly<NoteDefaults> = Object.freeze({
-  style: DEFAULT_TEXT_STYLE,
+  style: NEW_TEXT_STYLE,
   color: NOTE_COLORS.yellow as string,
   pinned: false,
 });
@@ -42,6 +46,11 @@ export interface Placement {
   point: Point;
   /** The other corner of a dragged box. */
   to?: Point;
+  /**
+   * On ruled paper: the text's first baseline sits on world y `rule`, its lines take rules
+   * `spacing` apart, and a click's text starts at world x `x` (the margin, near it).
+   */
+  ruled?: { x: number; rule: number; spacing: number };
 }
 
 /**
@@ -53,13 +62,22 @@ export function addTextBlock(draft: Draft, at: Placement, defaults: TextDefaults
   const { parentId, o } = parentAt(draft, at.point);
   const style = structuredClone(defaults.style) as TextStyle;
   const line = style.fontSize * style.lineHeight;
+  const { ruled } = at;
+  if (ruled) style.ruled = ruled.spacing;
+  else delete style.ruled;
+  const left = at.to ? Math.min(at.point.x, at.to.x) : (ruled?.x ?? at.point.x);
+  const top = ruled
+    ? ruled.rule - firstBaseline(style, ruled.spacing)
+    : at.to
+      ? at.point.y
+      : at.point.y - line / 2;
   const id = newId('el');
   const el: TextElement = {
     id,
     type: 'text',
     parentId,
-    x: (at.to ? Math.min(at.point.x, at.to.x) : at.point.x) - o.x,
-    y: (at.to ? at.point.y : at.point.y - line / 2) - o.y,
+    x: left - o.x,
+    y: top - o.y,
     rotation: 0,
     z: maxZ(draft.document.elements, parentId) + 1,
     locked: false,

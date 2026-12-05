@@ -3,10 +3,11 @@
 // block is a `<div data-block>` holding text inside `<span data-link>`, `<mark>`, `<b>` and
 // `<u>`, nested in that order; list markers are drawn by CSS from the block's attributes.
 
-import type { LayoutStyle } from '../text/layout';
+import { ruledLine, ruledSpacing } from '../ruled/spacing';
+import { type LayoutStyle, textMeasurer } from '../text/layout';
 import type { RichPos } from './edit';
 import { HIGHLIGHT_YELLOW } from './highlights';
-import { listIndent } from './layout';
+import { centredLine, listIndent } from './layout';
 import {
   blockText,
   HEADING_SIZES,
@@ -32,6 +33,7 @@ type Shape = string | { tag: string; attrs: [string, string][]; children: Shape[
  */
 function richShapes(text: RichText, style: LayoutStyle): Shape[] {
   const numbers = listNumbers(text);
+  const rules = ruledSpacing(style.ruled);
   return text.map((raw, i) => {
     const block = normalizeBlock(raw);
     const size = block.kind === 'heading' ? HEADING_SIZES[block.level ?? 1] : style.fontSize;
@@ -40,6 +42,7 @@ function richShapes(text: RichText, style: LayoutStyle): Shape[] {
     // In px at the zoom (the surface sets --devella-zoom), so a heading is exactly its size.
     if (size !== style.fontSize) css.push(`font-size:calc(${size}px * var(--devella-zoom,1))`);
     if (indent) css.push(`--in:${em(indent / size)}em`);
+    if (rules) css.push(...ruledCss(size, rules, style));
     const attrs: [string, string][] = [
       ['data-block', ''],
       ['data-kind', block.kind],
@@ -53,6 +56,18 @@ function richShapes(text: RichText, style: LayoutStyle): Shape[] {
       : [{ tag: 'br', attrs: [], children: [] }];
     return { tag: 'div', attrs, children };
   });
+}
+
+// On ruled paper a block's lines are whole rules tall (as the layout makes them), and the block is
+// shifted so its baselines sit where the layout puts them: CSS centres the text in each line.
+function ruledCss(size: number, rules: number, style: LayoutStyle): string[] {
+  const line = ruledLine(size, rules);
+  const metrics = textMeasurer().metrics({ family: style.font, size });
+  const shift = line.baseline - centredLine(size, line.height / size, metrics).baseline;
+  const px = (n: number) => `calc(${em(n)}px * var(--devella-zoom,1))`;
+  return Math.abs(shift) < 0.01
+    ? [`line-height:${px(line.height)}`]
+    : [`line-height:${px(line.height)}`, `top:${px(shift)}`];
 }
 
 function em(n: number): string {

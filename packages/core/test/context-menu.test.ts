@@ -13,6 +13,7 @@ import {
   type Element,
   type ShapeElement,
   type TableElement,
+  type TextElement,
   type TodoElement,
 } from '../src';
 import { addBuiltInSections } from '../src/ui/context-menu/items';
@@ -196,11 +197,20 @@ describe('selection menus', () => {
     expect(del).toMatchObject({ danger: true, shortcut: SHORTCUTS.delete });
   });
 
-  test('text boxes and notes: Edit text and Convert to', () => {
+  test('text boxes and notes: Edit text, Convert to and Handwriting feel', () => {
     const editor = mount([textBox('t', 0, 0, 'Hi'), note('n', 0, 200, 'Yo')]);
     expect(outline(menuFor(editor, selection(['t'])))).toMatch(
-      /^edit-text convert \| cut copy paste duplicate/,
+      /^edit-text convert handwriting \| cut copy paste duplicate/,
     );
+    const feel = find(menuFor(editor, selection(['t'])), 'handwriting');
+    expect(feel.submenu?.map((e) => isItem(e) && [e.id, e.checked])).toEqual([
+      ['handwriting-false', true],
+      ['handwriting-true', false],
+    ]);
+    run(menuFor(editor, selection(['t'])), 'handwriting-true');
+    expect((editor.getDocument().elements[0] as TextElement).style.natural).toBe(true);
+    run(menuFor(editor, selection(['t'])), 'handwriting-false');
+    expect((editor.getDocument().elements[0] as TextElement).style.natural).toBeUndefined();
     const convert = find(menuFor(editor, selection(['n'])), 'convert');
     expect(convert.submenu?.map((e) => isItem(e) && [e.id, e.checked])).toEqual([
       ['convert-text', false],

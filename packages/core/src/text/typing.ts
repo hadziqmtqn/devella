@@ -7,7 +7,8 @@
 import type { PointerInfo } from '../input/controller';
 import type { LineDefaults } from '../lines/commands';
 import { lineLabelOnFirstKey } from '../lines/editing';
-import type { Element } from '../model';
+import type { Document, Element } from '../model';
+import { ruledSpot } from '../ruled/placement';
 import { elementsById, originOf } from '../selection/hit';
 import type { Selection } from '../selection/selection';
 import type { ShapeDefaults } from '../shapes/commands';
@@ -18,7 +19,7 @@ import { tableCellAt } from '../table/hit';
 import type { CellRef } from '../table/layout';
 import type { Todos } from '../todo/api';
 import type { TodoField } from '../todo/editing';
-import { addTextBlock, type TextDefaults } from './commands';
+import { addTextBlock, type Placement, type TextDefaults } from './commands';
 import type { EditTarget } from './edit-target';
 import { editKey, type TextEditing } from './editing';
 import { editTargetOf } from './targets';
@@ -111,7 +112,7 @@ export class Typing {
     let id = '';
     store.change(
       (draft) => {
-        id = addTextBlock(draft, { point: pointer.world }, this.#host.text());
+        id = addTextBlock(draft, ruledPlacement(draft.document, pointer), this.#host.text());
       },
       { origin: 'user', key },
     );
@@ -121,4 +122,12 @@ export class Typing {
   #element(id: string): Frozen<Element> | undefined {
     return elementsById(this.#host.store.document).get(id);
   }
+}
+
+// A double-click on ruled paper writes on the rule under it, as the text tool does; Alt freely.
+function ruledPlacement(doc: Frozen<Document>, pointer: PointerInfo): Placement {
+  const spot = pointer.alt ? null : ruledSpot(doc, pointer.world);
+  return spot
+    ? { point: pointer.world, ruled: { x: spot.x, rule: spot.rule, spacing: spot.spacing } }
+    : { point: pointer.world };
 }

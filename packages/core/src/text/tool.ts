@@ -2,8 +2,10 @@
 // size, and typing starts at once. A click on an existing text or note types into it instead.
 
 import type { Gesture, PointerInfo, Tool } from '../input/controller';
-import type { Box } from '../model/geometry';
+import type { Box, Point } from '../model/geometry';
 import type { SpatialIndex } from '../render/spatial';
+import type { RuledSpot } from '../ruled/placement';
+import type { RulePreview } from '../ruled/preview';
 import { hitTest } from '../selection/hit';
 import type { ToolOverlay } from '../selection/overlay';
 import type { DocumentStore } from '../store';
@@ -34,6 +36,11 @@ export interface PlaceHost {
   edit(id: string, key?: string): void;
   /** A block was placed: the editor goes back to the select tool. */
   placed(): void;
+  /**
+   * Where text written at world point `p` sits on ruled paper, and its preview; null off ruled
+   * paper (ruled/gesture.ts). Not asked while Alt is held, which places text freely.
+   */
+  spot?(p: Point): { spot: RuledSpot; preview: RulePreview } | null;
 }
 
 export class PlaceTool implements Tool {
@@ -47,8 +54,22 @@ export class PlaceTool implements Tool {
     this.#host = host;
   }
 
+  #preview = '';
+
   deactivate(): void {
+    this.#preview = '';
     this.#host.show({});
+  }
+
+  /** The text tool over ruled paper: the rule the text will sit on, and where it starts. */
+  hover(pointer: PointerInfo): void {
+    if (this.id !== 'text') return;
+    const found = pointer.alt ? null : (this.#host.spot?.(pointer.world) ?? null);
+    const rule = found?.preview;
+    const key = rule ? `${rule.x}|${rule.y}|${rule.x2}` : '';
+    if (key === this.#preview) return;
+    this.#preview = key;
+    this.#host.show(rule ? { rule } : {});
   }
 
   down(start: PointerInfo): Gesture {
@@ -72,7 +93,8 @@ export class PlaceTool implements Tool {
         to = p;
         host.show({ place: box(p) });
       },
-      end: () => {
+      end: (p) => {
+        this.#preview = '';
         host.show({});
         if (existing && !to) {
           host.edit(existing.id);
@@ -80,6 +102,14 @@ export class PlaceTool implements Tool {
           return;
         }
         const at: Placement = { point: start.world, to: to?.world };
+        // On ruled paper text sits on the rule under where it starts; Alt places it freely.
+        if (this.id === 'text' && !p.alt) {
+          const from = to
+            ? { x: Math.min(start.world.x, to.world.x), y: start.world.y }
+            : start.world;
+          const spot = host.spot?.(from)?.spot;
+          if (spot) at.ruled = { x: spot.x, rule: spot.rule, spacing: spot.spacing };
+        }
         const key = host.editKey();
         let id = '';
         host.store.change(
@@ -94,7 +124,10 @@ export class PlaceTool implements Tool {
         host.placed();
         host.edit(id, key);
       },
-      cancel: () => host.show({}),
+      cancel: () => {
+        this.#preview = '';
+        host.show({});
+      },
     };
   }
 }

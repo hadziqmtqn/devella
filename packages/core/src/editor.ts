@@ -25,6 +25,7 @@ import { canvasSize, mountCanvas } from './render/canvas';
 import { FrameLoop } from './render/frames';
 import { SceneView } from './render/view';
 import { RichTextActions } from './richtext/api';
+import { keepOnRules } from './ruled/sync';
 import { Elements } from './selection/api';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
@@ -60,8 +61,14 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     options.document === undefined
       ? createEmptyDocument(t('document.untitled'))
       : read(options.document),
-    // Lines attached to blocks follow them, in the same change.
-    { normalize: syncLines },
+    // Text on ruled paper keeps its baseline on its rule, and lines attached to blocks follow
+    // them, in the same change.
+    {
+      normalize: (draft, before) => {
+        keepOnRules(draft, before);
+        syncLines(draft, before);
+      },
+    },
   );
 
   // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
@@ -69,11 +76,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const svg = mountCanvas(container, t('canvas.label'));
 
   editors += 1;
-  const view = new SceneView(svg, {
-    idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`,
-    t,
-    interactive: true,
-  });
+  const view = new SceneView(
+    svg,
+    { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`, t, interactive: true },
+    // Natural letters stand upright while the view pans or zooms, and turn once it settles.
+    () => redraw(true),
+  );
   let size = canvasSize(svg);
   view.setSize(size);
   view.update(store.document);
@@ -288,6 +296,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       t,
       editing: () => editing.editing,
       commit: () => editing.commit(),
+      selection: () => selection.ids,
     }),
     ...richText.commands,
     ...createInsertCommands({

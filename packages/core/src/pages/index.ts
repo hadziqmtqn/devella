@@ -24,6 +24,7 @@ export {
 } from './layout';
 export {
   CANVAS_COLORS,
+  hasRules,
   type Orientation,
   PAPER_COLORS,
   PAPER_SIZES_MM,
@@ -31,5 +32,6 @@ export {
   type PaperSizeName,
   paperDefaults,
   paperSize,
+  RULED_TEMPLATES,
   sheetSize,
 } from './paper';
