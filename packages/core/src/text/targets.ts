@@ -6,13 +6,13 @@ import { lineLabelTarget } from '../lines/editing';
 import type { Element, ElementType, NoteElement } from '../model';
 import { isLine, localBox } from '../model/geometry';
 import { noteInk } from '../render/text';
+import { layoutRichText } from '../richtext/layout';
 import { shapeLabelTarget } from '../shapes/editing';
 import type { Frozen } from '../store';
 import { tableCellTarget } from '../table/editing';
 import { todoLineTarget } from '../todo/editing';
 import type { EditTarget, EditText } from './edit-target';
-import { layoutText } from './layout';
-import { markdownToPlain, plainToMarkdown } from './markdown';
+import { markdownToPlain } from './markdown';
 
 type TextBlock = Frozen<Extract<Element, { type: 'text' | 'note' }>>;
 
@@ -21,13 +21,14 @@ const markdownText = (el: TextBlock): EditText => ({
   plain: markdownToPlain(el.text),
 });
 
-// Words left as they were keep any Markdown they had.
-function writeMarkdown(el: Element, value: string, before: EditText): void {
+// The rich text surface types compact Markdown.
+function writeMarkdown(el: Element, value: string): void {
   if (el.type !== 'text' && el.type !== 'note') return;
-  el.text = value === before.plain ? before.text : plainToMarkdown(value);
+  el.text = value;
 }
 
 const textTarget: EditTarget = {
+  rich: true,
   read: (el) => markdownText(el as TextBlock),
   write: writeMarkdown,
   frame(el, value) {
@@ -36,7 +37,7 @@ const textTarget: EditTarget = {
     const box = localBox(block);
     if (!block.autoWidth) return { x: box.x, y: box.y, width: box.width, style, wrap: true };
     // Room for the next letter, so the line does not break before the block grows.
-    const width = layoutText(value, style, null).width + style.fontSize;
+    const width = layoutRichText(value, style, null).width + style.fontSize;
     const shift =
       style.align === 'center'
         ? (width - box.width) / 2
@@ -53,6 +54,7 @@ const textTarget: EditTarget = {
 };
 
 const noteTarget: EditTarget = {
+  rich: true,
   read: (el) => markdownText(el as TextBlock),
   write: writeMarkdown,
   frame(el) {

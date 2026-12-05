@@ -1,9 +1,10 @@
-// Text boxes and sticky notes as SVG: lines broken by core (text/layout.ts), each a <tspan>, so
-// the editor and an SVG export look the same. Plain text for now; formatting comes in M3.
+// Text boxes and sticky notes as SVG: rich text laid out by core (richtext/layout.ts) and drawn by
+// richtext/render.ts, so the editor and an SVG export look the same.
 
 import { AS_CHOSEN, type Palette, toneOfColor } from '../color';
 import type { NoteElement, TextElement, TextStyle } from '../model';
 import { type Box, centerOf, rotationOf } from '../model/geometry';
+import { richTextNode } from '../richtext/render';
 import type { Frozen } from '../store';
 import { blockLayout, noteBox, textBox } from '../text/blocks';
 import type { TextLayout } from '../text/layout';
@@ -98,7 +99,9 @@ export function renderText(
   palette: Palette = AS_CHOSEN,
 ): SvgNode {
   const box = textBox(el);
-  return turned(el, box, [textNode(blockLayout(el), shownStyle(el.style, palette), box)]);
+  const style = shownStyle(el.style, palette);
+  const options = { palette, checkStyle: el.checkStyle };
+  return turned(el, box, [richTextNode(blockLayout(el), style, box, options)]);
 }
 
 /**
@@ -128,7 +131,16 @@ export function renderNote(
       'stroke-width': 1,
     }),
     el.pinned ? pin(cx, box.y + 9) : tape(cx, box.y),
-    textNode(blockLayout(el), style, { ...inner, height: box.height - 2 * pad }),
+    // Links on the card keep their ink: the card is pale, or dark with light ink in a dark tone.
+    richTextNode(
+      blockLayout(el),
+      style,
+      { ...inner, height: box.height - 2 * pad },
+      {
+        palette: AS_CHOSEN,
+        checkStyle: el.checkStyle,
+      },
+    ),
   ]);
 }
 

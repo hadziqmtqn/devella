@@ -11,7 +11,14 @@ import {
   type TextElement,
   textLayoutGeneration,
 } from '../src';
-import { type FakeElement, FakeEventTarget, fakeContainer } from './fake-dom';
+import {
+  type FakeElement,
+  FakeEventTarget,
+  fakeContainer,
+  richSurface,
+  richWords,
+  typeRich,
+} from './fake-dom';
 import { line, rect, style } from './fixtures';
 
 beforeEach(() => {
@@ -93,15 +100,10 @@ function mount(initial: Element[] = []) {
       },
       ...extra,
     });
-  const area = () =>
-    root.children.find((el) => el.tagName === 'textarea') as
-      | (FakeElement & { value: string; hidden: boolean })
-      | undefined;
-  const type = (value: string) => {
-    const a = area() as FakeElement & { value: string };
-    a.value = value;
-    a.dispatch({ type: 'input' });
-  };
+  // Text boxes and notes are typed in the rich text surface.
+  const area = () => richSurface(root);
+  const type = (value: string) => typeRich(area() as FakeElement, value);
+  const words = () => richWords(area() as FakeElement);
   const areaKey = (k: string, extra: Record<string, unknown> = {}) => {
     const event = {
       type: 'keydown',
@@ -122,7 +124,21 @@ function mount(initial: Element[] = []) {
   };
   const elements = () => editor.getDocument().elements;
   const added = () => elements().at(-1) as Element;
-  return { editor, root, svg, click, doubleClick, drag, key, area, type, areaKey, elements, added };
+  return {
+    editor,
+    root,
+    svg,
+    click,
+    doubleClick,
+    drag,
+    key,
+    area,
+    type,
+    words,
+    areaKey,
+    elements,
+    added,
+  };
 }
 
 describe('the text tool', () => {
@@ -201,11 +217,11 @@ describe('the text tool', () => {
   });
 
   test('a click on an existing text box types into it instead', () => {
-    const { key, click, area, elements } = mount([hello()]);
+    const { key, click, area, words, elements } = mount([hello()]);
     key('t');
     click(310, 310);
     expect(elements()).toHaveLength(1);
-    expect(area()?.value).toBe('Hello');
+    expect(words()).toBe('Hello');
     expect(area()?.hidden).toBe(false);
   });
 
@@ -284,9 +300,9 @@ describe('the sticky note tool', () => {
 
 describe('editing existing blocks', () => {
   test('a double-click types into a text box; Esc keeps its Markdown if unchanged', () => {
-    const { editor, doubleClick, area, areaKey, elements, svg } = mount([hello()]);
+    const { editor, doubleClick, words, areaKey, elements, svg } = mount([hello()]);
     doubleClick(310, 310);
-    expect(area()?.value).toBe('Hello');
+    expect(words()).toBe('Hello');
     expect(editor.getSelection()).toEqual(['hello']);
     // The drawn text hides under the textarea (the stylesheet hides `[data-editing] [data-text]`).
     const node = () => svg.find('data-id', 'hello')[0] as FakeElement;
@@ -352,13 +368,13 @@ describe('editing existing blocks', () => {
   });
 
   test('typing into another block straight away ends the first edit and selects the second', () => {
-    const { editor, area, type, elements } = mount([hello(), hello({ id: 'other', y: 400 })]);
+    const { editor, words, type, elements } = mount([hello(), hello({ id: 'other', y: 400 })]);
     const seen: (readonly string[])[] = [];
     editor.on('selectionchange', ({ ids }) => seen.push(ids));
     editor.editText('hello');
     type('Changed');
     editor.editText('other');
-    expect(area()?.value).toBe('Hello');
+    expect(words()).toBe('Hello');
     expect(editor.getSelection()).toEqual(['other']);
     expect(seen.at(-1)).toEqual(['other']);
     expect(elements()[0]).toMatchObject({ text: 'Changed' });

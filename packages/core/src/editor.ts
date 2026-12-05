@@ -20,6 +20,7 @@ import { createPageCommands, sheetOrigins } from './pages';
 import { canvasSize, mountCanvas } from './render/canvas';
 import { FrameLoop } from './render/frames';
 import { SceneView } from './render/view';
+import { RichTextActions } from './richtext/api';
 import { Elements } from './selection/api';
 import { bindKeys } from './selection/keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
@@ -142,6 +143,14 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     // Tab in a shape's or note's label: typing goes on in a new connected block.
     tab: (id, back) => connector.typingTab(id, back),
+    follow: (href) => richText.openLink(href),
+  });
+  const richText = new RichTextActions({
+    store,
+    selection: () => selection.ids,
+    editing,
+    size: () => size,
+    open: (url) => win?.open(url, '_blank', 'noopener,noreferrer'),
   });
   const todos = new Todos({
     store,
@@ -175,6 +184,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     typing,
     todos,
     connector,
+    richText,
     index,
     visibleWorld: () => size && visibleWorld(store.document.viewport, size.width, size.height),
     show,
@@ -253,6 +263,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       editing: () => editing.editing,
       commit: () => editing.commit(),
     }),
+    ...richText.commands,
     ...createInsertCommands({
       store,
       t,

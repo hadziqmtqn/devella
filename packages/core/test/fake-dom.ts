@@ -47,18 +47,32 @@ export class FakeNode extends FakeEventTarget {
 }
 
 export class FakeText extends FakeNode {
+  readonly nodeType = 3;
   constructor(
     doc: FakeDocument,
-    readonly data: string,
+    public data: string,
   ) {
     super(doc);
   }
 }
 
+// An element's style: its properties, and `setProperty` for custom ones, as the browser has it.
+function fakeStyle(): Record<string, string> {
+  const style: Record<string, string> = {};
+  Object.defineProperty(style, 'setProperty', {
+    enumerable: false,
+    value: (name: string, value: string) => {
+      style[name] = value;
+    },
+  });
+  return style;
+}
+
 export class FakeElement extends FakeNode {
   readonly childNodes: FakeNode[] = [];
   readonly attributes: Map<string, string> = new Map();
-  readonly style: Record<string, string> = {};
+  readonly nodeType = 1;
+  readonly style: Record<string, string> = fakeStyle();
   textContent = '';
   /** The shadow root from `attachShadow`, open or closed, so tests can look inside. */
   shadow: FakeElement | null = null;
@@ -105,6 +119,22 @@ export class FakeElement extends FakeNode {
 
   append(...nodes: FakeNode[]): void {
     for (const node of nodes) this.appendChild(node);
+  }
+
+  replaceChildren(...nodes: FakeNode[]): void {
+    for (const node of [...this.childNodes]) this.removeChild(node);
+    this.append(...nodes);
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+
+  /** The text inside, as the browser's `textContent` reads it once there are child nodes. */
+  get text(): string {
+    return this.childNodes
+      .map((node) => (node instanceof FakeText ? node.data : (node as FakeElement).text))
+      .join('');
   }
 
   insertBefore(node: FakeNode, ref: FakeNode | null): FakeNode {
@@ -158,4 +188,32 @@ export class FakeDocument {
 export function fakeContainer(): { container: HTMLElement; root: FakeElement } {
   const root = new FakeDocument().createElement('div');
   return { container: root as unknown as HTMLElement, root };
+}
+
+/** The rich text surface text boxes and sticky notes are typed in, once made. */
+export function richSurface(root: FakeElement): (FakeElement & { hidden: boolean }) | undefined {
+  return root.find('data-devella-rich')[0] as (FakeElement & { hidden: boolean }) | undefined;
+}
+
+/**
+ * Types `value` into the rich text surface as the browser leaves it after typing: a plain line
+ * per block (marks it held are gone, as when they are typed over).
+ */
+export function typeRich(surface: FakeElement, value: string): void {
+  const doc = surface.ownerDocument;
+  surface.replaceChildren(
+    ...value.split('\n').map((line) => {
+      const block = doc.createElement('div');
+      block.setAttribute('data-block', '');
+      block.setAttribute('data-kind', 'paragraph');
+      block.append(line ? doc.createTextNode(line) : doc.createElement('br'));
+      return block;
+    }),
+  );
+  surface.dispatch({ type: 'input', inputType: 'insertText', data: value.slice(-1) || null });
+}
+
+/** The words the rich text surface shows, a line per block. */
+export function richWords(surface: FakeElement): string {
+  return surface.children.map((block) => block.text).join('\n');
 }

@@ -16,7 +16,7 @@ import {
   validateDocument,
 } from '../src';
 import { NOTE_PADDING } from '../src/text/blocks';
-import { FakeElement, fakeContainer } from './fake-dom';
+import { FakeElement, fakeContainer, richSurface } from './fake-dom';
 import { line, note, rect, textBox, todo } from './fixtures';
 
 beforeEach(() => {
@@ -292,10 +292,7 @@ describe('addBlock', () => {
     const el = get<NoteElement>(editor, id as string);
     expect(el.type).toBe('note');
     expect(editor.getSelection()).toEqual([id]);
-    const area = root.children.find((c) => c.tagName === 'textarea') as FakeElement & {
-      hidden: boolean;
-    };
-    expect(area.hidden).toBe(false);
+    expect(richSurface(root)?.hidden).toBe(false);
     expect(editor.addBlock('table', { x: 400, y: 80 })).not.toBeNull();
     expect(editor.addBlock('todo', { x: 700, y: 80 })).not.toBeNull();
     const list = els(editor).find((e) => e.type === 'todo') as TodoElement;

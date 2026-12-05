@@ -12,7 +12,7 @@ import {
   type ShapeElement,
 } from '../src';
 import { isLine } from '../src/model/geometry';
-import { type FakeElement, fakeContainer } from './fake-dom';
+import { type FakeElement, fakeContainer, richSurface, typeRich } from './fake-dom';
 import { rect, style, table } from './fixtures';
 
 beforeEach(() => {
@@ -94,8 +94,14 @@ function mount(initial: Element[] = []) {
     root.children.find((el) => el.tagName === 'textarea') as
       | (FakeElement & { value: string; hidden: boolean })
       | undefined;
-  const typing = () => area()?.hidden === false;
+  const typing = () => area()?.hidden === false || richSurface(root)?.hidden === false;
+  // Notes are typed as rich text; shape labels in the textarea.
   const type = (value: string) => {
+    const rich = richSurface(root);
+    if (rich && !rich.hidden) {
+      typeRich(rich, value);
+      return;
+    }
     const a = area() as FakeElement & { value: string };
     a.value = value;
     a.dispatch({ type: 'input' });
