@@ -1,0 +1,378 @@
+import { describe, expect, test } from 'vitest';
+import {
+  createEditor,
+  createTranslator,
+  type Document,
+  type EditorActivity,
+  type Element,
+  type StrokeElement,
+  type TapeElement,
+} from '../src';
+import { bubbleEntries, bubbleKind, sharedKind } from '../src/ui/bubble/contents';
+import { type BarEntry, joinGroups } from '../src/ui/bubble/model';
+import { BUBBLE_GAP, placeBubble } from '../src/ui/bubble/place';
+import { type FakeElement, fakeContainer } from './fake-dom';
+import { line, note, rect, table, textBox, todo } from './fixtures';
+
+const t = createTranslator();
+
+function docWith(elements: Element[]): Document {
+  return {
+    schemaVersion: 2,
+    id: 'doc_bubble',
+    title: 'Bubble',
+    layout: { mode: 'free', notebookGap: 48 },
+    viewport: { x: 0, y: 0, zoom: 1 },
+    canvas: { color: null, template: 'blank' },
+    sheets: [],
+    elements,
+    assets: {},
+  };
+}
+
+const common = { parentId: null, rotation: 0, z: 0, locked: false };
+const pen = (id: string): StrokeElement => ({
+  ...common,
+  id,
+  type: 'stroke',
+  x: 0,
+  y: 0,
+  tool: 'pen',
+  color: '#e5484d',
+  size: 3.5,
+  points: [
+    [0, 0, 0.5],
+    [40, 20, 0.5],
+  ],
+});
+const tape = (id: string): TapeElement => ({
+  ...common,
+  id,
+  type: 'tape',
+  x: 0,
+  y: 0,
+  color: '#f4b6c6',
+  size: 26,
+  pattern: 'plain',
+  seed: 1,
+  points: [
+    [0, 0],
+    [100, 0],
+  ],
+});
+
+function editorWith(elements: Element[], options: Record<string, unknown> = { toolbar: false }) {
+  const { container, root } = fakeContainer();
+  const editor = createEditor(container, { document: docWith(elements), ...options });
+  return { editor, root };
+}
+
+// The ids of what the bubble shows for `ids`, `|` for a separator.
+function ids(elements: Element[], selected: string[]): string[] {
+  const { editor } = editorWith(elements);
+  editor.setSelection(selected);
+  const doc = editor.getDocument();
+  const els = doc.elements.filter((el) => selected.includes(el.id));
+  return bubbleEntries({ editor, t, ids: selected, elements: els }, () => {}).map((e) =>
+    e === 'sep' ? '|' : e.id,
+  );
+}
+
+describe('which bubble a selection gets (the spec table)', () => {
+  test('kinds: lines apart from shapes; mixed selections share none', () => {
+    expect(bubbleKind(rect('r', 0, 0))).toBe('shape');
+    expect(bubbleKind(line('l', 0, 0, 10, 10))).toBe('line');
+    expect(sharedKind([rect('a', 0, 0), rect('b', 0, 0)])).toBe('shape');
+    expect(sharedKind([rect('a', 0, 0), line('l', 0, 0, 1, 1)])).toBeNull();
+    expect(sharedKind([])).toBeNull();
+  });
+
+  test('text: font, size, ink; bold, underline, link; list; delete and ⋯', () => {
+    expect(ids([textBox('t', 0, 0, 'hi')], ['t'])).toEqual([
+      'font',
+      'size',
+      'ink',
+      '|',
+      'bold',
+      'underline',
+      'link',
+      '|',
+      'list',
+      '|',
+      'delete',
+      'more',
+    ]);
+  });
+
+  test('sticky note: colour and pin first, no ink', () => {
+    expect(ids([note('n', 0, 0, 'hi')], ['n'])).toEqual([
+      'note-color',
+      'pin',
+      '|',
+      'font',
+      'size',
+      '|',
+      'bold',
+      'underline',
+      'link',
+      '|',
+      'list',
+      '|',
+      'delete',
+      'more',
+    ]);
+  });
+
+  test('shape: kinds, stroke, fill, and fill style only when filled', () => {
+    const filled = { ...rect('r', 0, 0), fill: '#fde4ec' };
+    expect(ids([filled], ['r'])).toEqual([
+      'shape-rect',
+      'shape-ellipse',
+      'shape-diamond',
+      '|',
+      'stroke',
+      'fill',
+      'fill-style',
+      '|',
+      'delete',
+      'more',
+    ]);
+    expect(ids([rect('r', 0, 0)], ['r'])).not.toContain('fill-style');
+  });
+
+  test('line: line or arrow, line shape, colour, and a label for one line', () => {
+    expect(ids([line('l', 0, 0, 100, 0)], ['l'])).toEqual([
+      'line-line',
+      'line-arrow',
+      '|',
+      'route',
+      'stroke',
+      '|',
+      'label',
+      '|',
+      'delete',
+      'more',
+    ]);
+  });
+
+  test('to-do: card colour and add task; table: add row, add column, header colour', () => {
+    expect(ids([todo('d', 0, 0, 'Plan', [])], ['d'])).toEqual([
+      'card-color',
+      'add-task',
+      '|',
+      'delete',
+      'more',
+    ]);
+    expect(ids([table('b', 0, 0)], ['b'])).toEqual([
+      'add-row',
+      'add-column',
+      '|',
+      'header-color',
+      '|',
+      'delete',
+      'more',
+    ]);
+  });
+
+  test('pen strokes: colour and thickness; tape: colour, pattern, cover', () => {
+    expect(ids([pen('p')], ['p'])).toEqual(['ink', 'thickness', '|', 'delete', 'more']);
+    expect(ids([tape('w')], ['w'])).toEqual([
+      'tape-color',
+      'pattern',
+      'cover',
+      '|',
+      'delete',
+      'more',
+    ]);
+  });
+
+  test('several blocks: align and group; mixed kinds get no kind settings', () => {
+    expect(ids([rect('a', 0, 0), line('l', 0, 0, 9, 9)], ['a', 'l'])).toEqual([
+      'align',
+      'group',
+      '|',
+      'delete',
+      'more',
+    ]);
+    const grouped = [
+      { ...rect('a', 0, 0), groupId: 'g' },
+      { ...rect('b', 200, 0), groupId: 'g' },
+    ];
+    expect(ids(grouped, ['a', 'b'])).toContain('ungroup');
+  });
+
+  test('no delete button when every selected block is locked', () => {
+    const locked = { ...rect('r', 0, 0), locked: true };
+    const entries = ids([locked], ['r']);
+    expect(entries).not.toContain('delete');
+    expect(entries.at(-1)).toBe('more');
+  });
+
+  test('joinGroups puts separators only between groups', () => {
+    const b = (id: string): BarEntry => ({
+      kind: 'button',
+      id,
+      label: id,
+      face: { text: id },
+      run() {},
+    });
+    const out = joinGroups([[], [b('a')], [], [b('b'), b('c')], []]);
+    expect(out.map((e) => (e === 'sep' ? '|' : e.id))).toEqual(['a', '|', 'b', 'c']);
+  });
+});
+
+describe('what the bubble changes: one undo step each', () => {
+  const run = (entries: BarEntry[], chip: string, choice?: string) => {
+    const entry = entries.find((e) => e !== 'sep' && e.id === chip);
+    if (!entry || entry === 'sep') throw new Error(`no ${chip}`);
+    if (entry.kind === 'button') entry.run();
+    else if (entry.kind === 'chip') {
+      const c = entry.choices.find((x) => x.id === `${chip}-${choice}`);
+      if (!c) throw new Error(`no ${choice} in ${chip}`);
+      c.run();
+    }
+  };
+  const bubbleOf = (editor: ReturnType<typeof createEditor>, selected: string[]) => {
+    editor.setSelection(selected);
+    const els = editor.getDocument().elements.filter((el) => selected.includes(el.id));
+    return bubbleEntries({ editor, t, ids: selected, elements: els }, () => {});
+  };
+
+  test('text size and font, note colour and pin', () => {
+    const { editor } = editorWith([textBox('t', 0, 0, 'hi'), note('n', 0, 200, 'yo')]);
+    run(bubbleOf(editor, ['t']), 'size', '44');
+    expect(editor.getDocument().elements[0]).toMatchObject({ style: { fontSize: 44 } });
+    run(bubbleOf(editor, ['t']), 'font', 'Caveat');
+    expect(editor.getDocument().elements[0]).toMatchObject({ style: { font: 'Caveat' } });
+    run(bubbleOf(editor, ['n']), 'note-color', '#dcecfb');
+    run(bubbleOf(editor, ['n']), 'pin');
+    expect(editor.getDocument().elements[1]).toMatchObject({ color: '#dcecfb', pinned: true });
+    editor.undo();
+    expect(editor.getDocument().elements[1]).toMatchObject({ color: '#dcecfb' });
+    expect(editor.getDocument().elements[1]).not.toHaveProperty('pinned', true);
+  });
+
+  test('table header colour: none turns the header row off', () => {
+    const { editor } = editorWith([table('b', 0, 0)]);
+    run(bubbleOf(editor, ['b']), 'header-color', 'none');
+    expect(editor.getDocument().elements[0]).toMatchObject({ header: false });
+    run(bubbleOf(editor, ['b']), 'header-color', '#fde4ec');
+    expect(editor.getDocument().elements[0]).toMatchObject({ header: true, headerFill: '#fde4ec' });
+  });
+
+  test('pen thickness and tape cover', () => {
+    const { editor } = editorWith([pen('p'), tape('w')]);
+    run(bubbleOf(editor, ['p']), 'thickness', '10');
+    run(bubbleOf(editor, ['w']), 'cover');
+    const [p, w] = editor.getDocument().elements;
+    expect(p).toMatchObject({ size: 10 });
+    expect(w).toMatchObject({ cover: true });
+  });
+});
+
+describe('setTextStyle and setNoteStyle', () => {
+  test('text boxes, notes, to-do lists and tables; bad values ignored; one undo step', () => {
+    const { editor } = editorWith([
+      textBox('t', 0, 0, 'a'),
+      todo('d', 0, 100, 'Plan', []),
+      table('b', 0, 300),
+      rect('r', 400, 0),
+    ]);
+    const changed = editor.setTextStyle({ font: 'Kalam', fontSize: 32, color: '' }, [
+      't',
+      'd',
+      'b',
+      'r',
+    ]);
+    expect(changed).toEqual(['t', 'd', 'b']);
+    for (const el of editor.getDocument().elements.slice(0, 3)) {
+      expect(el).toMatchObject({ style: { font: 'Kalam', fontSize: 32, color: 'auto' } });
+    }
+    expect(editor.setTextStyle({ fontSize: Number.NaN }, ['t'])).toEqual([]);
+    editor.undo();
+    expect(editor.getDocument().elements[0]).toMatchObject({ style: { font: 'Patrick Hand' } });
+    expect(editor.setNoteStyle({ color: '#fff' }, ['t'])).toEqual([]);
+  });
+});
+
+describe('placing the bubble', () => {
+  const host = { width: 1000, height: 700 };
+  const size = { width: 200, height: 40 };
+
+  test('centred above the selection, clear of its handles', () => {
+    const at = placeBubble({
+      box: { x: 400, y: 300, width: 100, height: 80 },
+      size,
+      host,
+      top: 70,
+    });
+    expect(at).toEqual({ x: 350, y: 300 - 40 - BUBBLE_GAP });
+  });
+
+  test('below it when there is no room above; kept inside the editor', () => {
+    const at = placeBubble({ box: { x: -50, y: 60, width: 100, height: 80 }, size, host, top: 70 });
+    expect(at).toEqual({ x: 8, y: 140 + BUBBLE_GAP });
+  });
+
+  test('inside its top when it fills the screen; null off screen', () => {
+    const at = placeBubble({ box: { x: 0, y: 50, width: 1000, height: 640 }, size, host, top: 70 });
+    expect(at?.y).toBe(70);
+    expect(placeBubble({ box: { x: 1200, y: 0, width: 10, height: 10 }, size, host, top: 0 })).toBe(
+      null,
+    );
+  });
+});
+
+describe('the API the bubble places and hides itself by', () => {
+  test('getScreenBounds follows the pan and zoom', () => {
+    const { editor } = editorWith([rect('r', 100, 50, 100, 60)]);
+    expect(editor.getScreenBounds(['r'])).toEqual({ x: 100, y: 50, width: 100, height: 60 });
+    editor.setViewport({ x: 10, y: 20, zoom: 2 });
+    expect(editor.getScreenBounds(['r'])).toEqual({ x: 210, y: 120, width: 200, height: 120 });
+    expect(editor.getScreenBounds(['nope'])).toBeNull();
+  });
+
+  test('activity: typing starts and ends', () => {
+    const { editor } = editorWith([textBox('t', 0, 0, 'hi')]);
+    const heard: EditorActivity[] = [];
+    editor.on('activity', (a) => heard.push({ ...a }));
+    expect(editor.getActivity()).toEqual({ typing: null, dragging: false });
+    editor.editText('t');
+    expect(editor.getActivity().typing).toBe('t');
+    editor.load(docWith([]));
+    expect(editor.getActivity().typing).toBeNull();
+    expect(heard).toEqual([
+      { typing: 't', dragging: false },
+      { typing: null, dragging: false },
+    ]);
+  });
+});
+
+describe('the bubble in the built-in UI', () => {
+  const bubbleIn = (root: FakeElement) =>
+    root.descendants().find((el) => el.getAttribute('aria-label') === 'Quick settings') as
+      | (FakeElement & { hidden: boolean })
+      | undefined;
+
+  test('shows for a selection, hides without one, and can be turned off', () => {
+    const { editor, root } = editorWith([rect('r', 0, 0)], {});
+    const el = bubbleIn(root);
+    expect(el?.hidden).toBe(true);
+    editor.setSelection(['r']);
+    expect(el?.hidden).toBe(false);
+    expect(el?.find('data-id', 'delete')).toHaveLength(1);
+    editor.setSelection([]);
+    expect(el?.hidden).toBe(true);
+    expect(bubbleIn(editorWith([], { ui: { bubble: false } }).root)).toBeUndefined();
+    expect(bubbleIn(editorWith([], { toolbar: false }).root)).toBeUndefined();
+  });
+
+  test('hides while typing', () => {
+    const { editor, root } = editorWith([textBox('t', 0, 0, 'hi')], {});
+    editor.setSelection(['t']);
+    const el = bubbleIn(root);
+    expect(el?.hidden).toBe(false);
+    editor.editText('t');
+    expect(el?.hidden).toBe(true);
+  });
+});
