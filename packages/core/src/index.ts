@@ -1,4 +1,6 @@
 export type { Editor, EditorChangeEvent, EditorOptions } from './api';
+export * from './arrange';
+export * from './clipboard';
 export * from './color';
 export * from './connect';
 export type { ContextMenuEvent, ContextSource, ContextTarget } from './context/target';
@@ -10,6 +12,7 @@ export {
   registerFonts,
   resolveFonts,
 } from './fonts';
+export * from './groups';
 export {
   createTranslator,
   englishMessages,

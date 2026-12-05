@@ -1,5 +1,5 @@
 // The empty canvas: Insert here (a new page too); Select all; Show all, Zoom to 100%; Canvas
-// background. Paste here comes with #76 (after the clipboard, #27), Export the whole canvas with
+// background. Paste here is in clipboard.ts; Export the whole canvas comes with
 // #78 (after export, #31).
 
 import type { CanvasTemplate } from '../../../model';
