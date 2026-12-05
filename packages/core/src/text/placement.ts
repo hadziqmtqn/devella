@@ -29,6 +29,7 @@ export function placeOver(
   s.top = `${sy}px`;
   s.width = `${Math.max(1, width * zoom)}px`;
   s.font = `${style.fontSize * zoom}px ${fontFamily(style.font)}`;
+  s.setProperty?.('--devella-zoom', String(zoom));
   s.lineHeight = String(style.lineHeight);
   s.textAlign = style.align;
   s.whiteSpace = wrap ? 'pre-wrap' : 'pre';

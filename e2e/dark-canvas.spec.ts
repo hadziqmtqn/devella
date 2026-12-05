@@ -6,7 +6,8 @@ import type { DevellaCanvas } from '../packages/web/src/element';
 
 const canvas = (page: Page) => page.locator('devella-canvas');
 const svg = (page: Page) => canvas(page).locator('svg.devella-canvas');
-const textarea = (page: Page) => canvas(page).locator('textarea[data-devella-text-editor]');
+// Whichever surface is typing: the rich text one (text, notes) or the textarea (labels, cells).
+const textarea = (page: Page) => canvas(page).locator('[data-devella-text-editor]:visible');
 
 const PINK = 'rgb(255, 201, 201)'; // #ffc9c9, a pastel fill
 const PINK_ON_DARK = 'rgb(68, 29, 29)'; // #441d1d: the same hue at lightness 19%

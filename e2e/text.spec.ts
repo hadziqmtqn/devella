@@ -4,7 +4,8 @@ import type { DevellaCanvas } from '../packages/web/src/element';
 const canvas = (page: Page) => page.locator('devella-canvas');
 const svg = (page: Page) => canvas(page).locator('svg.devella-canvas');
 const overlay = (page: Page) => svg(page).locator('[data-layer="overlay"]');
-const textarea = (page: Page) => canvas(page).locator('textarea[data-devella-text-editor]');
+// Text boxes and sticky notes are typed in the rich text surface.
+const textarea = (page: Page) => canvas(page).locator('[data-devella-rich]');
 
 // Free layout, no sheets, viewport at the origin: a canvas point is a world point.
 const empty = {
@@ -162,7 +163,7 @@ test('typing into another block straight away selects that one', async ({ page }
     el.editor?.editText('one');
     el.editor?.editText('two');
   });
-  await expect(textarea(page)).toHaveValue('Two');
+  await expect(textarea(page)).toHaveText('Two');
   expect(await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getSelection())).toEqual([
     'two',
   ]);
@@ -231,7 +232,7 @@ test('a double-click makes a text box, and types into one that is there', async 
   // Back in: the caret goes to the end.
   const q = await at(page, 160, 150);
   await page.mouse.dblclick(q.x, q.y);
-  await expect(textarea(page)).toHaveValue('First');
+  await expect(textarea(page)).toHaveText('First');
   await page.keyboard.type(' and second');
   await page.keyboard.press('Escape');
   expect(await elements(page)).toMatchObject([{ id: block.id, text: 'First and second' }]);

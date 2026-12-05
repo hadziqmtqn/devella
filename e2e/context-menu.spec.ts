@@ -3,7 +3,8 @@ import type { DevellaCanvas } from '../packages/web/src/element';
 
 const canvas = (page: Page) => page.locator('devella-canvas');
 const svg = (page: Page) => canvas(page).locator('svg.devella-canvas');
-const textarea = (page: Page) => canvas(page).locator('textarea[data-devella-text-editor]');
+// Whichever surface is typing: the rich text one (text, notes) or the textarea (labels, cells).
+const textarea = (page: Page) => canvas(page).locator('[data-devella-text-editor]:visible');
 const menus = (page: Page) => canvas(page).locator('.devella-ctx');
 const item = (
   page: Page,

@@ -27,8 +27,8 @@ const KINDS: readonly RichBlockKind[] = ['paragraph', 'heading', 'bullet', 'numb
 type Shape = string | { tag: string; attrs: [string, string][]; children: Shape[] };
 
 /**
- * `text` as the surface draws it. Sizes and indents are in em of the block's text size (the
- * surface's font size), so a zoom only changes that.
+ * `text` as the surface draws it. Indents are in em of the block's own size, so a zoom only
+ * changes the surface's font size and `--devella-zoom`.
  */
 function richShapes(text: RichText, style: LayoutStyle): Shape[] {
   const numbers = listNumbers(text);
@@ -37,7 +37,8 @@ function richShapes(text: RichText, style: LayoutStyle): Shape[] {
     const size = block.kind === 'heading' ? HEADING_SIZES[block.level ?? 1] : style.fontSize;
     const indent = listIndent(block, size, numbers[i] ?? 0, style);
     const css: string[] = [];
-    if (size !== style.fontSize) css.push(`font-size:${em(size / style.fontSize)}em`);
+    // In px at the zoom (the surface sets --devella-zoom), so a heading is exactly its size.
+    if (size !== style.fontSize) css.push(`font-size:calc(${size}px * var(--devella-zoom,1))`);
     if (indent) css.push(`--in:${em(indent / size)}em`);
     const attrs: [string, string][] = [
       ['data-block', ''],
