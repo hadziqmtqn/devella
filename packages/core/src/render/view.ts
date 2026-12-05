@@ -6,6 +6,7 @@ import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { textLayoutGeneration } from '../text/layout';
 import { Desk } from './desk';
+import { type Detail, dependsOnDetail, detailFor } from './detail';
 import { LooseLayer } from './loose';
 import { markEditing } from './marks';
 import {
@@ -34,8 +35,10 @@ function inputsOf(
   sheet: Frozen<Sheet> | undefined,
   palette: Palette,
   elements: Map<string, Frozen<Element>>,
+  detail: Detail,
 ): unknown[] {
   const inputs: unknown[] = [el, sheet, palette];
+  if (dependsOnDetail(el)) inputs.push(detail);
   if (elementBoxes[el.type]) inputs.push(textLayoutGeneration());
   if (el.type === 'shape') {
     if (el.label) inputs.push(textLayoutGeneration());
@@ -114,7 +117,9 @@ export class SceneView {
   /** Element bounds as of the last `update`, or a later `sync` (hit tests sync it first). */
   readonly index: SpatialIndex = new SpatialIndex();
   readonly #doc: globalThis.Document;
-  readonly #ctx: RenderContext;
+  #ctx: RenderContext;
+  // Low while zoomed out (detail.ts): hand-drawn outlines as plain strokes.
+  #detail: Detail = 'full';
   readonly #sheetLayer: SVGElement;
   readonly #looseLayer: SVGElement;
   readonly #desk: Desk;
@@ -187,13 +192,20 @@ export class SceneView {
     const resized = this.#resized;
     this.#drawn = doc;
     this.#resized = false;
+    const detail = detailFor(doc.viewport.zoom, this.#detail);
+    const detailChanged = detail !== this.#detail;
+    if (detailChanged) {
+      this.#detail = detail;
+      this.#ctx = { ...this.#ctx, detail };
+    }
     if (!last || !onlyViewport(last, doc)) {
       this.#sync(doc);
       this.#area = this.#areaFor(doc.viewport, null);
       this.#draw(Infinity);
     } else {
       const area = this.#areaFor(doc.viewport, resized ? null : this.#area);
-      if (area !== this.#area) {
+      // Crossing the detail line redraws hand-drawn outlines on screen now, the rest as they come.
+      if (area !== this.#area || detailChanged) {
         this.#area = area;
         this.#draw(FILL_PER_FRAME);
       }
@@ -373,7 +385,7 @@ export class SceneView {
     const sheet = el.parentId === null ? undefined : sheets.get(el.parentId);
     // On paper every colour shows as chosen; an element whose sheet is gone is drawn loose.
     const palette = sheet ? AS_CHOSEN : this.#loose.palette;
-    const inputs = inputsOf(el, sheet, palette, elements);
+    const inputs = inputsOf(el, sheet, palette, elements, this.#detail);
     const drawn = this.#elements.get(el.id);
     if (drawn && same(drawn.inputs, inputs)) return drawn.node;
     const node = toDom(renderElement(el, this.#ctx, palette), this.#doc);

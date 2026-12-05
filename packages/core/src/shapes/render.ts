@@ -28,11 +28,12 @@ export function renderShape(
   ctx?: RenderContext,
   palette: Palette = AS_CHOSEN,
 ): SvgNode | null {
-  if (isBoxShape(el)) return renderBoxShape(el, palette);
+  if (isBoxShape(el)) return renderBoxShape(el, palette, ctx?.detail === 'low');
   return isLine(el) ? renderLine(el, ctx, palette) : null;
 }
 
-function renderBoxShape(el: BoxShape, palette: Palette): SvgNode {
+// `low`: zoomed out (render/detail.ts): a hand-drawn outline as its plain stroke, no shading.
+function renderBoxShape(el: BoxShape, palette: Palette, low: boolean): SvgNode {
   const box = localBox(el);
   const geometry = geometryOf(el);
   const paths = shapePaths(geometry);
@@ -42,7 +43,7 @@ function renderBoxShape(el: BoxShape, palette: Palette): SvgNode {
     const style = fillStyleOf(el);
     if (style === 'solid') {
       nodes.push(h('path', { 'data-fill': 'solid', d: paths.fill, fill: palette.fill(el.fill) }));
-      const shade = shadePaths(geometry);
+      const shade = low ? '' : shadePaths(geometry);
       if (shade) {
         // In the pattern lines' tone: a deeper shade of the fill, or its dark tone on a dark canvas.
         nodes.push(
@@ -83,7 +84,7 @@ function renderBoxShape(el: BoxShape, palette: Palette): SvgNode {
   const dash = dashArray(el.strokeDash);
   const ink = auto ? undefined : palette.ink(el.stroke);
   nodes.push(
-    paths.ink && !dash
+    paths.ink && !dash && !low
       ? h('path', {
           'data-outline': '',
           'data-ink': '',

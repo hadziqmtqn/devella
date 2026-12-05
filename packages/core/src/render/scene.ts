@@ -9,6 +9,7 @@ import { renderShape } from '../shapes/render';
 import type { Frozen } from '../store';
 import { renderTable } from '../table/render';
 import { renderTodo } from '../todo/render';
+import type { Detail } from './detail';
 import { paperLines } from './paper';
 import { h, num, type SvgNode } from './svg';
 import { INK, inkOn, inkStyle, renderNote, renderText } from './text';
@@ -22,6 +23,8 @@ export interface RenderContext {
   interactive?: boolean;
   /** The rest of the document, for lines whose ends are worked out from their blocks. */
   scene?: LineScene;
+  /** How much detail hand-drawn outlines get (see detail.ts). Default full, as in exports. */
+  detail?: Detail;
 }
 
 /**

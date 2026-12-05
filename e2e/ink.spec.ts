@@ -228,3 +228,34 @@ test('a rectangle and an arrow drawn with the mouse are inked; moving keeps the 
     /translate\(1\d\d(\.\d+)? 3\d\d/,
   );
 });
+
+// #92: zoomed out below 45%, hand-drawn outlines are drawn as their plain wobbly strokes, without
+// shading (the ink can't be seen at that size and costs browsers without a GPU whole frames);
+// zoomed back in past 55%, ink again.
+test('zoomed out, hand-drawn outlines are plain strokes; zoomed back in, ink again', async ({
+  page,
+}) => {
+  await load(page, scene);
+  const zoomTo = async (zoom: number) => {
+    await canvas(page).evaluate((el: DevellaCanvas, z) => {
+      el.editor?.setViewport({ x: 0, y: 0, zoom: z });
+    }, zoom);
+    await frame(page);
+    await frame(page);
+  };
+  const handInk = svg(page).locator('[data-id$="-hand"] [data-ink]');
+  await expect(handInk).toHaveCount(6); // three boxes, the arrow, the table's frame and its rules
+
+  await zoomTo(0.4);
+  await expect(handInk).toHaveCount(0);
+  await expect(svg(page).locator('[data-shade]')).toHaveCount(0);
+  await expectStroke(drawing(page, 'rect-hand').locator('[data-outline]'), RED);
+  await expect(drawing(page, 'arrow-hand').locator('[data-line]')).toHaveCSS('stroke', BLUE);
+
+  await zoomTo(0.5); // between the two lines: still plain
+  await expect(handInk).toHaveCount(0);
+
+  await zoomTo(0.6);
+  await expect(handInk).toHaveCount(6);
+  await expect(svg(page).locator('[data-shade]')).toHaveCount(3);
+});
