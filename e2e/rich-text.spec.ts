@@ -68,6 +68,11 @@ test.beforeEach(async ({ page }) => {
   await canvas(page).evaluate((el: DevellaCanvas, d) => {
     el.document = d;
   }, empty);
+  // The browser downloads a font the first time text uses it, and the editor redraws every text
+  // block once it arrives, putting new nodes in place of the old ones. Loading the default font
+  // here keeps that redraw out of the tests: without it, the first block a test draws starts the
+  // download, and a locator can find a marker that is replaced before the click lands (#104).
+  await page.evaluate(() => document.fonts.load('24px "Patrick Hand"'));
   await page.evaluate(() => document.fonts.ready);
   await frame(page);
 });
@@ -215,17 +220,19 @@ test('a click on a checklist box ticks it, on the canvas and while typing', asyn
   await expect(boxes).toHaveCount(2);
   // A plain press on the second box (the overlay lies over the canvas, so no hit check).
   await boxes.nth(1).click({ force: true });
-  expect(await texts(page)).toEqual(['Today\n☐ write\n☑ read']);
+  await expect.poll(() => texts(page)).toEqual(['Today\n☐ write\n☑ read']);
   await expect(svg(page).locator('[data-marker="check"][data-checked]')).toHaveCount(1);
 
   // While typing, the box in the surface ticks too.
   await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.editText('list'));
   await expect(surface(page)).toBeFocused();
   const item = surface(page).locator('[data-kind="check"]').first();
+  await expect(item).toBeVisible();
+  await frame(page);
   const at = await item.boundingBox();
   if (!at) throw new Error('not shown');
   await page.mouse.click(at.x + 6, at.y + at.height / 2);
-  expect(await texts(page)).toEqual(['Today\n☑ write\n☑ read']);
+  await expect.poll(() => texts(page)).toEqual(['Today\n☑ write\n☑ read']);
 });
 
 test('formatting a selected block applies to all its text, in one undo step', async ({ page }) => {
