@@ -55,10 +55,10 @@ for (const s of SIZES) {
       expect(await tool(page)).toBe('note');
       await expect(slot(page, 'note')).toHaveAttribute('aria-pressed', 'true');
       await expect(slot(page, 'select')).toHaveAttribute('aria-pressed', 'false');
-      // Tools not built yet are there, disabled.
-      await expect(slot(page, 'lasso')).toHaveAttribute('aria-disabled', 'true');
-      await slot(page, 'lasso').click({ force: true });
-      expect(await tool(page)).toBe('note');
+      // The lasso is built (#30).
+      await slot(page, 'lasso').click();
+      expect(await tool(page)).toBe('lasso');
+      await expect(slot(page, 'lasso')).toHaveAttribute('aria-pressed', 'true');
     });
 
     test('the shape group remembers its last tool; a second click opens its menu', async ({
@@ -142,13 +142,14 @@ test.describe('keyboard', () => {
       ['e', 'eraser'],
       ['c', 'todo'],
       ['g', 'table'],
+      ['s', 'lasso'],
       ['v', 'select'],
     ];
     for (const [key, name] of keys) {
       await page.keyboard.press(key);
       expect(await tool(page)).toBe(name);
     }
-    for (const key of ['s', 'i', 'w']) {
+    for (const key of ['i', 'w']) {
       await page.keyboard.press(key);
       expect(await tool(page)).toBe('select');
     }
