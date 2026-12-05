@@ -17,6 +17,8 @@ import { sheetOrigins } from '../pages';
 import type { SpatialIndex } from '../render/spatial';
 import type { DocumentStore, Frozen } from '../store';
 import { detachMovedLines, reparent, withGroups } from './commands';
+import { groupDrag } from './group-handles';
+import { groupCursor, groupHandleAt, insideGroup } from './group-transform';
 import { resizeDrag, rotateDrag } from './handles';
 import { elementsById, elementsInBox, hitTest, originOf } from './hit';
 import type { ToolOverlay } from './overlay';
@@ -113,6 +115,11 @@ export class SelectTool implements Tool {
   hover(pointer: PointerInfo): void {
     const doc = this.#host.store.document;
     const zoom = doc.viewport.zoom;
+    const group = this.#groupHandle(pointer);
+    if (group) {
+      this.#cursor = groupCursor(group);
+      return;
+    }
     const grabbed = this.#handleUnder(pointer.world);
     if (grabbed) {
       this.#cursor = cursorFor(grabbed.handle, rotationOf(grabbed.element));
@@ -145,6 +152,9 @@ export class SelectTool implements Tool {
     const doc = host.store.document;
     const zoom = doc.viewport.zoom;
 
+    const group = this.#groupHandle(pointer);
+    const scaling = group && groupDrag(host, host.selection.ids, group, pointer);
+    if (scaling) return scaling;
     const grabbed = this.#handleUnder(pointer.world);
     if (grabbed) {
       const { element, handle } = grabbed;
@@ -184,6 +194,43 @@ export class SelectTool implements Tool {
     }
     if (!host.selection.has(el.id)) return idle();
     return this.#move(pointer);
+  }
+
+  /**
+   * For another tool working on the selection (the lasso): a press on the group frame's handles
+   * scales or turns the selection, a press inside its box moves it. Null elsewhere.
+   */
+  grab(pointer: PointerInfo): Gesture | null {
+    const group = this.#groupHandle(pointer);
+    const { store, selection } = this.#host;
+    if (group) return groupDrag(this.#host, selection.ids, group, pointer);
+    const doc = store.document;
+    if (
+      selection.size === 0 ||
+      !insideGroup(doc, selection.ids, doc.viewport.zoom, pointer.world)
+    ) {
+      return null;
+    }
+    return this.#move(pointer);
+  }
+
+  /** The cursor over a spot `grab` would take, or null. */
+  grabCursor(pointer: PointerInfo): string | null {
+    const group = this.#groupHandle(pointer);
+    if (group) return groupCursor(group);
+    const { store, selection } = this.#host;
+    const doc = store.document;
+    return selection.size > 0 && insideGroup(doc, selection.ids, doc.viewport.zoom, pointer.world)
+      ? 'move'
+      : null;
+  }
+
+  // The group frame's handle under the pointer, when several elements are selected.
+  #groupHandle(pointer: PointerInfo) {
+    const { store, selection } = this.#host;
+    if (selection.size < 2) return null;
+    const doc = store.document;
+    return groupHandleAt(doc, selection.ids, doc.viewport.zoom, pointer.world);
   }
 
   // The single selected element's handle under `at`, if any.

@@ -114,7 +114,8 @@ export interface Editor
   /** Selects these elements; ids not in the document are ignored. `[]` clears the selection. */
   setSelection(ids: Iterable<string>): void;
   /**
-   * Picks a tool: `select`, `text` (a click or drag on the canvas makes a text box), `note` (a
+   * Picks a tool: `select`, `lasso` (draw a loop: ink and lines about 60% inside it and blocks
+   * whose centre is inside are selected; drag inside the selection to move it), `text` (a click or drag on the canvas makes a text box), `note` (a
    * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
    * circle; a click makes one of the default size), `line` and `arrow` (drag from one point to
    * another; an end on a block attaches to it, to a table's body row when it lands on one, and
@@ -126,7 +127,7 @@ export interface Editor
    * highlighter they are `getDrawingDefaults`' colour and size. After placing a block the editor
    * goes back to `select`; the pen, highlighter and eraser stay picked.
    */
-  setTool(tool: 'select'): void;
+  setTool(tool: 'select' | 'lasso'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
   setTool(tool: 'note', options?: NoteToolOptions): void;
   setTool(tool: BoxShapeKind, options?: ShapeToolOptions): void;
