@@ -1,7 +1,9 @@
 // Tooltips for controls with `data-tip` (and `data-key` for a shortcut chip), after the
 // prototype: under the control, over it when there is no room; after 420 ms, or 40 ms while
 // another is showing; never for touch. Screen readers get the name from `aria-label` and the key
-// from `aria-keyshortcuts`, so the tooltip itself is hidden from them.
+// from `aria-keyshortcuts`, so the tooltip itself is hidden from them. A button whose menu is
+// open (`aria-expanded="true"`, e.g. Shape▾ opened on hover) shows no tooltip: the menu sits
+// right where the tooltip would, and already names what it holds.
 
 const DELAY = 420;
 const QUICK = 40;
@@ -26,8 +28,9 @@ export function mountTooltips(root: HTMLElement): () => void {
     const target = event.target as Element | null;
     return (target?.closest?.('[data-tip]') as HTMLElement | null) ?? null;
   };
+  const expanded = (el: Element) => el.getAttribute('aria-expanded') === 'true';
   const show = (el: HTMLElement) => {
-    if (!el.isConnected) return;
+    if (!el.isConnected || expanded(el)) return;
     shownFor = el;
     const label = doc.createElement('span');
     label.textContent = el.getAttribute('data-tip') ?? '';
@@ -69,7 +72,16 @@ export function mountTooltips(root: HTMLElement): () => void {
   root.addEventListener('pointerover', onOver as EventListener);
   root.addEventListener('pointerout', onOut as EventListener);
   root.addEventListener('pointerdown', hide);
+  // A menu opening under the tooltip's control (on hover, after the tooltip showed) hides it.
+  const Observer = (win as Window & typeof globalThis).MutationObserver;
+  const observer = Observer
+    ? new Observer((records) => {
+        if (records.some((r) => r.target === shownFor && expanded(r.target as Element))) hide();
+      })
+    : null;
+  observer?.observe(root, { subtree: true, attributes: true, attributeFilter: ['aria-expanded'] });
   return () => {
+    observer?.disconnect();
     hide();
     root.removeEventListener('pointerover', onOver as EventListener);
     root.removeEventListener('pointerout', onOut as EventListener);

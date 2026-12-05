@@ -233,6 +233,27 @@ test.describe('hover', () => {
     await expect(slot(page, 'pen')).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('a button whose menu opened on hover shows no tooltip over the menu', async ({ page }) => {
+    const tip = canvas(page).locator('.devella-tooltip');
+    // A tooltip showing on a neighbour switches to the next control quickly (40 ms), before
+    // Shape▾'s menu opens (120 ms): it has to go once the menu opens.
+    await slot(page, 'highlighter').hover();
+    await expect(tip).toBeVisible();
+    const shape = await centre(page, 'shape');
+    await page.mouse.move(shape.x, shape.y, { steps: 4 });
+    await expect(menu(page)).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(tip).toBeHidden();
+    // Resting on it from cold: the tooltip never shows while the menu is open.
+    await page.mouse.move(700, 600, { steps: 4 });
+    await expect(menu(page)).toHaveCount(0);
+    await page.waitForTimeout(600);
+    await page.mouse.move(shape.x, shape.y);
+    await expect(menu(page)).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(tip).toBeHidden();
+  });
+
   test('a click on a hover-opened Insert+ keeps its menu open after the mouse leaves', async ({
     page,
   }) => {
