@@ -12,7 +12,7 @@ export const INK_SWATCHES: readonly string[] = Object.freeze([
   '#e8590c',
 ]);
 
-/** The name of each ink swatch but `auto`, as in the spec; its label is `t('color.ink.<name>')`. */
+/** The name of each ink swatch but `auto`, as in the spec; its label is the `color.ink.` key plus the name. */
 export const INK_NAMES: Readonly<Record<string, string>> = Object.freeze({
   '#e5484d': 'red',
   '#2f8a72': 'green',
