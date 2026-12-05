@@ -48,12 +48,12 @@ test('the strip appears under the toolbar right after a tool is picked from a me
 test('every colour is one tap; the tool keeps it for what it draws next', async ({ page }) => {
   await pickFromShapeMenu(page, 'Ellipse');
   await expect(swatch(page, 'Automatic')).toHaveAttribute('aria-pressed', 'true');
-  for (const color of ['#e5484d', '#2f8a72', '#3b7fc4', '#c4861a', '#e8590c']) {
+  for (const color of ['Red', 'Green', 'Blue', 'Amber', 'Orange']) {
     await expect(swatch(page, color)).toBeVisible();
   }
-  await swatch(page, '#3b7fc4').click();
+  await swatch(page, 'Blue').click();
   expect(await stroke(page, 'ellipse')).toBe('#3b7fc4');
-  await expect(swatch(page, '#3b7fc4')).toHaveAttribute('aria-pressed', 'true');
+  await expect(swatch(page, 'Blue')).toHaveAttribute('aria-pressed', 'true');
   // It stays while drawing; the new shape has the colour.
   const box = await svg(page).boundingBox();
   if (!box) throw new Error('canvas not laid out');

@@ -180,12 +180,12 @@ test('the strip’s ⋯ opens it for the tool', async ({ page }) => {
   await expect(strip(page)).toBeVisible();
   await strip(page).getByRole('button', { name: 'More settings' }).click();
   await expect(panel(page).getByRole('heading')).toHaveText('Ellipse');
-  await inPanel(page, '#3b7fc4').click();
+  await inPanel(page, 'Blue').click();
   const stroke = await canvas(page).evaluate(
     (el: DevellaCanvas) => el.editor?.getToolOptions('ellipse').stroke,
   );
   expect(stroke).toBe('#3b7fc4');
-  await expect(inPanel(page, '#3b7fc4')).toHaveAttribute('aria-pressed', 'true');
+  await expect(inPanel(page, 'Blue')).toHaveAttribute('aria-pressed', 'true');
   // The strip stays clear of it.
   const a = await strip(page).boundingBox();
   const b = await panel(page).boundingBox();

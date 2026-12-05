@@ -257,9 +257,7 @@ test('shape: Change shape › Diamond; line: Line shape › Elbow', async ({ pag
   expect((await byId(page, 'l')).route).toBe('elbow');
 });
 
-test('pen stroke: Colour › a strip colour, ticked next time; undo puts it back', async ({
-  page,
-}) => {
+test('pen stroke: Colour › Blue, ticked next time; undo puts it back', async ({ page }) => {
   const points = [0, 20, 40, 60, 80, 100, 120, 140, 160].map((x) => [x, 0, 0.5]);
   await load(page, [
     {
@@ -278,7 +276,7 @@ test('pen stroke: Colour › a strip colour, ticked next time; undo puts it back
   expect(await selection(page)).toEqual(['s']);
   await item(page, 'Colour').click();
   await expect(item(page, 'Automatic', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
-  await item(page, '#3b7fc4', 'menuitemradio').click();
+  await item(page, 'Blue', 'menuitemradio').click();
   await expect(menus(page)).toHaveCount(0);
   const after = (await byId(page, 's')) as El & { color: string; points: number[][] };
   expect(after.color).toBe('#3b7fc4');
@@ -286,7 +284,7 @@ test('pen stroke: Colour › a strip colour, ticked next time; undo puts it back
 
   await rightClick(page, 160, 120);
   await item(page, 'Colour').hover();
-  await expect(item(page, '#3b7fc4', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await expect(item(page, 'Blue', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());

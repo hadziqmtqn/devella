@@ -141,7 +141,14 @@ describe('ink menu', () => {
     expect(colors.filter(isItem).map((e) => e.id)).toEqual(
       INK_SWATCHES.map((c) => `ink-color-${c}`),
     );
-    expect(find(colors, 'ink-color-auto').label).toBe('Automatic');
+    expect(colors.filter(isItem).map((e) => e.label)).toEqual([
+      'Automatic',
+      'Red',
+      'Green',
+      'Blue',
+      'Amber',
+      'Orange',
+    ]);
     expect(colors.filter(isItem).every((e) => e.check === 'radio')).toBe(true);
     const sizes = find(entries, 'ink-size').submenu ?? [];
     expect(sizes.filter(isItem).map((e) => e.label)).toEqual(
