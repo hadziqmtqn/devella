@@ -1,5 +1,5 @@
-// Text boxes and sticky notes: Edit text, and Convert to a text box, sticky note or to-do list.
-// List, Format and Highlight come with #77 (after rich text, #20, and its shortcuts, #21).
+// Text boxes and sticky notes: Edit text; List, Format and Highlight (text-format.ts); Convert to a
+// text box, sticky note or to-do list; and Handwriting feel.
 
 import type { Element } from '../../../model';
 import type { Frozen } from '../../../store';
@@ -8,6 +8,7 @@ import type { MenuContext, MenuItem } from '../model';
 import { BANDS, type MenuSection } from '../registry';
 import { SHORTCUTS } from '../shortcuts';
 import { choices, shared } from './common';
+import { textFormatItems } from './text-format';
 
 /** The one block of the menu, when one block is selected. */
 export function single(context: MenuContext): Frozen<Element> | null {
@@ -75,6 +76,7 @@ export const textSections: readonly MenuSection[] = [
           disabled: el.locked,
           run: () => context.editor.editText(el.id),
         },
+        ...textFormatItems(context, [el]),
         convertItem(context, el, el.type),
         handwritingItem(context),
       ];

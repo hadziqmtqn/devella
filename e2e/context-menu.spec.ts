@@ -206,6 +206,43 @@ test('text box: Convert to › Sticky note', async ({ page }) => {
   expect(await byId(page, 't')).toMatchObject({ type: 'note', text: 'Hello' });
 });
 
+test('text box: List › Bulleted, then Format › Bold, on the whole block', async ({ page }) => {
+  await load(page, [text('t', 60, 60, 'one\ntwo')]);
+  await rightClick(page, 100, 75);
+  const top = menus(page).first().locator(':scope > [role^="menuitem"]');
+  await expect(top.nth(0)).toHaveAccessibleName('Edit text');
+  await expect(top.nth(1)).toHaveAccessibleName('List');
+  await expect(top.nth(2)).toHaveAccessibleName('Format');
+  await expect(top.nth(3)).toHaveAccessibleName('Highlight');
+  await expect(top.nth(4)).toHaveAccessibleName('Convert to');
+
+  await item(page, 'List').hover();
+  await expect(item(page, 'None', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await item(page, 'Bulleted', 'menuitemradio').click();
+  await expect(menus(page)).toHaveCount(0);
+  expect((await byId(page, 't')).text).toBe('• one\n• two');
+
+  await rightClick(page, 100, 75);
+  await item(page, 'List').hover();
+  await expect(item(page, 'Bulleted', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await item(page, 'Format').hover();
+  const bold = item(page, 'Bold', 'menuitemcheckbox');
+  await expect(bold).toHaveAttribute('aria-checked', 'false');
+  await expect(bold).toHaveAttribute('aria-keyshortcuts', /^(Meta|Control)\+B$/);
+  await bold.click();
+  await expect(menus(page)).toHaveCount(0);
+  expect((await byId(page, 't')).text).toBe('• **one**\n• **two**');
+
+  await rightClick(page, 100, 75);
+  await item(page, 'Format').hover();
+  await expect(item(page, 'Bold', 'menuitemcheckbox')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menus(page)).toHaveCount(0);
+  // Bold was one undo step for the whole block.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await byId(page, 't')).text).toBe('• one\n• two');
+});
+
 test('shape: Change shape › Diamond; line: Line shape › Elbow', async ({ page }) => {
   await load(page, [rect('r', 60, 60), arrow('l', 60, 300, 300)]);
   await rightClick(page, 140, 110);
