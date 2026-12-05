@@ -4,6 +4,7 @@ export * from './clipboard';
 export * from './color';
 export * from './connect';
 export type { ContextMenuEvent, ContextSource, ContextTarget } from './context/target';
+export * from './drawing';
 export { createEditor } from './editor';
 export {
   BUNDLED_FONTS,
@@ -24,6 +25,7 @@ export {
   type TranslatorOptions,
 } from './i18n';
 export * from './input';
+export type { EditorActivity } from './input/activity';
 export type { InsertCommands, InsertKind } from './insert/api';
 export * from './lines';
 export * from './model';

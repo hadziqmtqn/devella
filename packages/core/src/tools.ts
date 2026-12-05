@@ -7,6 +7,7 @@
 import type { Connector } from './connect/api';
 import { connectCursor, connectPress } from './connect/gesture';
 import type { ConnectSide } from './connect/placement';
+import { DrawingDefaults } from './drawing/settings';
 import type { Translate } from './i18n';
 import type { InputController, Tool } from './input/controller';
 import { DEFAULT_LINE, type LineDefaults, type LineKind, lineDefaults } from './lines/commands';
@@ -74,6 +75,20 @@ export class ToolDefaults {
   line: LineDefaults = DEFAULT_LINE;
   table: TableDefaults = DEFAULT_TABLE;
   todo: TodoDefaults = DEFAULT_TODO;
+  /** Pen, highlighter and washi tape (their tools come later; the tool strip sets these). */
+  readonly drawing: DrawingDefaults = new DrawingDefaults();
+
+  /** What `tool` places next, frozen; null for `select`. */
+  get(tool: ToolId): unknown {
+    let found: object | null = null;
+    if (tool === 'text') found = this.text;
+    else if (tool === 'note') found = this.note;
+    else if (tool === 'table') found = this.table;
+    else if (tool === 'todo') found = this.todo;
+    else if (tool === 'line' || tool === 'arrow') found = this.line;
+    else if (isBoxShapeKind(tool)) found = this.shape;
+    return found && Object.freeze(structuredClone(found));
+  }
 
   /** Merges the options of `setTool(tool, options)` into `tool`'s defaults. */
   apply(tool: ToolId, options: ToolOptions | undefined): void {

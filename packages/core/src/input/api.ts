@@ -6,7 +6,7 @@ import { type Box, unionBox, worldBox } from '../model/geometry';
 import { sheetOrigins } from '../pages';
 import { elementsById, originOf } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
-import { fitViewport, revealViewport } from './viewport';
+import { fitViewport, revealViewport, worldToScreen } from './viewport';
 
 /** View commands on the editor. */
 export interface ViewCommands {
@@ -20,6 +20,12 @@ export interface ViewCommands {
    * screen. Returns false when there are no such elements.
    */
   scrollIntoView(ids: Iterable<string>): boolean;
+  /**
+   * Where elements `ids` are drawn now, in CSS px from the canvas's top-left corner: the box
+   * around their turned outlines at the current pan and zoom. Null when there are no such
+   * elements. UI that sits next to the selection (the quick-settings bubble) places itself by it.
+   */
+  getScreenBounds(ids: Iterable<string>): Box | null;
 }
 
 export interface ViewHost {
@@ -48,6 +54,14 @@ export function createViewCommands(host: ViewHost): ViewCommands {
       const next = revealViewport(doc.viewport, box, size.width, size.height);
       if (next !== doc.viewport) store.setViewport(next);
       return true;
+    },
+    getScreenBounds(ids) {
+      const doc = store.document;
+      const box = elementsBox(doc, ids ?? []);
+      if (!box) return null;
+      const { zoom } = doc.viewport;
+      const at = worldToScreen(doc.viewport, box);
+      return { x: at.x, y: at.y, width: box.width * zoom, height: box.height * zoom };
     },
   };
 }
