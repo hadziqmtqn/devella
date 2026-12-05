@@ -10,8 +10,9 @@ import { QuickBar } from '../bubble/bar';
 import { EDGE } from '../bubble/place';
 import type { UiLayout } from '../layout';
 import type { UiState } from '../state';
+import { browserStorage } from '../storage';
 import { isStripTool, stripEntries } from './model';
-import { type ColorStorage, RecentColors } from './recent';
+import { RecentColors } from './recent';
 
 export interface StripHost {
   readonly editor: Editor;
@@ -36,7 +37,7 @@ export class Strip {
   constructor(root: HTMLElement, host: StripHost) {
     this.#host = host;
     const { editor, t, layout, state } = host;
-    this.#recent = new RecentColors(storageOf(root));
+    this.#recent = new RecentColors(browserStorage(root));
     this.#bar = new QuickBar(root.ownerDocument, {
       className: 'devella-strip',
       label: t('strip.label'),
@@ -120,17 +121,13 @@ export class Strip {
     // The find bar opens under the toolbar too: the strip goes under it.
     const find = layout.box('find');
     if (find && (!bar || !bar.bottom)) y = Math.max(y, find.y + find.height + GAP);
-    const x = Math.max(EDGE, Math.min(centre - width / 2, host.width - width - EDGE));
+    let x = Math.max(EDGE, Math.min(centre - width / 2, host.width - width - EDGE));
+    // The settings panel at the right: the strip moves left of it rather than under it.
+    const panel = layout.box('settings');
+    if (panel && x + width > panel.x - EDGE && y < panel.y + panel.height && y + height > panel.y) {
+      x = Math.max(EDGE, panel.x - width - EDGE);
+    }
     const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
-  }
-}
-
-// The page's localStorage, when the browser allows it.
-function storageOf(root: HTMLElement): ColorStorage | null {
-  try {
-    return root.ownerDocument.defaultView?.localStorage ?? null;
-  } catch {
-    return null;
   }
 }

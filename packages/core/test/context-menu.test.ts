@@ -70,6 +70,7 @@ function menuFor(
   target: ContextTarget,
   at = { x: 500, y: 400 },
   renamed: string[] = [],
+  settings?: MenuContext['settings'],
 ): MenuEntry[] {
   const doc = editor.getDocument();
   const ids = new Set(target.kind === 'selection' ? target.ids : []);
@@ -86,6 +87,7 @@ function menuFor(
         : null,
     sheet: target.kind === 'page' ? (doc.sheets.find((s) => s.id === target.sheet) ?? null) : null,
     rename: (id) => renamed.push(id),
+    ...(settings ? { settings } : {}),
   };
   return registry.build(context);
 }
@@ -402,6 +404,18 @@ describe('page and canvas menus', () => {
     expect(editor.getDocument().canvas).toEqual({ color: '#2a2738', template: 'dot' });
     run(entries, 'insert-page');
     expect(editor.getDocument().sheets[0]).toMatchObject({ x: 300, y: 200 });
+  });
+
+  test('Page settings and Canvas settings open the settings panel, when there is one', () => {
+    const { editor, p1 } = withPages();
+    const asked: unknown[][] = [];
+    const settings = (...args: unknown[]) => void asked.push(args);
+    run(menuFor(editor, { kind: 'page', sheet: p1 }, undefined, [], settings), 'page-settings');
+    run(menuFor(editor, { kind: 'canvas' }, undefined, [], settings), 'canvas-settings');
+    expect(asked).toEqual([['page', p1], ['canvas']]);
+    expect(outline(menuFor(editor, { kind: 'canvas' }, undefined, [], settings))).toMatch(
+      /canvas-background canvas-settings$/,
+    );
   });
 
   test('Zoom to 100% keeps the spot under the menu in place', () => {

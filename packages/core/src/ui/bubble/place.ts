@@ -1,6 +1,7 @@
 // Where the bubble goes (the prototype's `renderEBubble`): centred above the selection, clear of
 // its handles and + buttons; below it when there is no room above; otherwise inside it near its
-// top. Always within the editor, and beside an open side panel rather than over it. Hidden when
+// top. Always within the editor, and beside an open side panel (Pages at the left, settings at
+// the right) rather than over it. Hidden when
 // the selection is off screen. Pure.
 
 import { type Box, intersects } from '../../model/geometry';
@@ -21,6 +22,8 @@ export interface BubblePlacement {
   top: number;
   /** A panel open at the editor's left (Pages): the bubble moves right of it. */
   panel?: Box | null;
+  /** A panel open at the editor's right (settings): the bubble moves left of it. */
+  rightPanel?: Box | null;
 }
 
 /** The bubble's top-left corner, or null when the selection is off screen. */
@@ -30,6 +33,7 @@ export function placeBubble({
   host,
   top,
   panel,
+  rightPanel,
 }: BubblePlacement): { x: number; y: number } | null {
   const right = box.x + box.width;
   const bottom = box.y + box.height;
@@ -43,6 +47,9 @@ export function placeBubble({
   let x = Math.min(Math.max(centre - size.width / 2, EDGE), host.width - size.width - EDGE);
   if (panel && intersects({ x, y, width: size.width, height: size.height }, panel)) {
     x = Math.min(panel.x + panel.width + EDGE, host.width - size.width - EDGE);
+  }
+  if (rightPanel && intersects({ x, y, width: size.width, height: size.height }, rightPanel)) {
+    x = rightPanel.x - size.width - EDGE;
   }
   return { x: Math.round(Math.max(EDGE, x)), y: Math.round(y) };
 }

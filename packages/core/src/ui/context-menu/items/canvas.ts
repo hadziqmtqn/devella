@@ -1,5 +1,5 @@
 // The empty canvas: Insert here (a new page too); Select all; Show all, Zoom to 100%; Canvas
-// background. Paste here is in clipboard.ts; Export the whole canvas comes with
+// background and Canvas settings (the settings panel, when the UI has it). Paste here is in clipboard.ts; Export the whole canvas comes with
 // #78 (after export, #31).
 
 import type { CanvasTemplate } from '../../../model';
@@ -59,7 +59,7 @@ export const canvasSections: readonly MenuSection[] = [
     id: 'canvas-background',
     target: 'canvas',
     band: BANDS.canvas.background,
-    items: ({ editor, t, doc }) => {
+    items: ({ editor, t, doc, settings }) => {
       const color = doc.canvas.color;
       const submenu: MenuEntry[] = [
         {
@@ -83,7 +83,18 @@ export const canvasSections: readonly MenuSection[] = [
           (template) => editor.setCanvas({ template }),
         ),
       ];
-      return [{ id: 'canvas-background', label: t('menu.canvasBackground'), submenu }];
+      return [
+        { id: 'canvas-background', label: t('menu.canvasBackground'), submenu },
+        ...(settings
+          ? [
+              {
+                id: 'canvas-settings',
+                label: t('menu.canvasSettings'),
+                run: () => settings('canvas'),
+              },
+            ]
+          : []),
+      ];
     },
   },
 ];

@@ -332,6 +332,15 @@ describe('placing the bubble beside the Pages panel', () => {
     expect(placeBubble({ box, size, host, top: 70, panel })?.x).toBe(256);
     expect(placeBubble({ box, size, host, top: 70, panel: null })?.x).toBe(8);
   });
+
+  test('moves left of the settings panel at the right', () => {
+    const host = { width: 1000, height: 700 };
+    const size = { width: 200, height: 40 };
+    const rightPanel = { x: 736, y: 64, width: 252, height: 500 };
+    const box = { x: 760, y: 300, width: 100, height: 80 };
+    expect(placeBubble({ box, size, host, top: 70, rightPanel })?.x).toBe(528);
+    expect(placeBubble({ box, size, host, top: 70, rightPanel: null })?.x).toBe(710);
+  });
 });
 
 describe('the API the bubble places and hides itself by', () => {

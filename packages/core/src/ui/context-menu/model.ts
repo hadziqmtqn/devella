@@ -46,6 +46,8 @@ export interface MenuContext {
   readonly sheet: Frozen<Sheet> | null;
   /** Opens the field that renames page `id`. */
   rename(id: string): void;
+  /** Opens the settings panel for a page or the canvas; absent without the panel. */
+  settings?(from: 'page' | 'canvas', sheet?: string): void;
 }
 
 /** Whether `entry` is an item (not a separator). */
