@@ -293,6 +293,8 @@ describe('the sticky note tool', () => {
       color: 'auto',
       align: 'left',
       lineHeight: 1.3,
+      // New text is written in natural handwriting.
+      natural: true,
     });
     expect(() => editor.setTool('pen' as 'select')).toThrow('Unknown tool');
   });

@@ -9,6 +9,11 @@ export interface LayoutStyle {
   font: string;
   fontSize: number;
   lineHeight: number;
+  /**
+   * Spacing of the ruled paper the text sits on (text boxes only): lines take whole rules and
+   * every baseline sits on one (ruled/spacing.ts). Plain text layout ignores it.
+   */
+  ruled?: number;
 }
 
 export interface TextLine {

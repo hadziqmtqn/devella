@@ -131,7 +131,7 @@ export class RichSurface {
 
   /** Shows `markdown` in `style`, the caret at the end (or `caret`, a character offset). */
   show(markdown: string, style: LayoutStyle, checkStyle?: string): void {
-    this.#style = { font: style.font, fontSize: style.fontSize, lineHeight: style.lineHeight };
+    this.#style = layoutStyle(style);
     this.#markdown = markdown;
     this.#text = parseRichText(markdown);
     this.#history.reset();
@@ -161,11 +161,12 @@ export class RichSurface {
     if (
       s.font === style.font &&
       s.fontSize === style.fontSize &&
-      s.lineHeight === style.lineHeight
+      s.lineHeight === style.lineHeight &&
+      s.ruled === style.ruled
     ) {
       return;
     }
-    this.#style = { font: style.font, fontSize: style.fontSize, lineHeight: style.lineHeight };
+    this.#style = layoutStyle(style);
     const range = this.#selection();
     this.#draw();
     if (range) this.#select(range);
@@ -446,4 +447,12 @@ export class RichSurface {
       // Not in the document (yet): the next selection read falls back to `#range`.
     }
   }
+}
+
+// The fields of a text style that decide where its lines go.
+function layoutStyle(style: LayoutStyle): LayoutStyle {
+  const { font, fontSize, lineHeight, ruled } = style;
+  return ruled === undefined
+    ? { font, fontSize, lineHeight }
+    : { font, fontSize, lineHeight, ruled };
 }

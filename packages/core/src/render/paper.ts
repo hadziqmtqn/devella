@@ -1,11 +1,11 @@
 import type { Sheet } from '../model';
+import { LINED_MARGIN, sheetRules } from '../ruled/rules';
 import type { Frozen } from '../store';
 import type { RenderContext } from './scene';
 import { h, num, type SvgNode } from './svg';
 
-/** Lined paper leaves a header band free and has a margin line, as in the prototype. */
-export const LINED_TOP = 96;
-export const LINED_MARGIN = 72;
+export { LINED_MARGIN, LINED_TOP } from '../ruled/rules';
+
 const MARGIN_COLOR = '#f2b8c6';
 const DOT_RADIUS = 1.4;
 
@@ -38,10 +38,11 @@ export function paperLines(sheet: Frozen<Sheet>, ctx: RenderContext): SvgNode | 
       h('rect', { width, height, fill: `url(#${id})` }),
     ]);
   } else if (template === 'lined') {
-    const top = Math.min(LINED_TOP, height);
+    // The rules text snaps to (ruled/rules.ts).
+    const rules = sheetRules(sheet);
     let d = '';
-    for (let y = sp - 0.5; y <= height; y += sp) {
-      if (y >= top) d += `M0 ${num(y)}H${num(width)}`;
+    for (let y = rules?.first ?? Infinity; rules && y <= rules.last; y += sp) {
+      d += `M0 ${num(y)}H${num(width)}`;
     }
     lines = h('path', { d, fill: 'none', stroke: lineColor, 'stroke-width': 1 });
   } else {

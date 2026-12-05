@@ -4,6 +4,7 @@
 // lines. Plain text draws exactly as before: one `<text>`, a plain `<tspan>` per line.
 
 import { type Palette, toneOfColor } from '../color';
+import { lineSeed, naturalAttrs } from '../handwriting/natural';
 import type { CheckStyle, TextStyle } from '../model';
 import type { Box } from '../model/geometry';
 import { h, type SvgChild, type SvgNode } from '../render/svg';
@@ -22,6 +23,13 @@ export interface RichDrawOptions {
   palette: Palette;
   /** Round (`bullet`, the default) or square checklist boxes. */
   checkStyle?: CheckStyle;
+  /**
+   * Natural handwriting: the id of the block, which seeds each letter's lean and baseline
+   * (handwriting/natural.ts). Absent: uniform letters.
+   */
+  natural?: string;
+  /** Natural handwriting with upright letters: only the wavy baseline (while the view moves). */
+  upright?: boolean;
 }
 
 /**
@@ -44,7 +52,7 @@ export function richTextNode(
   const bands: SvgNode[] = [];
   const strokes: SvgNode[] = [];
   const markers: SvgNode[] = [];
-  const lines = layout.lines.map((line) => {
+  const lines = layout.lines.map((line, index) => {
     const left = box.x + lineLeft(line, box.width, align);
     const base = box.y + line.y + line.baseline;
     for (const piece of line.pieces) decorate(piece, line, left, base, bands, strokes, ink, link);
@@ -56,6 +64,10 @@ export function richTextNode(
           ? box.x + box.width
           : box.x + line.indent;
     const plain = line.pieces.length <= 1 && plainLook(line.pieces[0]);
+    const natural =
+      options.natural === undefined
+        ? null
+        : naturalAttrs(line.text, line.size, lineSeed(options.natural, index, line.text));
     return h(
       'tspan',
       {
@@ -63,6 +75,8 @@ export function richTextNode(
         y: base,
         'font-size': line.size === style.fontSize ? undefined : line.size,
         'fill-opacity': line.done ? 0.5 : undefined,
+        rotate: options.upright ? undefined : natural?.rotate,
+        dy: natural?.dy,
       },
       plain ? [line.text] : line.pieces.map((piece) => pieceNode(piece, link, marked)),
     );

@@ -1,14 +1,15 @@
-import { AS_CHOSEN, type Palette } from '../color';
+import { AS_CHOSEN } from '../color';
 import { visibleWorld } from '../input/viewport';
 import type { Document, Element, Sheet } from '../model';
-import { type Box, elementBoxes } from '../model/geometry';
+import type { Box } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
-import { textLayoutGeneration } from '../text/layout';
 import { Desk } from './desk';
-import { type Detail, dependsOnDetail, detailFor } from './detail';
+import { type Detail, detailFor } from './detail';
+import { inputsOf, same } from './inputs';
 import { LooseLayer } from './loose';
 import { markEditing } from './marks';
+import { ViewportMotion } from './motion';
 import {
   type RenderContext,
   renderElement,
@@ -25,31 +26,6 @@ interface Drawn<T> {
   node: SVGElement;
   data: T;
 }
-
-// Everything an element's drawing depends on: itself, its sheet, its palette (for loose elements
-// it follows the canvas's tone, so a dark canvas redraws them but not what is on sheets), blocks
-// its ends attach to, and for blocks whose box is measured (text, notes, to-do lists, tables), the
-// fonts they were measured with.
-function inputsOf(
-  el: Frozen<Element>,
-  sheet: Frozen<Sheet> | undefined,
-  palette: Palette,
-  elements: Map<string, Frozen<Element>>,
-  detail: Detail,
-): unknown[] {
-  const inputs: unknown[] = [el, sheet, palette];
-  if (dependsOnDetail(el)) inputs.push(detail);
-  if (elementBoxes[el.type]) inputs.push(textLayoutGeneration());
-  if (el.type === 'shape') {
-    if (el.label) inputs.push(textLayoutGeneration());
-    if (el.startBinding) inputs.push(elements.get(el.startBinding.elementId));
-    if (el.endBinding) inputs.push(elements.get(el.endBinding.elementId));
-  }
-  return inputs;
-}
-
-const same = (a: readonly unknown[], b: readonly unknown[]) =>
-  a.length === b.length && a.every((value, i) => value === b[i]);
 
 // Makes `nodes`, in this order, the children of `container`, moving only nodes that are out of
 // place. Children not in `nodes` (deleted, or culled) are taken out first: left in, the ones
@@ -142,8 +118,14 @@ export class SceneView {
   #editingPart: string | null = null;
   // The loose layer's ink and palette, following the canvas colour or the theme.
   readonly #loose: LooseLayer;
+  readonly #motion: ViewportMotion | null;
 
-  constructor(svg: SVGSVGElement, ctx: RenderContext) {
+  /**
+   * `settled`: called when the view stops panning or zooming, to draw again (natural letters are
+   * upright while it moves, see motion.ts). Without it, natural letters are always turned.
+   */
+  constructor(svg: SVGSVGElement, ctx: RenderContext, settled?: () => void) {
+    this.#motion = settled ? new ViewportMotion(svg.ownerDocument.defaultView, settled) : null;
     this.#doc = svg.ownerDocument;
     // Lines attached to blocks look their blocks up as drawn now.
     this.#ctx = {
@@ -198,14 +180,18 @@ export class SceneView {
       this.#detail = detail;
       this.#ctx = { ...this.#ctx, detail };
     }
+    const motion = this.#motion;
+    const motionChanged = !!motion?.step(doc.viewport);
+    if (motionChanged) this.#ctx = { ...this.#ctx, moving: motion?.moving };
     if (!last || !onlyViewport(last, doc)) {
       this.#sync(doc);
       this.#area = this.#areaFor(doc.viewport, null);
       this.#draw(Infinity);
     } else {
       const area = this.#areaFor(doc.viewport, resized ? null : this.#area);
-      // Crossing the detail line redraws hand-drawn outlines on screen now, the rest as they come.
-      if (area !== this.#area || detailChanged) {
+      // Crossing the detail line redraws hand-drawn outlines on screen now, the rest as they come;
+      // so does starting or stopping to move, for natural handwriting.
+      if (area !== this.#area || detailChanged || motionChanged) {
         this.#area = area;
         this.#draw(FILL_PER_FRAME);
       }
@@ -250,6 +236,7 @@ export class SceneView {
   }
 
   destroy(): void {
+    this.#motion?.destroy();
     this.#loose.destroy();
     this.#desk.destroy();
     this.world.remove();
@@ -385,7 +372,7 @@ export class SceneView {
     const sheet = el.parentId === null ? undefined : sheets.get(el.parentId);
     // On paper every colour shows as chosen; an element whose sheet is gone is drawn loose.
     const palette = sheet ? AS_CHOSEN : this.#loose.palette;
-    const inputs = inputsOf(el, sheet, palette, elements, this.#detail);
+    const inputs = inputsOf(el, sheet, palette, elements, this.#detail, !!this.#ctx.moving);
     const drawn = this.#elements.get(el.id);
     if (drawn && same(drawn.inputs, inputs)) return drawn.node;
     const node = toDom(renderElement(el, this.#ctx, palette), this.#doc);

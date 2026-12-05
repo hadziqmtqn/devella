@@ -8,6 +8,7 @@ import { type BindHint, bindHintNode } from '../lines/overlay';
 import type { Document } from '../model';
 import { type Box, cornersOf, isLine, localBox, rotationOf, worldBox } from '../model/geometry';
 import { h, num, type SvgNode, toDom } from '../render/svg';
+import { type RulePreview, rulePreviewNodes } from '../ruled/preview';
 import type { Frozen } from '../store';
 import { elementsById, originOf } from './hit';
 import type { Guide } from './snap';
@@ -33,6 +34,8 @@ export interface ToolOverlay {
   bind?: BindHint;
   /** A + button being dragged: the connector it will make. */
   connect?: ConnectPreview;
+  /** Text on ruled paper: the rule it will sit on. */
+  rule?: RulePreview;
 }
 
 export interface OverlayInput {
@@ -161,6 +164,7 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
   }
 
   for (const guide of tool.guides ?? []) out.push(renderGuide(guide, z));
+  if (tool.rule) out.push(...rulePreviewNodes(tool.rule, z));
 
   const hint = tool.bind && bindHintNode(doc, tool.bind, z);
   if (hint) out.push(hint);
@@ -284,7 +288,8 @@ export class OverlayView {
       !i.tool.place &&
       !i.tool.guides?.length &&
       !i.tool.bind &&
-      !i.tool.connect;
+      !i.tool.connect &&
+      !i.tool.rule;
     this.#last = input;
     if (last && empty(last) && empty(input)) return;
     const layer = this.#layer;

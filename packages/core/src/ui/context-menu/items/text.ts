@@ -7,7 +7,7 @@ import type { BlockKind } from '../../../text/convert';
 import type { MenuContext, MenuItem } from '../model';
 import { BANDS, type MenuSection } from '../registry';
 import { SHORTCUTS } from '../shortcuts';
-import { choices } from './common';
+import { choices, shared } from './common';
 
 /** The one block of the menu, when one block is selected. */
 export function single(context: MenuContext): Frozen<Element> | null {
@@ -34,6 +34,31 @@ export function convertItem(context: MenuContext, el: Frozen<Element>, kind: Blo
   };
 }
 
+/** Handwriting: Uniform or Natural letters for the selected text boxes and notes. */
+export function handwritingItem(context: MenuContext): MenuItem {
+  const { editor, t } = context;
+  const blocks = context.elements.filter((el) => el.type === 'text' || el.type === 'note');
+  const natural = shared(blocks.map((el) => ('style' in el && el.style.natural) === true));
+  return {
+    id: 'handwriting',
+    label: t('menu.handwriting'),
+    disabled: blocks.every((el) => el.locked),
+    submenu: choices<boolean>(
+      'handwriting',
+      [
+        { value: false, label: t('menu.handwriting.uniform') },
+        { value: true, label: t('menu.handwriting.natural') },
+      ],
+      natural,
+      (value) =>
+        editor.setHandwriting(
+          value,
+          blocks.map((el) => el.id),
+        ),
+    ),
+  };
+}
+
 export const textSections: readonly MenuSection[] = [
   {
     id: 'text',
@@ -51,6 +76,7 @@ export const textSections: readonly MenuSection[] = [
           run: () => context.editor.editText(el.id),
         },
         convertItem(context, el, el.type),
+        handwritingItem(context),
       ];
     },
   },

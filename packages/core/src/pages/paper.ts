@@ -62,11 +62,22 @@ export function sheetSize(sheet: Frozen<Sheet>): { size: PaperSize; orientation:
   return { size: 'custom', orientation: sheet.width > sheet.height ? 'landscape' : 'portrait' };
 }
 
-const RULED = new Set<PaperTemplate>(['lined', 'cornell', 'daily', 'weekly']);
+/** Templates with rules that text sits on (ruled/rules.ts): Lined and the notebook layouts. */
+export const RULED_TEMPLATES: ReadonlySet<PaperTemplate> = new Set<PaperTemplate>([
+  'lined',
+  'cornell',
+  'daily',
+  'weekly',
+]);
+
+/** Whether paper `template` has rules: text placed or moved on it snaps to them. */
+export function hasRules(template: PaperTemplate): boolean {
+  return RULED_TEMPLATES.has(template);
+}
 
 /** Line spacing and colour a paper template starts with (the prototype's values). */
 export function paperDefaults(template: PaperTemplate): { spacing: number; lineColor: string } {
-  return RULED.has(template)
+  return hasRules(template)
     ? { spacing: 32, lineColor: '#d6e0ef' }
     : { spacing: 24, lineColor: '#e2e5ee' };
 }
