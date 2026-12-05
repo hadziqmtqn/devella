@@ -65,9 +65,7 @@ export function inkStroke(
   rand: Rand,
   shape: InkShape = INK_SHAPES.side,
 ): string {
-  // TEMP #92 diagnostic hooks.
-  const step = (globalThis as { __inkStep?: number }).__inkStep ?? INK_STEP;
-  const path = resample(points, step);
+  const path = resample(points, INK_STEP);
   const n = path.length;
   if (n < 2) return '';
   const phase = rand() * Math.PI * 2;
@@ -100,9 +98,7 @@ export function inkStroke(
     const swell = Math.sin((Math.min(1, t / taperIn, (1 - t) / taperOut) * Math.PI) / 2);
     const half = Math.max(
       0.3,
-      (width / 2) *
-        (thin + (1 - thin) * swell) *
-        (1 + wobble * Math.sin(phase + i * 0.31 * (step / INK_STEP))),
+      (width / 2) * (thin + (1 - thin) * swell) * (1 + wobble * Math.sin(phase + i * 0.31)),
     );
     const p = path[i] as P;
     xs[i] = p[0] - dy * half;
@@ -195,9 +191,10 @@ const RETRACE_WIDTH = 0.55;
  */
 export function polygonInk(corners: readonly P[], rand: Rand, a: number, width: number): string {
   const loop = [...corners, corners[0] as P];
-  const sides = inkSides(corners, rand, a, width);
-  if ((globalThis as { __inkNoRetrace?: boolean }).__inkNoRetrace) return sides;
-  return sides + inkRetrace(loop, rand, a, width * RETRACE_WIDTH, [0.25, 0.45]);
+  return (
+    inkSides(corners, rand, a, width) +
+    inkRetrace(loop, rand, a, width * RETRACE_WIDTH, [0.25, 0.45])
+  );
 }
 
 /**
@@ -207,7 +204,6 @@ export function polygonInk(corners: readonly P[], rand: Rand, a: number, width: 
 export function loopInk(points: readonly P[], rand: Rand, a: number, width: number): string {
   const loop = catmullPoints(points, 6);
   const main = inkStroke(loop, width, rand, INK_SHAPES.loop);
-  if ((globalThis as { __inkNoRetrace?: boolean }).__inkNoRetrace) return main;
   return main + inkRetrace(loop, rand, a, width * RETRACE_WIDTH, [0.3, 0.55]);
 }
 

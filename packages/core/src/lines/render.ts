@@ -44,7 +44,7 @@ export function renderLine(
       h('path', { 'data-line': '', d: paths.body, ...look, 'stroke-dasharray': dash }),
       ...(paths.head ? [h('path', { 'data-head': '', d: paths.head, ...look })] : []),
     ];
-  } else if (paths.ink) {
+  } else if (paths.ink && ctx?.detail !== 'low') {
     const fill = { fill: ink, style: auto ? AUTO_FILL : undefined };
     strokes = [h('path', { 'data-line': '', 'data-ink': '', d: paths.ink, ...fill })];
   } else {
