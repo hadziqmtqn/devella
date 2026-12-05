@@ -202,7 +202,7 @@ describe('selection menus', () => {
   test('text boxes and notes: Edit text, Convert to and Handwriting feel', () => {
     const editor = mount([textBox('t', 0, 0, 'Hi'), note('n', 0, 200, 'Yo')]);
     expect(outline(menuFor(editor, selection(['t'])))).toMatch(
-      /^edit-text convert handwriting \| cut copy paste duplicate/,
+      /^edit-text list format highlight convert handwriting \| cut copy paste duplicate/,
     );
     const feel = find(menuFor(editor, selection(['t'])), 'handwriting');
     expect(feel.submenu?.map((e) => isItem(e) && [e.id, e.checked])).toEqual([
@@ -221,6 +221,71 @@ describe('selection menus', () => {
     ]);
     run(menuFor(editor, selection(['n'])), 'convert-todo');
     expect(editor.getDocument().elements[1]?.type).toBe('todo');
+  });
+
+  test('text boxes and notes: List, Format and Highlight format the whole block', () => {
+    const editor = mount([textBox('t', 0, 0, 'one\ntwo'), note('n', 0, 200, '• **Yo**')]);
+    const text = (i: number) => (editor.getDocument().elements[i] as TextElement).text;
+    const ticks = (entries: readonly MenuEntry[], id: string) =>
+      find(entries, id)
+        .submenu?.filter(isItem)
+        .map((e) => [e.id, e.check, e.checked]);
+
+    // The current format is ticked: plain text, and a bold bulleted note.
+    expect(ticks(menuFor(editor, selection(['t'])), 'list')).toEqual([
+      ['list-none', 'radio', true],
+      ['list-bullet', 'radio', false],
+      ['list-number', 'radio', false],
+      ['list-check', 'radio', false],
+    ]);
+    expect(ticks(menuFor(editor, selection(['n'])), 'list')?.[1]).toEqual([
+      'list-bullet',
+      'radio',
+      true,
+    ]);
+    expect(ticks(menuFor(editor, selection(['n'])), 'format')).toEqual([
+      ['format-bold', 'checkbox', true],
+      ['format-underline', 'checkbox', false],
+    ]);
+    const highlight = find(menuFor(editor, selection(['t'])), 'highlight').submenu ?? [];
+    expect(outline(highlight)).toBe(
+      'highlight-yellow highlight-pink highlight-green highlight-purple highlight-orange | highlight-none',
+    );
+    expect(find(highlight, 'highlight-yellow').swatch).toBe('#ffe27a');
+    expect(find(highlight, 'highlight-none').checked).toBe(true);
+
+    // Bold and underline show the text shortcuts.
+    const format = menuFor(editor, selection(['t']));
+    expect(find(format, 'format-bold').shortcut).toEqual({ key: 'B', mod: true });
+    expect(find(format, 'format-underline').shortcut).toEqual({ key: 'U', mod: true });
+    expect(find(format, 'list-bullet').shortcut).toEqual({ key: '8', mod: true, shift: true });
+
+    // Each applies to all of the block's text, one undo step each.
+    run(menuFor(editor, selection(['t'])), 'list-bullet');
+    expect(text(0)).toBe('• one\n• two');
+    run(menuFor(editor, selection(['t'])), 'format-bold');
+    expect(text(0)).toBe('• **one**\n• **two**');
+    expect(find(menuFor(editor, selection(['t'])), 'format-bold').checked).toBe(true);
+    run(menuFor(editor, selection(['t'])), 'highlight-pink');
+    expect(find(menuFor(editor, selection(['t'])), 'highlight-pink').checked).toBe(true);
+    run(menuFor(editor, selection(['t'])), 'highlight-none');
+    expect(find(menuFor(editor, selection(['t'])), 'highlight-none').checked).toBe(true);
+    editor.undo();
+    expect(find(menuFor(editor, selection(['t'])), 'highlight-pink').checked).toBe(true);
+    editor.undo();
+    editor.undo();
+    expect(text(0)).toBe('• one\n• two');
+    editor.undo();
+    expect(text(0)).toBe('one\ntwo');
+    // Bold again on bold text takes it off.
+    run(menuFor(editor, selection(['n'])), 'format-bold');
+    expect(text(1)).toBe('• Yo');
+  });
+
+  test('List, Format and Highlight are disabled on a locked block', () => {
+    const editor = mount([{ ...textBox('t', 0, 0, 'Hi'), locked: true }]);
+    const entries = menuFor(editor, selection(['t']));
+    for (const id of ['list', 'format', 'highlight']) expect(find(entries, id).disabled).toBe(true);
   });
 
   test('lines: Convert to line or arrow and Line shape, no fill or edges', () => {
