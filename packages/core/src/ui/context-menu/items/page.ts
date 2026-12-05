@@ -1,4 +1,5 @@
-// An empty spot on a page: Insert here; Select all on this page; Paper (template and colour);
+// An empty spot on a page: Insert here; Select all on this page; Paper (template and colour) and
+// Page settings (the settings panel, when the UI has it);
 // Duplicate page, Move page, Rename; Delete page, in red at the bottom. Paste here is in clipboard.ts,
 // paper texture and the notebook templates with #79, Export this page with #78.
 
@@ -59,7 +60,19 @@ export const pageSections: readonly MenuSection[] = [
           (color) => editor.setSheetPaper(sheet.id, { color }),
         ),
       ];
-      return [{ id: 'paper', label: t('menu.paper'), submenu }];
+      const open = context.settings;
+      return [
+        { id: 'paper', label: t('menu.paper'), submenu },
+        ...(open
+          ? [
+              {
+                id: 'page-settings',
+                label: t('menu.pageSettings'),
+                run: () => open('page', sheet.id),
+              },
+            ]
+          : []),
+      ];
     },
   },
   {

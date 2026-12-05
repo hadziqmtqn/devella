@@ -1,0 +1,185 @@
+// The settings panel wired to the editor (spec, Antarmuka editor, "Panel gaya"). It opens from
+// ⋯ (the `devella-settings` event, ui/state.ts) or Ctrl/Cmd + \, and shows a page or the canvas
+// directly when the context menu asks. It follows the selection, closes when nothing is left to
+// show, and pinned it stays for every selection. It sits at the editor's right, fixed, so a pan
+// costs it nothing: it is drawn again only when the document, the selection or the tool changed.
+// Only the public editor API is used.
+
+import type { Editor } from '../../api';
+import type { Translate } from '../../i18n';
+import { navAction } from '../../shortcuts/navigation';
+import type { UiLayout } from '../layout';
+import { SETTINGS_EVENT, type SettingsRequest } from '../state';
+import type { PreferenceStorage } from '../storage';
+import { RecentColors } from '../strip/recent';
+import { panelSections } from './sections';
+import { PanelState } from './state';
+import { panelShown, panelTarget, targetTitle } from './target';
+import { PanelView } from './view';
+
+export interface PanelHost {
+  readonly editor: Editor;
+  readonly t: Translate;
+  readonly layout: UiLayout;
+}
+
+/** Presses there leave a page or the canvas shown: the panel, the context menu, a rename field. */
+const KEEP = ['devella-settings', 'devella-ctx', 'devella-rename'];
+
+export class SettingsPanel {
+  readonly state: PanelState;
+  readonly #host: PanelHost;
+  readonly #view: PanelView;
+  readonly #recent: RecentColors;
+  readonly #offs: (() => void)[] = [];
+  /** What the panel was drawn for; null forces a redraw. */
+  #drawn: unknown[] | null = null;
+  /** The document the panel last looked at. */
+  #doc: unknown = null;
+
+  constructor(
+    root: HTMLElement,
+    container: HTMLElement,
+    host: PanelHost,
+    storage: PreferenceStorage | null,
+  ) {
+    this.#host = host;
+    const { editor, t } = host;
+    this.state = new PanelState(storage);
+    this.#recent = new RecentColors(storage);
+    this.#view = new PanelView(root.ownerDocument, {
+      labels: {
+        label: t('panel.label'),
+        pin: t('panel.pin'),
+        unpin: t('panel.unpin'),
+        close: t('panel.close'),
+      },
+      pin: (pinned) => this.state.setPinned(pinned),
+      close: () => this.close(),
+      escape: () => {
+        this.state.leavePlace();
+        editor.focus();
+      },
+    });
+    root.append(this.#view.element);
+
+    const onRequest = (event: Event) =>
+      this.request((event as CustomEvent<SettingsRequest>).detail);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || navAction(event) !== 'settings') return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.toggle();
+    };
+    const onPress = (event: PointerEvent) => {
+      if (!this.state.place) return;
+      const path = event.composedPath?.() ?? [];
+      if (path.some((node) => KEEP.some((c) => (node as Element).classList?.contains(c)))) return;
+      this.state.leavePlace();
+    };
+    container.addEventListener(SETTINGS_EVENT, onRequest);
+    // Capture: the key works while typing in a block too, as the prototype's.
+    container.addEventListener('keydown', onKey as EventListener, true);
+    container.addEventListener('pointerdown', onPress as EventListener, true);
+    const update = () => this.update();
+    const leave = () => {
+      this.state.leavePlace();
+      this.update();
+    };
+    this.#offs.push(
+      () => container.removeEventListener(SETTINGS_EVENT, onRequest),
+      () => container.removeEventListener('keydown', onKey as EventListener, true),
+      () => container.removeEventListener('pointerdown', onPress as EventListener, true),
+      editor.on('selectionchange', leave),
+      editor.on('toolchange', leave),
+      // A frame drawn for a pan leaves the document as it was: nothing to do.
+      editor.on('draw', () => {
+        if (editor.getDocument() !== this.#doc) update();
+      }),
+      this.state.on(update),
+    );
+    this.update();
+  }
+
+  get element(): HTMLElement {
+    return this.#view.element;
+  }
+
+  /** ⋯, or the context menu's Page settings and Canvas settings. */
+  request(detail: SettingsRequest | null | undefined): void {
+    if (detail?.from === 'page' && detail.sheet)
+      this.state.show({ kind: 'page', sheet: detail.sheet });
+    else if (detail?.from === 'canvas') this.state.show({ kind: 'canvas' });
+    else this.state.request();
+  }
+
+  /** Ctrl/Cmd + \: closes the panel when it shows; else opens it, for the canvas when nothing else. */
+  toggle(): void {
+    if (!this.element.hidden) {
+      this.close();
+      return;
+    }
+    if (this.#target()) this.state.request();
+    else this.state.show({ kind: 'canvas' });
+  }
+
+  close(): void {
+    this.state.close();
+    this.#host.editor.focus();
+  }
+
+  update(): void {
+    const { editor, t } = this.#host;
+    this.#doc = editor.getDocument();
+    const target = this.#target();
+    if (!target) this.state.nothingToShow();
+    const el = this.#view.element;
+    if (!panelShown(target, this.state) || !target) {
+      if (!el.hidden) el.hidden = true;
+      this.#drawn = null;
+      return;
+    }
+    const key = [
+      this.#doc,
+      target.kind,
+      target.kind === 'selection' ? target.ids.join(' ') : '',
+      editor.getTool(),
+      target.kind === 'page' ? target.sheet.id : '',
+      this.state.pinned,
+    ];
+    const same = this.#drawn?.length === key.length && key.every((k, i) => k === this.#drawn?.[i]);
+    el.hidden = false;
+    if (same) return;
+    this.#drawn = key;
+    const sections = panelSections(
+      {
+        editor,
+        t,
+        recent: this.#recent,
+        changed: () => {
+          this.#drawn = null;
+          this.update();
+        },
+      },
+      target,
+    );
+    this.#view.render(targetTitle(t, target), this.state.pinned, sections);
+  }
+
+  destroy(): void {
+    for (const off of this.#offs.splice(0)) off();
+    this.state.clear();
+    this.#view.element.remove();
+  }
+
+  #target() {
+    const { editor } = this.#host;
+    return panelTarget({
+      doc: editor.getDocument(),
+      selection: editor.getSelection(),
+      tool: editor.getTool(),
+      place: this.state.place,
+      pinned: this.state.pinned,
+    });
+  }
+}

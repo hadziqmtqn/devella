@@ -6,8 +6,13 @@
 export const SETTINGS_EVENT = 'devella-settings';
 
 export interface SettingsRequest {
-  /** Which ⋯ asked: the bubble's (the selection) or the strip's (the tool). */
-  from: 'bubble' | 'strip';
+  /**
+   * Who asked: the bubble's ⋯ (the selection), the strip's ⋯ (the tool), or the context menu's
+   * Page settings (the page `sheet`) or Canvas settings.
+   */
+  from: 'bubble' | 'strip' | 'page' | 'canvas';
+  /** With `from: 'page'`: the page's id. */
+  sheet?: string;
 }
 
 export class UiState {
@@ -36,10 +41,10 @@ export class UiState {
   }
 
   /** ⋯: asks for the full settings panel, as a bubbling `devella-settings` event. */
-  openSettings(from: SettingsRequest['from']): void {
+  openSettings(from: SettingsRequest['from'], sheet?: string): void {
     const win = this.#container.ownerDocument.defaultView;
     if (!win?.CustomEvent) return;
-    const detail: SettingsRequest = { from };
+    const detail: SettingsRequest = sheet === undefined ? { from } : { from, sheet };
     this.#container.dispatchEvent(
       new win.CustomEvent(SETTINGS_EVENT, { detail, bubbles: true, composed: true }),
     );

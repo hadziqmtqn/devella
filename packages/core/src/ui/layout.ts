@@ -1,5 +1,5 @@
 // Sizes the floating parts of the built-in UI place themselves by: the editor's, the toolbar's,
-// the find bar's and the Pages panel's. Reading them forces a layout (in WebKit, of every SVG
+// the find bar's, the Pages panel's and the settings panel's. Reading them forces a layout (in WebKit, of every SVG
 // node after a pan), so they are measured again only after one of them changed size (opening a
 // panel or the find bar does too), never once per frame while the canvas pans.
 
@@ -10,6 +10,7 @@ const PARTS = {
   toolbar: 'devella-toolbar',
   find: 'devella-find',
   pages: 'devella-pages',
+  settings: 'devella-settings',
 } as const;
 
 export type UiPart = keyof typeof PARTS;

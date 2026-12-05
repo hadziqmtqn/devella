@@ -91,7 +91,14 @@ export class Bubble {
     const host = layout.host();
     const toolbar = layout.toolbar();
     const top = toolbar && !toolbar.bottom ? toolbar.y + toolbar.height + TOOLBAR_ROOM : TOP_ROOM;
-    const at = placeBubble({ box, size: this.#size, host, top, panel: layout.box('pages') });
+    const at = placeBubble({
+      box,
+      size: this.#size,
+      host,
+      top,
+      panel: layout.box('pages'),
+      rightPanel: layout.box('settings'),
+    });
     if (!at) {
       this.#hide();
       return;
