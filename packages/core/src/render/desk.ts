@@ -54,7 +54,7 @@ export const DESK_STYLE: string =
   // ring: browsers count that focus as keyboard focus, as the press's default is prevented.
   '.devella-canvas:focus{outline:none}' +
   // A block being typed in shows its text in the editor's textarea instead.
-  '[data-editing] [data-text]{visibility:hidden}' +
+  '[data-editing] [data-text],[data-editing] [data-rich]{visibility:hidden}' +
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +
   `.devella-canvas[data-theme=dark]{${vars(DESK_THEME.dark)}}`;
 

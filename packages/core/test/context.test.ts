@@ -10,7 +10,13 @@ import { keyboardTarget, targetAt } from '../src/context/target';
 import { sheetOrigins } from '../src/pages';
 import { SpatialIndex } from '../src/render/spatial';
 import type { Frozen } from '../src/store';
-import { type FakeElement, FakeEventTarget, fakeContainer } from './fake-dom';
+import {
+  type FakeElement,
+  FakeEventTarget,
+  fakeContainer,
+  richSurface,
+  typeRich,
+} from './fake-dom';
 import { rect, table } from './fixtures';
 
 beforeEach(() => {
@@ -266,12 +272,8 @@ describe('the contextmenu event', () => {
     const { editor, root, menu, events, listen } = mount();
     listen();
     const id = editor.addBlock('text', { x: 100, y: 300 }) as string;
-    const area = root.children.find((el) => el.tagName === 'textarea') as FakeElement & {
-      value: string;
-      hidden: boolean;
-    };
-    area.value = 'Kept';
-    area.dispatch({ type: 'input' });
+    const area = richSurface(root) as FakeElement & { hidden: boolean };
+    typeRich(area, 'Kept');
     menu(600, 500);
     expect(area.hidden).toBe(true);
     expect(editor.getDocument().elements.find((el) => el.id === id)).toMatchObject({

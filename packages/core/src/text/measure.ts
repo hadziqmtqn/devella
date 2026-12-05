@@ -6,6 +6,8 @@ export interface FontSpec {
   /** For example 'Patrick Hand'; `fontFamily` adds the fallbacks. */
   family: string;
   size: number;
+  /** Bold text (rich text); regular when absent. */
+  weight?: 'bold';
 }
 
 /** Measures text set in a font. The same fonts must be used to draw it. */
@@ -36,7 +38,7 @@ export function fontFamily(family: string): string {
 
 /** A CSS `font` shorthand, for Canvas 2D and the text editor. */
 export function cssFont(font: FontSpec): string {
-  return `${font.size}px ${fontFamily(font.family)}`;
+  return `${font.weight === 'bold' ? 'bold ' : ''}${font.size}px ${fontFamily(font.family)}`;
 }
 
 /**

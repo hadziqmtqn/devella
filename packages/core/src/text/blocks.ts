@@ -3,9 +3,9 @@
 
 import type { Box } from '../model/geometry';
 import type { Element, NoteElement, TextElement, TextStyle } from '../model/types';
+import { layoutRichText, type RichLayout } from '../richtext/layout';
 import type { Frozen } from '../store/freeze';
-import { layoutText, type TextLayout, textLayoutGeneration } from './layout';
-import { markdownToPlain } from './markdown';
+import { textLayoutGeneration } from './layout';
 
 /** The six sticky note colours, pastels from the prototype. */
 export const NOTE_COLORS: Readonly<Record<string, string>> = Object.freeze({
@@ -34,10 +34,10 @@ type TextBlock = Frozen<TextElement> | Frozen<NoteElement>;
 // The same frozen element always lays out the same way, until fonts load: then the generation
 // moves on and it is measured again. (Moving a block makes a new element object; `layoutText`'s
 // own cache, keyed by text, width and style, still has its lines.)
-const byElement = new WeakMap<object, { generation: number; layout: TextLayout }>();
+const byElement = new WeakMap<object, { generation: number; layout: RichLayout }>();
 
-/** The block's text laid out: a text box at its width (or unbounded), a note inside its padding. */
-export function blockLayout(el: TextBlock): TextLayout {
+/** The block's rich text laid out: a text box at its width (or unbounded), a note inside its padding. */
+export function blockLayout(el: TextBlock): RichLayout {
   const generation = textLayoutGeneration();
   const cached = byElement.get(el);
   if (cached?.generation === generation) return cached.layout;
@@ -47,7 +47,7 @@ export function blockLayout(el: TextBlock): TextLayout {
       : el.autoWidth
         ? null
         : Math.max(1, el.width);
-  const layout = layoutText(markdownToPlain(el.text), el.style, width);
+  const layout = layoutRichText(el.text, el.style, width);
   // Only frozen elements: a draft copy can still change after it is measured.
   if (Object.isFrozen(el)) byElement.set(el, { generation, layout });
   return layout;

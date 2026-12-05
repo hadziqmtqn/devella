@@ -14,6 +14,7 @@ import { lineHandleDrag } from './lines/gestures';
 import { LineTool, type LineToolOptions } from './lines/tool';
 import type { Box, Point } from './model/geometry';
 import type { SpatialIndex } from './render/spatial';
+import type { RichTextActions } from './richtext/api';
 import type { ToolOverlay } from './selection/overlay';
 import type { Selection } from './selection/selection';
 import { SelectTool } from './selection/tool';
@@ -98,6 +99,8 @@ export interface ToolboxHost {
   readonly todos: Todos;
   /** Adds connected blocks: a selected shape's or note's + buttons. */
   readonly connector: Connector;
+  /** Rich text on the canvas: checklist boxes tick, Ctrl/Cmd + click follows links. */
+  readonly richText: RichTextActions;
   /** The spatial index, in step with the current document. */
   index(): SpatialIndex;
   /** The part of the world on screen, or null when the canvas size is not known. */
@@ -176,7 +179,11 @@ export class Toolbox {
           connectCursor(connectHost, pointer) ??
           (columnUnder(tableHost, pointer) ? 'col-resize' : null),
         // A to-do's checkbox or "+ Add task": a press acts at once.
-        action: (pointer, el) => (el.type === 'todo' ? todos.action(el, pointer.world) : null),
+        // A text box's or note's checklist box, or a link with Ctrl/Cmd.
+        action: (pointer, el) =>
+          el.type === 'todo'
+            ? todos.action(el, pointer.world)
+            : host.richText.action(el, pointer.world, pointer.mod),
         // A line's ends attach to the block they are dropped on; its bend handle bends it.
         handleDrag: (el, handle, pointer, snapTargets) =>
           lineHandleDrag({ store, index, show }, el, handle, pointer, snapTargets),

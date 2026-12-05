@@ -18,6 +18,7 @@ import type { LineKind } from './lines/commands';
 import type { LineToolOptions } from './lines/tool';
 import type { Document } from './model';
 import type { PageCommands } from './pages';
+import type { RichTextCommands } from './richtext/api';
 import type { ElementCommands } from './selection/api';
 import type { SelectionChangeEvent } from './selection/selection';
 import type { ShapeCommands } from './shapes/api';
@@ -82,6 +83,7 @@ export interface Editor
     TodoCommands,
     TypingCommands,
     TextCommands,
+    RichTextCommands,
     InsertCommands,
     ViewCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */

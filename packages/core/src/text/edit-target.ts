@@ -43,6 +43,11 @@ export interface EditTarget {
    * function tidies it in the same undo step, null leaves it as it is.
    */
   end(el: Frozen<Element>): 'remove' | 'discard' | ((el: Element) => void) | null;
+  /**
+   * Typed as rich text (text boxes and sticky notes): the value is compact Markdown, typed in the
+   * rich text surface instead of the textarea.
+   */
+  readonly rich?: boolean;
   /** The `data-part` of the drawn text the textarea covers (a table cell); absent: all of it. */
   readonly part?: string;
   /** What the textarea is called while it types here; default "Text content". */

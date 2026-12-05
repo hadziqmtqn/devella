@@ -47,6 +47,7 @@ export {
   sheetSize,
 } from './pages';
 export * from './render';
+export * from './richtext';
 export type { ElementCommands } from './selection/api';
 export type { ArrangeOrder } from './selection/arrange';
 export type { SelectionChangeEvent } from './selection/selection';

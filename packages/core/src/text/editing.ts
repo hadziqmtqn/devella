@@ -1,22 +1,25 @@
-// Typing into a text box, sticky note, shape label, table cell or to-do line: a plain <textarea>
-// laid exactly over the text, with its font, size, colour, alignment, turn and the zoom. Every
-// keystroke is a store change under one undo key, so making a block and typing into it is one
-// undo step. Esc or a click outside ends the edit; a text box left empty is removed. Rich text
-// (contenteditable) comes in M3. Each kind of block says how its text is read, placed and stored
+// Typing into a text box, sticky note, shape label, table cell or to-do line: a surface laid
+// exactly over the text, with its font, size, colour, alignment, turn and the zoom (placement.ts).
+// Text boxes and sticky notes are typed as rich text in a contenteditable surface
+// (richtext/surface.ts); the others, plain text, in a <textarea>. Every keystroke is a store change
+// under one undo key, so making a block and typing into it is one undo step. Esc or a click
+// outside ends the edit; a text box left empty is removed. Each kind of block says how its text is read, placed and stored
 // (an `EditTarget`, see edit-target.ts and targets.ts); a target can also move the edit within its
 // block: on Tab (a table's next cell), or on keys and line breaks it takes itself (a to-do list's
 // next item). Other blocks leave Tab to the host (a shape or note adds a connected block).
 
-import { AS_CHOSEN, DARK_CANVAS, type Palette } from '../color';
+import { AS_CHOSEN, DARK_CANVAS, type Palette, toneOfColor } from '../color';
 import type { Translate } from '../i18n';
 import type { Element } from '../model';
-import { centerOf, localBox, rotationOf } from '../model/geometry';
-import { sheetOrigins } from '../pages';
 import { INK } from '../render/text';
+import type { TextFormat, TextFormatState } from '../richtext/format';
+import { LINK_INK } from '../richtext/highlights';
+import type { RichSurface } from '../richtext/surface';
 import { elementsById } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
 import type { EditMove, EditTarget, EditText } from './edit-target';
-import { fontFamily } from './measure';
+import { placeOver } from './placement';
+import { EditSurfaces } from './surfaces';
 import { editTargetOf, usable } from './targets';
 
 export interface TextEditingHost {
@@ -37,6 +40,8 @@ export interface TextEditingHost {
    * to: true when the host took it (a connected block, see connect/api.ts).
    */
   tab?(id: string, back: boolean): boolean;
+  /** Ctrl/Cmd + click on a link while typing. */
+  follow?(href: string): void;
 }
 
 interface Session {
@@ -62,22 +67,6 @@ export interface EditStart {
   target?: EditTarget;
 }
 
-const STYLE: Partial<CSSStyleDeclaration> = {
-  position: 'absolute',
-  zIndex: '1',
-  margin: '0',
-  padding: '0',
-  border: '0',
-  outline: 'none',
-  background: 'transparent',
-  resize: 'none',
-  overflow: 'hidden',
-  overflowWrap: 'break-word',
-  boxSizing: 'content-box',
-  minWidth: '1px',
-  transformOrigin: '0 0',
-};
-
 let keys = 0;
 
 /** An undo key for one edit session. */
@@ -88,41 +77,43 @@ export function editKey(): string {
 
 export class TextEditing {
   readonly #host: TextEditingHost;
-  // Made on the first edit, so an editor nobody types in has no textarea.
-  #textarea: HTMLTextAreaElement | null = null;
+  readonly #surfaces: EditSurfaces;
   #session: Session | null = null;
-  readonly #off: (() => void)[] = [];
 
   constructor(host: TextEditingHost) {
     this.#host = host;
+    this.#surfaces = new EditSurfaces({
+      container: host.container,
+      svg: host.svg,
+      input: () => this.#input(),
+      write: (markdown) => this.#write(markdown),
+      key: (event) => this.#key(event),
+      blur: () => this.commit(),
+      follow: (href) => host.follow?.(href),
+    });
   }
 
+  // The textarea plain text is typed in.
   get #area(): HTMLTextAreaElement {
-    if (this.#textarea) return this.#textarea;
-    const host = this.#host;
-    const doc = host.container.ownerDocument;
-    const area = doc.createElement('textarea');
-    this.#textarea = area;
-    Object.assign(area.style, STYLE);
-    area.hidden = true;
-    area.spellcheck = false;
-    area.setAttribute('data-devella-text-editor', '');
-    host.container.append(area);
+    return this.#surfaces.area;
+  }
 
-    const listen = (type: string, fn: (event: never) => void) => {
-      area.addEventListener(type, fn as EventListener);
-      this.#off.push(() => area.removeEventListener(type, fn as EventListener));
-    };
-    listen('input', () => this.#input());
-    listen('blur', () => this.commit());
-    listen('keydown', (event: KeyboardEvent) => this.#key(event));
-    // The wheel still pans and zooms the canvas while the pointer is over the text.
-    listen('wheel', (event: WheelEvent) => {
-      event.preventDefault();
-      const Wheel = doc.defaultView?.WheelEvent;
-      if (Wheel) host.svg.dispatchEvent(new Wheel('wheel', event));
-    });
-    return area;
+  // The surface rich text is typed in.
+  get #rich(): RichSurface {
+    return this.#surfaces.rich;
+  }
+
+  /**
+   * Formats the selection of the rich text being typed (a caret: the word around it). False when
+   * nothing rich is being typed, or the format is not valid.
+   */
+  format(format: TextFormat): boolean {
+    return this.#session?.target.rich === true && this.#rich.format(format);
+  }
+
+  /** The format of the selection of the rich text being typed, or null. */
+  formatState(): TextFormatState | null {
+    return this.#session?.target.rich ? this.#rich.formatState() : null;
   }
 
   /** The id of the block being typed in, or null. */
@@ -157,8 +148,7 @@ export class TextEditing {
     const session = this.#session;
     if (!session) return;
     this.#session = null;
-    this.#area.hidden = true;
-    this.#area.blur?.();
+    this.#surfaces.hide(session.target.rich === true);
     this.#host.setEditing(null);
     const { store } = this.#host;
     const found = this.#element(session.id, session.target);
@@ -190,12 +180,11 @@ export class TextEditing {
     if (!found) {
       // Undone, deleted or replaced by a load: nothing to commit to.
       this.#session = null;
-      this.#area.hidden = true;
+      this.#surfaces.hide(session.target.rich === true);
       this.#host.setEditing(null);
       this.#host.ended(session.id, false);
       return;
     }
-    const area = this.#area;
     // Placed as it will be after the first keystroke readies it (a new label's style).
     let el = found.el;
     if (session.prepare) {
@@ -203,38 +192,23 @@ export class TextEditing {
       session.prepare(copy);
       el = copy;
     }
-    const { x: left, y: top, width, style, wrap } = found.target.frame(el, area.value);
-    const box = localBox(el);
-    const { x: vx, y: vy, zoom } = doc.viewport;
-    const origin = el.parentId === null ? undefined : sheetOrigins(doc).get(el.parentId);
-    const ox = origin?.x ?? 0;
-    const oy = origin?.y ?? 0;
-    const sx = (ox + left) * zoom + vx;
-    const sy = (oy + top) * zoom + vy;
-    const s = area.style;
-    s.left = `${sx}px`;
-    s.top = `${sy}px`;
-    s.width = `${Math.max(1, width * zoom)}px`;
-    s.font = `${style.fontSize * zoom}px ${fontFamily(style.font)}`;
-    s.lineHeight = String(style.lineHeight);
-    s.textAlign = style.align;
-    s.whiteSpace = wrap ? 'pre-wrap' : 'pre';
+    const rich = session.target.rich === true;
+    const node = this.#surfaces.node(rich);
+    const frame = found.target.frame(el, this.#surfaces.value(rich));
     const surface = this.#surface(el.id);
-    s.color = found.target.ink(el, surface.palette) ?? surface.ink();
-    // Turned with the block, around the block's centre.
-    const rotation = rotationOf(el);
-    const c = centerOf(box);
-    s.transformOrigin = `${(ox + c.x) * zoom + vx - sx}px ${(oy + c.y) * zoom + vy - sy}px`;
-    s.transform = rotation ? `rotate(${rotation}deg)` : '';
-    s.height = '0px';
-    s.height = `${area.scrollHeight ?? 0}px`;
+    const color = found.target.ink(el, surface.palette) ?? surface.ink();
+    if (session.target.rich) {
+      this.#rich.restyle(frame.style);
+      // Links in their ink on the surface below; highlighted words dark on their pale band.
+      node.style.setProperty('--rich-link', surface.palette.ink(LINK_INK));
+      node.style.setProperty('--rich-marked', toneOfColor(color) === 'light' ? INK.dark : color);
+    }
+    placeOver(node, frame, el, doc, color);
   }
 
   destroy(): void {
     this.commit();
-    for (const off of this.#off.splice(0)) off();
-    this.#textarea?.remove();
-    this.#textarea = null;
+    this.#surfaces.destroy();
   }
 
   // Block `id` and how it is typed into: `target`, or its kind's own.
@@ -247,29 +221,25 @@ export class TextEditing {
     return el && usableTarget ? { el, target: usableTarget } : undefined;
   }
 
-  // Shows the textarea for `session`, focused, with the caret at `caret` (default: the end).
+  // Shows the surface for `session`, focused, with the caret at `caret` (default: the end).
   #open(session: Session, caret?: number): void {
     const { id, target } = session;
-    const { t } = this.#host;
+    const previous = this.#session;
+    const rich = target.rich === true;
+    if (previous && previous.target.rich !== target.rich) {
+      this.#surfaces.hide(previous.target.rich === true);
+    }
     this.#session = session;
-    const area = this.#area;
-    area.value = session.before.plain;
-    area.hidden = false;
-    area.setAttribute('aria-label', target.label?.(t) ?? t('text.editor'));
+    const el = this.#element(id, target)?.el;
+    this.#surfaces.show(
+      rich,
+      session.before,
+      el,
+      target.label?.(this.#host.t) ?? this.#host.t('text.editor'),
+    );
     this.#host.setEditing(id, target.part);
     this.position();
-    const opened = area.value;
-    const focus = () => {
-      if (this.#session !== session) return;
-      area.focus?.({ preventScroll: true });
-      // Typing that came first has put the caret where it belongs.
-      if (area.value !== opened) return;
-      const at = Math.min(caret ?? opened.length, opened.length);
-      area.setSelectionRange?.(at, at);
-    };
-    focus();
-    // A press can still move focus after it ends; take it back once it has.
-    setTimeout(focus, 0);
+    this.#surfaces.focus(rich, () => this.#session === session, caret);
   }
 
   // Tab and Shift + Tab: the edit moves within the block (a table's next cell).
@@ -329,6 +299,15 @@ export class TextEditing {
         return;
       }
     }
+    this.#write(value);
+  }
+
+  // Stores what is typed, `value`, in the block being typed in.
+  #write(value: string): void {
+    const session = this.#session;
+    if (!session) return;
+    const found = this.#element(session.id, session.target);
+    if (!found) return;
     this.#host.store.change(
       (draft) => {
         draft.updateElement(session.id, (el) => {
