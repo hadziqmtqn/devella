@@ -314,8 +314,8 @@ function inkTools(host: ToolboxHost, drawing: DrawingDefaults, live: LiveInk): T
   const { store, index, view } = host;
   const settings = (tool: InkToolId) => (): Readonly<DrawingSettings> => drawing.get(tool);
   return [
-    new InkTool('pen', { store, live, settings: settings('pen') }),
-    new InkTool('highlighter', { store, live, settings: settings('highlighter') }),
+    new InkTool('pen', { store, live, index, settings: settings('pen') }),
+    new InkTool('highlighter', { store, live, index, settings: settings('highlighter') }),
     new EraserTool({ store, index, fade: (ids) => view.setFaded(ids) }),
   ];
 }
