@@ -4,12 +4,22 @@
 
 import { type ConnectPreview, plusNodes, previewNode } from '../connect/overlay';
 import type { Translate } from '../i18n';
+import { lassoNode } from '../lasso/overlay';
 import { type BindHint, bindHintNode } from '../lines/overlay';
 import type { Document } from '../model';
-import { type Box, cornersOf, isLine, localBox, rotationOf, worldBox } from '../model/geometry';
+import {
+  type Box,
+  cornersOf,
+  isLine,
+  localBox,
+  type Point,
+  rotationOf,
+  worldBox,
+} from '../model/geometry';
 import { h, num, type SvgNode, toDom } from '../render/svg';
 import { type RulePreview, rulePreviewNodes } from '../ruled/preview';
 import type { Frozen } from '../store';
+import { groupFrameNodes } from './group-overlay';
 import { elementsById, originOf } from './hit';
 import type { Guide } from './snap';
 import { handlePoints, OUTLINE_GAP } from './transform';
@@ -22,9 +32,11 @@ const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-ser
 /** What the select tool is doing, as far as the overlay shows it. */
 export interface ToolOverlay {
   /** Moving, turning or dragging a + button hides the handles. */
-  mode?: 'move' | 'resize' | 'rotate' | 'marquee' | 'connect';
+  mode?: 'move' | 'resize' | 'rotate' | 'marquee' | 'connect' | 'lasso';
   /** The selection box being dragged, in world coordinates. */
   marquee?: Box;
+  /** The loop a lasso is drawing, in world coordinates. */
+  lasso?: readonly Point[];
   /** The box a text or note tool drag will make, in world coordinates. */
   place?: Box;
   guides?: readonly Guide[];
@@ -83,6 +95,11 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
         }),
       );
     }
+  }
+
+  // A multi-selection's frame, which scales and turns it all; hidden while it moves.
+  if (ids.length > 1 && tool.mode !== 'move' && tool.mode !== 'lasso') {
+    out.push(...groupFrameNodes(doc, ids, z));
   }
 
   const single = ids.length === 1 ? byId.get(ids[0] as string) : undefined;
@@ -145,6 +162,9 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
       }),
     );
   }
+
+  const loop = tool.lasso && lassoNode(tool.lasso, z);
+  if (loop) out.push(loop);
 
   if (tool.place) {
     const p = tool.place;
@@ -285,6 +305,7 @@ export class OverlayView {
     const empty = (i: OverlayInput) =>
       i.ids.length === 0 &&
       !i.tool.marquee &&
+      !i.tool.lasso &&
       !i.tool.place &&
       !i.tool.guides?.length &&
       !i.tool.bind &&

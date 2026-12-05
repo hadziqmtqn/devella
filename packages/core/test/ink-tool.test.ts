@@ -7,6 +7,7 @@ import {
   type Document,
   type Element,
   type HighlightElement,
+  type ShapeElement,
   type StrokeElement,
 } from '../src';
 import { type FakeElement, fakeContainer } from './fake-dom';
@@ -234,5 +235,126 @@ describe('the eraser', () => {
     expect((svg.find('data-id', 'a')[0] as FakeElement).getAttribute('opacity')).toBeNull();
     pointer('pointerup', 150, 110);
     expect(elements()).toHaveLength(1);
+  });
+});
+
+describe('pen gestures (#29)', () => {
+  type Pt = [number, number];
+  const circle = (cx: number, cy: number, r: number, n = 40): Pt[] =>
+    Array.from({ length: n + 1 }, (_, i) => {
+      const a = (i / n) * Math.PI * 2;
+      return [Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r)];
+    });
+  const scribbleOver = (x: number, y: number): Pt[] =>
+    Array.from({ length: 15 }, (_, i) => [x + i * 12, y - 20 + (i % 2) * 40]);
+  const stroke = (id: string, y: number): StrokeElement => ({
+    id,
+    type: 'stroke',
+    tool: 'pen',
+    parentId: null,
+    x: 100,
+    y,
+    rotation: 0,
+    z: 0,
+    locked: false,
+    color: 'auto',
+    size: 4,
+    points: [
+      [0, 0, 0.5],
+      [200, 0, 0.5],
+    ],
+  });
+  const hasPen = (el: FakeElement) =>
+    el.descendants().some((d) => d.getAttribute('data-ink') === 'pen');
+
+  test('holding still at the end turns a circle into a shape, shown before it is let go', () => {
+    const { editor, pointer, active, frame, elements } = mount();
+    editor.setTool('pen', { color: '#e5484d' });
+    const [first, ...rest] = circle(300, 300, 80) as [Pt, ...Pt[]];
+    pointer('pointerdown', ...first);
+    for (const p of rest) pointer('pointermove', ...p);
+    frame();
+    expect(hasPen(active())).toBe(true);
+    vi.advanceTimersByTime(600);
+    frame();
+    // The preview is the shape now, not the stroke.
+    expect(hasPen(active())).toBe(false);
+    expect(active().children.length).toBeGreaterThan(0);
+    // Moving after it was recognised changes nothing.
+    pointer('pointermove', 500, 500);
+    pointer('pointerup', 500, 500);
+    frame();
+    expect(elements()).toHaveLength(1);
+    const shape = elements()[0] as ShapeElement;
+    expect(shape).toMatchObject({ type: 'shape', shape: 'ellipse', stroke: '#e5484d', fill: null });
+    expect(shape.width).toBe(shape.height);
+    expect(shape.width).toBeGreaterThan(150);
+    editor.undo();
+    expect(elements()).toHaveLength(0);
+  });
+
+  test('without the hold, or when the stroke matches nothing, it stays ink', () => {
+    const { editor, pointer, draw, elements } = mount();
+    editor.setTool('pen');
+    draw(circle(300, 300, 80));
+    expect(elements()[0]?.type).toBe('stroke');
+    const wave = Array.from(
+      { length: 30 },
+      (_, i): Pt => [100 + i * 8, 100 + Math.round(Math.sin(i / 3) * 30)],
+    ) as [Pt, ...Pt[]];
+    pointer('pointerdown', ...wave[0]);
+    for (const p of wave.slice(1)) pointer('pointermove', ...p);
+    vi.advanceTimersByTime(600);
+    pointer('pointerup', ...(wave.at(-1) as Pt));
+    expect(elements().map((el) => el.type)).toEqual(['stroke', 'stroke']);
+  });
+
+  test('moving on before the hold is up starts the wait over', () => {
+    const { editor, pointer, elements } = mount();
+    editor.setTool('pen');
+    const [first, ...rest] = circle(300, 300, 80) as [Pt, ...Pt[]];
+    pointer('pointerdown', ...first);
+    for (const p of rest) {
+      pointer('pointermove', ...p);
+      vi.advanceTimersByTime(300);
+    }
+    pointer('pointerup', 380, 300);
+    expect(elements()[0]?.type).toBe('stroke');
+  });
+
+  test('a cancelled stroke during a hold adds nothing', () => {
+    const { editor, pointer, elements } = mount();
+    editor.setTool('pen');
+    const [first, ...rest] = circle(300, 300, 80) as [Pt, ...Pt[]];
+    pointer('pointerdown', ...first);
+    for (const p of rest) pointer('pointermove', ...p);
+    pointer('pointercancel', 380, 300);
+    vi.advanceTimersByTime(600);
+    pointer('pointerup', 380, 300);
+    expect(elements()).toHaveLength(0);
+  });
+
+  test('a scribble over strokes erases them and is not kept: one undo brings them back', () => {
+    const { editor, draw, elements } = mount([stroke('a', 200), stroke('b', 400)]);
+    editor.setTool('pen');
+    draw(scribbleOver(110, 200));
+    expect(elements().map((el) => el.id)).toEqual(['b']);
+    editor.undo();
+    expect(elements().map((el) => el.id)).toEqual(['a', 'b']);
+    // The same zig-zag over nothing is ink.
+    draw(scribbleOver(110, 600));
+    expect(elements()).toHaveLength(3);
+  });
+
+  test('the highlighter neither makes shapes nor scribbles out', () => {
+    const { editor, pointer, draw, elements } = mount([stroke('a', 200)]);
+    editor.setTool('highlighter');
+    draw(scribbleOver(110, 200));
+    const [first, ...rest] = circle(300, 400, 80) as [Pt, ...Pt[]];
+    pointer('pointerdown', ...first);
+    for (const p of rest) pointer('pointermove', ...p);
+    vi.advanceTimersByTime(600);
+    pointer('pointerup', 380, 400);
+    expect(elements().map((el) => el.type)).toEqual(['stroke', 'highlight', 'highlight']);
   });
 });

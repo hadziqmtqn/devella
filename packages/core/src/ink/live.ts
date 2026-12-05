@@ -4,19 +4,23 @@
 // the paper and in the paper's ink, or loose on the canvas in the canvas's colours. Browser only.
 
 import { AS_CHOSEN } from '../color';
-import type { Document, HighlightElement, StrokeElement } from '../model/types';
+import type { Document, HighlightElement, ShapeElement, StrokeElement } from '../model/types';
 import { sheetOrigins } from '../pages';
 import { FrameLoop } from '../render/frames';
 import { canvasInk, paperColor, sheetClipId } from '../render/scene';
 import { h, num, toDom } from '../render/svg';
 import { inkOn, inkStyle } from '../render/text';
 import type { SceneView } from '../render/view';
+import { renderShape } from '../shapes/render';
 import type { Frozen } from '../store';
 import { renderLiveInk } from './render';
 
-/** A stroke being drawn: as an element of sheet `sheetId` (null: the canvas), in its coordinates. */
+/**
+ * A stroke being drawn, or the shape a held pen stroke became: as an element of sheet `sheetId`
+ * (null: the canvas), in its coordinates.
+ */
 export interface LiveStroke {
-  element: Frozen<StrokeElement> | Frozen<HighlightElement>;
+  element: Frozen<StrokeElement> | Frozen<HighlightElement> | Frozen<ShapeElement>;
   sheetId: string | null;
 }
 
@@ -74,7 +78,11 @@ export class LiveInk implements LiveInkView {
           'clip-path': sheet && `url(#${sheetClipId(this.#view.idPrefix, sheet.id)})`,
           style: sheet ? inkStyle(inkOn(paperColor(sheet))) : canvasInk(doc.canvas),
         },
-        [renderLiveInk(live.element, palette)],
+        [
+          live.element.type === 'shape'
+            ? renderShape(live.element, undefined, palette)
+            : renderLiveInk(live.element, palette),
+        ],
       ),
     ]);
     layer.replaceChildren(toDom(node, layer.ownerDocument));

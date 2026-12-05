@@ -14,6 +14,7 @@ import { InkTool } from './ink/draw-tool';
 import { EraserTool } from './ink/eraser-tool';
 import { LiveInk } from './ink/live';
 import type { InputController, Tool } from './input/controller';
+import { LassoTool } from './lasso/tool';
 import { DEFAULT_LINE, type LineDefaults, type LineKind, lineDefaults } from './lines/commands';
 import { lineHandleDrag } from './lines/gestures';
 import { LineTool, type LineToolOptions } from './lines/tool';
@@ -50,6 +51,7 @@ import { TodoTool, type TodoToolOptions, todoDefaults } from './todo/tool';
 /** The tools this build has. */
 export type ToolId =
   | 'select'
+  | 'lasso'
   | 'text'
   | 'note'
   | BoxShapeKind
@@ -78,6 +80,7 @@ export type ToolOptions =
 
 const TOOLS: readonly unknown[] = [
   'select',
+  'lasso',
   'text',
   'note',
   'line',
@@ -217,33 +220,41 @@ export class Toolbox {
       add: (id: string, side: ConnectSide, at?: Point) => connector.add(id, side, at),
       join: (id: string, to: string) => connector.join(id, to),
     };
-    const tools: Tool[] = [
-      new SelectTool({
-        store,
-        selection,
-        index,
-        visibleWorld: () => host.visibleWorld(),
-        show,
-        doubleClick: (pointer, el) => typing.doubleClick(pointer, el),
-        // A selected shape's or note's + button: a click or drag adds a connected block. A
-        // selected table's column border: drag it to change the column's width.
-        press: (pointer) => connectPress(connectHost, pointer) ?? columnDrag(tableHost, pointer),
-        pressCursor: (pointer) =>
-          connectCursor(connectHost, pointer) ??
-          (columnUnder(tableHost, pointer) ? 'col-resize' : null),
-        // A to-do's checkbox or "+ Add task": a press acts at once.
-        // A text box's or note's checklist box, or a link with Ctrl/Cmd.
-        action: (pointer, el) =>
-          el.type === 'todo'
-            ? todos.action(el, pointer.world)
-            : host.richText.action(el, pointer.world, pointer.mod),
-        // A line's ends attach to the block they are dropped on; its bend handle bends it.
-        handleDrag: (el, handle, pointer, snapTargets) =>
-          lineHandleDrag({ store, index, show }, el, handle, pointer, snapTargets),
-        // A text box moved onto ruled paper sits on the rules.
-        moveSnap: (els, dx, dy, alt) => moveOnRules(store.document, els, dx, dy, alt),
-      }),
-    ];
+    const select = new SelectTool({
+      store,
+      selection,
+      index,
+      visibleWorld: () => host.visibleWorld(),
+      show,
+      doubleClick: (pointer, el) => typing.doubleClick(pointer, el),
+      // A selected shape's or note's + button: a click or drag adds a connected block. A
+      // selected table's column border: drag it to change the column's width.
+      press: (pointer) => connectPress(connectHost, pointer) ?? columnDrag(tableHost, pointer),
+      pressCursor: (pointer) =>
+        connectCursor(connectHost, pointer) ??
+        (columnUnder(tableHost, pointer) ? 'col-resize' : null),
+      // A to-do's checkbox or "+ Add task": a press acts at once.
+      // A text box's or note's checklist box, or a link with Ctrl/Cmd.
+      action: (pointer, el) =>
+        el.type === 'todo'
+          ? todos.action(el, pointer.world)
+          : host.richText.action(el, pointer.world, pointer.mod),
+      // A line's ends attach to the block they are dropped on; its bend handle bends it.
+      handleDrag: (el, handle, pointer, snapTargets) =>
+        lineHandleDrag({ store, index, show }, el, handle, pointer, snapTargets),
+      // A text box moved onto ruled paper sits on the rules.
+      moveSnap: (els, dx, dy, alt) => moveOnRules(store.document, els, dx, dy, alt),
+    });
+    // The lasso hands presses on the selection to the select tool: move, scale, turn.
+    const lasso = new LassoTool({
+      store,
+      selection,
+      index,
+      show,
+      grab: (pointer) => select.grab(pointer),
+      grabCursor: (pointer) => select.grabCursor(pointer),
+    });
+    const tools: Tool[] = [select, lasso];
     for (const kind of ['text', 'note'] as const) {
       tools.push(
         new PlaceTool(kind, {
@@ -314,8 +325,8 @@ function inkTools(host: ToolboxHost, drawing: DrawingDefaults, live: LiveInk): T
   const { store, index, view } = host;
   const settings = (tool: InkToolId) => (): Readonly<DrawingSettings> => drawing.get(tool);
   return [
-    new InkTool('pen', { store, live, settings: settings('pen') }),
-    new InkTool('highlighter', { store, live, settings: settings('highlighter') }),
+    new InkTool('pen', { store, live, index, settings: settings('pen') }),
+    new InkTool('highlighter', { store, live, index, settings: settings('highlighter') }),
     new EraserTool({ store, index, fade: (ids) => view.setFaded(ids) }),
   ];
 }
