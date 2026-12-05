@@ -142,13 +142,14 @@ test.describe('keyboard', () => {
       ['e', 'eraser'],
       ['c', 'todo'],
       ['g', 'table'],
+      ['s', 'lasso'],
       ['v', 'select'],
     ];
     for (const [key, name] of keys) {
       await page.keyboard.press(key);
       expect(await tool(page)).toBe(name);
     }
-    for (const key of ['s', 'i', 'w']) {
+    for (const key of ['i', 'w']) {
       await page.keyboard.press(key);
       expect(await tool(page)).toBe('select');
     }
