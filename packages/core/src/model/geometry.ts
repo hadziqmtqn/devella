@@ -49,6 +49,21 @@ export function intersects(a: Box, b: Box): boolean {
   );
 }
 
+/** Whether `inner` lies wholly inside `outer`. */
+export function coversBox(outer: Box, inner: Box): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
+}
+
+/** `box` grown by `dx` on the left and right and `dy` above and below. */
+export function growBox(box: Box, dx: number, dy: number): Box {
+  return { x: box.x - dx, y: box.y - dy, width: box.width + 2 * dx, height: box.height + 2 * dy };
+}
+
 /** The smallest box around all of `boxes`, or null for none. */
 export function unionBox(boxes: Iterable<Box>): Box | null {
   let x1 = Infinity;
@@ -248,4 +263,19 @@ export function distanceToSegment(p: Point, a: Point, b: Point): number {
   const len2 = dx * dx + dy * dy;
   const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+const turn = (o: Point, p: Point, q: Point) =>
+  (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+const opposite = (u: number, v: number) => (u > 0 && v < 0) || (u < 0 && v > 0);
+
+/** Distance between the segment from `a` to `b` and the one from `c` to `d`; 0 where they cross. */
+export function segmentsDistance(a: Point, b: Point, c: Point, d: Point): number {
+  if (opposite(turn(a, b, c), turn(a, b, d)) && opposite(turn(c, d, a), turn(c, d, b))) return 0;
+  return Math.min(
+    distanceToSegment(a, c, d),
+    distanceToSegment(b, c, d),
+    distanceToSegment(c, a, b),
+    distanceToSegment(d, a, b),
+  );
 }

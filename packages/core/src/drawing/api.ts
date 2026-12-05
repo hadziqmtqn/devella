@@ -1,5 +1,5 @@
 // The editor's drawing commands: the settings the pen, highlighter and washi tape draw with next
-// (kept even before those tools are built, so the tool strip can set them), and restyling the
+// (washi tape's kept before its tool is built, so the tool strip can set it), and restyling the
 // strokes and tape already drawn. A restyle is one store change, so one undo step.
 
 import type { DocumentStore } from '../store';

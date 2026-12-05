@@ -296,7 +296,7 @@ describe('the sticky note tool', () => {
       // New text is written in natural handwriting.
       natural: true,
     });
-    expect(() => editor.setTool('pen' as 'select')).toThrow('Unknown tool');
+    expect(() => editor.setTool('lasso' as 'select')).toThrow('Unknown tool');
   });
 });
 

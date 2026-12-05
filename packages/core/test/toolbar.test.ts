@@ -147,13 +147,14 @@ describe('the built-in toolbar', () => {
 
   test('tools not built yet are shown, disabled, and do nothing', () => {
     const { editor, slot, click } = mount();
-    for (const id of ['lasso', 'highlighter']) {
-      expect(slot(id).getAttribute('aria-disabled')).toBe('true');
-      click(slot(id));
-      expect(editor.getTool()).toBe('select');
-    }
+    expect(slot('lasso').getAttribute('aria-disabled')).toBe('true');
+    click(slot('lasso'));
+    expect(editor.getTool()).toBe('select');
     expect(slot('lasso').getAttribute('aria-label')).toBe('Lasso (coming soon)');
-    expect(slot('pen').getAttribute('aria-disabled')).toBe('true');
+    // The pen, highlighter and eraser are built (#28).
+    expect(slot('pen').getAttribute('aria-disabled')).toBeNull();
+    click(slot('highlighter'));
+    expect(editor.getTool()).toBe('highlighter');
   });
 
   test('the Insert menu picks the to-do and table tools; the rest are disabled', () => {
@@ -187,7 +188,7 @@ describe('the built-in toolbar', () => {
 });
 
 describe('tool keys', () => {
-  test('C and G pick the to-do and table tools; keys for tools not built yet do nothing', () => {
+  test('C and G pick the to-do and table tools; H, P and E pick the ink tools; keys for tools not built yet do nothing', () => {
     const { container, root } = fakeContainer();
     const editor = createEditor(container, { toolbar: false });
     const key = (k: string) =>
@@ -210,10 +211,16 @@ describe('tool keys', () => {
     expect(editor.getTool()).toBe('todo');
     key('g');
     expect(editor.getTool()).toBe('table');
-    for (const k of ['h', 'p', 'e', 's', 'i', 'w']) {
+    for (const k of ['s', 'i', 'w']) {
       expect(key(k).defaultPrevented).toBe(false);
       expect(editor.getTool()).toBe('table');
     }
+    key('h');
+    expect(editor.getTool()).toBe('highlighter');
+    key('p');
+    expect(editor.getTool()).toBe('pen');
+    key('e');
+    expect(editor.getTool()).toBe('eraser');
     key('v');
     expect(editor.getTool()).toBe('select');
   });

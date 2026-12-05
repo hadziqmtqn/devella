@@ -30,6 +30,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "perfect-freehand": "^1.2.3",
     "rbush": "^4.0.1"
   },
   "devDependencies": {
