@@ -294,6 +294,95 @@ test('copy as image where the browser can write images', async ({ page, context,
   }
 });
 
+// The context menu's export items (#78): they open the dialog on the scope of what was right-clicked.
+const menuItem = (page: Page, name: string) =>
+  canvas(page).getByRole('menuitem', { name, exact: true });
+
+/** Right-clicks point (`x`, `y`) of the canvas and waits for the menu. */
+async function rightClick(page: Page, x: number, y: number) {
+  const box = await svg(page).boundingBox();
+  if (!box) throw new Error('canvas not laid out');
+  await page.mouse.click(box.x + x, box.y + y, { button: 'right' });
+  await expect(canvas(page).locator('.devella-ctx')).toHaveCount(1);
+}
+
+test('context menu: Export this page… exports the page that was right-clicked', async ({
+  page,
+}) => {
+  // Page 1 is the one most in view; page 2 (490 px to its right, from 530 px on screen) is
+  // right-clicked on an empty spot.
+  await rightClick(page, 850, 300);
+  await menuItem(page, 'Export this page…').click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(canvas(page).locator('.devella-ctx')).toHaveCount(0);
+  await expect(segment(page, 'scope', 'page')).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog(page).locator('.devella-export-info')).toContainText('800 × 600 pixels');
+  await expect(dialog(page).locator('.devella-export-info')).toContainText('watermark');
+  await segment(page, 'format', 'png').click();
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-page-2.png');
+  // A 400 × 300 page at 2×.
+  expect(pngSize(bytes)).toEqual({ width: 800, height: 600 });
+});
+
+test('context menu: Export › Export selection… exports the right-clicked block', async ({
+  page,
+}) => {
+  // The text on page 1: 220 px wide at (40, 60) of the page, (80, 100) on screen.
+  await rightClick(page, 120, 112);
+  await menuItem(page, 'Export').click();
+  const exportSelection = menuItem(page, 'Export selection…');
+  await expect(exportSelection).toHaveAttribute('aria-keyshortcuts', /^(Meta|Control)\+Shift\+E$/);
+  await exportSelection.click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(segment(page, 'scope', 'selection')).toHaveAttribute('aria-checked', 'true');
+  await segment(page, 'scale', '1').click();
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-selection.png');
+  // The text box and 24 px around it.
+  const size = pngSize(bytes);
+  expect(size.width).toBeGreaterThanOrEqual(220 + 48);
+  expect(size.width).toBeLessThanOrEqual(220 + 48 + 4);
+});
+
+test('context menu: Export the whole canvas… opens the dialog on the canvas', async ({ page }) => {
+  // Below the pages: the empty canvas.
+  await rightClick(page, 600, 500);
+  await menuItem(page, 'Export the whole canvas…').click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(segment(page, 'scope', 'canvas')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('context menu: Copy as image only where the browser can write images', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const can = await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.canCopyImage());
+  await rightClick(page, 120, 112);
+  await menuItem(page, 'Export').click();
+  await expect(menuItem(page, 'Export selection…')).toBeVisible();
+  const copy = menuItem(page, 'Copy as image');
+  if (!can) {
+    await expect(copy).toHaveCount(0);
+    return;
+  }
+  await copy.click();
+  await expect(canvas(page).locator('.devella-ctx')).toHaveCount(0);
+  if (browserName !== 'chromium') return; // Playwright can only grant Chromium the clipboard.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const items = await navigator.clipboard.read().catch(() => []);
+        return items.flatMap((item) => [...item.types]);
+      }),
+    )
+    .toContain('image/png');
+});
+
 test('text in a picture is drawn in its own font, from the first export', async ({ page }) => {
   // A picture drawn through an <img> cannot use the page's fonts, so export embeds them. Text in
   // Pacifico must come out unlike text in a font that does not exist (the fallback), and the same
