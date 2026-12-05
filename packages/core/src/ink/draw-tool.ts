@@ -3,16 +3,20 @@
 // with each, the stylus's own or one simulated from speed. While drawing, the stroke shows in the
 // active layer only; on release it is simplified and added in one store change, so a whole stroke
 // is one undo step, and Esc drops it. Shift with the highlighter draws a straight line from where
-// the press started. The tool stays picked, ready for the next stroke.
+// the press started. The tool stays picked, ready for the next stroke. The pen also turns a held
+// stroke into a shape and erases what a scribble covers (pen-gesture.ts); either is one undo step.
 
 import type { DrawingSettings } from '../drawing/settings';
 import type { Gesture, PointerInfo, Tool } from '../input/controller';
 import type { HighlightElement, StrokeElement } from '../model/types';
+import type { SpatialIndex } from '../render/spatial';
 import type { DocumentStore, Frozen } from '../store';
 import { type InkSample, samplesOf } from './capture';
-import { addInk, HIGHLIGHT_OPACITY, type InkKind, inkTarget } from './commands';
+import { addInk, eraseInk, HIGHLIGHT_OPACITY, type InkKind, inkTarget } from './commands';
 import type { LiveInkView } from './live';
+import { PenGesture } from './pen-gesture';
 import { PressureFilter } from './pressure';
+import { addInkShape, inkShapeElement, inkShapeLook } from './shape';
 import { simplify } from './simplify';
 
 /** Screen px a sample must be from the last point to be kept. */
@@ -28,6 +32,8 @@ export interface InkToolHost {
   /** What the tool draws with now: the tool strip's colour and thickness. */
   settings(): Readonly<DrawingSettings>;
   readonly live: LiveInkView;
+  /** The spatial index, in step with the current document: what a scribble covers. */
+  index(): SpatialIndex;
 }
 
 type Point3 = [number, number, number];
@@ -53,18 +59,31 @@ export class InkTool implements Tool {
     const pressure = new PressureFilter(first);
     let points: Point3[] = [[start.world.x, start.world.y, pressure.first]];
     let last = first;
+    const sheetId = sheet?.id ?? null;
+    const look = inkShapeLook(color);
+    const pen =
+      kind === 'pen'
+        ? new PenGesture(
+            () => points,
+            (shape) =>
+              live.show(() => ({
+                element: inkShapeElement(shape, look, origin, sheetId, 'live'),
+                sheetId,
+              })),
+          )
+        : null;
 
     const preview = (): void =>
-      live.show(() => ({
-        element: liveElement(kind, points, origin, color, size),
-        sheetId: sheet?.id ?? null,
-      }));
+      live.show(() => ({ element: liveElement(kind, points, origin, color, size), sheetId }));
     const add = (p: PointerInfo): void => {
+      // Held into a shape: the rest of the gesture only lets go.
+      if (pen?.shape) return;
       let changed = false;
       for (const s of samplesOf(p, zoom)) {
         if (Math.hypot(s.clientX - last.clientX, s.clientY - last.clientY) < MIN_STEP_PX) continue;
         const point: Point3 = [s.x, s.y, pressure.next(s)];
         last = s;
+        pen?.track(s.clientX, s.clientY);
         if (kind === 'highlighter' && p.shift) points = [points[0] as Point3, point];
         else points.push(point);
         changed = true;
@@ -72,6 +91,7 @@ export class InkTool implements Tool {
       if (changed) preview();
     };
     preview();
+    pen?.track(first.clientX, first.clientY);
 
     return {
       cursor: this.cursor,
@@ -79,13 +99,28 @@ export class InkTool implements Tool {
       end: (p) => {
         add(p);
         live.clear();
+        const outcome = pen?.release(store.document, this.#host.index(), zoom) ?? { kind: 'ink' };
+        if (outcome.kind === 'shape') {
+          const at = { x: start.world.x, y: start.world.y };
+          store.change((draft) => void addInkShape(draft, outcome.shape, at, look), {
+            origin: 'user',
+          });
+          return;
+        }
+        if (outcome.kind === 'erase') {
+          store.change((draft) => void eraseInk(draft, outcome.ids), { origin: 'user' });
+          return;
+        }
         const kept = simplify(points, SIMPLIFY_PX[kind] / zoom);
         if (kind === 'highlighter' && tooSmall(kept, zoom)) return;
         store.change((draft) => void addInk(draft, { kind, points: kept, color, size }), {
           origin: 'user',
         });
       },
-      cancel: () => live.clear(),
+      cancel: () => {
+        pen?.stop();
+        live.clear();
+      },
     };
   }
 }
