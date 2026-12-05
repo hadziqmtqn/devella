@@ -158,11 +158,11 @@ describe('MenuRegistry', () => {
     const r = new MenuRegistry();
     addBuiltInSections(r);
     r.add({
-      id: 'clipboard',
+      id: 'save-sticker',
       target: 'selection',
       band: BANDS.selection.edit,
-      order: 10,
-      items: () => [item('copy')],
+      order: 30,
+      items: () => [item('sticker')],
     });
     const editor = mount([rect('a', 0, 0)]);
     const doc = editor.getDocument();
@@ -182,7 +182,7 @@ describe('MenuRegistry', () => {
       sheet: null,
       rename() {},
     });
-    expect(outline(entries)).toContain('| copy duplicate |');
+    expect(outline(entries)).toContain('| cut copy paste sticker duplicate |');
   });
 });
 
@@ -190,7 +190,7 @@ describe('selection menus', () => {
   test('a shape: its own items first, then the shared ones, Delete last', () => {
     const editor = mount([rect('a', 0, 0)]);
     expect(outline(menuFor(editor, selection(['a'])))).toBe(
-      'edit-label change-shape stroke-style sloppiness edges fill-style | duplicate | copy-to move-to | arrange | lock | delete',
+      'edit-label change-shape stroke-style sloppiness edges fill-style | cut copy paste duplicate | copy-to move-to | style | arrange | lock | delete',
     );
     const del = find(menuFor(editor, selection(['a'])), 'delete');
     expect(del).toMatchObject({ danger: true, shortcut: SHORTCUTS.delete });
@@ -198,7 +198,9 @@ describe('selection menus', () => {
 
   test('text boxes and notes: Edit text and Convert to', () => {
     const editor = mount([textBox('t', 0, 0, 'Hi'), note('n', 0, 200, 'Yo')]);
-    expect(outline(menuFor(editor, selection(['t'])))).toMatch(/^edit-text convert \| duplicate/);
+    expect(outline(menuFor(editor, selection(['t'])))).toMatch(
+      /^edit-text convert \| cut copy paste duplicate/,
+    );
     const convert = find(menuFor(editor, selection(['n'])), 'convert');
     expect(convert.submenu?.map((e) => isItem(e) && [e.id, e.checked])).toEqual([
       ['convert-text', false],
@@ -225,13 +227,13 @@ describe('selection menus', () => {
   test('several shapes and lines share the style items; a mix with other blocks has none', () => {
     const editor = mount([rect('a', 0, 0), line('l', 0, 100, 100, 100), note('n', 300, 0, 'x')]);
     expect(outline(menuFor(editor, selection(['a', 'l'])))).toMatch(
-      /^stroke-style sloppiness \| duplicate/,
+      /^stroke-style sloppiness \| cut copy paste duplicate/,
     );
     run(menuFor(editor, selection(['a', 'l'])), 'dash-dotted');
     const [a, l] = editor.getDocument().elements as ShapeElement[];
     expect([a?.strokeDash, l?.strokeDash]).toEqual(['dotted', 'dotted']);
     expect(find(menuFor(editor, selection(['a', 'l'])), 'dash-dotted').checked).toBe(true);
-    expect(outline(menuFor(editor, selection(['a', 'n'])))).toMatch(/^duplicate \|/);
+    expect(outline(menuFor(editor, selection(['a', 'n'])))).toMatch(/^cut copy paste duplicate \|/);
   });
 
   test('shapes: Change shape, Edges for rectangles only, Fill style', () => {
@@ -253,7 +255,7 @@ describe('selection menus', () => {
     ]);
     const entries = menuFor(editor, selection(['d']));
     expect(outline(entries)).toBe(
-      'edit-list add-task check-all uncheck-all remove-done check-style convert | duplicate | copy-to move-to | arrange | lock | delete',
+      'edit-list add-task check-all uncheck-all remove-done check-style convert | cut copy paste duplicate | copy-to move-to | style | arrange | lock | delete',
     );
     expect(find(entries, 'check-all').disabled).toBe(true);
     expect(find(entries, 'uncheck-all').disabled).toBe(false);
@@ -287,7 +289,7 @@ describe('selection menus', () => {
       true,
     );
     // Without a cell (a table among other blocks) there are no cell items.
-    expect(outline(menuFor(editor, selection(['t'])))).toMatch(/^duplicate/);
+    expect(outline(menuFor(editor, selection(['t'])))).toMatch(/^cut copy paste duplicate/);
   });
 
   test('Duplicate, Arrange, Lock and Delete act on the selection', () => {
@@ -340,7 +342,7 @@ describe('page and canvas menus', () => {
     const renamed: string[] = [];
     const entries = menuFor(editor, { kind: 'page', sheet: p1 }, { x: 100, y: 100 }, renamed);
     expect(outline(entries)).toBe(
-      'insert-here | select-page | paper | duplicate-page move-page rename-page | delete-page',
+      'paste-here insert-here | select-page | paper | duplicate-page move-page rename-page | delete-page',
     );
     expect(find(entries, 'select-page').disabled).toBe(true);
     expect(find(entries, 'move-page-earlier').disabled).toBe(true);
@@ -376,7 +378,7 @@ describe('page and canvas menus', () => {
     const editor = mount([rect('a', 0, 0)]);
     const entries = menuFor(editor, { kind: 'canvas' }, { x: 300, y: 200 });
     expect(outline(entries)).toBe(
-      'insert-here | select-all | show-all zoom-100 | canvas-background',
+      'paste-here insert-here | select-all | show-all zoom-100 | canvas-background',
     );
     expect(outline(find(entries, 'insert-here').submenu ?? [])).toBe(
       'insert-text insert-note insert-todo insert-table | insert-page',

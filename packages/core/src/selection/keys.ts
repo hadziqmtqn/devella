@@ -1,13 +1,16 @@
-// Keyboard shortcuts for tools, the selection and history, from the spec's list: single keys pick
-// tools (the key table is in shortcuts/tools.ts); arrows nudge (Shift for 10 px), Delete or
-// Backspace deletes, Enter types into a selected text, note, shape or line label, Ctrl/Cmd + D
-// duplicates, Ctrl/Cmd + Z undoes and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select
-// tool or clears the selection, Tab and Shift + Tab add a connected block to the right or left of
-// a selected shape or note, and Shift + F10 or the menu key opens the context menu. They listen
-// on the editor's container, so they act only while focus is inside this editor, and never while
-// typing in a text field.
+// Keyboard shortcuts for tools, the selection and history, from the spec's list. The keys are in
+// one registry, shortcuts/: single keys pick tools (tools.ts); Ctrl/Cmd + X, C, V, D, G,
+// Shift + G, Alt + C, Alt + V, Z and Shift + Z cut, copy, paste, duplicate, group, ungroup, copy
+// and paste style, undo and redo (editing.ts). Arrows nudge (Shift for 10 px), Delete or
+// Backspace deletes, Enter types into a selected text, note, shape or line label, Esc goes back
+// to the select tool or clears the selection, Tab and Shift + Tab add a connected block to the
+// right or left of a selected shape or note, and Shift + F10 or the menu key opens the context
+// menu. They listen on the editor's container, so they act only while focus is inside this
+// editor, and never while typing in a text field.
 
+import type { ClipboardAction } from '../clipboard/events';
 import { isEditable } from '../input/controller';
+import { editAction } from '../shortcuts/editing';
 import { type ShortcutTool, toolForKey } from '../shortcuts/tools';
 
 /** Px an arrow key moves the selection, and with Shift. */
@@ -21,6 +24,15 @@ export interface KeyActions {
   redo(): void;
   deleteSelection(): void;
   duplicateSelection(): void;
+  /**
+   * Ctrl/Cmd + X, C or V. The browser's own clipboard event follows, so the key is not taken
+   * from it (see clipboard/events.ts).
+   */
+  clipboard(action: ClipboardAction): void;
+  /** Ctrl/Cmd + G (group) or Ctrl/Cmd + Shift + G (ungroup) the selection. */
+  group(action: 'group' | 'ungroup'): void;
+  /** Ctrl/Cmd + Alt + C copies the selected block's style, Ctrl/Cmd + Alt + V pastes it. */
+  style(action: 'copy' | 'paste'): void;
   /** `repeat`: the key is held down, so this continues the last nudge's undo step. */
   nudge(dx: number, dy: number, repeat: boolean): void;
   clearSelection(): void;
@@ -75,15 +87,38 @@ export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
     }
 
     if (mod) {
-      if (event.altKey) return;
-      const lower = key.toLowerCase();
-      if (lower === 'z') {
-        event.preventDefault();
-        if (event.shiftKey) actions.redo();
-        else actions.undo();
-      } else if (lower === 'd' && !event.shiftKey && actions.hasSelection()) {
-        event.preventDefault(); // not the browser's bookmark dialog
-        actions.duplicateSelection();
+      const action = editAction(event);
+      const selected = actions.hasSelection();
+      switch (action) {
+        case 'cut':
+        case 'copy':
+        case 'paste':
+          // No preventDefault: the browser's cut, copy or paste event carries the clipboard.
+          actions.clipboard(action);
+          break;
+        case 'group':
+        case 'ungroup':
+          if (!selected) break;
+          event.preventDefault(); // not the browser's find-next
+          actions.group(action);
+          break;
+        case 'copyStyle':
+        case 'pasteStyle':
+          if (!selected) break;
+          event.preventDefault();
+          actions.style(action === 'copyStyle' ? 'copy' : 'paste');
+          break;
+        case 'undo':
+        case 'redo':
+          event.preventDefault();
+          if (action === 'redo') actions.redo();
+          else actions.undo();
+          break;
+        case 'duplicate':
+          if (!selected) break;
+          event.preventDefault(); // not the browser's bookmark dialog
+          actions.duplicateSelection();
+          break;
       }
       return;
     }

@@ -3,6 +3,7 @@ import { defineDevellaCanvas } from './element';
 export { SCHEMA_VERSION } from '@devella/core';
 export type { AutosaveRecord, AutosaveStep } from './autosave/autosave';
 export { AUTOSAVE_DB } from './autosave/indexeddb';
+export { browserClipboard, CLIPBOARD_READ_TIMEOUT } from './clipboard';
 export {
   type AutosaveDocumentDetail,
   type AutosaveErrorDetail,

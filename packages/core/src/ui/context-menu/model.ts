@@ -5,16 +5,11 @@ import type { Editor } from '../../api';
 import type { ContextMenuEvent } from '../../context/target';
 import type { Translate } from '../../i18n';
 import type { Document, Element, Sheet } from '../../model';
+import type { Shortcut } from '../../shortcuts/editing';
 import type { Frozen } from '../../store';
 
-/** A keyboard shortcut shown next to an item: `mod` is Cmd on a Mac and Ctrl elsewhere. */
-export interface Shortcut {
-  /** A letter, or `Delete` or `Enter`. */
-  key: string;
-  mod?: boolean;
-  shift?: boolean;
-  alt?: boolean;
-}
+/** A keyboard shortcut shown next to an item (shortcuts/editing.ts). */
+export type { Shortcut };
 
 export interface MenuItem {
   /** Stable id, set as `data-item` on the item. */

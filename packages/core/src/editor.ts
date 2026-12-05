@@ -3,10 +3,14 @@
 // does lives in that part's own module.
 
 import type { Editor, EditorChangeEvent, EditorOptions } from './api';
+import { createAlignCommands } from './arrange/api';
+import { Clipboard } from './clipboard/api';
+import { bindClipboardEvents } from './clipboard/events';
 import { Connector } from './connect/api';
 import { ContextRequests } from './context/requests';
 import type { ContextMenuEvent } from './context/target';
 import { onFontsLoaded, registerFonts } from './fonts';
+import { createGroupCommands } from './groups/api';
 import { createTranslator } from './i18n';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
@@ -192,6 +196,15 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   });
 
   const elements = new Elements({ store, selection });
+  const clipboard = new Clipboard({
+    store,
+    selection,
+    clipboard: options.clipboard,
+    size: () => size,
+    commit: () => editing.commit(),
+  });
+  const clipboardEvents = bindClipboardEvents(container, clipboard);
+  const groups = createGroupCommands({ store, selection });
   const unbindKeys = bindKeys(container, {
     busy: () => input.gesturing,
     hasSelection: () => selection.size > 0,
@@ -199,6 +212,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redo: () => store.redo(),
     deleteSelection: () => elements.deleteSelection(),
     duplicateSelection: () => elements.duplicateSelection(),
+    clipboard: (action) => clipboardEvents.key(action),
+    group: (action) => groups.run(action, 'user'),
+    style: (action) => {
+      if (action === 'copy') clipboard.commands.copyStyle();
+      else clipboard.commands.pasteStyle();
+    },
     nudge: (dx, dy, repeat) => elements.nudge(dx, dy, repeat),
     clearSelection: () => selection.set([], store.document),
     tool: () => tools.tool,
@@ -235,6 +254,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...todos.commands,
     ...typing.commands,
     ...elements.commands,
+    ...clipboard.commands,
+    groupElements: groups.groupElements,
+    ungroupElements: groups.ungroupElements,
+    ...createAlignCommands({ store, selection }),
     ...createShapeCommands({
       store,
       selection: () => selection.ids,
@@ -328,6 +351,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection.clearListeners();
       frames.cancel();
       unbindKeys();
+      clipboardEvents.stop();
       ui?.destroy();
       context.destroy();
       input.destroy();

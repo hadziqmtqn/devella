@@ -10,6 +10,7 @@ import {
 } from '@devella/core';
 import { Autosave, type AutosaveStep } from './autosave/autosave';
 import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
+import { browserClipboard } from './clipboard';
 
 export const TAG_NAME = 'devella-canvas';
 
@@ -123,7 +124,11 @@ export class DevellaCanvas extends Base {
       shadow.append(style, this.#root);
     }
     if (this.#editor) return;
-    this.#editor = createEditor(this.#root, { document: this.#document, fonts: this.#fonts });
+    this.#editor = createEditor(this.#root, {
+      document: this.#document,
+      fonts: this.#fonts,
+      clipboard: browserClipboard(),
+    });
     this.#document = undefined;
     this.#editor.on('change', (detail: EditorChangeEvent) => {
       this.#mayRestore = false;
