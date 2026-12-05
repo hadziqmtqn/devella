@@ -80,3 +80,19 @@ test('a picked colour joins the recent colours, kept after a reload', async ({ p
   await swatch(page, 'Recent colour #123456').click();
   expect(await stroke(page, 'diamond')).toBe('#123456');
 });
+
+test('with the find bar open, the strip sits under it', async ({ page }) => {
+  await pickFromShapeMenu(page, 'Ellipse');
+  await expect(strip(page)).toBeVisible();
+  await svg(page).focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  const find = canvas(page).getByRole('search');
+  await expect(find).toBeVisible();
+  await expect
+    .poll(async () => {
+      const f = await find.boundingBox();
+      const s = await strip(page).boundingBox();
+      return (s?.y ?? 0) >= (f?.y ?? 0) + (f?.height ?? 0);
+    })
+    .toBe(true);
+});

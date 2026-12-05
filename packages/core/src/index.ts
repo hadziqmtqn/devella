@@ -6,6 +6,7 @@ export * from './connect';
 export type { ContextMenuEvent, ContextSource, ContextTarget } from './context/target';
 export * from './drawing';
 export { createEditor } from './editor';
+export * from './find';
 export {
   BUNDLED_FONTS,
   DEFAULT_FONT,
@@ -29,10 +30,13 @@ export type { EditorActivity } from './input/activity';
 export type { InsertCommands, InsertKind } from './insert/api';
 export * from './lines';
 export * from './model';
+export * from './outline';
 export {
   type AddSheetOptions,
   CANVAS_COLORS,
+  coverOf,
   FREE_LAYOUT_GAP,
+  isCover,
   type LayoutMode,
   type Orientation,
   PAPER_COLORS,
@@ -44,7 +48,10 @@ export {
   pageOrder,
   paperDefaults,
   paperSize,
+  type ReadingGroup,
+  readingOrder,
   type SheetOrigin,
+  sheetBox,
   sheetOrigins,
   sheetSize,
 } from './pages';

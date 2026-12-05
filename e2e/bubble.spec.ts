@@ -321,3 +321,15 @@ test('⋯ asks for the settings panel', async ({ page }) => {
     from: 'bubble',
   });
 });
+
+test('it hides while the find bar is open', async ({ page }) => {
+  await load(page, [ELEMENTS.shape], ['s1']);
+  await expect(bubble(page)).toBeVisible();
+  await svg(page).focus();
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(canvas(page).getByRole('search')).toBeVisible();
+  await expect(bubble(page)).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(canvas(page).getByRole('search')).toBeHidden();
+  await expect(bubble(page)).toBeVisible();
+});

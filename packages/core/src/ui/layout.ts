@@ -1,10 +1,20 @@
-// Sizes the floating parts of the built-in UI place themselves by: the editor's and the toolbar's.
-// Reading them forces a layout (in WebKit, of every SVG node after a pan), so they are measured
-// again only after a resize, never once per frame while the canvas pans.
+// Sizes the floating parts of the built-in UI place themselves by: the editor's, the toolbar's,
+// the find bar's and the Pages panel's. Reading them forces a layout (in WebKit, of every SVG
+// node after a pan), so they are measured again only after one of them changed size (opening a
+// panel or the find bar does too), never once per frame while the canvas pans.
 
 import type { Box } from '../model/geometry';
 
-export interface ToolbarBox extends Box {
+/** The parts other UI keeps clear of, by class name. */
+const PARTS = {
+  toolbar: 'devella-toolbar',
+  find: 'devella-find',
+  pages: 'devella-pages',
+} as const;
+
+export type UiPart = keyof typeof PARTS;
+
+export interface PartBox extends Box {
   /** The toolbar sits at the bottom (narrow screens). */
   bottom: boolean;
 }
@@ -13,9 +23,9 @@ export class UiLayout {
   readonly #root: HTMLElement;
   readonly #observer: ResizeObserver | null;
   readonly #listeners = new Set<() => void>();
+  readonly #watched = new Map<UiPart, Element>();
   #host: { width: number; height: number } | null = null;
-  #toolbar: ToolbarBox | null | undefined;
-  #watched: Element | null = null;
+  #boxes = new Map<UiPart, PartBox | null>();
 
   constructor(root: HTMLElement) {
     this.#root = root;
@@ -23,7 +33,7 @@ export class UiLayout {
     this.#observer = win?.ResizeObserver
       ? new win.ResizeObserver(() => {
           this.#host = null;
-          this.#toolbar = undefined;
+          this.#boxes = new Map();
           for (const listener of [...this.#listeners]) listener();
         })
       : null;
@@ -39,31 +49,31 @@ export class UiLayout {
   }
 
   /** The toolbar's box, px from the editor's top-left corner, or null without a toolbar. */
-  toolbar(): ToolbarBox | null {
-    if (this.#toolbar !== undefined && this.#observer) return this.#toolbar;
-    const bar = [...this.#root.children].find((el) => el.className === 'devella-toolbar') ?? null;
-    if (bar !== this.#watched) {
-      if (this.#watched) this.#observer?.unobserve(this.#watched);
-      if (bar) this.#observer?.observe(bar);
-      this.#watched = bar;
-    }
-    if (!bar) {
-      this.#toolbar = null;
-      return null;
-    }
-    const r = rectOf(bar);
-    const o = rectOf(this.#root);
-    this.#toolbar = {
-      x: r.left - o.left,
-      y: r.top - o.top,
-      width: r.width,
-      height: r.height,
-      bottom: bar.getAttribute('data-size') === 'bottom',
-    };
-    return this.#toolbar;
+  toolbar(): PartBox | null {
+    return this.box('toolbar');
   }
 
-  /** Calls `listener` after the editor or the toolbar changed size. */
+  /** Where `part` is shown, px from the editor's top-left corner; null when it is hidden. */
+  box(part: UiPart): PartBox | null {
+    if (this.#observer && this.#boxes.has(part)) return this.#boxes.get(part) ?? null;
+    const el = this.#find(part);
+    let box: PartBox | null = null;
+    if (el && !(el as HTMLElement).hidden) {
+      const r = rectOf(el);
+      const o = rectOf(this.#root);
+      box = {
+        x: r.left - o.left,
+        y: r.top - o.top,
+        width: r.width,
+        height: r.height,
+        bottom: el.getAttribute('data-size') === 'bottom',
+      };
+    }
+    this.#boxes.set(part, box);
+    return box;
+  }
+
+  /** Calls `listener` after the editor or one of the parts changed size, or showed or hid. */
   on(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -72,6 +82,21 @@ export class UiLayout {
   destroy(): void {
     this.#observer?.disconnect();
     this.#listeners.clear();
+  }
+
+  // The part's element, watched for size changes once found.
+  #find(part: UiPart): Element | null {
+    const known = this.#watched.get(part);
+    if (known?.parentNode === this.#root) return known;
+    const el = [...this.#root.children].find((c) => c.className === PARTS[part]) ?? null;
+    if (known) this.#observer?.unobserve(known);
+    if (el) {
+      this.#watched.set(part, el);
+      this.#observer?.observe(el);
+    } else {
+      this.#watched.delete(part);
+    }
+    return el;
   }
 }
 

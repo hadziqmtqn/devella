@@ -1,5 +1,5 @@
 // The tool strip: the settings the active drawing tool uses next, under the toolbar (over it when
-// the toolbar is at the bottom). It shows when such a tool is on and nothing is selected, stays
+// the toolbar is at the bottom), and under the find bar while that is open. It shows when such a tool is on and nothing is selected, stays
 // while drawing, hides while typing or a toolbar menu is open, and comes back as soon as the menu
 // closes, so it appears right after a tool is picked from Pen▾, Shape▾ or Insert+. Only the
 // public editor API is used.
@@ -117,6 +117,9 @@ export class Strip {
     const centre = bar ? bar.x + bar.width / 2 : host.width / 2;
     let y = TOP;
     if (bar) y = bar.bottom ? bar.y - height - GAP : bar.y + bar.height + GAP;
+    // The find bar opens under the toolbar too: the strip goes under it.
+    const find = layout.box('find');
+    if (find && (!bar || !bar.bottom)) y = Math.max(y, find.y + find.height + GAP);
     const x = Math.max(EDGE, Math.min(centre - width / 2, host.width - width - EDGE));
     const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;

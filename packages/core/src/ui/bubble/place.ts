@@ -1,8 +1,9 @@
 // Where the bubble goes (the prototype's `renderEBubble`): centred above the selection, clear of
 // its handles and + buttons; below it when there is no room above; otherwise inside it near its
-// top. Always within the editor. Hidden when the selection is off screen. Pure.
+// top. Always within the editor, and beside an open side panel rather than over it. Hidden when
+// the selection is off screen. Pure.
 
-import type { Box } from '../../model/geometry';
+import { type Box, intersects } from '../../model/geometry';
 
 /** Room between the selection and the bubble, px: clear of the handles and the + buttons. */
 export const BUBBLE_GAP = 38;
@@ -18,6 +19,8 @@ export interface BubblePlacement {
   host: { width: number; height: number };
   /** The bubble stays below this line (under the toolbar when it is at the top). */
   top: number;
+  /** A panel open at the editor's left (Pages): the bubble moves right of it. */
+  panel?: Box | null;
 }
 
 /** The bubble's top-left corner, or null when the selection is off screen. */
@@ -26,6 +29,7 @@ export function placeBubble({
   size,
   host,
   top,
+  panel,
 }: BubblePlacement): { x: number; y: number } | null {
   const right = box.x + box.width;
   const bottom = box.y + box.height;
@@ -36,6 +40,9 @@ export function placeBubble({
     y = Math.min(Math.max(box.y + EDGE, top), host.height - size.height - EDGE);
   }
   const centre = box.x + box.width / 2;
-  const x = Math.min(Math.max(centre - size.width / 2, EDGE), host.width - size.width - EDGE);
+  let x = Math.min(Math.max(centre - size.width / 2, EDGE), host.width - size.width - EDGE);
+  if (panel && intersects({ x, y, width: size.width, height: size.height }, panel)) {
+    x = Math.min(panel.x + panel.width + EDGE, host.width - size.width - EDGE);
+  }
   return { x: Math.round(Math.max(EDGE, x)), y: Math.round(y) };
 }

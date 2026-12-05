@@ -6,7 +6,7 @@
 import { fitViewport } from '../input/viewport';
 import type { Element, NoteElement, TextElement } from '../model';
 import { localBox, type Point, toLocal } from '../model/geometry';
-import { sheetOrigins } from '../pages';
+import { sheetBox } from '../pages';
 import { elementsById, originOf } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
 import { blockLayout } from '../text/blocks';
@@ -94,9 +94,7 @@ export class RichTextActions {
     const sheet = pageOfLink(doc, url);
     const size = host.size();
     if (!sheet || !size) return false;
-    const at = sheetOrigins(doc).get(sheet.id) ?? sheet;
-    const box = { x: at.x, y: at.y, width: sheet.width, height: sheet.height };
-    host.store.setViewport(fitViewport(box, size.width, size.height));
+    host.store.setViewport(fitViewport(sheetBox(doc, sheet), size.width, size.height));
     return true;
   }
 
