@@ -1,0 +1,331 @@
+// The tool toolbar, top centre: builds the buttons from model.ts and keeps them in step with the
+// editor's tool. It uses only the public editor API: `setTool`, `getTool`, `hasTool`, `focus`
+// and the `toolchange` event. Tools this build does not have yet are shown disabled.
+//
+// A group button (Pen▾, Shape▾) shows its last tool: a click picks that tool, and a click while
+// it is on opens the menu of the group's tools (one tap for the usual tool; the spec's reason
+// for groups). Down or Up arrow opens the menu from the keyboard. Insert+ always opens its menu.
+
+import type { Editor } from '../../api';
+import type { Translate } from '../../i18n';
+import { GroupMemory } from './groups';
+import { icon } from './icons';
+import { ToolMenu, type ToolMenuItem } from './menu';
+import {
+  type GroupSlot,
+  groupTools,
+  type InsertSlot,
+  SLOTS,
+  type Slot,
+  type ToolSpec,
+} from './model';
+import { isGrouped, type ToolbarSize, watchSize } from './responsive';
+
+/** Puts the toolbar in `root` (the built-in UI's layer). Returns a function that removes it. */
+export function mountToolbar(root: HTMLElement, editor: Editor, t: Translate): () => void {
+  const toolbar = new Toolbar(root, editor, t);
+  return () => toolbar.destroy();
+}
+
+// `setTool`'s overloads take each tool's own options; the toolbar passes none.
+const pickTool = (editor: Editor, tool: string) => (editor.setTool as (tool: string) => void)(tool);
+
+class Toolbar {
+  readonly #root: HTMLElement;
+  readonly #editor: Editor;
+  readonly #t: Translate;
+  readonly #bar: HTMLElement;
+  readonly #memory = new GroupMemory(groupTools());
+  readonly #tools: HTMLButtonElement[] = [];
+  readonly #groups = new Map<string, { slot: GroupSlot; button: HTMLButtonElement }>();
+  readonly #buttons: HTMLButtonElement[] = [];
+  readonly #offs: (() => void)[] = [];
+  #size: ToolbarSize = 'full';
+  #menu: { id: string; menu: ToolMenu } | null = null;
+  #stop: HTMLButtonElement | null = null;
+
+  constructor(root: HTMLElement, editor: Editor, t: Translate) {
+    this.#root = root;
+    this.#editor = editor;
+    this.#t = t;
+    const bar = root.ownerDocument.createElement('div');
+    bar.className = 'devella-toolbar';
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', t('toolbar.label'));
+    this.#bar = bar;
+    for (const slot of SLOTS) bar.append(this.#slot(slot));
+    root.append(bar);
+
+    const onKey = (event: KeyboardEvent) => this.#key(event);
+    bar.addEventListener('keydown', onKey as EventListener);
+    this.#offs.push(() => bar.removeEventListener('keydown', onKey as EventListener));
+    this.#offs.push(
+      editor.on('toolchange', ({ tool }) => {
+        this.#menu?.menu.close(false);
+        this.#memory.use(tool);
+        this.#refresh();
+      }),
+    );
+    this.#memory.use(editor.getTool());
+    this.#offs.push(watchSize(root, (size) => this.#resize(size)));
+    this.#refresh();
+  }
+
+  destroy(): void {
+    this.#menu?.menu.close(false);
+    for (const off of this.#offs.splice(0)) off();
+    this.#bar.remove();
+  }
+
+  #slot(slot: Slot): HTMLElement {
+    const doc = this.#root.ownerDocument;
+    if (slot === 'separator') {
+      const sep = doc.createElement('span');
+      sep.className = 'devella-toolbar-sep';
+      sep.setAttribute('role', 'separator');
+      sep.setAttribute('aria-orientation', 'vertical');
+      return sep;
+    }
+    if (slot.kind === 'tool') {
+      const button = this.#button(slot.id);
+      this.#show(button, slot.tool);
+      if (slot.folds) button.setAttribute('data-folds', '');
+      button.addEventListener('click', (event: MouseEvent) => this.#pick(slot.tool, event));
+      this.#tools.push(button);
+      return button;
+    }
+    if (slot.kind === 'group') return this.#group(slot);
+    return this.#insert(slot);
+  }
+
+  #button(slot: string): HTMLButtonElement {
+    const button = this.#root.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.className = 'devella-tool';
+    button.setAttribute('data-slot', slot);
+    button.setAttribute('tabindex', '-1');
+    this.#buttons.push(button);
+    return button;
+  }
+
+  // Puts tool `spec` on `button`: icon, name, tooltip, key, and whether this build has it.
+  #show(button: HTMLButtonElement, spec: ToolSpec, extra?: Node): void {
+    const t = this.#t;
+    const label = t(spec.label);
+    const ready = this.#editor.hasTool(spec.tool);
+    const name = ready ? label : t('toolbar.soonLabel', { label });
+    button.setAttribute('data-tool', spec.tool);
+    button.setAttribute('aria-label', name);
+    button.setAttribute('data-tip', name);
+    if (spec.key) {
+      button.setAttribute('data-key', spec.key);
+      button.setAttribute('aria-keyshortcuts', spec.key);
+    } else {
+      button.removeAttribute('data-key');
+      button.removeAttribute('aria-keyshortcuts');
+    }
+    if (ready) button.removeAttribute('aria-disabled');
+    else button.setAttribute('aria-disabled', 'true');
+    const svg = icon(this.#root.ownerDocument, spec.icon);
+    if (extra) button.replaceChildren(svg, extra);
+    else button.replaceChildren(svg);
+  }
+
+  #group(slot: GroupSlot): HTMLElement {
+    const button = this.#button(slot.id);
+    button.setAttribute('data-group', slot.id);
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    if (slot.grouped) button.setAttribute('data-grouped-only', '');
+    if (SLOTS.some((s) => s !== 'separator' && s.kind === 'group' && s.replaces === slot.id)) {
+      button.setAttribute('data-replaced', '');
+    }
+    button.addEventListener('click', (event: MouseEvent) => {
+      const spec = this.#shown(slot);
+      // Its tool is on already (or not built yet): open the menu of the group's tools.
+      if (this.#editor.getTool() === spec.tool || !this.#editor.hasTool(spec.tool)) {
+        this.#toggle(slot.id, button, event.detail === 0);
+      } else {
+        this.#pick(spec, event);
+      }
+    });
+    this.#groups.set(slot.id, { slot, button });
+    return button;
+  }
+
+  #insert(slot: InsertSlot): HTMLElement {
+    const t = this.#t;
+    const button = this.#button(slot.id);
+    const label = t(slot.label);
+    button.setAttribute('aria-label', label);
+    button.setAttribute('data-tip', t('toolbar.insertTip'));
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    button.append(icon(this.#root.ownerDocument, 'insert'));
+    button.addEventListener('click', (event: MouseEvent) =>
+      this.#toggle(slot.id, button, event.detail === 0),
+    );
+    return button;
+  }
+
+  #shown(slot: GroupSlot): ToolSpec {
+    const tool = this.#memory.shown(slot.id);
+    return slot.tools.find((spec) => spec.tool === tool) ?? (slot.tools[0] as ToolSpec);
+  }
+
+  #pick(spec: ToolSpec, event?: MouseEvent): void {
+    this.#menu?.menu.close(false);
+    if (!this.#editor.hasTool(spec.tool)) return;
+    // Remembered even when it is the tool already on, so its group shows it.
+    if (this.#memory.use(spec.tool).length > 0) this.#refresh();
+    pickTool(this.#editor, spec.tool);
+    // A click hands the keyboard back to the canvas; from the keyboard, focus stays here.
+    if (!event || event.detail > 0) this.#editor.focus();
+  }
+
+  #toggle(id: string, anchor: HTMLButtonElement, fromKeyboard: boolean): void {
+    const open = this.#menu;
+    if (open) {
+      open.menu.close(false);
+      if (open.id === id) return;
+    }
+    const items = this.#items(id);
+    if (!items) return;
+    const group = this.#groups.get(id);
+    const menu = new ToolMenu({
+      anchor,
+      edge: this.#bar,
+      root: this.#root,
+      label: this.#t(group?.slot.label ?? 'toolbar.insert'),
+      items,
+      layout: group ? 'row' : 'list',
+      up: this.#size === 'bottom',
+      closed: () => {
+        anchor.setAttribute('aria-expanded', 'false');
+        if (this.#menu?.menu === menu) this.#menu = null;
+      },
+    });
+    anchor.setAttribute('aria-expanded', 'true');
+    this.#menu = { id, menu };
+    // The keyboard moves into the menu; a pointer leaves focus where it is.
+    if (fromKeyboard) menu.focus();
+  }
+
+  #items(id: string): ToolMenuItem[] | null {
+    const t = this.#t;
+    const editor = this.#editor;
+    const soon = t('toolbar.soon');
+    const group = this.#groups.get(id);
+    if (group) {
+      const shown = this.#shown(group.slot).tool;
+      return group.slot.tools.map((spec) => ({
+        id: spec.tool,
+        label: t(spec.label),
+        icon: spec.icon,
+        key: spec.key,
+        checked: spec.tool === shown,
+        disabled: !editor.hasTool(spec.tool),
+        note: soon,
+        run: () => this.#pick(spec),
+      }));
+    }
+    const slot = SLOTS.find((s): s is InsertSlot => s !== 'separator' && s.kind === 'insert');
+    if (!slot || slot.id !== id) return null;
+    return slot.items.map((item) => ({
+      id: item.id,
+      label: t(item.label),
+      icon: item.icon,
+      key: item.key,
+      disabled: !editor.hasTool(item.id),
+      note: soon,
+      run: () => {
+        if (!editor.hasTool(item.id)) return;
+        pickTool(editor, item.id);
+        editor.focus();
+      },
+    }));
+  }
+
+  #resize(size: ToolbarSize): void {
+    this.#size = size;
+    this.#bar.setAttribute('data-size', size);
+    if (isGrouped(size)) this.#bar.setAttribute('data-grouped', '');
+    else this.#bar.removeAttribute('data-grouped');
+    this.#menu?.menu.close(false);
+    this.#rove();
+  }
+
+  // Which buttons are pressed and the icons group buttons show.
+  #refresh(): void {
+    const tool = this.#editor.getTool();
+    for (const button of this.#tools) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-tool') === tool));
+    }
+    for (const { slot, button } of this.#groups.values()) {
+      const spec = this.#shown(slot);
+      if (button.getAttribute('data-tool') !== spec.tool) {
+        const caret = this.#root.ownerDocument.createElement('span');
+        caret.className = 'devella-tool-caret';
+        this.#show(button, spec, caret);
+      }
+      button.setAttribute('aria-pressed', String(slot.tools.some((s) => s.tool === tool)));
+    }
+    this.#rove();
+  }
+
+  // One tab stop for the whole toolbar (the ARIA toolbar pattern): the button last moved to
+  // with the arrows, else the pressed one. Arrows, Home and End move between buttons.
+  #rove(to?: HTMLButtonElement): void {
+    const shown = this.#shownButtons();
+    if (to) this.#stop = to;
+    if (!this.#stop || !shown.includes(this.#stop)) {
+      this.#stop = shown.find((b) => b.getAttribute('aria-pressed') === 'true') ?? shown[0] ?? null;
+    }
+    for (const button of this.#buttons) {
+      button.setAttribute('tabindex', button === this.#stop ? '0' : '-1');
+    }
+  }
+
+  // The buttons shown at this size, left to right.
+  #shownButtons(): HTMLButtonElement[] {
+    const grouped = isGrouped(this.#size);
+    return this.#buttons.filter((button) =>
+      grouped
+        ? !button.hasAttribute('data-folds') && !button.hasAttribute('data-replaced')
+        : !button.hasAttribute('data-grouped-only'),
+    );
+  }
+
+  #key(event: KeyboardEvent): void {
+    const target = event.target as HTMLButtonElement | null;
+    if (!target || !this.#buttons.includes(target)) return;
+    const { key } = event;
+    if (key === 'Enter' || key === ' ') {
+      event.stopPropagation(); // the button's own click, not the editor's Enter
+      return;
+    }
+    if ((key === 'ArrowDown' || key === 'ArrowUp') && target.hasAttribute('aria-haspopup')) {
+      event.preventDefault();
+      event.stopPropagation();
+      const group = this.#groups.get(target.getAttribute('data-slot') ?? '');
+      if (!this.#menu || this.#menu.id !== target.getAttribute('data-slot')) {
+        this.#toggle(group ? group.slot.id : 'insert', target, true);
+      }
+      return;
+    }
+    const buttons = this.#shownButtons();
+    const at = buttons.indexOf(target);
+    let next = -1;
+    if (key === 'ArrowRight') next = (at + 1) % buttons.length;
+    else if (key === 'ArrowLeft') next = (at - 1 + buttons.length) % buttons.length;
+    else if (key === 'Home') next = 0;
+    else if (key === 'End') next = buttons.length - 1;
+    const button = buttons[next];
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation(); // not a nudge of the selection
+    this.#rove(button);
+    button.focus();
+    button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+}

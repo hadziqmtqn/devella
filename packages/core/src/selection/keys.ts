@@ -1,6 +1,5 @@
-// Keyboard shortcuts for tools, the selection and history, from the spec's list: V, T and N pick
-// the select, text and sticky note tools, R, O and D the rectangle, ellipse and diamond, L and A
-// the line and arrow; arrows nudge (Shift for 10 px), Delete or Backspace deletes, Enter types
+// Keyboard shortcuts for tools, the selection and history, from the spec's list: single keys pick
+// tools (the table is in shortcuts/tools.ts); arrows nudge (Shift for 10 px), Delete or Backspace deletes, Enter types
 // into a selected text, note, shape or line label, Ctrl/Cmd + D duplicates, Ctrl/Cmd + Z undoes
 // and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select tool or clears the selection, Tab
 // and Shift + Tab add a connected block to the right or left of a selected shape or note, and
@@ -9,31 +8,10 @@
 // while typing in a text field.
 
 import { isEditable } from '../input/controller';
+import { type ShortcutTool, toolForKey } from '../shortcuts/tools';
 
 /** Px an arrow key moves the selection, and with Shift. */
 export const NUDGE = { step: 1, shift: 10 } as const;
-
-/** Tools a single key picks. */
-export type KeyTool =
-  | 'select'
-  | 'text'
-  | 'note'
-  | 'rect'
-  | 'ellipse'
-  | 'diamond'
-  | 'line'
-  | 'arrow';
-
-const TOOL_KEYS: Record<string, KeyTool> = {
-  v: 'select',
-  t: 'text',
-  n: 'note',
-  r: 'rect',
-  o: 'ellipse',
-  d: 'diamond',
-  l: 'line',
-  a: 'arrow',
-};
 
 export interface KeyActions {
   /** A drag is in progress: edits wait until it ends (Esc then cancels the drag). */
@@ -48,7 +26,9 @@ export interface KeyActions {
   clearSelection(): void;
   /** The active tool's id. */
   tool(): string;
-  setTool(tool: KeyTool): void;
+  /** Whether this editor has `tool`: keys for tools a later milestone adds do nothing yet. */
+  hasTool(tool: ShortcutTool): boolean;
+  setTool(tool: ShortcutTool): void;
   /**
    * Starts typing into the selected text, note, shape label or line label. Returns false when
    * there is none to type in.
@@ -109,8 +89,8 @@ export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
     }
     if (event.altKey) return;
 
-    const tool = event.shiftKey ? undefined : TOOL_KEYS[key.toLowerCase()];
-    if (tool) {
+    const tool = event.shiftKey ? undefined : toolForKey(key);
+    if (tool && actions.hasTool(tool)) {
       event.preventDefault();
       actions.setTool(tool);
       return;

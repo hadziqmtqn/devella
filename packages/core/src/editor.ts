@@ -34,7 +34,7 @@ import { TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { Typing } from './text/typing';
 import { Todos } from './todo/api';
-import { Toolbox, type ToolChangeEvent, type ToolId, type ToolOptions } from './tools';
+import { isToolId, Toolbox, type ToolChangeEvent, type ToolId, type ToolOptions } from './tools';
 import { mountUi } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -202,7 +202,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     nudge: (dx, dy, repeat) => elements.nudge(dx, dy, repeat),
     clearSelection: () => selection.set([], store.document),
     tool: () => tools.tool,
-    setTool: (tool) => tools.pick(tool),
+    hasTool: (tool) => isToolId(tool),
+    setTool: (tool) => {
+      if (isToolId(tool)) tools.pick(tool);
+    },
     editSelection: () => selection.size === 1 && typing.edit(selection.ids[0] as string),
     connect: (back) => connector.tab(back),
     contextMenu: () => context.keyboard(),
@@ -292,6 +295,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     getTool() {
       return tools.tool;
+    },
+    hasTool(tool: unknown): tool is ToolId {
+      return isToolId(tool);
     },
     focus() {
       svg.focus?.({ preventScroll: true });
