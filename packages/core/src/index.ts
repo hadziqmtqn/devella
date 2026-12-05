@@ -26,6 +26,7 @@ export {
   type Translate,
   type TranslatorOptions,
 } from './i18n';
+export * from './ink';
 export * from './input';
 export type { EditorActivity } from './input/activity';
 export type { InsertCommands, InsertKind } from './insert/api';
@@ -68,6 +69,6 @@ export * from './table';
 export type { TableCommands } from './table/api';
 export * from './text';
 export * from './todo';
-export type { ToolChangeEvent, ToolId } from './tools';
+export type { InkToolId, ToolChangeEvent, ToolId } from './tools';
 export { EXPORT_EVENT, type ExportRequest, type UiOptions } from './ui';
 export { renderWatermark, WATERMARK_HREF, WATERMARK_NAME } from './watermark';

@@ -2,9 +2,8 @@
 // note, R rectangle, O ellipse, D diamond, L line, A arrow, H highlighter, P pen, E eraser) and
 // the prototype's keys for the Insert menu and lasso (C to-do list, G table, I image, W washi
 // tape, S lasso). One table for the key handler (selection/keys.ts) and the toolbar's tooltips
-// and menus. A key whose tool this build does not have yet (lasso #30, pen, highlighter and eraser
-// #28, image #36, washi tape #35) does nothing until that tool is registered; nothing here needs
-// to change then. Shortcuts with Ctrl/Cmd are handled in selection/keys.ts.
+// and menus. A key whose tool this build does not have yet (lasso #30, image #36, washi tape #35)
+// does nothing until that tool is registered; nothing here needs to change then. Shortcuts with Ctrl/Cmd are handled in selection/keys.ts.
 
 /** A tool a single key picks, including tools later milestones add. */
 export type ShortcutTool =

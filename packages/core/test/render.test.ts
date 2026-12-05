@@ -7,6 +7,7 @@ import {
   type Sheet,
   toSvgString,
 } from '../src';
+import { roughBox } from '../src/model/geometry';
 import { elementRenderers, sceneOrder } from '../src/render/scene';
 import { h } from '../src/render/svg';
 import { SceneView } from '../src/render/view';
@@ -124,8 +125,11 @@ describe('the scene', () => {
         [40, 20],
       ],
     };
+    expect(roughBox(mark)).toEqual({ x: 95, y: 45, width: 50, height: 30 });
+    // Drawn for real (ink/render.ts): a see-through line at its x, y.
     const svg = toSvgString(renderScene(createDocumentStore(doc([], [mark])).document, ctx));
-    expect(svg).toContain('x="95" y="45" width="50" height="30"');
+    expect(svg).toContain('data-ink="highlighter"');
+    expect(svg).toContain('transform="translate(100 50)"');
   });
 
   test('a registered renderer replaces the placeholder', () => {

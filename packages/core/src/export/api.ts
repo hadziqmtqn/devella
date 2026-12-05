@@ -6,12 +6,15 @@
 
 import type { EditorClipboard } from '../clipboard/host';
 import type { Tone } from '../color';
-import type { FontSource } from '../fonts';
+import { type FontSource, resolveFonts } from '../fonts';
 import type { Translate } from '../i18n';
+import { visibleWorld } from '../input/viewport';
 import type { Box } from '../model/geometry';
 import { pageOrder } from '../pages';
 import { h, type SvgNode, toSvgString } from '../render/svg';
+import { themeTone } from '../render/theme';
 import type { DocumentStore } from '../store';
+import { resetTextLayouts } from '../text/layout';
 import { type ExportBackground, renderExportSvg } from './document';
 import { FontEmbedder, type FontFetch, fontsFor } from './fonts';
 import { type ExportFormat, exportFileName, zipEntryName } from './names';
@@ -307,4 +310,39 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     },
   };
   return commands;
+}
+
+/** The parts of a mounted editor that export reads. */
+export interface EditorExportParts {
+  store: DocumentStore;
+  t: Translate;
+  /** The editor's canvas: its window, and the theme behind it. */
+  svg: SVGSVGElement;
+  selection: { readonly ids: readonly string[] };
+  /** The editor's options: the fonts it registered and the host's clipboard. */
+  options: { fonts?: readonly FontSource[]; clipboard?: EditorClipboard };
+  /** The canvas size in CSS px, once laid out. */
+  size(): { width: number; height: number } | null;
+  /** The text editor: typing ends before an export. */
+  editing: { commit(): void };
+}
+
+/** Export commands for a mounted editor, from its parts (what `createEditor` calls). */
+export function editorExportCommands(parts: EditorExportParts): ExportCommands {
+  const { store, svg, selection, size } = parts;
+  return createExportCommands({
+    store,
+    t: parts.t,
+    selection: () => selection.ids,
+    visible: () => {
+      const s = size();
+      return s && visibleWorld(store.document.viewport, s.width, s.height);
+    },
+    theme: () => themeTone(svg) ?? 'light',
+    fonts: resolveFonts(parts.options.fonts),
+    win: svg.ownerDocument.defaultView,
+    clipboard: parts.options.clipboard,
+    commit: () => parts.editing.commit(),
+    relayout: resetTextLayouts,
+  });
 }

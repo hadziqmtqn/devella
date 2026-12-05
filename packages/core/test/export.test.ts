@@ -191,6 +191,48 @@ describe('export SVG', () => {
     expect(pattern).toContain('paper-lines');
   });
 
+  test('pen strokes and highlights are drawn with the page’s blocks', () => {
+    const base = { rotation: 0, z: 0, locked: false };
+    const stroke: Element = {
+      ...base,
+      id: 'ink',
+      type: 'stroke',
+      parentId: 'p',
+      x: 20,
+      y: 20,
+      tool: 'pen',
+      color: '#2b2840',
+      size: 3,
+      points: [
+        [0, 0, 0.5],
+        [40, 10, 0.5],
+        [80, 0, 0.5],
+      ],
+    };
+    const marker: Element = {
+      ...base,
+      id: 'mark',
+      type: 'highlight',
+      parentId: 'p',
+      x: 20,
+      y: 80,
+      color: '#ffe066',
+      size: 16,
+      opacity: 0.4,
+      points: [
+        [0, 0],
+        [120, 0],
+      ],
+    };
+    const d = doc([sheet('p', 'P', 0, 0)], [stroke, marker]);
+    const [svg] = svgOf(d, { scope: 'page', sheet: 'p' });
+    expect(svg).toContain('data-id="ink"');
+    expect(svg).toContain('data-ink="pen"');
+    expect(svg).toContain('data-id="mark"');
+    expect(svg).toContain('data-ink="highlighter"');
+    expect(svg).not.toContain('data-placeholder');
+  });
+
   test('the whole canvas: the desk with its pattern under the pages and loose blocks', () => {
     const [svg] = svgOf(three(), { scope: 'canvas' });
     expect(svg).toContain('data-layer="desk"');

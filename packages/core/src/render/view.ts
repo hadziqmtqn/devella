@@ -1,14 +1,15 @@
-import { AS_CHOSEN } from '../color';
+import { AS_CHOSEN, type Palette } from '../color';
 import { visibleWorld } from '../input/viewport';
 import type { Document, Element, Sheet } from '../model';
-import type { Box } from '../model/geometry';
+import { type Box, coversBox, growBox, intersects } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
+import { arrange, onlyViewport } from './arrange';
 import { Desk } from './desk';
 import { type Detail, detailFor } from './detail';
 import { inputsOf, same } from './inputs';
 import { LooseLayer } from './loose';
-import { markEditing } from './marks';
+import { markEditing, markFaded } from './marks';
 import { ViewportMotion } from './motion';
 import {
   type RenderContext,
@@ -26,49 +27,6 @@ interface Drawn<T> {
   node: SVGElement;
   data: T;
 }
-
-// Makes `nodes`, in this order, the children of `container`, moving only nodes that are out of
-// place. Children not in `nodes` (deleted, or culled) are taken out first: left in, the ones
-// before the kept nodes (a strip that scrolled away) would make every kept node look out of place
-// and move.
-function arrange(container: SVGElement, nodes: readonly SVGElement[]): void {
-  const keep = new Set<Node>(nodes);
-  let child = container.firstChild;
-  while (child) {
-    const next = child.nextSibling;
-    if (!keep.has(child)) container.removeChild(child);
-    child = next;
-  }
-  let cursor = container.firstChild;
-  for (const node of nodes) {
-    if (node === cursor) cursor = cursor.nextSibling;
-    else container.insertBefore(node, cursor);
-  }
-}
-
-// True when `b` differs from `a` in nothing but the viewport (a pan or zoom).
-function onlyViewport(a: Frozen<Document>, b: Frozen<Document>): boolean {
-  for (const key of Object.keys(b) as (keyof Document)[]) {
-    if (key !== 'viewport' && a[key] !== b[key]) return false;
-  }
-  return true;
-}
-
-const intersects = (a: Box, b: Box) =>
-  a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height;
-
-const covers = (outer: Box, inner: Box) =>
-  inner.x >= outer.x &&
-  inner.y >= outer.y &&
-  inner.x + inner.width <= outer.x + outer.width &&
-  inner.y + inner.height <= outer.y + outer.height;
-
-const grow = (box: Box, dx: number, dy: number): Box => ({
-  x: box.x - dx,
-  y: box.y - dy,
-  width: box.width + 2 * dx,
-  height: box.height + 2 * dy,
-});
 
 /**
  * How many off-screen elements a pan step puts into the DOM per frame. A step at 40% zoom brings
@@ -90,6 +48,11 @@ export class SceneView {
   readonly world: SVGGElement;
   /** Above everything: selection outlines, handles and guides. Not touched by `update`. */
   readonly overlay: SVGGElement;
+  /**
+   * What is being drawn (a pen or highlighter stroke before it is let go), under the overlay. Not
+   * touched by `update`, so the scene is not redrawn while a stroke grows.
+   */
+  readonly active: SVGGElement;
   /** Element bounds as of the last `update`, or a later `sync` (hit tests sync it first). */
   readonly index: SpatialIndex = new SpatialIndex();
   readonly #doc: globalThis.Document;
@@ -116,6 +79,7 @@ export class SceneView {
   #origins: ReadonlyMap<string, SheetOrigin> = new Map();
   #editing: string | null = null;
   #editingPart: string | null = null;
+  #faded = new Set<string>();
   // The loose layer's ink and palette, following the canvas colour or the theme.
   readonly #loose: LooseLayer;
   readonly #motion: ViewportMotion | null;
@@ -141,7 +105,7 @@ export class SceneView {
       h('g', { 'data-layer': 'world' }, [
         layer('sheets'),
         layer('loose'),
-        // What is being drawn or typed, so the rest is not redrawn every frame (later issues).
+        // What is being drawn, so the rest is not redrawn every frame.
         layer('active'),
         // Selection outlines, handles and guides.
         layer('overlay'),
@@ -149,12 +113,33 @@ export class SceneView {
       this.#doc,
     ) as SVGGElement;
     svg.appendChild(this.world);
-    const [sheets, loose, , overlay] = Array.from(this.world.childNodes) as SVGElement[];
+    const [sheets, loose, active, overlay] = Array.from(this.world.childNodes) as SVGElement[];
     this.#sheetLayer = sheets as SVGElement;
     this.#looseLayer = loose as SVGElement;
+    this.active = active as SVGGElement;
     this.overlay = overlay as SVGGElement;
     // A theme switch can turn a canvas without a colour dark: its loose elements are redrawn.
     this.#loose = new LooseLayer(svg, this.#looseLayer, () => this.#draw(Infinity));
+  }
+
+  /** What every id the scene defines starts with (see `RenderContext.idPrefix`). */
+  get idPrefix(): string {
+    return this.#ctx.idPrefix;
+  }
+
+  /** The colours elements outside a sheet are drawn in now. */
+  get loosePalette(): Palette {
+    return this.#loose.palette;
+  }
+
+  /** Shows the elements `ids` faded (ink the eraser will take), and the rest as usual. */
+  setFaded(ids: Iterable<string>): void {
+    const next = new Set(ids);
+    for (const id of this.#faded) {
+      if (!next.has(id)) markFaded(this.#elements.get(id)?.node, false);
+    }
+    for (const id of next) markFaded(this.#elements.get(id)?.node, true);
+    this.#faded = next;
   }
 
   setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {
@@ -259,7 +244,7 @@ export class SceneView {
         width: current.width - 2 * dx,
         height: current.height - 2 * dy,
       };
-      if (covers(inner, screen)) return current;
+      if (coversBox(inner, screen)) return current;
     }
     return {
       x: screen.x - screen.width / 2,
@@ -337,7 +322,7 @@ export class SceneView {
     for (const id of this.#allowed ?? []) if (near.has(id)) allowed.add(id);
     for (const id of this.index.search(screen)) if (near.has(id)) allowed.add(id);
     let left = budget;
-    const ring = this.index.search(grow(screen, screen.width / 4, screen.height / 4));
+    const ring = this.index.search(growBox(screen, screen.width / 4, screen.height / 4));
     for (const ids of [ring, near]) {
       for (const id of ids) {
         if (left === 0) break;
@@ -377,6 +362,7 @@ export class SceneView {
     if (drawn && same(drawn.inputs, inputs)) return drawn.node;
     const node = toDom(renderElement(el, this.#ctx, palette), this.#doc);
     if (el.id === this.#editing) markEditing(node, this.#editingPart);
+    if (this.#faded.has(el.id)) markFaded(node, true);
     drawn?.node.replaceWith(node);
     this.#elements.set(el.id, { inputs, node, data: null });
     return node;

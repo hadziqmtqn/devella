@@ -8,6 +8,7 @@ import type { EditorClipboard } from './clipboard/host';
 import type { ConnectCommands } from './connect/api';
 import type { ContextMenuEvent } from './context/target';
 import type { DrawingCommands } from './drawing/api';
+import type { DrawingChange, DrawingSettings } from './drawing/settings';
 import type { ExportCommands } from './export/api';
 import type { FindCommands } from './find/api';
 import type { FontSource } from './fonts';
@@ -38,7 +39,7 @@ import type { NoteToolOptions, TextToolOptions } from './text/tool';
 import type { TypingCommands } from './text/typing';
 import type { TodoCommands } from './todo/api';
 import type { TodoToolOptions } from './todo/tool';
-import type { ToolChangeEvent, ToolId } from './tools';
+import type { InkToolId, ToolChangeEvent, ToolId } from './tools';
 import type { UiOptions } from './ui';
 
 /** Options for `createEditor`. */
@@ -118,9 +119,12 @@ export interface Editor
    * circle; a click makes one of the default size), `line` and `arrow` (drag from one point to
    * another; an end on a block attaches to it, to a table's body row when it lands on one, and
    * Alt draws without attaching; a click makes a 160 px line), `table` (a 3 × 3 table; typing starts in its
-   * first cell) or `todo` (a to-do list; typing starts in its first item). Options set what new
-   * blocks look like and are kept for the next time. After placing a block the editor goes back
-   * to `select`.
+   * first cell), `todo` (a to-do list; typing starts in its first item), `pen` and `highlighter`
+   * (drag to draw freehand; each stroke is one undo step; Shift draws a straight highlighter line)
+   * or `eraser` (drag over pen strokes, highlighter strokes and washi tape to erase them whole).
+   * Options set what new blocks look like and are kept for the next time; for the pen and
+   * highlighter they are `getDrawingDefaults`' colour and size. After placing a block the editor
+   * goes back to `select`; the pen, highlighter and eraser stay picked.
    */
   setTool(tool: 'select'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
@@ -129,6 +133,8 @@ export interface Editor
   setTool(tool: LineKind, options?: LineToolOptions): void;
   setTool(tool: 'table', options?: TableToolOptions): void;
   setTool(tool: 'todo', options?: TodoToolOptions): void;
+  setTool(tool: InkToolId, options?: DrawingChange): void;
+  setTool(tool: 'eraser'): void;
   getTool(): ToolId;
   /**
    * What `tool` places next: the options `setTool` and restyling commands have kept for it, as a
@@ -136,10 +142,11 @@ export interface Editor
    */
   getToolOptions(tool: BoxShapeKind): Readonly<ShapeDefaults>;
   getToolOptions(tool: LineKind): Readonly<LineDefaults>;
+  getToolOptions(tool: InkToolId): Readonly<DrawingSettings>;
   getToolOptions(tool: ToolId): unknown;
   /**
-   * Whether this build has `tool`. The built-in toolbar shows tools later versions add (lasso,
-   * pen, highlighter, eraser) and disables those this returns false for.
+   * Whether this build has `tool`. The built-in toolbar shows tools later versions add (lasso) and
+   * disables those this returns false for.
    */
   hasTool(tool: unknown): tool is ToolId;
   /** Puts keyboard focus on the canvas, so the editor's shortcuts reach it. */

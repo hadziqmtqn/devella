@@ -356,3 +356,58 @@ test('text in a picture is drawn in its own font, from the first export', async 
   expect(Math.abs(first - again) / again).toBeLessThan(0.002);
   expect(Math.abs(first - fallback) / again).toBeGreaterThan(0.2);
 });
+
+test('pen strokes and highlights are exported; the live stroke and faded ink are not', async ({
+  page,
+}) => {
+  const box = await svg(page).boundingBox();
+  if (!box) throw new Error('canvas not laid out');
+  // Page 1 is at world 0, 0 and the view at 40, 40: screen = world + 40.
+  const at = (x: number, y: number) => ({ x: box.x + 40 + x, y: box.y + 40 + y });
+  const drag = async (from: [number, number], to: [number, number], release = true) => {
+    const a = at(...from);
+    const b = at(...to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 8 });
+    if (release) await page.mouse.up();
+  };
+  const exported = async () => {
+    const svgs = await canvas(page).evaluate((el: DevellaCanvas) =>
+      el.editor?.exportSvg({ scope: 'page', sheet: 'p1' }),
+    );
+    return (svgs as string[])[0] as string;
+  };
+  const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
+  const setTool = (tool: 'pen' | 'highlighter' | 'eraser') =>
+    canvas(page).evaluate((el: DevellaCanvas, t) => el.editor?.setTool(t as 'pen'), tool);
+
+  await setTool('pen');
+  await drag([60, 160], [300, 200]);
+  await setTool('highlighter');
+  await drag([60, 230], [300, 230]);
+  await expect(svg(page).locator('[data-sheet="p1"] [data-ink]')).toHaveCount(2);
+  let doc = await exported();
+  expect(count(doc, /data-ink="pen"/g)).toBe(1);
+  expect(count(doc, /data-ink="highlighter"/g)).toBe(1);
+
+  // A stroke still being drawn lives in the view's active layer, not in the document.
+  await setTool('pen');
+  await drag([60, 100], [300, 120], false);
+  await expect(svg(page).locator('[data-layer="active"] [data-ink="pen"]')).toHaveCount(1);
+  doc = await exported();
+  expect(count(doc, /data-ink="pen"/g)).toBe(1);
+  expect(doc).not.toContain('data-layer="active"');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+
+  // Ink the eraser is passing over is faded on screen, drawn as it is in an export.
+  await setTool('eraser');
+  await drag([180, 140], [180, 240], false);
+  await expect(svg(page).locator('[data-id][opacity="0.25"]')).not.toHaveCount(0);
+  doc = await exported();
+  expect(doc).not.toContain('opacity="0.25"');
+  expect(count(doc, /data-ink="pen"/g)).toBe(1);
+  expect(count(doc, /data-ink="highlighter"/g)).toBe(1);
+  await page.mouse.up();
+});
