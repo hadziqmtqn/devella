@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
+import type { DevellaCanvas } from '../packages/web/src/element';
 import {
+  canvas,
   click,
   elements,
   item,
@@ -47,6 +49,27 @@ test('cut on one page, Paste here on another', async ({ page }) => {
   await expect.poll(async () => (await elements(page)).length).toBe(0);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await elements(page)).map((el) => el.id)).toEqual(['a']);
+});
+
+test('Copy from the menu, Paste here on another page; locked blocks keep only Copy', async ({
+  page,
+}) => {
+  await load(page, [{ ...rect('a', 40, 40), parentId: 'p1' }], [page1('p1', 20), page1('p2', 420)]);
+  await rightClick(page, 100, 100);
+  await item(page, 'Copy').click();
+  await rightClick(page, 520, 200);
+  await expect(canvas(page).getByRole('menuitem').first()).toHaveAccessibleName('Paste here');
+  await item(page, 'Paste here').click();
+  await expect.poll(async () => (await elements(page)).length).toBe(2);
+  // The page's corner is at (420, 40); the original stays on its page.
+  const [original, copy] = await elements(page);
+  expect(original).toMatchObject({ id: 'a', parentId: 'p1', x: 40, y: 40 });
+  expect(copy).toMatchObject({ parentId: 'p2', x: 100, y: 160 });
+
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.lockElements(['a']));
+  await rightClick(page, 100, 100);
+  await expect(item(page, 'Copy')).toBeEnabled();
+  await expect(item(page, 'Cut')).toBeDisabled();
 });
 
 test('menu: Copy, Paste and Duplicate; Copy style and Paste style', async ({ page }) => {
