@@ -22,6 +22,8 @@ export interface BubblePlacement {
   top: number;
   /** A panel open at the editor's left (Pages): the bubble moves right of it. */
   panel?: Box | null;
+  /** Room between the box and the bubble, px. Default `BUBBLE_GAP`. */
+  gap?: number;
   /** A panel open at the editor's right (settings): the bubble moves left of it. */
   rightPanel?: Box | null;
 }
@@ -33,13 +35,14 @@ export function placeBubble({
   host,
   top,
   panel,
+  gap = BUBBLE_GAP,
   rightPanel,
 }: BubblePlacement): { x: number; y: number } | null {
   const right = box.x + box.width;
   const bottom = box.y + box.height;
   if (right < 0 || bottom < 0 || box.x > host.width || box.y > host.height) return null;
-  let y = box.y - size.height - BUBBLE_GAP;
-  if (y < top) y = bottom + BUBBLE_GAP;
+  let y = box.y - size.height - gap;
+  if (y < top) y = bottom + gap;
   if (y + size.height > host.height - EDGE) {
     y = Math.min(Math.max(box.y + EDGE, top), host.height - size.height - EDGE);
   }

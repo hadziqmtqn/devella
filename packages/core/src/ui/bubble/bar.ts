@@ -3,6 +3,7 @@
 // focus from the canvas (except the picker and the link field, which need it), so keys still
 // reach the editor.
 
+import { drawField } from './field';
 import { bubbleIcon } from './icons';
 import type { BarChip, BarEntry, BarField, BarPicker, Face } from './model';
 
@@ -80,10 +81,12 @@ export class QuickBar {
     this.#row.className = 'devella-bar-row';
     this.#row.hidden = true;
     el.append(this.#main, this.#row);
-    el.addEventListener('pointerdown', (event: PointerEvent) => {
+    const keepFocus = (event: Event) => {
       const target = event.target as Element | null;
       if (!target?.closest?.('input, .devella-bb-picker')) event.preventDefault();
-    });
+    };
+    el.addEventListener('pointerdown', keepFocus);
+    el.addEventListener('mousedown', keepFocus);
     el.addEventListener('keydown', (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
@@ -108,6 +111,11 @@ export class QuickBar {
   /** Closes the open row. */
   close(): void {
     if (this.#open !== null) this.#toggle(null);
+  }
+
+  /** Opens the row of chip or field `id` (its input focused), if the bar has it. */
+  openRow(id: string): void {
+    if (this.#find(id)) this.#toggle(id);
   }
 
   #find(id: string): BarChip | BarField | undefined {
@@ -137,8 +145,22 @@ export class QuickBar {
     this.#row.setAttribute('aria-label', open.label);
     this.#row.setAttribute('role', 'group');
     if (open.kind === 'field') {
-      this.#input = this.#field(open);
-      this.#row.append(this.#input);
+      const done = () => {
+        this.#open = null;
+        this.#render();
+      };
+      const field = drawField(this.#doc, open, {
+        apply: (value) => {
+          open.apply(value);
+          done();
+        },
+        cancel: () => {
+          open.cancel?.();
+          done();
+        },
+      });
+      this.#input = field.input;
+      this.#row.append(field.element);
     } else
       for (const choice of open.choices) {
         const b = this.#button(choice.id, choice.label, choice.face);
@@ -199,26 +221,5 @@ export class QuickBar {
 
   #picker(entry: BarPicker): HTMLElement {
     return pickerElement(this.#doc, entry);
-  }
-
-  #field(entry: BarField): HTMLInputElement {
-    const input = this.#doc.createElement('input');
-    input.type = 'url';
-    input.className = 'devella-bar-field';
-    input.value = entry.value;
-    input.placeholder = entry.placeholder;
-    input.setAttribute('aria-label', entry.label);
-    input.addEventListener('keydown', (event: KeyboardEvent) => {
-      event.stopPropagation(); // typing here is not an editor shortcut
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        this.#open = null;
-        entry.apply(input.value);
-        this.#render();
-      } else if (event.key === 'Escape') {
-        this.#toggle(null);
-      }
-    });
-    return input;
   }
 }

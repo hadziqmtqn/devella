@@ -22,6 +22,7 @@ import type { LineToolOptions } from './lines/tool';
 import type { Document } from './model';
 import type { PageCommands } from './pages';
 import type { RichTextCommands } from './richtext/api';
+import type { LinkRequest, TextSelection } from './richtext/selection';
 import type { ElementCommands } from './selection/api';
 import type { SelectionChangeEvent } from './selection/selection';
 import type { ShapeCommands } from './shapes/api';
@@ -159,6 +160,17 @@ export interface Editor
    * frame. UI that sits next to blocks on screen re-places itself here.
    */
   on(type: 'draw', listener: () => void): () => void;
+  /**
+   * Fires when the selection in the text box or sticky note being typed in changes, and when a
+   * press that was making it ends (see `getTextSelection`). The format bubble shows from here.
+   */
+  on(type: 'textselection', listener: (selection: TextSelection | null) => void): () => void;
+  /**
+   * Fires on Ctrl/Cmd + K while typing in a text box or sticky note: the link box is asked for.
+   * The built-in format bubble opens it; with `toolbar: false` a host can show its own and apply
+   * it with `formatText({ link })`.
+   */
+  on(type: 'linkrequest', listener: (request: LinkRequest) => void): () => void;
   /** Fires when the tool changes (`setTool`, a key, or back to select after placing a block). */
   on(type: 'toolchange', listener: (event: ToolChangeEvent) => void): () => void;
   /**

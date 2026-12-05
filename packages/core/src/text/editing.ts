@@ -8,15 +8,17 @@
 // block: on Tab (a table's next cell), or on keys and line breaks it takes itself (a to-do list's
 // next item). Other blocks leave Tab to the host (a shape or note adds a connected block).
 
-import { AS_CHOSEN, DARK_CANVAS, type Palette, toneOfColor } from '../color';
+import { toneOfColor } from '../color';
 import type { Translate } from '../i18n';
 import type { Element } from '../model';
 import { INK } from '../render/text';
 import type { TextFormat, TextFormatState } from '../richtext/format';
 import { LINK_INK } from '../richtext/highlights';
+import type { TextSelection } from '../richtext/selection';
 import type { RichSurface } from '../richtext/surface';
 import { elementsById } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
+import { drawnOn } from './drawn-on';
 import type { EditMove, EditTarget, EditText } from './edit-target';
 import { placeOver } from './placement';
 import { EditSurfaces } from './surfaces';
@@ -42,6 +44,10 @@ export interface TextEditingHost {
   tab?(id: string, back: boolean): boolean;
   /** Ctrl/Cmd + click on a link while typing. */
   follow?(href: string): void;
+  /** The selection in the rich text being typed changed. */
+  selected?(): void;
+  /** Ctrl/Cmd + K in the rich text being typed in block `id`. */
+  link?(id: string): void;
 }
 
 interface Session {
@@ -90,6 +96,8 @@ export class TextEditing {
       key: (event) => this.#key(event),
       blur: () => this.commit(),
       follow: (href) => host.follow?.(href),
+      selected: () => host.selected?.(),
+      link: () => this.#session && host.link?.(this.#session.id),
     });
   }
 
@@ -114,6 +122,32 @@ export class TextEditing {
   /** The format of the selection of the rich text being typed, or null. */
   formatState(): TextFormatState | null {
     return this.#session?.target.rich ? this.#rich.formatState() : null;
+  }
+
+  /** The selection in the rich text being typed, or null. */
+  selection(): TextSelection | null {
+    const session = this.#session;
+    const found = session?.target.rich ? this.#rich.selection() : null;
+    if (!session || !found) return null;
+    const { rect, ...rest } = found;
+    const origin = this.#host.svg.getBoundingClientRect?.();
+    const box =
+      rect && origin
+        ? {
+            x: rect.left - origin.left,
+            y: rect.top - origin.top,
+            width: rect.width,
+            height: rect.height,
+          }
+        : null;
+    return { id: session.id, ...rest, box };
+  }
+
+  /** Focuses the rich text being typed again, with its selection. False when there is none. */
+  refocus(): boolean {
+    if (!this.#session?.target.rich) return false;
+    this.#rich.refocus();
+    return true;
   }
 
   /** The id of the block being typed in, or null. */
@@ -195,7 +229,7 @@ export class TextEditing {
     const rich = session.target.rich === true;
     const node = this.#surfaces.node(rich);
     const frame = found.target.frame(el, this.#surfaces.value(rich));
-    const surface = this.#surface(el.id);
+    const surface = drawnOn(this.#host.svg, this.#host.container, el.id);
     const color = found.target.ink(el, surface.palette) ?? surface.ink();
     if (session.target.rich) {
       this.#rich.restyle(frame.style);
@@ -267,21 +301,6 @@ export class TextEditing {
       },
       step.caret,
     );
-  }
-
-  // What the block is drawn on, read back from where it is drawn: its palette (loose on a dark
-  // canvas, the scene marks its layer `data-tone="dark"` and colours are derived tones) and its
-  // automatic ink, from the stylesheet (paper, canvas colour or theme) through `--devella-ink`.
-  #surface(id: string): { palette: Palette; ink: () => string } {
-    const node = this.#host.svg.querySelector?.(`[data-id="${CSS.escape(id)}"]`);
-    const layer = node?.closest?.('[data-layer="loose"]');
-    const palette = layer?.getAttribute('data-tone') === 'dark' ? DARK_CANVAS : AS_CHOSEN;
-    const ink = () => {
-      const win = this.#host.container.ownerDocument.defaultView;
-      const value = node && win?.getComputedStyle(node).getPropertyValue('--devella-ink').trim();
-      return value || INK.dark;
-    };
-    return { palette, ink };
   }
 
   #input(): void {

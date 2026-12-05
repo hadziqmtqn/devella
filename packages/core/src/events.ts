@@ -5,6 +5,7 @@ import type { EditorChangeEvent } from './api';
 import type { ContextMenuEvent } from './context/target';
 import type { EditorActivity } from './input/activity';
 import type { Viewport } from './input/viewport';
+import type { LinkRequest, TextSelection } from './richtext/selection';
 import type { SelectionChangeEvent } from './selection/selection';
 import type { Frozen } from './store';
 import type { ToolChangeEvent } from './tools';
@@ -16,6 +17,8 @@ export type EditorEventType =
   | 'toolchange'
   | 'contextmenu'
   | 'activity'
+  | 'textselection'
+  | 'linkrequest'
   | 'draw';
 
 type On<E> = (listener: (event: E) => void) => () => void;
@@ -27,6 +30,8 @@ export interface EventSources {
   toolchange: On<ToolChangeEvent>;
   contextmenu: On<ContextMenuEvent>;
   activity: On<Readonly<EditorActivity>>;
+  textselection: On<TextSelection | null>;
+  linkrequest: On<LinkRequest>;
 }
 
 export class EditorEvents {

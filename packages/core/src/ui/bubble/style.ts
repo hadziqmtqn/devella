@@ -75,6 +75,18 @@ export const BAR_STYLE = `
   font: 400 13px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 .devella-bar-field:focus { outline: 2px solid var(--dv-sel); outline-offset: 0; }
+.devella-bar-fieldbox { display: flex; flex-direction: column; gap: 4px; }
+.devella-bar-suggest {
+  display: flex; flex-direction: column; max-height: 196px; overflow-y: auto;
+}
+.devella-bar-suggest[hidden] { display: none; }
+.devella-bar-option {
+  flex: none; height: 28px; padding: 0 8px; margin: 0; border: 0; border-radius: 7px;
+  background: transparent; color: inherit; text-align: left; cursor: default;
+  font: 400 13px/28px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.devella-bar-option:hover, .devella-bar-option[aria-selected='true'] { background: var(--dv-hover); }
 @keyframes devella-bar-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .devella-bar { animation: none; } }
 @media (forced-colors: active) {

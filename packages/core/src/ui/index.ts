@@ -6,7 +6,9 @@ import type { Translate } from '../i18n';
 import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
+import { isApple } from './context-menu/shortcuts';
 import { FIND_STYLE, mountFindBar } from './find-bar';
+import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
@@ -34,6 +36,11 @@ export interface UiOptions {
   find?: boolean;
   /** The quick-settings bubble next to the selected blocks. */
   bubble?: boolean;
+  /**
+   * The format bubble over words selected while typing in a text box or sticky note, with its
+   * link box (Ctrl/Cmd + K).
+   */
+  formatBubble?: boolean;
   /** The strip of settings under the toolbar for drawing tools. */
   strip?: boolean;
   /**
@@ -83,6 +90,7 @@ export function mountUi(
   const find = options.find !== false;
   const bubble = options.bubble !== false;
   const strip = options.strip !== false;
+  const formatBubble = options.formatBubble !== false;
   const settings = options.settings !== false;
   style.textContent =
     STYLE +
@@ -90,7 +98,7 @@ export function mountUi(
     (tools ? TOOLBAR_STYLE : '') +
     (pages ? PAGES_STYLE : '') +
     (find ? FIND_STYLE : '') +
-    (bubble || strip || settings ? BAR_STYLE : '') +
+    (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
     (settings ? SETTINGS_STYLE : '');
   root.append(style);
   const layout = new UiLayout(root);
@@ -109,6 +117,11 @@ export function mountUi(
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, floating));
+  if (formatBubble) {
+    const nav = doc.defaultView?.navigator;
+    const mac = isApple(nav?.platform || nav?.userAgent);
+    cleanups.push(mountFormatBubble(root, { ...floating, mac }));
+  }
   if (settings) {
     cleanups.push(mountSettingsPanel(root, container, { editor, t, layout }, browserStorage(root)));
   }

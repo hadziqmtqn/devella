@@ -1,6 +1,7 @@
 // Link addresses: what a link may point to, and pages named by `#Page name`.
 
 import type { Document, Sheet } from '../model';
+import { pageOrder } from '../pages/layout';
 import type { Frozen } from '../store';
 
 const SCHEMES = ['http:', 'https:', 'mailto:', 'tel:'];
@@ -25,6 +26,42 @@ export function normalizeLink(input: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** At most this many page names are suggested. */
+const SUGGESTIONS = 8;
+
+/**
+ * The page links (`#Page name`) the link box suggests for what is typed in it, `typed`: every
+ * page while it is empty or just `#`; else the pages whose name contains the words after an
+ * optional `#`, those that start with them first, leaving out the one typed in full. What looks
+ * like a web, mail or phone address gets none. Page order otherwise, without repeats.
+ */
+export function linkSuggestions(names: readonly string[], typed: string): string[] {
+  const raw = typed.trim();
+  const query = raw.replace(/^#/, '').trim().toLowerCase();
+  if (!raw.startsWith('#') && /[:/@.]/.test(raw)) return [];
+  const seen = new Set<string>();
+  const first: string[] = [];
+  const rest: string[] = [];
+  for (const name of names) {
+    const clean = name.trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) continue;
+    seen.add(key);
+    if (query && key === query) continue;
+    if (!query || key.startsWith(query)) first.push(`#${clean}`);
+    else if (key.includes(query)) rest.push(`#${clean}`);
+  }
+  return [...first, ...rest].slice(0, SUGGESTIONS);
+}
+
+/** `linkSuggestions` for the pages of `doc`, in page order. */
+export function pageLinkSuggestions(doc: Frozen<Document>, typed: string): string[] {
+  return linkSuggestions(
+    pageOrder(doc).map((sheet) => sheet.name),
+    typed,
+  );
 }
 
 /** Whether `href` names a page of the document (`#Page name`). */

@@ -1,7 +1,8 @@
 // The editor's rich text commands: formatting text boxes and sticky notes (while typing: the
 // selection; otherwise all of each block's text, one undo step), reading their format, and
-// following links. Also what a press on rich text on the canvas does at once: a checklist box
-// ticks, and Ctrl/Cmd + click follows a link.
+// following links, and the selection in the text being typed (what the format bubble shows over).
+// Also what a press on rich text on the canvas does at once: a checklist box ticks, and Ctrl/Cmd +
+// click follows a link.
 
 import { fitViewport } from '../input/viewport';
 import type { Element, NoteElement, TextElement } from '../model';
@@ -15,6 +16,7 @@ import { applyFormat, formatOf, type TextFormat, type TextFormatState } from './
 import { checkAt, linkAt } from './layout';
 import { isPageLink, normalizeLink, pageOfLink } from './links';
 import { parseRichText, serializeRichText } from './markdown';
+import { type TextSelection, TextSelectionEvents } from './selection';
 
 /** Rich text commands on the editor. */
 export interface RichTextCommands {
@@ -36,6 +38,17 @@ export interface RichTextCommands {
    * opens in a new tab. Returns false when there is no such page or the address may not be a link.
    */
   openLink(href: string): boolean;
+  /**
+   * The selection in the text box or sticky note being typed in: its block, words, whether it is
+   * a caret, and where it is on screen. Null when no rich text is being typed. The `textselection`
+   * event says when it changes.
+   */
+  getTextSelection(): TextSelection | null;
+  /**
+   * Gives keyboard focus back to the text being typed, with the selection it had (after UI such as
+   * the link box took it). False when nothing rich is being typed.
+   */
+  focusText(): boolean;
 }
 
 /** What a press on part of a block does at once, and the cursor over it. */
@@ -53,6 +66,8 @@ export interface RichTextHost {
     readonly editing: string | null;
     format(format: TextFormat): boolean;
     formatState(): TextFormatState | null;
+    selection(): TextSelection | null;
+    refocus(): boolean;
   };
   /** The canvas size, or null before it is laid out. */
   size(): { width: number; height: number } | null;
@@ -71,6 +86,8 @@ const HIT_PX = 4;
 export class RichTextActions {
   readonly #host: RichTextHost;
   readonly commands: RichTextCommands;
+  /** `textselection` and `linkrequest`. */
+  readonly events: TextSelectionEvents = new TextSelectionEvents();
 
   constructor(host: RichTextHost) {
     this.#host = host;
@@ -78,7 +95,14 @@ export class RichTextActions {
       formatText: (format, ids) => this.#format(format, ids),
       getTextFormat: (ids) => this.#formatState(ids),
       openLink: (href) => this.openLink(href),
+      getTextSelection: () => host.editing.selection(),
+      focusText: () => host.editing.refocus(),
     };
+  }
+
+  /** The selection in the text being typed changed. */
+  selected(): void {
+    this.events.selected(this.#host.editing.selection());
   }
 
   /** Follows `href` (see `RichTextCommands.openLink`). */
