@@ -1,11 +1,11 @@
 // Keyboard shortcuts for tools, the selection and history, from the spec's list: single keys pick
-// tools (the table is in shortcuts/tools.ts); arrows nudge (Shift for 10 px), Delete or Backspace deletes, Enter types
-// into a selected text, note, shape or line label, Ctrl/Cmd + D duplicates, Ctrl/Cmd + Z undoes
-// and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select tool or clears the selection, Tab
-// and Shift + Tab add a connected block to the right or left of a selected shape or note, and
-// Shift + F10 or the menu key opens the context menu. They
-// listen on the editor's container, so they act only while focus is inside this editor, and never
-// while typing in a text field.
+// tools (the key table is in shortcuts/tools.ts); arrows nudge (Shift for 10 px), Delete or
+// Backspace deletes, Enter types into a selected text, note, shape or line label, Ctrl/Cmd + D
+// duplicates, Ctrl/Cmd + Z undoes and Ctrl/Cmd + Shift + Z redoes, Esc goes back to the select
+// tool or clears the selection, Tab and Shift + Tab add a connected block to the right or left of
+// a selected shape or note, and Shift + F10 or the menu key opens the context menu. They listen
+// on the editor's container, so they act only while focus is inside this editor, and never while
+// typing in a text field.
 
 import { isEditable } from '../input/controller';
 import { type ShortcutTool, toolForKey } from '../shortcuts/tools';
