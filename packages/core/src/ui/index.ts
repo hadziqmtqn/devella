@@ -7,6 +7,7 @@ import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
 import { isApple } from './context-menu/shortcuts';
+import { EXPORT_STYLE, mountExportDialog } from './export-dialog';
 import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
@@ -17,7 +18,12 @@ import { browserStorage } from './storage';
 import { mountStrip } from './strip';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 
-export { SETTINGS_EVENT, type SettingsRequest } from './state';
+export {
+  EXPORT_EVENT,
+  type ExportRequest,
+  SETTINGS_EVENT,
+  type SettingsRequest,
+} from './state';
 
 /** Parts of the built-in UI to show. Each is on unless set to false. */
 export interface UiOptions {
@@ -48,6 +54,11 @@ export interface UiOptions {
    * Without it, ⋯ still fires the `devella-settings` event for the host.
    */
   settings?: boolean;
+  /**
+   * The Export button (top-right) and the export dialog, also opened by Ctrl/Cmd + Shift + E and
+   * the `devella-export` event. Without it, `editor.export()` still works.
+   */
+  export?: boolean;
 }
 
 // No backdrop blur: it is recomputed every frame while the canvas pans (see the spec, Performa).
@@ -92,6 +103,7 @@ export function mountUi(
   const strip = options.strip !== false;
   const formatBubble = options.formatBubble !== false;
   const settings = options.settings !== false;
+  const exporting = options.export !== false;
   style.textContent =
     STYLE +
     (menu ? MENU_STYLE : '') +
@@ -99,7 +111,8 @@ export function mountUi(
     (pages ? PAGES_STYLE : '') +
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
-    (settings ? SETTINGS_STYLE : '');
+    (settings ? SETTINGS_STYLE : '') +
+    (exporting ? EXPORT_STYLE : '');
   root.append(style);
   const layout = new UiLayout(root);
   const state = new UiState(container);
@@ -125,6 +138,7 @@ export function mountUi(
   if (settings) {
     cleanups.push(mountSettingsPanel(root, container, { editor, t, layout }, browserStorage(root)));
   }
+  if (exporting) cleanups.push(mountExportDialog(root, container, editor, t));
   if (menu) {
     const openSettings = settings
       ? (from: 'page' | 'canvas', sheet?: string) => state.openSettings(from, sheet)

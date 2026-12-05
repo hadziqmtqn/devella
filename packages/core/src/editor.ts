@@ -10,6 +10,7 @@ import { Connector } from './connect/api';
 import { ContextRequests } from './context/requests';
 import { createDrawingCommands } from './drawing/api';
 import { EditorEvents, type EditorEventType } from './events';
+import { editorExportCommands } from './export/api';
 import { Finder } from './find/api';
 import { FindHighlights } from './find/overlay';
 import { onFontsLoaded, registerFonts } from './fonts';
@@ -330,6 +331,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection: () => selection.ids,
     }),
     ...finder.commands,
+    ...editorExportCommands({ store, t, svg, selection, options, size: () => size, editing }),
     load(document) {
       editing.commit();
       store.load(read(document));

@@ -2,6 +2,8 @@
 // and the strip hide meanwhile and come back as soon as it closes), and the ⋯ button's request
 // for the full settings panel.
 
+import type { ExportScope } from '../export/scope';
+
 /** The event ⋯ fires on the editor's container. The settings panel (#25) opens from it. */
 export const SETTINGS_EVENT = 'devella-settings';
 
@@ -12,6 +14,19 @@ export interface SettingsRequest {
    */
   from: 'bubble' | 'strip' | 'page' | 'canvas';
   /** With `from: 'page'`: the page's id. */
+  sheet?: string;
+}
+
+/**
+ * The event that opens the export dialog, fired on the editor's container. The Export button and
+ * Ctrl/Cmd + Shift + E open it themselves; the context menu, or a host, fires this with a scope.
+ */
+export const EXPORT_EVENT = 'devella-export';
+
+export interface ExportRequest {
+  /** The scope to start with. Default: the selection, else the page most in view. */
+  scope?: ExportScope;
+  /** With `scope: 'page'`: the page's id. */
   sheet?: string;
 }
 
@@ -47,6 +62,15 @@ export class UiState {
     const detail: SettingsRequest = sheet === undefined ? { from } : { from, sheet };
     this.#container.dispatchEvent(
       new win.CustomEvent(SETTINGS_EVENT, { detail, bubbles: true, composed: true }),
+    );
+  }
+
+  /** Asks for the export dialog, as a bubbling `devella-export` event (ui/export-dialog/). */
+  openExport(request: ExportRequest = {}): void {
+    const win = this.#container.ownerDocument.defaultView;
+    if (!win?.CustomEvent) return;
+    this.#container.dispatchEvent(
+      new win.CustomEvent(EXPORT_EVENT, { detail: request, bubbles: true, composed: true }),
     );
   }
 
