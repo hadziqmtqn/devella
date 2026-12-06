@@ -129,11 +129,16 @@ test('the textarea lies over the block in its font, size and colour', async ({ p
   expect(area?.x).toBeCloseTo((canvasBox?.x ?? 0) + typed.x * 1.5 + 30, 0);
   expect(area?.y).toBeCloseTo((canvasBox?.y ?? 0) + typed.y * 1.5 + 20, 0);
   await page.keyboard.press('Escape');
-  await frame(page);
-  // And over the drawn text (whose box is the glyphs', so only roughly the same).
-  const drawn = await svg(page).locator(`[data-id="${typed.id}"] [data-text]`).boundingBox();
-  expect(Math.abs((drawn?.x ?? 0) - (area?.x ?? 0))).toBeLessThan(10);
-  expect(Math.abs((drawn?.y ?? 0) - (area?.y ?? 0))).toBeLessThan(12);
+  // And over the drawn text (whose box is the glyphs', so only roughly the same). Whenever a font
+  // finishes loading, the editor measures text again and draws it in a new node (#83); a box read
+  // while the node is swapped is null (#120). So the box is read again until it is there.
+  const text = svg(page).locator(`[data-id="${typed.id}"] [data-text]`);
+  await expect(async () => {
+    const drawn = await text.boundingBox();
+    expect(drawn).not.toBeNull();
+    expect(Math.abs((drawn?.x ?? 0) - (area?.x ?? 0))).toBeLessThan(10);
+    expect(Math.abs((drawn?.y ?? 0) - (area?.y ?? 0))).toBeLessThan(12);
+  }).toPass({ timeout: 5000 });
 });
 
 test('typing into another block straight away selects that one', async ({ page }) => {
