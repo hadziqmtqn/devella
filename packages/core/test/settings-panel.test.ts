@@ -301,6 +301,7 @@ describe('panel sections', () => {
     expect(rowIds(sections)).toEqual([
       'paper-template',
       'paper-color',
+      'paper-texture',
       'paper-size',
       'orientation',
     ]);
@@ -310,6 +311,49 @@ describe('panel sections', () => {
     const after = editor.getDocument().sheets[0];
     expect(after?.paper.template).toBe('grid');
     expect(after?.orientation).toBe('landscape');
+  });
+
+  test('page: notebook templates and paper texture', () => {
+    const editor = editorWith([], [page]);
+    const sections = () =>
+      panelSections(
+        { editor, t, recent: new RecentColors(null), chooseTheme: () => {}, changed: () => {} },
+        { kind: 'page', sheet: editor.getDocument().sheets[0] as Sheet },
+      );
+    for (const template of ['cornell', 'daily', 'weekly'] as const) {
+      button(sections(), `paper-template-${template}`).run();
+      expect(editor.getDocument().sheets[0]?.paper.template).toBe(template);
+      expect(button(sections(), `paper-template-${template}`).pressed).toBe(true);
+    }
+    expect(button(sections(), 'paper-texture-smooth').pressed).toBe(true);
+    button(sections(), 'paper-texture-grain').run();
+    expect(editor.getDocument().sheets[0]?.paper.texture).toBe('grain');
+    button(sections(), 'paper-texture-smooth').run();
+    expect(editor.getDocument().sheets[0]?.paper).not.toHaveProperty('texture');
+  });
+
+  test('a cover: colour and pattern instead of the paper template and colour', () => {
+    const editor = editorWith([], [page]);
+    const id = editor.addCover() as string;
+    const sections = () =>
+      panelSections(
+        { editor, t, recent: new RecentColors(null), chooseTheme: () => {}, changed: () => {} },
+        { kind: 'page', sheet: editor.getDocument().sheets.find((s) => s.id === id) as Sheet },
+      );
+    expect(rowIds(sections())).toEqual([
+      'cover-color',
+      'cover-pattern',
+      'paper-texture',
+      'paper-size',
+      'orientation',
+    ]);
+    expect(sections()[0]?.rows[0]?.entries).toHaveLength(6);
+    expect(sections()[0]?.rows[1]?.entries).toHaveLength(4);
+    button(sections(), 'cover-color-#b5563b').run();
+    button(sections(), 'cover-pattern-stripes').run();
+    const cover = editor.getDocument().sheets.find((s) => s.id === id);
+    expect(cover?.cover).toEqual({ color: '#b5563b', pattern: 'stripes' });
+    expect(button(sections(), 'cover-pattern-stripes').pressed).toBe(true);
   });
 
   test('canvas: template, colour and theme', () => {
