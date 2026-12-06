@@ -223,9 +223,8 @@ async function showFrame(page: Page, doc: Doc, box: Box, theme?: 'light' | 'dark
         style.textContent = '.devella-ui{display:none!important}';
         root.append(style);
       }
-      const svg = root.querySelector('svg.devella-canvas') as SVGSVGElement;
-      if (theme) svg.setAttribute('data-theme', theme);
-      else svg.removeAttribute('data-theme');
+      // The theme of the canvas and the UI together (#114); without one, the system's.
+      editor.setTheme(theme ?? 'system');
       const base = structuredClone(editor.getDocument()) as Record<string, unknown>;
       editor.load({
         ...base,

@@ -1,5 +1,5 @@
 // The panel's sections for a page (paper template and colour, paper size and orientation) and for
-// the canvas (background pattern and colour), as the prototype's. Paper texture and the cover's
+// the canvas (background pattern and colour, and the editor's theme), as the prototype's. Paper texture and the cover's
 // colour and pattern come with the notebook templates (#79). Pure.
 
 import type { Editor } from '../../../api';
@@ -14,6 +14,7 @@ import {
   sheetSize,
 } from '../../../pages';
 import type { Frozen } from '../../../store';
+import type { ThemeSetting } from '../../../theme';
 import { colorName as swatchName } from '../../bubble/contents/chips';
 import type { BarButton } from '../../bubble/model';
 import { colorChoices, templateChoices } from '../../context-menu/items/paper';
@@ -87,6 +88,7 @@ export function canvasSections(
   editor: Editor,
   t: Translate,
   doc: Frozen<Document>,
+  chooseTheme: (theme: ThemeSetting) => void,
 ): PanelSection[] {
   return section('canvas', [
     textChoices<CanvasTemplate>(
@@ -102,6 +104,18 @@ export function canvasSections(
       [{ value: null, label: swatchName(t, 'auto') }, ...colorChoices(t, CANVAS_COLORS)],
       doc.canvas.color,
       (color) => editor.setCanvas({ color }),
+    ),
+    // Not part of the document: the theme of the canvas and this UI, kept in the browser.
+    textChoices<ThemeSetting>(
+      'theme',
+      t('panel.theme'),
+      [
+        ['system', t('panel.themeSystem')],
+        ['light', t('panel.themeLight')],
+        ['dark', t('panel.themeDark')],
+      ],
+      editor.getTheme(),
+      chooseTheme,
     ),
   ]);
 }

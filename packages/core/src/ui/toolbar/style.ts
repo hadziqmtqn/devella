@@ -7,14 +7,10 @@
 
 export const TOOLBAR_STYLE = `
 .devella-toolbar {
-  --dv-tint: #e0457b; --dv-tint-soft: rgba(224, 69, 123, 0.13);
-  --dv-fill: rgba(118, 118, 128, 0.12); --dv-label: rgba(0, 0, 0, 0.86);
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
   height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 2px;
   padding: 4px; border-radius: 14px; max-width: calc(100% - 24px);
-  background: rgba(255, 255, 255, 0.9); border: 0.5px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(28, 25, 48, 0.12),
-    0 2px 6px rgba(28, 25, 48, 0.06);
+  background: var(--dv-surface); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   color: var(--dv-label); user-select: none; -webkit-user-select: none;
   scrollbar-width: none;
 }
@@ -49,25 +45,21 @@ export const TOOLBAR_STYLE = `
   border-left: 4px solid transparent; border-bottom: 4px solid currentColor; opacity: 0.5;
 }
 .devella-toolbar-sep {
-  flex: none; width: 1px; height: 22px; margin: 0 5px; background: rgba(60, 60, 67, 0.18);
+  flex: none; width: 1px; height: 22px; margin: 0 5px; background: var(--dv-sep);
 }
 .devella-toolbar [data-folds] { display: grid; }
 .devella-toolbar[data-grouped] [data-folds], .devella-toolbar [data-grouped-only] { display: none; }
 .devella-toolbar[data-grouped] [data-grouped-only] { display: grid; }
 .devella-toolbar[data-grouped] [data-replaced] { display: none; }
 .devella-tool:focus-visible, .devella-tool-menu-item:focus-visible {
-  outline: 2px solid #007aff; outline-offset: 2px;
+  outline: 2px solid var(--dv-sel); outline-offset: 2px;
 }
 .devella-tool-menu {
-  --dv-tint: #e0457b; --dv-tint-soft: rgba(224, 69, 123, 0.13);
-  --dv-fill: rgba(118, 118, 128, 0.12);
   position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--dv-menu);
   -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
-  border: 0.5px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(28, 25, 48, 0.12),
-    0 2px 6px rgba(28, 25, 48, 0.06);
-  color: rgba(0, 0, 0, 0.86); user-select: none; -webkit-user-select: none;
+  border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
+  color: var(--dv-label); user-select: none; -webkit-user-select: none;
   animation: devella-tool-menu-in 0.12s ease-out;
 }
 .devella-tool-menu-row { display: flex; gap: 2px; padding: 4px; border-radius: 12px; }
@@ -82,25 +74,25 @@ export const TOOLBAR_STYLE = `
 .devella-tool-menu-item:hover, .devella-tool-menu-item:focus-visible {
   background: var(--dv-fill); outline: none;
 }
-.devella-tool-menu-item[aria-disabled='true'] { color: rgba(0, 0, 0, 0.36); }
+.devella-tool-menu-item[aria-disabled='true'] { color: var(--dv-label-3); }
 .devella-tool-menu-item[aria-disabled='true']:hover { background: transparent; }
 .devella-tool-menu-item svg { width: 20px; height: 20px; flex: none; }
 .devella-tool-menu-label { flex: 1; }
 .devella-tool-menu-note { font-size: 11px; font-weight: 400; }
 .devella-tool-menu-item kbd {
   font: 500 11px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  color: rgba(60, 60, 67, 0.64); background: var(--dv-fill); padding: 3px 6px; border-radius: 5px;
+  color: var(--dv-label-2); background: var(--dv-fill); padding: 3px 6px; border-radius: 5px;
 }
 .devella-tooltip {
   position: absolute; z-index: 3; pointer-events: none; display: flex; align-items: center;
-  gap: 8px; padding: 5px 9px; border-radius: 7px; background: rgba(28, 28, 30, 0.92);
-  color: #fff; white-space: nowrap; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  gap: 8px; padding: 5px 9px; border-radius: 7px; background: var(--dv-tip);
+  color: var(--dv-tip-label); white-space: nowrap; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
   font: 500 12px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 .devella-tooltip[hidden] { display: none; }
 .devella-tooltip kbd {
-  font: inherit; font-size: 11px; color: rgba(255, 255, 255, 0.72); padding: 2px 5px;
-  border: 0.5px solid rgba(255, 255, 255, 0.28); border-radius: 4px;
+  font: inherit; font-size: 11px; color: var(--dv-tip-label-2); padding: 2px 5px;
+  border: 0.5px solid var(--dv-tip-line); border-radius: 4px;
 }
 @keyframes devella-tool-menu-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {

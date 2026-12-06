@@ -1,7 +1,7 @@
 // The built-in UI. It only uses the public editor API, so it can be turned off (`toolbar: false`),
 // hidden part by part (`ui: { … }`) and later moved to its own package.
 
-import type { Editor } from '../api';
+import type { Editor, EditorOptions } from '../api';
 import type { Translate } from '../i18n';
 import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
@@ -16,6 +16,7 @@ import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
 import { type ExportRequest, UiState } from './state';
 import { browserStorage } from './storage';
 import { mountStrip } from './strip';
+import { mountTheme, THEME_STYLE } from './theme';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 
 export {
@@ -68,10 +69,8 @@ const STYLE = `
 .devella-zoom {
   position: absolute; left: 12px; bottom: 12px; height: 40px; box-sizing: border-box;
   display: flex; align-items: center; padding: 3px; border-radius: 12px;
-  background: rgba(255, 255, 255, 0.86); border: 0.5px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(28, 25, 48, 0.12),
-    0 2px 6px rgba(28, 25, 48, 0.06);
-  color: rgba(0, 0, 0, 0.86); user-select: none; -webkit-user-select: none;
+  background: var(--dv-surface); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
+  color: var(--dv-label); user-select: none; -webkit-user-select: none;
   font: 500 12px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 .devella-zoom-label {
@@ -84,13 +83,17 @@ export interface MountedUi {
   destroy(): void;
 }
 
-/** Puts the built-in UI over the canvas in `container`. */
+/**
+ * Puts the built-in UI over the canvas in `container`. Of the editor's options it reads `ui` and
+ * whether the host set `theme` (which then wins over the user's stored choice).
+ */
 export function mountUi(
   container: HTMLElement,
   editor: Editor,
   t: Translate,
-  options: UiOptions = {},
+  editorOptions: Pick<EditorOptions, 'ui' | 'theme'> = {},
 ): MountedUi {
+  const options = editorOptions.ui ?? {};
   const doc = container.ownerDocument;
   const root = doc.createElement('div');
   root.className = 'devella-ui';
@@ -105,6 +108,7 @@ export function mountUi(
   const settings = options.settings !== false;
   const exporting = options.export !== false;
   style.textContent =
+    THEME_STYLE +
     STYLE +
     (menu ? MENU_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
@@ -116,7 +120,12 @@ export function mountUi(
   root.append(style);
   const layout = new UiLayout(root);
   const state = new UiState(container);
-  const cleanups: (() => void)[] = [() => layout.destroy(), () => state.clear()];
+  const storage = browserStorage(root);
+  const cleanups: (() => void)[] = [
+    () => layout.destroy(),
+    () => state.clear(),
+    mountTheme(root, editor, editorOptions.theme, storage),
+  ];
 
   if (options.zoom !== false) cleanups.push(mountZoom(root, editor, t));
   if (tools) {
@@ -136,7 +145,7 @@ export function mountUi(
     cleanups.push(mountFormatBubble(root, { ...floating, mac }));
   }
   if (settings) {
-    cleanups.push(mountSettingsPanel(root, container, { editor, t, layout }, browserStorage(root)));
+    cleanups.push(mountSettingsPanel(root, container, { editor, t, layout }, storage));
   }
   if (exporting) cleanups.push(mountExportDialog(root, container, editor, t));
   if (menu) {

@@ -9,27 +9,24 @@ export const PAGES_STYLE = `
 }
 .devella-pages-toggle {
   position: absolute; top: 12px; left: 12px; width: 46px; height: 46px; box-sizing: border-box;
-  border-radius: 14px; background: rgba(255, 255, 255, 0.9); color: rgba(0, 0, 0, 0.86);
-  border: 0.5px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(28, 25, 48, 0.12),
-    0 2px 6px rgba(28, 25, 48, 0.06);
+  border-radius: 14px; background: var(--dv-surface); color: var(--dv-label);
+  border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
 }
-.devella-pages-toggle:hover { background: #f1f1f4; }
-.devella-pages-toggle[aria-pressed='true'] { color: #e0457b; background: #fbe4ec; }
+.devella-pages-toggle:hover { background: var(--dv-surface-hover); }
+.devella-pages-toggle[aria-pressed='true'] {
+  color: var(--dv-tint); background: var(--dv-surface-solid);
+  background-image: linear-gradient(var(--dv-tint-soft), var(--dv-tint-soft));
+}
 .devella-pages-toggle svg, .devella-pages-head svg {
   fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round;
   stroke-linejoin: round; pointer-events: none;
 }
 .devella-pages-toggle svg { width: 22px; height: 22px; }
 .devella-pages {
-  --dv-fill: rgba(118, 118, 128, 0.12); --dv-tint: #e0457b; --dv-tint-soft: rgba(224, 69, 123, 0.13);
-  --dv-label-2: rgba(60, 60, 67, 0.66);
   position: absolute; left: 12px; top: 70px; width: 236px; max-height: calc(100% - 152px);
   box-sizing: border-box; display: flex; flex-direction: column; padding: 10px 8px 8px;
-  border-radius: 16px; background: rgba(255, 255, 255, 0.94); color: rgba(0, 0, 0, 0.86);
-  border: 0.5px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(28, 25, 48, 0.12),
-    0 2px 6px rgba(28, 25, 48, 0.06);
+  border-radius: 16px; background: var(--dv-surface); color: var(--dv-label);
+  border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   font: 13px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   user-select: none; -webkit-user-select: none;
 }
@@ -42,7 +39,7 @@ export const PAGES_STYLE = `
   font-size: 12px; font-weight: 600; line-height: 1; padding: 6px 10px; border-radius: 7px;
 }
 .devella-pages-tabs [role='tab'][aria-selected='true'] {
-  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  background: var(--dv-raised); box-shadow: var(--dv-shadow-raised);
 }
 .devella-pages-count {
   font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--dv-fill);
@@ -63,11 +60,11 @@ export const PAGES_STYLE = `
 .devella-page[aria-selected='true'] { background: var(--dv-tint-soft); }
 .devella-page:focus-visible, .devella-pages button:focus-visible,
 .devella-pages-toggle:focus-visible {
-  outline: 2px solid #007aff; outline-offset: -2px;
+  outline: 2px solid var(--dv-sel); outline-offset: -2px;
 }
 .devella-page[data-dragging] { opacity: 0.45; }
-.devella-page[data-drop='before'] { box-shadow: inset 0 2px 0 #007aff; }
-.devella-page[data-drop='after'] { box-shadow: inset 0 -2px 0 #007aff; }
+.devella-page[data-drop='before'] { box-shadow: inset 0 2px 0 var(--dv-sel); }
+.devella-page[data-drop='after'] { box-shadow: inset 0 -2px 0 var(--dv-sel); }
 .devella-page-thumb {
   flex: none; width: 46px; height: 58px; border-radius: 4px; overflow: hidden;
   background: var(--dv-fill); display: grid; place-items: center;
@@ -80,7 +77,8 @@ export const PAGES_STYLE = `
 .devella-page-size { font-size: 11.5px; color: var(--dv-label-2); }
 .devella-page-rename {
   font: inherit; font-weight: 500; width: 100%; box-sizing: border-box; padding: 2px 4px;
-  border: 1px solid #007aff; border-radius: 5px; outline: none; user-select: text;
+  border: 1px solid var(--dv-sel); border-radius: 5px; outline: none; user-select: text;
+  background: var(--dv-field); color: var(--dv-label);
 }
 .devella-outline { display: grid; padding: 0 2px 6px; }
 .devella-outline button {
