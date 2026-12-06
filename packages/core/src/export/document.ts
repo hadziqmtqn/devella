@@ -119,7 +119,7 @@ function sheetGroup(
   group.children = group.children.filter((child) => {
     if (typeof child === 'string' || paper === 'pattern') return true;
     const cls = child.attrs.class;
-    if (cls === 'paper-lines') return false;
+    if (cls === 'paper-lines' || cls === 'paper-cover' || cls === 'paper-grain') return false;
     return !(cls === 'paper' && paper === 'none');
   });
   return group;
