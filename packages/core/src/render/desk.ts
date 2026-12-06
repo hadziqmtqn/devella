@@ -15,7 +15,7 @@ import type { CanvasTemplate, Document } from '../model';
 import type { Frozen } from '../store';
 import type { RenderContext } from './scene';
 import { h, num, type SvgAttrs, type SvgNode, toDom } from './svg';
-import { TEXT_RENDERING } from './text';
+import { SCENE_TEXT_STYLE, TEXT_RENDERING } from './text';
 
 type Canvas = Document['canvas'];
 type Viewport = Document['viewport'];
@@ -279,7 +279,7 @@ export class Desk {
   constructor(svg: SVGSVGElement, ctx: RenderContext) {
     this.#ctx = ctx;
     const doc = svg.ownerDocument;
-    this.#style = toDom(h('style', {}, [DESK_STYLE]), doc);
+    this.#style = toDom(h('style', {}, [DESK_STYLE + SCENE_TEXT_STYLE]), doc);
     this.#node = toDom(h('g', { 'data-layer': 'desk' }), doc);
     svg.insertBefore(this.#node, svg.firstChild);
     svg.insertBefore(this.#style, this.#node);

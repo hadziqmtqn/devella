@@ -7,8 +7,13 @@
 import type { Document } from '../model';
 import type { Frozen } from '../store';
 
-/** Ms the viewport must stay still before natural letters are turned again. */
-export const SETTLE_MS = 160;
+/**
+ * Ms the viewport must stay still before natural letters are turned again. Each switch redraws
+ * every natural block near the screen, so a pause inside one gesture must not count as stillness.
+ * Trackpad wheel events can stall for 100-250 ms (the hand-off from the fingers to momentum, or a
+ * busy frame); at 160 ms, a swipe with two such stalls switched four extra times (#113).
+ */
+export const SETTLE_MS = 300;
 
 type Viewport = Frozen<Document['viewport']>;
 

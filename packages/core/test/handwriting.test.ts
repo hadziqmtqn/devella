@@ -9,7 +9,8 @@ import {
   naturalAttrs,
   naturalLetters,
 } from '../src/handwriting/natural';
-import { SETTLE_MS } from '../src/render/motion';
+import { SETTLE_MS, ViewportMotion } from '../src/render/motion';
+import { SCENE_TEXT_STYLE } from '../src/render/text';
 import { SceneView } from '../src/render/view';
 import { FakeDocument } from './fake-dom';
 import { example, rect, textBox } from './fixtures';
@@ -99,5 +100,66 @@ describe('natural handwriting while the view moves', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('a trackpad swipe with momentum and stalls switches letters only when it starts and ends', () => {
+    vi.useFakeTimers();
+    try {
+      const switches: boolean[] = [];
+      const motion = new ViewportMotion(null, () => {});
+      let viewport = { x: 0, y: 0, zoom: 1 };
+      const frame = () => {
+        if (motion.step(viewport)) switches.push(motion.moving);
+      };
+      frame();
+      // Finger events, then momentum decaying a little each frame, stalling for 120, 180 and
+      // 250 ms on the way (the hand-off to momentum, a busy frame).
+      let dy = 30;
+      for (let i = 0; dy > 0.3; i++) {
+        if (i > 12) dy *= 0.94;
+        const wait = i === 14 ? 120 : i === 30 ? 180 : i === 50 ? 250 : 16;
+        vi.advanceTimersByTime(wait);
+        viewport = { ...viewport, y: viewport.y - dy };
+        frame();
+      }
+      expect(switches).toEqual([true]);
+      vi.advanceTimersByTime(SETTLE_MS - 1);
+      frame();
+      expect(switches).toEqual([true]);
+      vi.advanceTimersByTime(1);
+      frame();
+      expect(switches).toEqual([true, false]);
+      motion.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('text in the editor scene', () => {
+  test('is left out of hit testing and selection, in the editor only', () => {
+    const dom = new FakeDocument();
+    const svg = dom.createElementNS('', 'svg');
+    const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' });
+    const note = textBox('t', 10, 10, 'Hello');
+    const doc: Document = {
+      ...(structuredClone(example) as Document),
+      sheets: [],
+      elements: [{ ...note, style: { ...note.style, natural: true } }],
+    };
+    view.update(createDocumentStore(doc).document);
+    const style = svg.children.find((el) => el.tagName === 'style');
+    expect(style?.text).toContain(SCENE_TEXT_STYLE);
+    const [selector, body] = SCENE_TEXT_STYLE.split('{');
+    expect(selector).toBe('.devella-canvas [data-layer=world] text');
+    expect(body).toContain('pointer-events:none');
+    expect(body).toContain('-webkit-user-select:none');
+    expect(body).toMatch(/(^|;)user-select:none/);
+    // The text the rule reaches: inside the world layer.
+    const world = svg.find('data-layer', 'world')[0];
+    expect(world?.find('data-text')).toHaveLength(1);
+    // An export carries no such rule or attribute.
+    expect(toSvgString(renderText(doc.elements[0] as never))).not.toContain('pointer-events');
+    view.destroy();
   });
 });

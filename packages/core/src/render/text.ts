@@ -54,6 +54,18 @@ export const AUTO_STROKE: string = `stroke:var(--devella-ink,${INK.dark})`;
  */
 export const TEXT_RENDERING = 'geometricPrecision';
 
+/**
+ * The editor's rule for text drawn in the scene: no hit testing and no selection. Core finds what
+ * is under the pointer from the model (selection/hit.ts, richtext `checkAt` and `linkAt`), and
+ * every listener sits on the `<svg>`, so events reach it all the same, from the card or the svg.
+ * Hit testing a natural line means testing each turned letter: in Safari, panning with the pointer
+ * resting on a natural note was heavy while the same pan over paper was smooth (#113). Only the
+ * editor adds this rule; exports are unchanged.
+ */
+export const SCENE_TEXT_STYLE: string =
+  '.devella-canvas [data-layer=world] text' +
+  '{pointer-events:none;user-select:none;-webkit-user-select:none}';
+
 /** A `style` attribute that sets the automatic ink for everything inside. */
 export function inkStyle(color: string): string {
   return `--devella-ink:${color}`;
