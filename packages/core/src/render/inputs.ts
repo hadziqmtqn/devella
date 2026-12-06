@@ -11,8 +11,7 @@ import { type Detail, dependsOnDetail } from './detail';
  * Everything an element's drawing depends on: itself, its sheet, its palette (for loose elements
  * it follows the canvas's tone, so a dark canvas redraws them but not what is on sheets), blocks
  * its ends attach to, and for blocks whose box is measured (text, notes, to-do lists, tables) the
- * fonts they were measured with. Whether the view is moving is not one of them: natural letters
- * follow it in place (motion-patch.ts).
+ * fonts they were measured with.
  */
 export function inputsOf(
   el: Frozen<Element>,

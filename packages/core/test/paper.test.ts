@@ -171,9 +171,11 @@ describe('the canvas background', () => {
     expect(tile?.getAttribute('patternTransform')).toBe('translate(10 110)');
     view.setViewport({ x: 245, y: -10, zoom: 1 });
     expect(tile?.getAttribute('patternTransform')).toBe('translate(5 110)');
+    // A new zoom spaces the tile again in the same nodes (WebKit gestures stay tied to them).
     store.setViewport({ x: 0, y: 0, zoom: 2 });
     draw();
-    expect(desk()).not.toBe(node);
+    expect(desk()).toBe(node);
+    expect(pattern()).toBe(tile);
     expect(pattern()?.getAttribute('width')).toBe('240');
   });
 
@@ -196,11 +198,22 @@ describe('the canvas background', () => {
     expect(lines()).toBe(group);
     expect(group?.getAttribute('transform')).toBe('translate(-110 -10)');
 
-    // A new size or spacing redraws the lines.
+    // A new size or spacing redraws the lines in the same nodes.
+    const node = desk();
     view.setSize({ width: 900, height: 200 });
     draw();
-    expect(lines()).not.toBe(group);
+    expect(desk()).toBe(node);
+    expect(lines()).toBe(group);
     expect(lines()?.children[1]?.getAttribute('d')?.includes('V480M0 0.5H1200')).toBe(true);
+    store.setViewport({ x: 250, y: -10, zoom: 1.7 });
+    draw();
+    expect(desk()).toBe(node);
+    expect(lines()).toBe(group);
+    expect(group?.getAttribute('transform')).not.toBe('translate(-110 -10)');
+    // Another template is another drawing.
+    store.change((draft) => draft.set('canvas', { color: null, template: 'lined' }));
+    draw();
+    expect(desk()).not.toBe(node);
   });
 
   test('a canvas change redraws the desk', () => {

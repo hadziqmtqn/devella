@@ -1,6 +1,6 @@
 // Low detail while zoomed out (render/detail.ts, #92): hand-drawn outlines as plain strokes,
 // without shading, in the editor only.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   createDocumentStore,
   type Document,
@@ -10,6 +10,7 @@ import {
   toSvgString,
 } from '../src';
 import { detailFor, FULL_DETAIL_FROM, LOW_DETAIL_BELOW } from '../src/render/detail';
+import { SETTLE_MS } from '../src/render/motion';
 import { SceneView } from '../src/render/view';
 import { renderTable } from '../src/table/render';
 import { FakeDocument } from './fake-dom';
@@ -115,5 +116,35 @@ describe('the scene view', () => {
     view.update(store.document);
     expect(node('h')?.find('data-ink')).toHaveLength(1);
     expect(node('n')).toBe(neatBefore);
+  });
+
+  test('while the view moves, detail waits: nothing is redrawn under a gesture until it settles', () => {
+    vi.useFakeTimers();
+    try {
+      const svg = new FakeDocument().createElementNS('', 'svg');
+      const settled = vi.fn();
+      const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' }, settled);
+      const store = createDocumentStore(doc(1));
+      view.setSize({ width: 1200, height: 800 });
+      view.update(store.document);
+      const node = (id: string) => svg.find('data-id', id)[0];
+      const hand = node('h');
+      // A pinch from 100% to 30%: across the detail line, the outline stays as drawn.
+      for (let zoom = 0.95; zoom > 0.3; zoom -= 0.05) {
+        store.setViewport({ x: 0, y: 0, zoom });
+        view.update(store.document);
+        vi.advanceTimersByTime(16);
+        expect(node('h')).toBe(hand);
+      }
+      expect(hand?.find('data-ink')).toHaveLength(1);
+      vi.advanceTimersByTime(SETTLE_MS);
+      expect(settled).toHaveBeenCalledTimes(1);
+      view.update(store.document);
+      expect(node('h')).not.toBe(hand);
+      expect(node('h')?.find('data-ink')).toHaveLength(0);
+      view.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

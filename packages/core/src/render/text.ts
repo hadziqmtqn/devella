@@ -89,14 +89,9 @@ export function textNode(layout: TextLayout, style: Frozen<TextStyle>, box: Box)
   );
 }
 
-// Natural handwriting is seeded by the block's id (with each line's words); its letters stand
-// upright while the view moves (motion.ts).
-function naturalOf(
-  el: Frozen<TextElement> | Frozen<NoteElement>,
-  ctx: RenderContext | undefined,
-): { natural?: string; upright?: boolean } {
-  if (!el.style.natural) return {};
-  return ctx?.moving ? { natural: el.id, upright: true } : { natural: el.id };
+// Natural handwriting is seeded by the block's id (with each line's words).
+function natural(el: Frozen<TextElement> | Frozen<NoteElement>): string | undefined {
+  return el.style.natural ? el.id : undefined;
 }
 
 // Turns a block's drawing around the centre of its box.
@@ -113,12 +108,12 @@ function turned(el: Frozen<TextElement> | Frozen<NoteElement>, box: Box, nodes: 
  */
 export function renderText(
   el: Frozen<TextElement>,
-  ctx?: RenderContext,
+  _ctx?: RenderContext,
   palette: Palette = AS_CHOSEN,
 ): SvgNode {
   const box = textBox(el);
   const style = shownStyle(el.style, palette);
-  const options = { palette, checkStyle: el.checkStyle, ...naturalOf(el, ctx) };
+  const options = { palette, checkStyle: el.checkStyle, natural: natural(el) };
   return turned(el, box, [richTextNode(blockLayout(el), style, box, options)]);
 }
 
@@ -128,7 +123,7 @@ export function renderText(
  */
 export function renderNote(
   el: Frozen<NoteElement>,
-  ctx?: RenderContext,
+  _ctx?: RenderContext,
   palette: Palette = AS_CHOSEN,
 ): SvgNode {
   const box = noteBox(el);
@@ -157,7 +152,7 @@ export function renderNote(
       {
         palette: AS_CHOSEN,
         checkStyle: el.checkStyle,
-        ...naturalOf(el, ctx),
+        natural: natural(el),
       },
     ),
   ]);

@@ -1,7 +1,8 @@
-// Natural handwriting under the pointer (#113). Its letters stand upright while the view moves and
-// turn once it settles, in the same nodes: WebKit ties a trackpad pinch or scroll to the node
-// under the pointer, and replacing it ended the gesture. Hover, a click to select, a double-click
-// to type, checklist ticks and Ctrl/Cmd + click on links work on natural text.
+// Natural handwriting under the pointer (#113). WebKit ties a trackpad pinch or scroll to the node
+// under the pointer, and replacing it ends the gesture: panning and zooming change nothing in the
+// scene but the world transform, and natural letters keep their angles throughout. Hover, a click
+// to select, a double-click to type, checklist ticks and Ctrl/Cmd + click on links work on natural
+// text.
 
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
@@ -88,7 +89,7 @@ test.beforeEach(async ({ page }) => {
   await expect(svg(page).locator('[data-id="n"] tspan[rotate]').first()).toBeAttached();
 });
 
-test('the node under the pointer stays the same while the view pans, zooms and settles', async ({
+test('the node under the pointer and the letters stay as they are while the view pans, zooms and settles', async ({
   page,
 }) => {
   // A spot on the card below the text, and the letters' first line.
@@ -102,10 +103,16 @@ test('the node under the pointer stays the same while the view pans, zooms and s
     const w = window as unknown as Record<string, unknown>;
     w.__target = root.elementFromPoint(x, y);
     w.__line = root.querySelector('[data-id="n"] [data-text] tspan');
-    return { x, y, card: (w.__target as Element | null)?.hasAttribute('data-note') };
+    return {
+      x,
+      y,
+      card: (w.__target as Element | null)?.hasAttribute('data-note'),
+      rotate: (w.__line as Element).getAttribute('rotate'),
+    };
   });
   expect(spot.card).toBe(true);
-  // Same node under the pointer, still in the page; and whether the letters stand upright now.
+  expect(spot.rotate).toBeTruthy();
+  // Same node under the pointer, still in the page, and the letters' angles.
   const check = () =>
     canvas(page).evaluate((el: DevellaCanvas, { x, y }) => {
       const root = el.shadowRoot as ShadowRoot;
@@ -113,31 +120,104 @@ test('the node under the pointer stays the same while the view pans, zooms and s
       const line = w.__line as Element;
       return {
         same: root.elementFromPoint(x, y) === w.__target,
-        connected: w.__target?.isConnected && line.isConnected,
-        upright: !line.hasAttribute('rotate'),
+        connected: !!w.__target?.isConnected && line.isConnected,
+        rotate: line.getAttribute('rotate'),
       };
     }, spot);
+  const still = { same: true, connected: true, rotate: spot.rotate };
 
   await page.mouse.move(spot.x, spot.y);
-  let upright = false;
   // Small pans back and forth, so the spot stays on the card.
   for (let i = 0; i < 12; i++) {
     await page.mouse.wheel(0, i % 2 ? -4 : 4);
-    const now = await check();
-    expect(now).toMatchObject({ same: true, connected: true });
-    upright ||= now.upright;
+    expect(await check()).toEqual(still);
   }
   // Zooming in and out around the pointer.
   await page.keyboard.down('Control');
   for (let i = 0; i < 8; i++) {
     await page.mouse.wheel(0, i < 4 ? -10 : 10);
-    expect(await check()).toMatchObject({ same: true, connected: true });
+    expect(await check()).toEqual(still);
   }
   await page.keyboard.up('Control');
-  // The letters stood upright while moving, and turn again in the same nodes once settled.
-  expect(upright).toBe(true);
-  await expect.poll(async () => (await check()).upright).toBe(false);
-  expect(await check()).toEqual({ same: true, connected: true, upright: false });
+  // Past the moment the view counts as still.
+  await page.waitForTimeout(500);
+  expect(await check()).toEqual(still);
+});
+
+test('a zoom sweep adds, removes or edits nothing in the scene', async ({ page }) => {
+  const mutations = await canvas(page).evaluate(async (el: DevellaCanvas) => {
+    const editor = el.editor as NonNullable<DevellaCanvas['editor']>;
+    // A grid on the desk, a hand-drawn box (its detail changes below 45%) and a selection.
+    const current = el.getDocument() as unknown as { elements: unknown[]; canvas: unknown };
+    el.document = {
+      ...current,
+      canvas: { color: null, template: 'grid' },
+      // No far page: zooming out would bring it into the DOM (a new node, which is fine).
+      sheets: [],
+      elements: [
+        ...current.elements,
+        {
+          id: 'box',
+          type: 'shape',
+          shape: 'rect',
+          parentId: null,
+          x: 420,
+          y: 120,
+          width: 120,
+          height: 80,
+          rotation: 0,
+          z: 1,
+          locked: false,
+          fill: '#fde4ec',
+          stroke: '#e5484d',
+          strokeStyle: 'hand',
+          wobble: 1,
+          seed: 7,
+        },
+      ],
+    } as never;
+    editor.setSelection(['n']);
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
+    await frame();
+    const root = el.shadowRoot as ShadowRoot;
+    const svg = root.querySelector('svg.devella-canvas') as SVGSVGElement;
+    const world = svg.querySelector('[data-layer="world"]') as Element;
+    const scene = [...world.querySelectorAll('[data-layer="sheets"], [data-layer="loose"]')];
+    const found: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes' && r.target === world) continue;
+        const inScene = scene.some((layer) => layer.contains(r.target));
+        // Desk lines and selection handles are respaced in their own nodes; nothing else changes.
+        if (r.type === 'childList' || inScene) {
+          const name = (n: Node) =>
+            n.nodeType === 1
+              ? `${(n as Element).tagName}${[...(n as Element).attributes].map((a) => `[${a.name}=${a.value.slice(0, 20)}]`).join('')}`
+              : n.nodeName;
+          found.push(
+            `${r.type} ${r.attributeName ?? ''} on ${name(r.target)} +${[...r.addedNodes].map(name)} -${[...r.removedNodes].map(name)}`,
+          );
+        }
+      }
+    });
+    observer.observe(svg, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    for (let i = 0; i <= 60; i++) {
+      const t = i <= 30 ? i / 30 : (60 - i) / 30;
+      const zoom = 0.3 ** t;
+      editor.setViewport({ x: 150 - 150 * zoom, y: 150 - 150 * zoom, zoom });
+      await frame();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    observer.disconnect();
+    return found;
+  });
+  expect(mutations).toEqual([]);
 });
 
 test('hover, click, link, checklist and double-click work on natural text', async ({ page }) => {

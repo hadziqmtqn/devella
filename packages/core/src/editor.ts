@@ -81,7 +81,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const view = new SceneView(
     svg,
     { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`, t, interactive: true },
-    // Natural letters stand upright while the view pans or zooms, and turn once it settles.
+    // Detail waits until the view stops panning or zooming, then this draws it.
     () => redraw(true),
   );
   let size = canvasSize(svg);

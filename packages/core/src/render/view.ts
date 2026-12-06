@@ -6,12 +6,11 @@ import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { arrange, onlyViewport } from './arrange';
 import { Desk } from './desk';
-import { type Detail, dependsOnMotion, detailFor } from './detail';
+import { type Detail, detailFor } from './detail';
 import { inputsOf, same } from './inputs';
 import { LooseLayer } from './loose';
 import { markEditing, markFaded } from './marks';
 import { ViewportMotion } from './motion';
-import { setUpright } from './motion-patch';
 import {
   type RenderContext,
   renderElement,
@@ -64,8 +63,7 @@ export class SceneView {
   readonly #looseLayer: SVGElement;
   readonly #desk: Desk;
   readonly #sheets = new Map<string, Drawn<{ content: SVGElement }>>();
-  // `upright`: natural letters in the node stand upright (drawn or switched while moving).
-  readonly #elements = new Map<string, Drawn<{ upright: boolean }>>();
+  readonly #elements = new Map<string, Drawn<null>>();
   #drawn: Frozen<Document> | null = null;
   #resized = false;
   #order: SceneOrder = { sheets: [], loose: [] };
@@ -87,8 +85,8 @@ export class SceneView {
   readonly #motion: ViewportMotion | null;
 
   /**
-   * `settled`: called when the view stops panning or zooming, to draw again (natural letters are
-   * upright while it moves, see motion.ts). Without it, natural letters are always turned.
+   * `settled`: called when the view stops panning or zooming, to draw again: a change of detail
+   * waits for it (motion.ts). Without it, detail follows the zoom at once.
    */
   constructor(svg: SVGSVGElement, ctx: RenderContext, settled?: () => void) {
     this.#motion = settled ? new ViewportMotion(svg.ownerDocument.defaultView, settled) : null;
@@ -161,24 +159,22 @@ export class SceneView {
     const resized = this.#resized;
     this.#drawn = doc;
     this.#resized = false;
-    const detail = detailFor(doc.viewport.zoom, this.#detail);
+    // Hand-drawn outlines change detail once the view is still, not under a moving gesture.
+    this.#motion?.step(doc.viewport);
+    const detail = this.#motion?.moving ? this.#detail : detailFor(doc.viewport.zoom, this.#detail);
     const detailChanged = detail !== this.#detail;
     if (detailChanged) {
       this.#detail = detail;
       this.#ctx = { ...this.#ctx, detail };
     }
-    const motion = this.#motion;
-    const motionChanged = !!motion?.step(doc.viewport);
-    if (motionChanged) this.#ctx = { ...this.#ctx, moving: motion?.moving };
     if (!last || !onlyViewport(last, doc)) {
       this.#sync(doc);
       this.#area = this.#areaFor(doc.viewport, null);
       this.#draw(Infinity);
     } else {
       const area = this.#areaFor(doc.viewport, resized ? null : this.#area);
-      // Crossing the detail line redraws hand-drawn outlines on screen now, the rest as they come;
-      // so does starting or stopping to move, for natural handwriting.
-      if (area !== this.#area || detailChanged || motionChanged) {
+      // Crossing the detail line redraws hand-drawn outlines on screen now, the rest as they come.
+      if (area !== this.#area || detailChanged) {
         this.#area = area;
         this.#draw(FILL_PER_FRAME);
       }
@@ -360,21 +356,13 @@ export class SceneView {
     // On paper every colour shows as chosen; an element whose sheet is gone is drawn loose.
     const palette = sheet ? AS_CHOSEN : this.#loose.palette;
     const inputs = inputsOf(el, sheet, palette, elements, this.#detail);
-    const upright = dependsOnMotion(el) && !!this.#ctx.moving;
     const drawn = this.#elements.get(el.id);
-    if (drawn && same(drawn.inputs, inputs)) {
-      // Starting or stopping to move keeps the nodes (motion-patch.ts).
-      if (drawn.data.upright !== upright) {
-        setUpright(drawn.node, upright);
-        drawn.data.upright = upright;
-      }
-      return drawn.node;
-    }
+    if (drawn && same(drawn.inputs, inputs)) return drawn.node;
     const node = toDom(renderElement(el, this.#ctx, palette), this.#doc);
     if (el.id === this.#editing) markEditing(node, this.#editingPart);
     if (this.#faded.has(el.id)) markFaded(node, true);
     drawn?.node.replaceWith(node);
-    this.#elements.set(el.id, { inputs, node, data: { upright } });
+    this.#elements.set(el.id, { inputs, node, data: null });
     return node;
   }
 }

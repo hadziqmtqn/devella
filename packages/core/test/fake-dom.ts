@@ -113,6 +113,10 @@ export class FakeElement extends FakeNode {
     this.attributes.delete(name);
   }
 
+  getAttributeNames(): string[] {
+    return [...this.attributes.keys()];
+  }
+
   hasAttribute(name: string): boolean {
     return this.attributes.has(name);
   }

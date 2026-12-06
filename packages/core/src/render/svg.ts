@@ -59,6 +59,60 @@ export function toSvgString(node: SvgChild): string {
   return `<${node.tag}${attrs}>${node.children.map(toSvgString).join('')}</${node.tag}>`;
 }
 
+/**
+ * Makes `el` draw `node` by changing attributes and text only, when both have the same elements
+ * (tags, nesting and order); returns false, changing nothing, when they don't. For drawings that
+ * change with the viewport: WebKit ends a trackpad gesture when a node it is tied to leaves the DOM.
+ */
+export function patchDom(el: Element, node: SvgNode): boolean {
+  if (!sameShape(el, node)) return false;
+  patch(el, node);
+  return true;
+}
+
+function sameShape(el: Element, node: SvgNode): boolean {
+  if (el.tagName.toLowerCase() !== node.tag.toLowerCase()) return false;
+  const children = Array.from(el.childNodes);
+  if (children.length !== node.children.length) return false;
+  return node.children.every((child, i) => {
+    const now = children[i] as Node;
+    if (typeof child === 'string') return now.nodeType === 3;
+    return now.nodeType === 1 && sameShape(now as Element, child);
+  });
+}
+
+function patch(el: Element, node: SvgNode): void {
+  const attrs = new Map<string, string>();
+  for (const [name, value] of Object.entries(node.attrs)) {
+    if (value !== undefined) attrs.set(name, attrValue(value));
+  }
+  for (const name of el.getAttributeNames()) if (!attrs.has(name)) el.removeAttribute(name);
+  for (const [name, value] of attrs)
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  const children = Array.from(el.childNodes);
+  node.children.forEach((child, i) => {
+    const now = children[i] as Node;
+    if (typeof child !== 'string') patch(now as Element, child);
+    else if ((now as CharacterData).data !== child) (now as CharacterData).data = child;
+  });
+}
+
+/** `patchDom` for all the children of `parent` at once: they become `nodes`, or nothing changes. */
+export function patchChildren(parent: Element, nodes: readonly SvgNode[]): boolean {
+  const children = Array.from(parent.childNodes);
+  const fits =
+    children.length === nodes.length &&
+    nodes.every((node, i) => {
+      const now = children[i] as Node;
+      return now.nodeType === 1 && sameShape(now as Element, node);
+    });
+  if (!fits) return false;
+  nodes.forEach((node, i) => {
+    patch(children[i] as Element, node);
+  });
+  return true;
+}
+
 /** Creates real SVG elements for a node, in `doc`. */
 export function toDom(node: SvgNode, doc: globalThis.Document): SVGElement {
   const el = doc.createElementNS(SVG_NS, node.tag) as SVGElement;

@@ -14,7 +14,7 @@ import { toneOfColor } from '../color';
 import type { CanvasTemplate, Document } from '../model';
 import type { Frozen } from '../store';
 import type { RenderContext } from './scene';
-import { h, num, type SvgAttrs, type SvgNode, toDom } from './svg';
+import { h, num, patchDom, type SvgAttrs, type SvgNode, toDom } from './svg';
 import { TEXT_RENDERING } from './text';
 
 type Canvas = Document['canvas'];
@@ -322,6 +322,8 @@ export class Desk {
       size && canvas.template !== 'dot'
         ? renderDeskOnScreen(canvas, viewport, size)
         : renderDesk(canvas, viewport, this.#ctx);
+    // A new zoom only moves and spaces the lines: the nodes stay (patchDom in svg.ts).
+    if (patchDom(this.#node, drawn)) return;
     const node = toDom(drawn, this.#node.ownerDocument);
     this.#node.replaceWith(node);
     this.#node = node;
