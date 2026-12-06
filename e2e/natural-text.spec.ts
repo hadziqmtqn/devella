@@ -1,6 +1,7 @@
-// Text in the scene takes no hit testing or selection (#113): core finds what is under the pointer
-// from the model, so hover, a click to select, a double-click to type, checklist ticks and
-// Ctrl/Cmd + click on links work on natural handwriting as before.
+// Natural handwriting under the pointer (#113). Its letters stand upright while the view moves and
+// turn once it settles, in the same nodes: WebKit ties a trackpad pinch or scroll to the node
+// under the pointer, and replacing it ended the gesture. Hover, a click to select, a double-click
+// to type, checklist ticks and Ctrl/Cmd + click on links work on natural text.
 
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
@@ -87,24 +88,56 @@ test.beforeEach(async ({ page }) => {
   await expect(svg(page).locator('[data-id="n"] tspan[rotate]').first()).toBeAttached();
 });
 
-test('natural text takes no hit testing or selection; its card does', async ({ page }) => {
-  const result = await canvas(page).evaluate((el: DevellaCanvas) => {
+test('the node under the pointer stays the same while the view pans, zooms and settles', async ({
+  page,
+}) => {
+  // A spot on the card below the text, and the letters' first line.
+  const spot = await canvas(page).evaluate((el: DevellaCanvas) => {
     const root = el.shadowRoot as ShadowRoot;
-    const text = root.querySelector('[data-id="n"] [data-text]') as SVGTextElement;
-    const tspan = text.querySelector('tspan') as SVGTSpanElement;
-    const style = getComputedStyle(text);
-    // The middle of the first line: on the letters.
-    const r = tspan.getBoundingClientRect();
-    const hit = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return {
-      text: style.pointerEvents,
-      tspan: getComputedStyle(tspan).pointerEvents,
-      select: style.userSelect || style.getPropertyValue('-webkit-user-select'),
-      hit: hit?.tagName.toLowerCase(),
-      card: hit?.hasAttribute('data-note'),
-    };
+    const card = (
+      root.querySelector('[data-id="n"] [data-note]') as Element
+    ).getBoundingClientRect();
+    const x = card.right - 16;
+    const y = card.bottom - 16;
+    const w = window as unknown as Record<string, unknown>;
+    w.__target = root.elementFromPoint(x, y);
+    w.__line = root.querySelector('[data-id="n"] [data-text] tspan');
+    return { x, y, card: (w.__target as Element | null)?.hasAttribute('data-note') };
   });
-  expect(result).toEqual({ text: 'none', tspan: 'none', select: 'none', hit: 'rect', card: true });
+  expect(spot.card).toBe(true);
+  // Same node under the pointer, still in the page; and whether the letters stand upright now.
+  const check = () =>
+    canvas(page).evaluate((el: DevellaCanvas, { x, y }) => {
+      const root = el.shadowRoot as ShadowRoot;
+      const w = window as unknown as Record<string, Element>;
+      const line = w.__line as Element;
+      return {
+        same: root.elementFromPoint(x, y) === w.__target,
+        connected: w.__target?.isConnected && line.isConnected,
+        upright: !line.hasAttribute('rotate'),
+      };
+    }, spot);
+
+  await page.mouse.move(spot.x, spot.y);
+  let upright = false;
+  // Small pans back and forth, so the spot stays on the card.
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.wheel(0, i % 2 ? -4 : 4);
+    const now = await check();
+    expect(now).toMatchObject({ same: true, connected: true });
+    upright ||= now.upright;
+  }
+  // Zooming in and out around the pointer.
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 8; i++) {
+    await page.mouse.wheel(0, i < 4 ? -10 : 10);
+    expect(await check()).toMatchObject({ same: true, connected: true });
+  }
+  await page.keyboard.up('Control');
+  // The letters stood upright while moving, and turn again in the same nodes once settled.
+  expect(upright).toBe(true);
+  await expect.poll(async () => (await check()).upright).toBe(false);
+  expect(await check()).toEqual({ same: true, connected: true, upright: false });
 });
 
 test('hover, click, link, checklist and double-click work on natural text', async ({ page }) => {

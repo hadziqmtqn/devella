@@ -6,11 +6,12 @@ import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { arrange, onlyViewport } from './arrange';
 import { Desk } from './desk';
-import { type Detail, detailFor } from './detail';
+import { type Detail, dependsOnMotion, detailFor } from './detail';
 import { inputsOf, same } from './inputs';
 import { LooseLayer } from './loose';
 import { markEditing, markFaded } from './marks';
 import { ViewportMotion } from './motion';
+import { setUpright } from './motion-patch';
 import {
   type RenderContext,
   renderElement,
@@ -63,7 +64,8 @@ export class SceneView {
   readonly #looseLayer: SVGElement;
   readonly #desk: Desk;
   readonly #sheets = new Map<string, Drawn<{ content: SVGElement }>>();
-  readonly #elements = new Map<string, Drawn<null>>();
+  // `upright`: natural letters in the node stand upright (drawn or switched while moving).
+  readonly #elements = new Map<string, Drawn<{ upright: boolean }>>();
   #drawn: Frozen<Document> | null = null;
   #resized = false;
   #order: SceneOrder = { sheets: [], loose: [] };
@@ -357,14 +359,22 @@ export class SceneView {
     const sheet = el.parentId === null ? undefined : sheets.get(el.parentId);
     // On paper every colour shows as chosen; an element whose sheet is gone is drawn loose.
     const palette = sheet ? AS_CHOSEN : this.#loose.palette;
-    const inputs = inputsOf(el, sheet, palette, elements, this.#detail, !!this.#ctx.moving);
+    const inputs = inputsOf(el, sheet, palette, elements, this.#detail);
+    const upright = dependsOnMotion(el) && !!this.#ctx.moving;
     const drawn = this.#elements.get(el.id);
-    if (drawn && same(drawn.inputs, inputs)) return drawn.node;
+    if (drawn && same(drawn.inputs, inputs)) {
+      // Starting or stopping to move keeps the nodes (motion-patch.ts).
+      if (drawn.data.upright !== upright) {
+        setUpright(drawn.node, upright);
+        drawn.data.upright = upright;
+      }
+      return drawn.node;
+    }
     const node = toDom(renderElement(el, this.#ctx, palette), this.#doc);
     if (el.id === this.#editing) markEditing(node, this.#editingPart);
     if (this.#faded.has(el.id)) markFaded(node, true);
     drawn?.node.replaceWith(node);
-    this.#elements.set(el.id, { inputs, node, data: null });
+    this.#elements.set(el.id, { inputs, node, data: { upright } });
     return node;
   }
 }

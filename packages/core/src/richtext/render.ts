@@ -7,6 +7,7 @@ import { type Palette, toneOfColor } from '../color';
 import { lineSeed, naturalAttrs } from '../handwriting/natural';
 import type { CheckStyle, TextStyle } from '../model';
 import type { Box } from '../model/geometry';
+import { UPRIGHT_ROTATE } from '../render/motion-patch';
 import { h, type SvgChild, type SvgNode } from '../render/svg';
 import type { Frozen } from '../store';
 import { fontFamily } from '../text/measure';
@@ -75,7 +76,9 @@ export function richTextNode(
         y: base,
         'font-size': line.size === style.fontSize ? undefined : line.size,
         'fill-opacity': line.done ? 0.5 : undefined,
+        // Upright, the angles wait aside so the view can turn the letters in place.
         rotate: options.upright ? undefined : natural?.rotate,
+        [UPRIGHT_ROTATE]: options.upright ? natural?.rotate : undefined,
         dy: natural?.dy,
       },
       plain ? [line.text] : line.pieces.map((piece) => pieceNode(piece, link, marked)),

@@ -2,14 +2,16 @@
 // list), and browsers repaint turned letters one by one: with hundreds of natural text blocks on
 // screen, every pan frame took WebKit ~28 ms instead of ~16 ms. While the view moves, natural text
 // is drawn with its wavy baseline but upright letters, and turned again once the view has been
-// still for a moment. Exports never move, so they always draw the turned letters.
+// still for a moment; the view switches the letters in place (motion-patch.ts). Exports never move,
+// so they always draw the turned letters.
 
 import type { Document } from '../model';
 import type { Frozen } from '../store';
 
 /**
- * Ms the viewport must stay still before natural letters are turned again. Each switch redraws
- * every natural block near the screen, so a pause inside one gesture must not count as stillness.
+ * Ms the viewport must stay still before natural letters are turned again. Each switch lays out
+ * and repaints every natural block near the screen again, so a pause inside one gesture should not
+ * count as stillness.
  * Trackpad wheel events can stall for 100-250 ms (the hand-off from the fingers to momentum, or a
  * busy frame); at 160 ms, a swipe with two such stalls switched four extra times (#113).
  */

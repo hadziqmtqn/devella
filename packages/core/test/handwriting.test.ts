@@ -10,10 +10,9 @@ import {
   naturalLetters,
 } from '../src/handwriting/natural';
 import { SETTLE_MS, ViewportMotion } from '../src/render/motion';
-import { SCENE_TEXT_STYLE } from '../src/render/text';
 import { SceneView } from '../src/render/view';
-import { FakeDocument } from './fake-dom';
-import { example, rect, textBox } from './fixtures';
+import { FakeDocument, type FakeElement } from './fake-dom';
+import { example, note, rect, textBox } from './fixtures';
 
 describe('natural handwriting', () => {
   test('the same seed gives the same letters; another seed other letters', () => {
@@ -136,30 +135,107 @@ describe('natural handwriting while the view moves', () => {
   });
 });
 
-describe('text in the editor scene', () => {
-  test('is left out of hit testing and selection, in the editor only', () => {
-    const dom = new FakeDocument();
-    const svg = dom.createElementNS('', 'svg');
-    const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' });
-    const note = textBox('t', 10, 10, 'Hello');
-    const doc: Document = {
-      ...(structuredClone(example) as Document),
-      sheets: [],
-      elements: [{ ...note, style: { ...note.style, natural: true } }],
+describe('natural letters switch in place', () => {
+  // Every element under `node`, with its attributes as they are now.
+  const snapshot = (node: FakeElement) => {
+    const all: { el: FakeElement; attrs: Record<string, string> }[] = [];
+    const walk = (el: FakeElement) => {
+      all.push({ el, attrs: Object.fromEntries(el.attributes) });
+      for (const child of el.children) walk(child);
     };
-    view.update(createDocumentStore(doc).document);
-    const style = svg.children.find((el) => el.tagName === 'style');
-    expect(style?.text).toContain(SCENE_TEXT_STYLE);
-    const [selector, body] = SCENE_TEXT_STYLE.split('{');
-    expect(selector).toBe('.devella-canvas [data-layer=world] text');
-    expect(body).toContain('pointer-events:none');
-    expect(body).toContain('-webkit-user-select:none');
-    expect(body).toMatch(/(^|;)user-select:none/);
-    // The text the rule reaches: inside the world layer.
-    const world = svg.find('data-layer', 'world')[0];
-    expect(world?.find('data-text')).toHaveLength(1);
-    // An export carries no such rule or attribute.
-    expect(toSvgString(renderText(doc.elements[0] as never))).not.toContain('pointer-events');
-    view.destroy();
+    walk(node);
+    return all;
+  };
+  // The attributes that differ between two snapshots of the same nodes.
+  const changes = (
+    before: ReturnType<typeof snapshot>,
+    after: ReturnType<typeof snapshot>,
+  ): string[] => {
+    const names = new Set<string>();
+    before.forEach(({ attrs }, i) => {
+      const now = after[i]?.attrs ?? {};
+      for (const key of new Set([...Object.keys(attrs), ...Object.keys(now)])) {
+        if (attrs[key] !== now[key]) names.add(key);
+      }
+    });
+    return [...names].sort();
+  };
+
+  test('starting and stopping to move keep every node; only `rotate` moves aside and back', () => {
+    vi.useFakeTimers();
+    try {
+      const card = note('n', 10, 10, 'Plan the **talk**\n☐ write\nsee [ideas](#Ideas) now');
+      const doc: Document = {
+        ...(structuredClone(example) as Document),
+        viewport: { x: 0, y: 0, zoom: 1 },
+        sheets: [],
+        elements: [{ ...card, style: { ...card.style, natural: true } }],
+      };
+      const svg = new FakeDocument().createElementNS('', 'svg');
+      const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' }, () => {});
+      const store = createDocumentStore(doc);
+      view.setSize({ width: 1200, height: 800 });
+      view.update(store.document);
+      const node = svg.find('data-id', 'n')[0] as FakeElement;
+      const turned = snapshot(node);
+      const angles = node.find('rotate').map((el) => el.getAttribute('rotate'));
+      expect(angles.length).toBe(3);
+
+      store.setViewport({ x: -5, y: 0, zoom: 1 });
+      view.update(store.document);
+      expect(svg.find('data-id', 'n')[0]).toBe(node);
+      const upright = snapshot(node);
+      expect(upright.map(({ el }) => el)).toEqual(turned.map(({ el }) => el));
+      expect(changes(turned, upright)).toEqual(['data-rotate', 'rotate']);
+      expect(node.find('rotate')).toHaveLength(0);
+      expect(node.find('data-rotate').map((el) => el.getAttribute('data-rotate'))).toEqual(angles);
+
+      vi.advanceTimersByTime(SETTLE_MS + 1);
+      view.update(store.document);
+      expect(svg.find('data-id', 'n')[0]).toBe(node);
+      const settled = snapshot(node);
+      expect(settled.map(({ el }) => el)).toEqual(turned.map(({ el }) => el));
+      expect(changes(turned, settled)).toEqual([]);
+      view.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a block drawn while moving turns in place once the view settles; exports are turned', () => {
+    vi.useFakeTimers();
+    try {
+      const text = textBox('t', 10, 10, 'Hello there');
+      const natural = { ...text, style: { ...text.style, natural: true } };
+      const doc: Document = {
+        ...(structuredClone(example) as Document),
+        viewport: { x: 0, y: 0, zoom: 1 },
+        sheets: [],
+        elements: [],
+      };
+      const svg = new FakeDocument().createElementNS('', 'svg');
+      const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' }, () => {});
+      const store = createDocumentStore(doc);
+      view.setSize({ width: 1200, height: 800 });
+      view.update(store.document);
+      store.setViewport({ x: -5, y: 0, zoom: 1 });
+      view.update(store.document);
+      store.change((draft) => draft.addElement(natural));
+      view.update(store.document);
+      const node = svg.find('data-id', 't')[0] as FakeElement;
+      const angles = node.find('data-rotate')[0]?.getAttribute('data-rotate');
+      expect(angles).toBeTruthy();
+      expect(node.find('rotate')).toHaveLength(0);
+
+      vi.advanceTimersByTime(SETTLE_MS + 1);
+      view.update(store.document);
+      expect(svg.find('data-id', 't')[0]).toBe(node);
+      expect(node.find('rotate')[0]?.getAttribute('rotate')).toBe(angles);
+      expect(node.find('data-rotate')).toHaveLength(0);
+      expect(toSvgString(renderText(natural))).not.toContain('data-rotate');
+      view.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
