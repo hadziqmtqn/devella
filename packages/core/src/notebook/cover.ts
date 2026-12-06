@@ -37,9 +37,10 @@ export function coverPlate(
 function weave(sheet: Frozen<Sheet>, pattern: string, ctx: RenderContext): SvgNode | null {
   const { width: w, height: hh } = sheet;
   if (pattern === 'linen') {
+    // A weave of 1 px lines on the half pixel, so at 100% each covers whole pixels.
     let d = '';
-    for (let x = 2; x < w; x += 4) d += `M${x} 0V${num(hh)}`;
-    for (let y = 2; y < hh; y += 4) d += `M0 ${y}H${num(w)}`;
+    for (let x = 2; x < w; x += 4) d += `M${x + 0.5} 0V${num(hh)}`;
+    for (let y = 2; y < hh; y += 4) d += `M0 ${y + 0.5}H${num(w)}`;
     return h('path', { d, stroke: '#ffffff', 'stroke-opacity': 0.05, 'stroke-width': 1 });
   }
   if (pattern === 'stripes') {
