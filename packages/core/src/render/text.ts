@@ -11,6 +11,7 @@ import type { TextLayout } from '../text/layout';
 import { fontFamily } from '../text/measure';
 import type { RenderContext } from './scene';
 import { h, num, type SvgNode } from './svg';
+import { lettersUpright } from './upright';
 
 /** Ink for `color: 'auto'`: dark on paper and light canvases, light on dark ones. */
 export const INK: Readonly<{ dark: string; light: string }> = Object.freeze({
@@ -89,9 +90,14 @@ export function textNode(layout: TextLayout, style: Frozen<TextStyle>, box: Box)
   );
 }
 
-// Natural handwriting is seeded by the block's id (with each line's words).
-function natural(el: Frozen<TextElement> | Frozen<NoteElement>): string | undefined {
-  return el.style.natural ? el.id : undefined;
+// Natural handwriting is seeded by the block's id (with each line's words); its letters stand
+// upright at low detail (upright.ts).
+function naturalOf(
+  el: Frozen<TextElement> | Frozen<NoteElement>,
+  ctx: RenderContext | undefined,
+): { natural?: string; upright?: boolean } {
+  if (!el.style.natural) return {};
+  return lettersUpright(el, ctx?.detail) ? { natural: el.id, upright: true } : { natural: el.id };
 }
 
 // Turns a block's drawing around the centre of its box.
@@ -108,12 +114,12 @@ function turned(el: Frozen<TextElement> | Frozen<NoteElement>, box: Box, nodes: 
  */
 export function renderText(
   el: Frozen<TextElement>,
-  _ctx?: RenderContext,
+  ctx?: RenderContext,
   palette: Palette = AS_CHOSEN,
 ): SvgNode {
   const box = textBox(el);
   const style = shownStyle(el.style, palette);
-  const options = { palette, checkStyle: el.checkStyle, natural: natural(el) };
+  const options = { palette, checkStyle: el.checkStyle, ...naturalOf(el, ctx) };
   return turned(el, box, [richTextNode(blockLayout(el), style, box, options)]);
 }
 
@@ -123,7 +129,7 @@ export function renderText(
  */
 export function renderNote(
   el: Frozen<NoteElement>,
-  _ctx?: RenderContext,
+  ctx?: RenderContext,
   palette: Palette = AS_CHOSEN,
 ): SvgNode {
   const box = noteBox(el);
@@ -152,7 +158,7 @@ export function renderNote(
       {
         palette: AS_CHOSEN,
         checkStyle: el.checkStyle,
-        natural: natural(el),
+        ...naturalOf(el, ctx),
       },
     ),
   ]);

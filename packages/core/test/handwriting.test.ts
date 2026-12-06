@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createDocumentStore, type Document, renderText, toSvgString } from '../src';
+import { createDocumentStore, type Document, renderNote, renderText, toSvgString } from '../src';
 import {
   hashText,
   lineSeed,
@@ -75,7 +75,7 @@ describe('natural handwriting while the view moves', () => {
     return all;
   };
 
-  test('letters keep their angles while panning, zooming and settling, in the same nodes', () => {
+  test('at 45% and above, letters keep their angles while panning, zooming and settling, in the same nodes', () => {
     vi.useFakeTimers();
     try {
       const card = note('n', 10, 10, 'Plan the **talk**\n☐ write\nsee [ideas](#Ideas) now');
@@ -95,7 +95,7 @@ describe('natural handwriting while the view moves', () => {
       expect(node.find('rotate')).toHaveLength(3);
 
       for (let i = 1; i <= 20; i++) {
-        store.setViewport({ x: -5 * i, y: 2 * i, zoom: 1 - i * 0.03 });
+        store.setViewport({ x: -5 * i, y: 2 * i, zoom: 1 - i * 0.02 });
         view.update(store.document);
         vi.advanceTimersByTime(16);
         expect(svg.find('data-id', 'n')[0]).toBe(node);
@@ -105,6 +105,98 @@ describe('natural handwriting while the view moves', () => {
       view.update(store.document);
       expect(svg.find('data-id', 'n')[0]).toBe(node);
       expect(snapshot(node)).toEqual(before);
+      view.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('below 45% the letters stand upright once the view settles, in the same nodes', () => {
+    vi.useFakeTimers();
+    try {
+      const card = note('n', 10, 10, 'Plan the **talk**\n☐ write\nsee [ideas](#Ideas) now');
+      const natural = { ...card, style: { ...card.style, natural: true } };
+      const doc: Document = {
+        ...(structuredClone(example) as Document),
+        viewport: { x: 0, y: 0, zoom: 1 },
+        sheets: [],
+        elements: [natural],
+      };
+      const svg = new FakeDocument().createElementNS('', 'svg');
+      const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' }, () => {});
+      const store = createDocumentStore(doc);
+      view.setSize({ width: 1200, height: 800 });
+      view.update(store.document);
+      const node = svg.find('data-id', 'n')[0] as FakeElement;
+      const turned = snapshot(node);
+      const angles = node.find('rotate').map((el) => el.getAttribute('rotate'));
+      expect(angles).toHaveLength(3);
+      const pinch = (to: number) => {
+        const from = store.document.viewport.zoom;
+        for (let i = 1; i <= 10; i++) {
+          store.setViewport({ x: 0, y: 0, zoom: from + ((to - from) * i) / 10 });
+          view.update(store.document);
+          vi.advanceTimersByTime(16);
+          // Nothing changes under the gesture.
+          expect(svg.find('data-id', 'n')[0]).toBe(node);
+        }
+      };
+
+      // A pinch out to 30%: the letters keep their angles until the view settles.
+      pinch(0.3);
+      expect(snapshot(node)).toEqual(turned);
+      vi.advanceTimersByTime(SETTLE_MS);
+      view.update(store.document);
+      expect(svg.find('data-id', 'n')[0]).toBe(node);
+      const upright = snapshot(node);
+      expect(upright.map(({ el }) => el)).toEqual(turned.map(({ el }) => el));
+      expect(node.find('rotate')).toHaveLength(0);
+      expect(node.find('data-rotate').map((el) => el.getAttribute('data-rotate'))).toEqual(angles);
+
+      // Back in to 100%: upright until settled, then turned again, exactly as before.
+      pinch(1);
+      expect(snapshot(node)).toEqual(upright);
+      vi.advanceTimersByTime(SETTLE_MS);
+      view.update(store.document);
+      expect(svg.find('data-id', 'n')[0]).toBe(node);
+      expect(snapshot(node)).toEqual(turned);
+      // Exports keep the angles.
+      expect(toSvgString(renderNote(natural))).toContain('rotate="');
+      expect(toSvgString(renderNote(natural))).not.toContain('data-rotate');
+      view.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a block drawn at low detail turns in place when the view settles above 55%', () => {
+    vi.useFakeTimers();
+    try {
+      const text = textBox('t', 10, 10, 'Hello there');
+      const natural = { ...text, style: { ...text.style, natural: true } };
+      const doc: Document = {
+        ...(structuredClone(example) as Document),
+        viewport: { x: 0, y: 0, zoom: 0.3 },
+        sheets: [],
+        elements: [natural],
+      };
+      const svg = new FakeDocument().createElementNS('', 'svg');
+      const view = new SceneView(svg as unknown as SVGSVGElement, { idPrefix: 't' }, () => {});
+      const store = createDocumentStore(doc);
+      view.setSize({ width: 1200, height: 800 });
+      view.update(store.document);
+      const node = svg.find('data-id', 't')[0] as FakeElement;
+      const angles = node.find('data-rotate')[0]?.getAttribute('data-rotate');
+      expect(angles).toBeTruthy();
+      expect(node.find('rotate')).toHaveLength(0);
+
+      store.setViewport({ x: 0, y: 0, zoom: 0.8 });
+      view.update(store.document);
+      vi.advanceTimersByTime(SETTLE_MS);
+      view.update(store.document);
+      expect(svg.find('data-id', 't')[0]).toBe(node);
+      expect(node.find('rotate')[0]?.getAttribute('rotate')).toBe(angles);
+      expect(node.find('data-rotate')).toHaveLength(0);
       view.destroy();
     } finally {
       vi.useRealTimers();

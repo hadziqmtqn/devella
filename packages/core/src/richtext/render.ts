@@ -8,6 +8,7 @@ import { lineSeed, naturalAttrs } from '../handwriting/natural';
 import type { CheckStyle, TextStyle } from '../model';
 import type { Box } from '../model/geometry';
 import { h, type SvgChild, type SvgNode } from '../render/svg';
+import { UPRIGHT_ROTATE } from '../render/upright';
 import type { Frozen } from '../store';
 import { fontFamily } from '../text/measure';
 import { CHECK_INK, LINK_INK } from './highlights';
@@ -28,6 +29,11 @@ export interface RichDrawOptions {
    * (handwriting/natural.ts). Absent: uniform letters.
    */
   natural?: string;
+  /**
+   * Natural handwriting with upright letters (low detail): the wavy baseline, the angles kept in
+   * `data-rotate` so the view can turn the letters in place (render/upright.ts).
+   */
+  upright?: boolean;
 }
 
 /**
@@ -73,7 +79,8 @@ export function richTextNode(
         y: base,
         'font-size': line.size === style.fontSize ? undefined : line.size,
         'fill-opacity': line.done ? 0.5 : undefined,
-        rotate: natural?.rotate,
+        rotate: options.upright ? undefined : natural?.rotate,
+        [UPRIGHT_ROTATE]: options.upright ? natural?.rotate : undefined,
         dy: natural?.dy,
       },
       plain ? [line.text] : line.pieces.map((piece) => pieceNode(piece, link, marked)),

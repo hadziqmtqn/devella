@@ -1,6 +1,7 @@
 // Natural handwriting under the pointer (#113). WebKit ties a trackpad pinch or scroll to the node
 // under the pointer, and replacing it ends the gesture: panning and zooming change nothing in the
-// scene but the world transform, and natural letters keep their angles throughout. Hover, a click
+// scene but the world transform, and natural letters keep their angles throughout (below 45% they
+// stand upright once the view settles, in the same nodes). Hover, a click
 // to select, a double-click to type, checklist ticks and Ctrl/Cmd + click on links work on natural
 // text.
 
@@ -218,6 +219,59 @@ test('a zoom sweep adds, removes or edits nothing in the scene', async ({ page }
     return found;
   });
   expect(mutations).toEqual([]);
+});
+
+test('zoomed out past 45%, the letters stand upright once settled, in the same nodes', async ({
+  page,
+}) => {
+  const state = () =>
+    canvas(page).evaluate((el: DevellaCanvas) => {
+      const root = el.shadowRoot as ShadowRoot;
+      const w = window as unknown as Record<string, Element>;
+      const card = root.querySelector('[data-id="n"] [data-note]') as Element;
+      const box = card.getBoundingClientRect();
+      const line = w.__line as Element;
+      return {
+        same: root.elementFromPoint(box.left + box.width / 2, box.bottom - 4) === w.__target,
+        connected: !!w.__target?.isConnected && line.isConnected,
+        rotate: line.getAttribute('rotate'),
+        kept: line.getAttribute('data-rotate'),
+      };
+    });
+  const angles = await canvas(page).evaluate((el: DevellaCanvas) => {
+    const root = el.shadowRoot as ShadowRoot;
+    const w = window as unknown as Record<string, Element | null>;
+    const card = root.querySelector('[data-id="n"] [data-note]') as Element;
+    const box = card.getBoundingClientRect();
+    w.__target = root.elementFromPoint(box.left + box.width / 2, box.bottom - 4);
+    w.__line = root.querySelector('[data-id="n"] [data-text] tspan');
+    return w.__line?.getAttribute('rotate');
+  });
+  expect(angles).toBeTruthy();
+  // Zooms around the note's centre, a frame a step, from the zoom now to `to`.
+  const pinch = (to: number) =>
+    canvas(page).evaluate(async (el: DevellaCanvas, to) => {
+      const editor = el.editor as NonNullable<DevellaCanvas['editor']>;
+      const from = editor.getViewport().zoom;
+      const centre = { x: 230, y: 180 };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      for (let i = 1; i <= 20; i++) {
+        const zoom = from + ((to - from) * i) / 20;
+        editor.setViewport({ x: centre.x - centre.x * zoom, y: centre.y - centre.y * zoom, zoom });
+        await frame();
+      }
+    }, to);
+
+  await pinch(0.3);
+  // Mid-gesture (just after it) nothing has changed.
+  expect(await state()).toEqual({ same: true, connected: true, rotate: angles, kept: null });
+  await expect.poll(async () => (await state()).kept).toBe(angles);
+  expect(await state()).toEqual({ same: true, connected: true, rotate: null, kept: angles });
+
+  await pinch(1);
+  expect(await state()).toEqual({ same: true, connected: true, rotate: null, kept: angles });
+  await expect.poll(async () => (await state()).rotate).toBe(angles);
+  expect(await state()).toEqual({ same: true, connected: true, rotate: angles, kept: null });
 });
 
 test('hover, click, link, checklist and double-click work on natural text', async ({ page }) => {

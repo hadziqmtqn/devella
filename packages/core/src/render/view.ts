@@ -20,6 +20,7 @@ import {
 } from './scene';
 import { SpatialIndex } from './spatial';
 import { h, num, toDom } from './svg';
+import { lettersUpright, setUpright } from './upright';
 
 interface Drawn<T> {
   /** What the node was drawn from. Same objects, same drawing: the store never edits in place. */
@@ -63,7 +64,8 @@ export class SceneView {
   readonly #looseLayer: SVGElement;
   readonly #desk: Desk;
   readonly #sheets = new Map<string, Drawn<{ content: SVGElement }>>();
-  readonly #elements = new Map<string, Drawn<null>>();
+  // `upright`: natural letters in the node stand upright (low detail, upright.ts).
+  readonly #elements = new Map<string, Drawn<{ upright: boolean }>>();
   #drawn: Frozen<Document> | null = null;
   #resized = false;
   #order: SceneOrder = { sheets: [], loose: [] };
@@ -159,15 +161,18 @@ export class SceneView {
     const resized = this.#resized;
     this.#drawn = doc;
     this.#resized = false;
-    // Hand-drawn outlines change detail once the view is still, not under a moving gesture.
+    // Detail (hand-drawn outlines, natural letters) changes once the view is still, never under
+    // a moving gesture; a new or edited document is drawn at the detail of its zoom at once.
+    const edited = !last || !onlyViewport(last, doc);
     this.#motion?.step(doc.viewport);
-    const detail = this.#motion?.moving ? this.#detail : detailFor(doc.viewport.zoom, this.#detail);
+    const detail =
+      this.#motion?.moving && !edited ? this.#detail : detailFor(doc.viewport.zoom, this.#detail);
     const detailChanged = detail !== this.#detail;
     if (detailChanged) {
       this.#detail = detail;
       this.#ctx = { ...this.#ctx, detail };
     }
-    if (!last || !onlyViewport(last, doc)) {
+    if (edited) {
       this.#sync(doc);
       this.#area = this.#areaFor(doc.viewport, null);
       this.#draw(Infinity);
@@ -356,13 +361,21 @@ export class SceneView {
     // On paper every colour shows as chosen; an element whose sheet is gone is drawn loose.
     const palette = sheet ? AS_CHOSEN : this.#loose.palette;
     const inputs = inputsOf(el, sheet, palette, elements, this.#detail);
+    const upright = lettersUpright(el, this.#detail);
     const drawn = this.#elements.get(el.id);
-    if (drawn && same(drawn.inputs, inputs)) return drawn.node;
+    if (drawn && same(drawn.inputs, inputs)) {
+      // Crossing the detail line turns natural letters in the same nodes (upright.ts).
+      if (drawn.data.upright !== upright) {
+        setUpright(drawn.node, upright);
+        drawn.data.upright = upright;
+      }
+      return drawn.node;
+    }
     const node = toDom(renderElement(el, this.#ctx, palette), this.#doc);
     if (el.id === this.#editing) markEditing(node, this.#editingPart);
     if (this.#faded.has(el.id)) markFaded(node, true);
     drawn?.node.replaceWith(node);
-    this.#elements.set(el.id, { inputs, node, data: null });
+    this.#elements.set(el.id, { inputs, node, data: { upright } });
     return node;
   }
 }
