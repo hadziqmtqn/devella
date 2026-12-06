@@ -15,7 +15,7 @@ export {
   setSheetPaper,
   setSheetSize,
 } from './commands';
-export { addCover, coverOf, isCover } from './cover';
+export { addCover, type CoverChange, coverOf, isCover, setSheetCover } from './cover';
 export {
   FREE_LAYOUT_GAP,
   type LayoutMode,
@@ -26,6 +26,9 @@ export {
 } from './layout';
 export {
   CANVAS_COLORS,
+  COVER_COLORS,
+  COVER_PATTERNS,
+  type CoverPattern,
   hasRules,
   type Orientation,
   PAPER_COLORS,

@@ -16,7 +16,7 @@ import {
   setSheetPaper,
   setSheetSize,
 } from './commands';
-import { addCover } from './cover';
+import { addCover, type CoverChange, setSheetCover } from './cover';
 import type { LayoutMode } from './layout';
 import type { Orientation, PaperSizeInput } from './paper';
 
@@ -41,7 +41,10 @@ export interface PageCommands {
   /** Moves a page to `index` (0 is first) in page order. A cover stays first. */
   reorderSheet(id: string, index: number): boolean;
   setSheetSize(id: string, change: { size?: PaperSizeInput; orientation?: Orientation }): boolean;
+  /** Paper template, colour, lines and texture (`texture: null` for smooth paper). */
   setSheetPaper(id: string, change: PaperChange): boolean;
+  /** A cover's colour and pattern. False when the page is not a cover. */
+  setSheetCover(id: string, change: CoverChange): boolean;
   /** Canvas background template and colour; `color: null` follows the theme. */
   setCanvas(change: { color?: string | null; template?: CanvasTemplate }): boolean;
   setLayoutMode(mode: LayoutMode): boolean;
@@ -77,6 +80,7 @@ export function createPageCommands(store: DocumentStore, t: Translate): PageComm
     reorderSheet: (id, index) => store.change((draft) => reorderSheet(draft, id, index)),
     setSheetSize: (id, change) => store.change((draft) => setSheetSize(draft, id, change)),
     setSheetPaper: (id, change) => store.change((draft) => setSheetPaper(draft, id, change)),
+    setSheetCover: (id, change) => store.change((draft) => setSheetCover(draft, id, change)),
     setCanvas: (change) => store.change((draft) => setCanvas(draft, change)),
     setLayoutMode: (mode) => store.change((draft) => setLayoutMode(draft, mode)),
   };

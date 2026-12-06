@@ -103,7 +103,27 @@ export const CANVAS_COLORS: Readonly<Record<string, string>> = Object.freeze({
   lightGray: '#efeef5',
   dark: '#2a2738',
 });
-/** A cover's colour and pattern. */
+/** The cover colours (the spec's six), by name. */
+export const COVER_COLORS: Readonly<Record<string, string>> = Object.freeze({
+  navy: '#2f4a6d',
+  forest: '#3d6b56',
+  terracotta: '#b5563b',
+  mustard: '#c98f22',
+  blush: '#cf8296',
+  charcoal: '#3a3542',
+});
+
+export type CoverPattern = NonNullable<Sheet['cover']>['pattern'];
+
+/** The cover's cloth patterns (the spec's four). */
+export const COVER_PATTERNS: readonly CoverPattern[] = Object.freeze([
+  'plain',
+  'linen',
+  'dots',
+  'stripes',
+]);
+
+/** A new cover's colour and pattern: navy linen. */
 export const COVER = { color: '#2f4a6d', pattern: 'linen' } as const;
 
 /**

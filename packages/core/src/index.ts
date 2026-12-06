@@ -37,6 +37,10 @@ export * from './outline';
 export {
   type AddSheetOptions,
   CANVAS_COLORS,
+  COVER_COLORS,
+  COVER_PATTERNS,
+  type CoverChange,
+  type CoverPattern,
   coverOf,
   FREE_LAYOUT_GAP,
   isCover,
