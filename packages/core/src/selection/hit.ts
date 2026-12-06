@@ -92,6 +92,31 @@ export function hitTest(
   at: Point,
   tolerance: number,
 ): Frozen<Element> | null {
+  for (const el of candidatesAt(doc, index, at, tolerance)) {
+    if (hitsElement(el, originOf(doc, el), at, tolerance)) return el;
+  }
+  return null;
+}
+
+/** Every element under world point `at`, topmost first. `index` must be in step with `doc`. */
+export function elementsAt(
+  doc: Frozen<Document>,
+  index: SpatialIndex,
+  at: Point,
+  tolerance: number,
+): Frozen<Element>[] {
+  return candidatesAt(doc, index, at, tolerance).filter((el) =>
+    hitsElement(el, originOf(doc, el), at, tolerance),
+  );
+}
+
+// The elements whose bounds come near `at`, topmost first.
+function candidatesAt(
+  doc: Frozen<Document>,
+  index: SpatialIndex,
+  at: Point,
+  tolerance: number,
+): Frozen<Element>[] {
   const reach = tolerance + LINE_REACH;
   const near = index.search({
     x: at.x - reach,
@@ -99,17 +124,13 @@ export function hitTest(
     width: 2 * reach,
     height: 2 * reach,
   });
-  if (near.size === 0) return null;
+  if (near.size === 0) return [];
   const byId = elementsById(doc);
   const ranks = drawRanks(doc);
-  const candidates = [...near]
+  return [...near]
     .map((id) => byId.get(id))
     .filter((el): el is Frozen<Element> => el !== undefined)
     .sort((a, b) => (ranks.get(b.id) ?? 0) - (ranks.get(a.id) ?? 0));
-  for (const el of candidates) {
-    if (hitsElement(el, originOf(doc, el), at, tolerance)) return el;
-  }
-  return null;
 }
 
 /**

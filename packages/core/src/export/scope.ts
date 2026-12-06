@@ -4,7 +4,10 @@
 
 import type { Document, Element, Sheet } from '../model';
 import { type Box, unionBox, worldBox } from '../model/geometry';
-import { pageOrder, sheetBox, sheetOrigins } from '../pages';
+import { mostVisibleSheet, pageOrder, sheetBox, sheetOrigins } from '../pages';
+
+export { mostVisibleSheet };
+
 import type { Frozen } from '../store';
 
 export type ExportScope = 'page' | 'pages' | 'selection' | 'canvas';
@@ -31,27 +34,6 @@ export interface ExportFrame {
   sheet?: Frozen<Sheet>;
   /** A selection frame: the blocks drawn. */
   elements?: Frozen<Element>[];
-}
-
-/** The page that takes up most of `visible` (a world box), or undefined when none shows. */
-export function mostVisibleSheet(
-  doc: Frozen<Document>,
-  visible: Box | null | undefined,
-): Frozen<Sheet> | undefined {
-  if (!visible) return undefined;
-  let best: Frozen<Sheet> | undefined;
-  let bestArea = 0;
-  for (const sheet of pageOrder(doc)) {
-    const b = sheetBox(doc, sheet);
-    const w = Math.min(b.x + b.width, visible.x + visible.width) - Math.max(b.x, visible.x);
-    const h = Math.min(b.y + b.height, visible.y + visible.height) - Math.max(b.y, visible.y);
-    const area = w > 0 && h > 0 ? w * h : 0;
-    if (area > bestArea) {
-      best = sheet;
-      bestArea = area;
-    }
-  }
-  return best;
 }
 
 /**

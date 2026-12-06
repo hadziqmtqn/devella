@@ -1,6 +1,7 @@
 // Where each page sits: page order, and each sheet's top-left corner in free and notebook layout.
 
 import type { Document, Sheet } from '../model';
+import type { Box } from '../model/geometry';
 import type { Frozen } from '../store';
 
 export type LayoutMode = Document['layout']['mode'];
@@ -65,4 +66,25 @@ export function sheetBox(
 ): { x: number; y: number; width: number; height: number } {
   const at = sheetOrigins(doc).get(sheet.id) ?? sheet;
   return { x: at.x, y: at.y, width: sheet.width, height: sheet.height };
+}
+
+/** The page that takes up most of `visible` (a world box), or undefined when none shows. */
+export function mostVisibleSheet(
+  doc: Frozen<Document>,
+  visible: Box | null | undefined,
+): Frozen<Sheet> | undefined {
+  if (!visible) return undefined;
+  let best: Frozen<Sheet> | undefined;
+  let bestArea = 0;
+  for (const sheet of pageOrder(doc)) {
+    const b = sheetBox(doc, sheet);
+    const w = Math.min(b.x + b.width, visible.x + visible.width) - Math.max(b.x, visible.x);
+    const h = Math.min(b.y + b.height, visible.y + visible.height) - Math.max(b.y, visible.y);
+    const area = w > 0 && h > 0 ? w * h : 0;
+    if (area > bestArea) {
+      best = sheet;
+      bestArea = area;
+    }
+  }
+  return best;
 }

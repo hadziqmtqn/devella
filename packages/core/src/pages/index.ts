@@ -19,6 +19,7 @@ export { addCover, type CoverChange, coverOf, isCover, setSheetCover } from './c
 export {
   FREE_LAYOUT_GAP,
   type LayoutMode,
+  mostVisibleSheet,
   pageOrder,
   type SheetOrigin,
   sheetBox,
