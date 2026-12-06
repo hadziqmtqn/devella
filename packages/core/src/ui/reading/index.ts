@@ -92,28 +92,32 @@ export function mountReading(
   info.append(name, position);
   const sep = doc.createElement('span');
   sep.className = 'devella-read-sep';
-  const done = button(t('reading.done'), null, () => {
-    editor.exitReadingMode();
-    editor.focus();
-  });
+  const done = button(t('reading.done'), null, () => editor.exitReadingMode());
   done.removeAttribute('data-tip');
   done.removeAttribute('aria-label');
   done.textContent = t('reading.done');
   done.setAttribute('data-read-done', '');
   bar.append(previous, info, next, sep, done);
+  // A press on the bar keeps the focus on the canvas, so the page keys go on working (Safari and
+  // Firefox would otherwise drop it on the page); Tab still reaches the buttons.
+  bar.addEventListener('mousedown', (event) => event.preventDefault());
   root.append(bar);
 
   const setText = (el: HTMLElement, text: string) => {
     if (el.textContent !== text) el.textContent = text;
   };
   const show = (page: ReadingPage | null) => {
+    // A button that hides or turns off would drop the focus out of the editor, and its keys.
+    const focused = hasFocus(bar);
     bar.hidden = !page;
     open.setAttribute('aria-pressed', String(!!page));
-    if (!page) return;
-    setText(name, page.name);
-    setText(position, t('reading.position', { current: page.index + 1, total: page.count }));
-    previous.disabled = page.index === 0;
-    next.disabled = page.index >= page.count - 1;
+    if (page) {
+      setText(name, page.name);
+      setText(position, t('reading.position', { current: page.index + 1, total: page.count }));
+      previous.disabled = page.index === 0;
+      next.disabled = page.index >= page.count - 1;
+    }
+    if (focused && !hasFocus(bar)) editor.focus();
   };
   // Without pages there is nothing to read.
   const enable = () => {
@@ -129,3 +133,6 @@ export function mountReading(
     bar.remove();
   };
 }
+
+const hasFocus = (el: HTMLElement) =>
+  typeof el.matches === 'function' && el.matches(':focus-within');

@@ -19,10 +19,11 @@ import {
   turnedPage,
   WheelTurns,
 } from '../src/reading';
+import { bindReadingKeys } from '../src/reading/keys';
 import { ReadingTool } from '../src/reading/tool';
 import { SpatialIndex } from '../src/render/spatial';
 import { todoLayout } from '../src/todo/layout';
-import { type FakeElement, fakeContainer } from './fake-dom';
+import { type FakeElement, FakeEventTarget, fakeContainer } from './fake-dom';
 import { rect, textBox, todo } from './fixtures';
 
 function sheet(id: string, name: string, order: number): Sheet {
@@ -262,6 +263,53 @@ describe('reading click targets', () => {
     remove();
     expect(targets.at(store, index, 'p1', { x: 20, y: 20 })).toBeNull();
     expect(seen.at(-1)).toBe('late:a');
+  });
+});
+
+describe('reading keys', () => {
+  const key = (k: string, target: unknown = { tagName: 'svg' }, type = 'keydown') => ({
+    type,
+    key: k,
+    target,
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    isComposing: false,
+    stopImmediatePropagation: vi.fn(),
+    preventDefault: vi.fn(),
+  });
+
+  test('turn pages and leave while reading; every other key stops at the container', () => {
+    const container = new FakeEventTarget();
+    let active = true;
+    const turns: string[] = [];
+    const stop = bindReadingKeys(container as unknown as HTMLElement, {
+      active: () => active,
+      turn: (turn) => turns.push(turn),
+      exit: () => turns.push('exit'),
+    });
+    const right = container.dispatch(key('ArrowRight'));
+    expect(right.preventDefault).toHaveBeenCalled();
+    expect(right.stopImmediatePropagation).toHaveBeenCalled();
+    const other = container.dispatch(key('t'));
+    expect(other.stopImmediatePropagation).toHaveBeenCalled();
+    expect(other.preventDefault).not.toHaveBeenCalled();
+    // Space on a button presses it; typing in a field and Tab are left alone.
+    const button = { tagName: 'BUTTON', closest: () => ({}) };
+    expect(container.dispatch(key(' ', button)).preventDefault).not.toHaveBeenCalled();
+    const typed = container.dispatch(key('ArrowRight', { tagName: 'INPUT' }));
+    expect(typed.stopImmediatePropagation).not.toHaveBeenCalled();
+    expect(container.dispatch(key('Tab')).stopImmediatePropagation).not.toHaveBeenCalled();
+    // A paste or a dropped file does not reach the document.
+    const paste = container.dispatch(key('', undefined, 'paste'));
+    expect(paste.stopImmediatePropagation).toHaveBeenCalled();
+    container.dispatch(key('Escape'));
+    expect(turns).toEqual(['next', 'exit']);
+    active = false;
+    expect(container.dispatch(key('ArrowRight')).stopImmediatePropagation).not.toHaveBeenCalled();
+    stop();
+    expect(container.listeners.get('keydown')?.size ?? 0).toBe(0);
   });
 });
 

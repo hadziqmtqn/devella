@@ -190,6 +190,10 @@ test('read through three pages with keys and taps', async ({ page }) => {
   await expect(position(page)).toHaveText('2 / 3');
   await bar(page).getByRole('button', { name: 'Previous page' }).click();
   await expect(position(page)).toHaveText('1 / 3');
+  // The button turned off under the focus: the keys still turn pages.
+  await page.keyboard.press('ArrowRight');
+  await expect(position(page)).toHaveText('2 / 3');
+  await page.keyboard.press('ArrowLeft');
 
   // Editing keys do nothing while reading.
   await page.keyboard.press('t');
@@ -234,17 +238,17 @@ test('a single click ticks a to-do box and a checklist box, and follows a page l
 }) => {
   await book(page).click();
   await expect(position(page)).toHaveText('1 / 3');
+  // The page is drawn fitted, in its fonts, before the boxes are measured.
+  await page.evaluate(() => document.fonts.ready);
+  await frame(page);
+  await frame(page);
 
   const box = await center(page, '[data-todo-check="0"]');
   await page.mouse.click(box.x, box.y);
-  await expect
-    .poll(async () => (await document(page)).elements[0].items[0].done)
-    .toBe(true);
+  await expect.poll(async () => (await document(page)).elements[0].items[0].done).toBe(true);
   // Still reading, nothing selected.
   await expect(bar(page)).toBeVisible();
-  expect(await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getSelection())).toEqual(
-    [],
-  );
+  expect(await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getSelection())).toEqual([]);
 
   const check = await center(page, '[data-marker="check"]');
   await page.mouse.click(check.x, check.y);

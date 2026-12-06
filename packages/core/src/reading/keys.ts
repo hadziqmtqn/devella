@@ -32,8 +32,9 @@ export function bindReadingKeys(container: HTMLElement, host: ReadingKeyHost): (
     if (!host.active() || event.isComposing) return;
     const target = targetOf(event);
     if (isEditable(target) || event.key === 'Tab') return;
-    if ((event.key === 'Enter' || event.key === ' ') && onControl(target)) return;
     event.stopImmediatePropagation();
+    // The button's own press (its default action) still happens.
+    if ((event.key === 'Enter' || event.key === ' ') && onControl(target)) return;
     const action = readingKey(event);
     if (!action) return;
     event.preventDefault();
