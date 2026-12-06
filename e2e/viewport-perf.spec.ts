@@ -199,9 +199,11 @@ for (const zoom of [1, 0.4]) {
 // What the canvas background and page paper cost while panning an empty canvas, against a blank
 // desk and blank paper.
 //
-// Grid and Lined must cost about nothing. Dots stay a pattern: as geometry, the dots of a large
-// page cost Chromium and Firefox 50-80 ms a frame (40,000 dots), while the pattern costs them
-// nothing, so dots get a budget of one pattern fill. (Looser in software WebKit on CI, see
+// Grid and Lined must cost about nothing, and so must the notebook layouts (Cornell, Daily,
+// Weekly: lines and frames as paths) and a cover. Dots stay a pattern: as geometry, the dots of a
+// large page cost Chromium and Firefox 50-80 ms a frame (40,000 dots), while the pattern costs
+// them nothing, so dots get a budget of one pattern fill, and so does Grain (a noise tile filled
+// as a pattern). (Looser in software WebKit on CI, see
 // `softwareWebKit`: there, anti-aliased page lines and the dot pattern add 20-30 ms.)
 test('the desk and paper templates cost little while panning', async ({
   page,
@@ -214,10 +216,20 @@ test('the desk and paper templates cost little while panning', async ({
   for (const desk of ['blank', 'grid', 'dot', 'lined']) {
     runs.push([`desk ${desk}`, { ...base, canvas: { color: null, template: desk }, sheets: [] }]);
   }
-  for (const paper of ['blank', 'grid', 'dot', 'lined']) {
-    const sheets = [{ ...sheet, paper: { ...sheet.paper, template: paper } }];
+  for (const paper of ['blank', 'grid', 'dot', 'lined', 'cornell', 'daily', 'weekly', 'grain']) {
+    const look = paper === 'grain' ? { template: 'blank', texture: 'grain' } : { template: paper };
+    const sheets = [{ ...sheet, paper: { ...sheet.paper, ...look } }];
     runs.push([`paper ${paper}`, { ...base, canvas: { color: null, template: 'blank' }, sheets }]);
   }
+  const cover = { ...sheet, paper: { ...sheet.paper, template: 'cover' } };
+  runs.push([
+    'paper cover',
+    {
+      ...base,
+      canvas: { color: null, template: 'blank' },
+      sheets: [{ ...cover, cover: { color: '#2f4a6d', pattern: 'linen' } }],
+    },
+  ]);
   const results: Record<string, { frames: number; frameP50: number; frameP95: number }> = {};
   for (const [name, doc] of runs) {
     const { frames, frameP50, frameP95 } = summary(
@@ -234,6 +246,18 @@ test('the desk and paper templates cost little while panning', async ({
   // Both blank runs together are the baseline: the first run of a page tends to be the fastest.
   const blanks = [results['desk blank'], results['paper blank']];
   const blank = blanks.reduce((sum, run) => sum + (run?.frameP50 ?? 0), 0) / blanks.length;
+  for (const [template, fill] of [
+    ['cornell', 4],
+    ['daily', 4],
+    ['weekly', 4],
+    ['cover', 4],
+    ['grain', 12],
+  ] as const) {
+    const run = results[`paper ${template}`];
+    expect(run?.frameP50, `paper ${template}`).toBeLessThanOrEqual(
+      frameBound(software, blank, 1.2, fill),
+    );
+  }
   for (const kind of ['desk', 'paper']) {
     for (const [template, fill] of [
       ['grid', 4],
