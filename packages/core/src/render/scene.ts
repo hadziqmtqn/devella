@@ -26,11 +26,6 @@ export interface RenderContext {
   scene?: LineScene;
   /** How much detail hand-drawn outlines get (see detail.ts). Default full, as in exports. */
   detail?: Detail;
-  /**
-   * The view is panning or zooming: natural handwriting draws its letters upright (motion.ts).
-   * Never set in exports.
-   */
-  moving?: boolean;
 }
 
 /**

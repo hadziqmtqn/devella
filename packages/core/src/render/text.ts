@@ -11,6 +11,7 @@ import type { TextLayout } from '../text/layout';
 import { fontFamily } from '../text/measure';
 import type { RenderContext } from './scene';
 import { h, num, type SvgNode } from './svg';
+import { lettersUpright } from './upright';
 
 /** Ink for `color: 'auto'`: dark on paper and light canvases, light on dark ones. */
 export const INK: Readonly<{ dark: string; light: string }> = Object.freeze({
@@ -90,13 +91,13 @@ export function textNode(layout: TextLayout, style: Frozen<TextStyle>, box: Box)
 }
 
 // Natural handwriting is seeded by the block's id (with each line's words); its letters stand
-// upright while the view moves (motion.ts).
+// upright at low detail (upright.ts).
 function naturalOf(
   el: Frozen<TextElement> | Frozen<NoteElement>,
   ctx: RenderContext | undefined,
 ): { natural?: string; upright?: boolean } {
   if (!el.style.natural) return {};
-  return ctx?.moving ? { natural: el.id, upright: true } : { natural: el.id };
+  return lettersUpright(el, ctx?.detail) ? { natural: el.id, upright: true } : { natural: el.id };
 }
 
 // Turns a block's drawing around the centre of its box.

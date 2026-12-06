@@ -26,11 +26,3 @@ export function detailFor(zoom: number, current: Detail): Detail {
 export function dependsOnDetail(el: Frozen<Element>): boolean {
   return (el.type === 'shape' || el.type === 'table') && el.strokeStyle === 'hand';
 }
-
-/**
- * Whether `el` is drawn differently while the view moves: natural handwriting, whose turned
- * letters are drawn upright then (motion.ts).
- */
-export function dependsOnMotion(el: Frozen<Element>): boolean {
-  return (el.type === 'text' || el.type === 'note') && el.style.natural === true;
-}

@@ -1,14 +1,16 @@
-// Whether the view is panning or zooming. Natural handwriting turns each letter (an SVG `rotate`
-// list), and browsers repaint turned letters one by one: with hundreds of natural text blocks on
-// screen, every pan frame took WebKit ~28 ms instead of ~16 ms. While the view moves, natural text
-// is drawn with its wavy baseline but upright letters, and turned again once the view has been
-// still for a moment. Exports never move, so they always draw the turned letters.
+// Whether the view is panning or zooming. Nothing under the pointer may be replaced while it does:
+// WebKit ties a trackpad pinch or scroll to the node under the pointer, and taking that node out of
+// the DOM ends the gesture (#113). So a change of detail (detail.ts), which draws hand-drawn
+// outlines again, waits until the view has been still for a moment.
 
 import type { Document } from '../model';
 import type { Frozen } from '../store';
 
-/** Ms the viewport must stay still before natural letters are turned again. */
-export const SETTLE_MS = 160;
+/**
+ * Ms the viewport must stay still before it counts as settled. Trackpad wheel events can stall for
+ * 100-250 ms inside one gesture (the hand-off from the fingers to momentum, or a busy frame).
+ */
+export const SETTLE_MS = 300;
 
 type Viewport = Frozen<Document['viewport']>;
 

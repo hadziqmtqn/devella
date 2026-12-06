@@ -16,7 +16,7 @@ import {
   rotationOf,
   worldBox,
 } from '../model/geometry';
-import { h, num, type SvgNode, toDom } from '../render/svg';
+import { h, num, patchChildren, type SvgNode, toDom } from '../render/svg';
 import { type RulePreview, rulePreviewNodes } from '../ruled/preview';
 import type { Frozen } from '../store';
 import { groupFrameNodes } from './group-overlay';
@@ -314,9 +314,12 @@ export class OverlayView {
     this.#last = input;
     if (last && empty(last) && empty(input)) return;
     const layer = this.#layer;
+    const nodes = renderOverlay(input, this.#t);
+    // A zoom resizes the outline and handles in the same nodes (see patchDom).
+    if (patchChildren(layer, nodes)) return;
     while (layer.firstChild) layer.removeChild(layer.firstChild);
     const doc = layer.ownerDocument;
-    for (const node of renderOverlay(input, this.#t)) layer.appendChild(toDom(node, doc));
+    for (const node of nodes) layer.appendChild(toDom(node, doc));
   }
 
   clear(): void {
