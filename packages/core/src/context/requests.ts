@@ -30,6 +30,8 @@ export interface ContextHost {
   cancelGesture(): void;
   /** Ends typing, keeping the text. */
   commit(): void;
+  /** True while no menu may open (reading mode): the browser's own menu shows instead. */
+  paused?(): boolean;
   timers?: Timers;
   now?(): number;
 }
@@ -52,7 +54,7 @@ export class ContextRequests {
       clearTimeout: (handle) => win.clearTimeout(handle),
     };
     this.#longPress = new LongPress(host.svg, timers, (event) => {
-      if (this.#listeners.size === 0) return;
+      if (this.#listeners.size === 0 || host.paused?.()) return;
       this.#opened = this.#now();
       this.#open(this.#screen(event), 'touch');
     });
@@ -70,7 +72,7 @@ export class ContextRequests {
    * screen. Returns false when nothing listens, so the key does what it did before.
    */
   keyboard(): boolean {
-    if (this.#listeners.size === 0) return false;
+    if (this.#listeners.size === 0 || this.#host.paused?.()) return false;
     const { store, selection } = this.#host;
     this.#host.commit();
     this.#host.cancelGesture();
@@ -103,7 +105,7 @@ export class ContextRequests {
   }
 
   #native(event: MouseEvent): void {
-    if (this.#listeners.size === 0) return;
+    if (this.#listeners.size === 0 || this.#host.paused?.()) return;
     // Typing keeps the browser's menu: spelling suggestions and input methods live there.
     if (isEditable(event.composedPath?.()[0] ?? event.target)) return;
     event.preventDefault();

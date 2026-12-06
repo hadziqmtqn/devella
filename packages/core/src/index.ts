@@ -62,6 +62,7 @@ export {
   sheetOrigins,
   sheetSize,
 } from './pages';
+export type { PageTurn, ReadingCommands, ReadingPage } from './reading';
 export * from './render';
 export * from './richtext';
 export type { ElementCommands } from './selection/api';

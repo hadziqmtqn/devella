@@ -1,16 +1,17 @@
 import { AS_CHOSEN, type Palette } from '../color';
 import { visibleWorld } from '../input/viewport';
 import type { Document, Element, Sheet } from '../model';
-import { type Box, coversBox, growBox, intersects } from '../model/geometry';
+import { type Box, growBox, intersects } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
 import { textLayoutGeneration } from '../text/layout';
+import { domArea } from './area';
 import { arrange, onlyViewport } from './arrange';
 import { Desk } from './desk';
 import { type Detail, detailFor } from './detail';
 import { inputsOf, same } from './inputs';
 import { LooseLayer } from './loose';
-import { markEditing, markFaded } from './marks';
+import { markEditing, markFaded, markRead } from './marks';
 import { ViewportMotion } from './motion';
 import {
   type RenderContext,
@@ -58,6 +59,7 @@ export class SceneView {
   /** Element bounds as of the last `update`, or a later `sync` (hit tests sync it first). */
   readonly index: SpatialIndex = new SpatialIndex();
   readonly #doc: globalThis.Document;
+  readonly #svg: SVGSVGElement;
   #ctx: RenderContext;
   // Low while zoomed out (detail.ts): hand-drawn outlines as plain strokes.
   #detail: Detail = 'full';
@@ -84,6 +86,8 @@ export class SceneView {
   #editing: string | null = null;
   #editingPart: string | null = null;
   #faded = new Set<string>();
+  // Reading mode's page: the canvas shows only it (see DESK_STYLE); null when not reading.
+  #reading: string | null = null;
   // The loose layer's ink and palette, following the canvas colour or the theme.
   readonly #loose: LooseLayer;
   readonly #motion: ViewportMotion | null;
@@ -95,6 +99,7 @@ export class SceneView {
   constructor(svg: SVGSVGElement, ctx: RenderContext, settled?: () => void) {
     this.#motion = settled ? new ViewportMotion(svg.ownerDocument.defaultView, settled) : null;
     this.#doc = svg.ownerDocument;
+    this.#svg = svg;
     // Lines attached to blocks look their blocks up as drawn now.
     this.#ctx = {
       ...ctx,
@@ -146,6 +151,18 @@ export class SceneView {
     this.#faded = next;
   }
 
+  /**
+   * Reading mode: shows only sheet `id` (the rest of the scene stays in the DOM, hidden by the
+   * stylesheet, so turning a page replaces no node). Null shows everything again.
+   */
+  setReading(id: string | null): void {
+    if (id === this.#reading) return;
+    this.#reading = id;
+    if (id === null) this.#svg.removeAttribute('data-reading');
+    else this.#svg.setAttribute('data-reading', '');
+    for (const [sheetId, drawn] of this.#sheets) markRead(drawn.node, sheetId === id);
+  }
+
   setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {
     this.world.setAttribute('transform', `translate(${num(x)} ${num(y)}) scale(${zoom})`);
     this.#desk.setViewport({ x, y, zoom });
@@ -176,10 +193,10 @@ export class SceneView {
     }
     if (edited) {
       this.#sync(doc);
-      this.#area = this.#areaFor(doc.viewport, null);
+      this.#area = domArea(doc.viewport, this.#size, null);
       this.#draw(Infinity);
     } else {
-      const area = this.#areaFor(doc.viewport, resized ? null : this.#area);
+      const area = domArea(doc.viewport, this.#size, resized ? null : this.#area);
       // Crossing the detail line redraws hand-drawn outlines on screen now, the rest as they come.
       if (area !== this.#area || detailChanged) {
         this.#area = area;
@@ -238,30 +255,6 @@ export class SceneView {
     this.#sheets.clear();
     this.#elements.clear();
     this.#drawn = null;
-  }
-
-  // What part of the world to keep in the DOM: the screen plus half a screen each side. It is
-  // kept while a quarter screen of it is left on every side and it is not much larger than the
-  // screen (after zooming in). Moving it in quarter-screen steps keeps each step's new nodes few.
-  #areaFor(viewport: Frozen<Document['viewport']>, current: Box | null): Box | null {
-    if (!this.#size) return null;
-    const screen = visibleWorld(viewport, this.#size.width, this.#size.height);
-    if (current && current.width <= screen.width * 3) {
-      const [dx, dy] = [screen.width / 4, screen.height / 4];
-      const inner = {
-        x: current.x + dx,
-        y: current.y + dy,
-        width: current.width - 2 * dx,
-        height: current.height - 2 * dy,
-      };
-      if (coversBox(inner, screen)) return current;
-    }
-    return {
-      x: screen.x - screen.width / 2,
-      y: screen.y - screen.height / 2,
-      width: screen.width * 2,
-      height: screen.height * 2,
-    };
   }
 
   // The document's content changed: forget what was deleted, re-sort and re-index.
@@ -355,6 +348,7 @@ export class SceneView {
     const drawn = this.#sheets.get(sheet.id);
     if (drawn && same(drawn.inputs, inputs)) return drawn;
     const node = toDom(renderSheet(sheet, this.#ctx, at, this.#title), this.#doc);
+    markRead(node, sheet.id === this.#reading);
     const next = { inputs, node, data: { content: node.lastChild as SVGElement } };
     // Elements on the old paper are drawn again (their sheet changed) and land in the new one.
     drawn?.node.replaceWith(node);

@@ -1,6 +1,7 @@
 // The marks on a drawn block while it is typed in: the editor's textarea shows the text, so the
 // drawing hides it (all of it, or one part such as a table cell). And ink the eraser has passed
-// over, shown faded until the press ends. Works on any DOM, no selectors.
+// over, shown faded until the press ends; and the page reading mode shows. Works on any DOM, no
+// selectors.
 
 /** How much of ink the eraser will take still shows while the eraser is down (the prototype's). */
 export const FADED_OPACITY = 0.25;
@@ -10,6 +11,13 @@ export function markFaded(node: SVGElement | undefined, on: boolean): void {
   if (!node) return;
   if (on) node.setAttribute('opacity', String(FADED_OPACITY));
   else node.removeAttribute('opacity');
+}
+
+/** Marks a sheet's node as the page reading mode shows (`read`), or clears the mark. */
+export function markRead(node: SVGElement, read: boolean): void {
+  if (node.hasAttribute('data-read') === read) return;
+  if (read) node.setAttribute('data-read', '');
+  else node.removeAttribute('data-read');
 }
 
 /**

@@ -12,12 +12,14 @@ import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
+import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
 import { type ExportRequest, UiState } from './state';
 import { browserStorage } from './storage';
 import { mountStrip } from './strip';
 import { mountTheme, THEME_STYLE } from './theme';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
+import { mountZoom, ZOOM_STYLE } from './zoom';
 
 export {
   EXPORT_EVENT,
@@ -32,6 +34,12 @@ export interface UiOptions {
   tools?: boolean;
   /** The zoom bar, bottom-left. */
   zoom?: boolean;
+  /**
+   * Reading mode's book button (beside the zoom, or alone in its place without the zoom bar) and
+   * its bar of Previous, the page, Next and Done. Without it, `enterReadingMode` still works, and
+   * the rest of the built-in UI still hides while reading.
+   */
+  reading?: boolean;
   /**
    * The context menu: right click, long press on a touch screen, or Shift + F10. Without it the
    * browser's own menu opens on the canvas.
@@ -66,17 +74,6 @@ export interface UiOptions {
 const STYLE = `
 .devella-ui { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .devella-ui > * { pointer-events: auto; }
-.devella-zoom {
-  position: absolute; left: 12px; bottom: 12px; height: 40px; box-sizing: border-box;
-  display: flex; align-items: center; padding: 3px; border-radius: 12px;
-  background: var(--dv-surface); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
-  color: var(--dv-label); user-select: none; -webkit-user-select: none;
-  font: 500 12px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-}
-.devella-zoom-label {
-  min-width: 50px; height: 34px; display: grid; place-items: center; padding: 0 4px;
-  box-sizing: border-box; font-variant-numeric: tabular-nums;
-}
 `;
 
 export interface MountedUi {
@@ -107,9 +104,13 @@ export function mountUi(
   const formatBubble = options.formatBubble !== false;
   const settings = options.settings !== false;
   const exporting = options.export !== false;
+  const reading = options.reading !== false;
   style.textContent =
     THEME_STYLE +
     STYLE +
+    ZOOM_STYLE +
+    READING_CHROME_STYLE +
+    (reading ? READING_STYLE : '') +
     (menu ? MENU_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
     (pages ? PAGES_STYLE : '') +
@@ -125,9 +126,12 @@ export function mountUi(
     () => layout.destroy(),
     () => state.clear(),
     mountTheme(root, editor, editorOptions.theme, storage),
+    hideWhileReading(root, editor),
   ];
 
-  if (options.zoom !== false) cleanups.push(mountZoom(root, editor, t));
+  const zoom = options.zoom === false ? null : mountZoom(root, editor, t);
+  if (zoom) cleanups.push(zoom.destroy);
+  if (reading) cleanups.push(mountReading(root, editor, t, zoom?.bar ?? null));
   if (tools) {
     cleanups.push(
       mountToolbar(root, editor, t, (open) => state.setMenuOpen(open)),
@@ -193,28 +197,4 @@ function watermarkBoxes(container: HTMLElement, root: HTMLElement): Rect[] {
     }
   }
   return boxes;
-}
-
-/** The zoom bar. For now it only shows the zoom; its buttons come with later issues. */
-function mountZoom(root: HTMLElement, editor: Editor, t: Translate): () => void {
-  const doc = root.ownerDocument;
-  const bar = doc.createElement('div');
-  bar.className = 'devella-zoom';
-  bar.setAttribute('role', 'group');
-  bar.setAttribute('aria-label', t('zoom.label'));
-  const label = doc.createElement('span');
-  label.className = 'devella-zoom-label';
-  label.setAttribute('data-zoom', '');
-  bar.append(label);
-  root.append(bar);
-
-  let shown = '';
-  const show = (zoom: number) => {
-    const text = t('zoom.percent', { percent: Math.round(zoom * 100) });
-    if (text === shown) return;
-    shown = text;
-    label.textContent = text;
-  };
-  show(editor.getViewport().zoom);
-  return editor.on('viewport', (viewport) => show(viewport.zoom));
 }

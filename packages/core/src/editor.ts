@@ -20,13 +20,14 @@ import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
-import { clampZoom, visibleWorld } from './input/viewport';
+import { visibleWorld } from './input/viewport';
 import { createInsertCommands } from './insert/api';
 import { createLineCommands } from './lines/api';
 import { lineDefaults } from './lines/commands';
 import { syncLines } from './lines/sync';
 import { createEmptyDocument, loadDocument, measureBlock, newId } from './model';
 import { createPageCommands, sheetOrigins } from './pages';
+import { mountReading } from './reading';
 import { canvasSize, mountCanvas, watchSize } from './render/canvas';
 import { FrameLoop } from './render/frames';
 import { SceneView } from './render/view';
@@ -47,7 +48,7 @@ import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { Typing } from './text/typing';
 import { ThemeController } from './theme';
 import { Todos } from './todo/api';
-import { isToolId, Toolbox, type ToolId, type ToolOptions } from './tools';
+import { Toolbox } from './tools';
 import { mountUi } from './ui';
 import { mountWatermark } from './watermark';
 
@@ -124,6 +125,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       textselection: (listener) => richText.events.onSelection(listener),
       linkrequest: (listener) => richText.events.onLink(listener),
       themechange: (listener) => theme.on(listener),
+      readingchange: (listener) => reading.mode.on(listener),
     },
     store.document.viewport,
   );
@@ -154,6 +156,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     input.moved();
     size = canvasSize(svg);
     view.setSize(size);
+    reading.mode.resized();
     redraw(true);
   });
 
@@ -246,6 +249,15 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     size: () => size,
     cancelGesture: () => input.cancel(),
     commit: () => editing.commit(),
+    paused: () => reading.mode.active,
+  });
+
+  // Before the editor's keys and the UI's, so its keys come first while reading.
+  const reading = mountReading({
+    ...{ store, container, svg, input, selection, todos, richText, view, index },
+    size: () => size,
+    commit: () => editing.commit(),
+    selectTool: () => tools.pick('select'),
   });
 
   const elements = new Elements({ store, selection });
@@ -276,6 +288,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   store.on('change', ({ origin }) => {
     selection.prune(store.document);
     finder.changed();
+    reading.mode.changed();
     redraw(true);
     changes.changed(origin);
   });
@@ -333,6 +346,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...pictures.images.commands,
     ...finder.commands,
     ...theme.commands,
+    ...tools.commands(),
+    ...reading.mode.commands,
     ...editorExportCommands({
       ...{ store, t, svg, selection, options, size: () => size, editing },
       images: pictures.exportSources,
@@ -346,26 +361,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     undo: () => store.undo(),
     redo: () => store.redo(),
-    getViewport: () => store.document.viewport,
-    setViewport({ x, y, zoom }) {
-      store.setViewport({ x, y, zoom: clampZoom(zoom) });
-    },
-    getSelection: () => selection.ids,
-    setSelection(ids) {
-      selection.set(ids, store.document);
-    },
-    setTool(tool: ToolId, options?: ToolOptions) {
-      tools.set(tool, options);
-    },
-    getTool() {
-      return tools.tool;
-    },
-    getToolOptions(tool: ToolId) {
-      return tools.defaults.get(tool) as never; // the overloads say what each tool returns
-    },
-    hasTool(tool: unknown): tool is ToolId {
-      return isToolId(tool);
-    },
     focus() {
       svg.focus?.({ preventScroll: true });
     },
@@ -390,6 +385,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       clipboardEvents.stop();
       pictures.destroy();
       ui?.destroy();
+      reading.destroy();
       context.destroy();
       input.destroy();
       unwatchSize();
