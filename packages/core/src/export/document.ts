@@ -113,13 +113,13 @@ function sheetGroup(
   elements: Frozen<Element>[],
   paper: 'pattern' | 'paper' | 'none',
 ): SvgNode {
-  const group = renderSheet(sheet, ctx, sheetOrigins(doc).get(sheet.id));
+  const group = renderSheet(sheet, ctx, sheetOrigins(doc).get(sheet.id), doc.title);
   const content = group.children[group.children.length - 1] as SvgNode;
   content.children.push(...elements.map((el) => renderElement(el, ctx)));
   group.children = group.children.filter((child) => {
     if (typeof child === 'string' || paper === 'pattern') return true;
     const cls = child.attrs.class;
-    if (cls === 'paper-lines') return false;
+    if (cls === 'paper-lines' || cls === 'paper-cover' || cls === 'paper-grain') return false;
     return !(cls === 'paper' && paper === 'none');
   });
   return group;

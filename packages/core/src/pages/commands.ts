@@ -219,7 +219,10 @@ export function setSheetSize(
 
 export type PaperChange = Partial<
   Pick<Sheet['paper'], 'template' | 'color' | 'spacing' | 'lineColor'>
->;
+> & {
+  /** `'grain'` for the Grain texture; `null` for smooth paper. */
+  texture?: Sheet['paper']['texture'] | null;
+};
 
 /**
  * Changes a page's paper. A new template brings its own line spacing and colour unless `change`
@@ -228,14 +231,17 @@ export type PaperChange = Partial<
 export function setSheetPaper(draft: Draft, id: string, change: PaperChange): boolean {
   const sheet = draft.sheet(id);
   if (!sheet) return false;
+  const { texture, ...rest } = change;
   return draft.updateSheet(id, (edit) => {
-    const template = change.template ?? edit.paper.template;
+    const template = rest.template ?? edit.paper.template;
     const defaults = template !== edit.paper.template ? paperDefaults(template) : undefined;
     edit.paper = {
       ...edit.paper,
       ...defaults,
-      ...definedOnly(change),
+      ...definedOnly(rest),
     };
+    if (texture === null) delete edit.paper.texture;
+    else if (texture !== undefined) edit.paper.texture = texture;
     if (template === 'cover' && !edit.cover) edit.cover = { ...COVER };
   });
 }

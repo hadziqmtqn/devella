@@ -219,6 +219,27 @@ describe('export SVG', () => {
     expect(pattern).toContain('paper-lines');
   });
 
+  test('a cover’s cloth and grain only come with the paper pattern', () => {
+    const base = sheet('c', 'Cover', 0, 0);
+    const cover: Sheet = {
+      ...base,
+      paper: { ...base.paper, template: 'cover', texture: 'grain' },
+      cover: { color: '#2f4a6d', pattern: 'linen' },
+    };
+    const d = doc([cover], [on('c', rect('a', 20, 20))]);
+    const [frame] = resolveScope(d, { scope: 'selection', ids: ['a'] });
+    if (!frame) throw new Error('no frame');
+    const as = (background: 'transparent' | 'paper' | 'pattern') =>
+      toSvgString(renderExportSvg(d, frame, { background }));
+    for (const svg of [as('transparent'), as('paper')]) {
+      expect(svg).not.toContain('paper-cover');
+      expect(svg).not.toContain('paper-grain');
+    }
+    expect(as('paper')).toContain('fill="#2f4a6d"');
+    expect(as('pattern')).toContain('paper-cover');
+    expect(as('pattern')).toContain('paper-grain');
+  });
+
   test('pen strokes and highlights are drawn with the page’s blocks', () => {
     const base = { rotation: 0, z: 0, locked: false };
     const stroke: Element = {

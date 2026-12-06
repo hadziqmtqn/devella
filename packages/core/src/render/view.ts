@@ -4,6 +4,7 @@ import type { Document, Element, Sheet } from '../model';
 import { type Box, coversBox, growBox, intersects } from '../model/geometry';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import type { Frozen } from '../store';
+import { textLayoutGeneration } from '../text/layout';
 import { arrange, onlyViewport } from './arrange';
 import { Desk } from './desk';
 import { type Detail, detailFor } from './detail';
@@ -70,6 +71,7 @@ export class SceneView {
   #resized = false;
   #order: SceneOrder = { sheets: [], loose: [] };
   #sheetById = new Map<string, Frozen<Sheet>>();
+  #title = '';
   #elementById = new Map<string, Frozen<Element>>();
   #size: { width: number; height: number } | null = null;
   // The world area the DOM holds, larger than the screen so a short pan needs no DOM work.
@@ -284,6 +286,7 @@ export class SceneView {
     this.#elementById = elements;
     this.#order = sceneOrder(doc);
     this.#origins = sheetOrigins(doc);
+    this.#title = doc.title;
     this.index.sync(doc.elements, this.#origins);
     this.#desk.setCanvas(doc.canvas);
     this.#loose.setCanvas(doc.canvas);
@@ -346,10 +349,12 @@ export class SceneView {
   }
 
   #drawSheet(sheet: Frozen<Sheet>, at: SheetOrigin): Drawn<{ content: SVGElement }> {
-    const inputs = [sheet, at.x, at.y];
+    // A cover shows the document's title, measured in the cover's font.
+    const inputs: unknown[] = [sheet, at.x, at.y];
+    if (sheet.paper.template === 'cover') inputs.push(this.#title, textLayoutGeneration());
     const drawn = this.#sheets.get(sheet.id);
     if (drawn && same(drawn.inputs, inputs)) return drawn;
-    const node = toDom(renderSheet(sheet, this.#ctx, at), this.#doc);
+    const node = toDom(renderSheet(sheet, this.#ctx, at, this.#title), this.#doc);
     const next = { inputs, node, data: { content: node.lastChild as SVGElement } };
     // Elements on the old paper are drawn again (their sheet changed) and land in the new one.
     drawn?.node.replaceWith(node);

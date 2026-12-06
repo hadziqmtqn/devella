@@ -5,11 +5,12 @@ import { moveOnRules } from '../src/ruled/gesture';
 import { firstBaseline, ruledMove, ruledSpot } from '../src/ruled/placement';
 import {
   LINED_MARGIN,
+  linedRules,
   MARGIN_INSET,
   nearestRule,
   ruleBelow,
   ruledAreaAt,
-  rulesOf,
+  sheetRules,
 } from '../src/ruled/rules';
 import { rulesPerLine } from '../src/ruled/spacing';
 import { keepOnRules } from '../src/ruled/sync';
@@ -78,11 +79,13 @@ describe('line spacing on rules', () => {
 
 describe('where the rules are', () => {
   test('Lined, Cornell, Daily and Weekly have rules; Blank, Grid, Dotted and Cover do not', () => {
+    expect(linedRules(32, 794, 1123)).toMatchObject({ spacing: 32, first: 127.5, last: 1119.5 });
     for (const t of ['lined', 'cornell', 'daily', 'weekly'] as const) {
-      expect(rulesOf(t, 32, 1123)).toMatchObject({ spacing: 32, first: 127.5 });
+      expect(sheetRules(sheet(t)).length).toBeGreaterThan(0);
     }
-    for (const t of ['blank', 'grid', 'dot', 'cover'] as const)
-      expect(rulesOf(t, 32, 1123)).toBe(null);
+    for (const t of ['blank', 'grid', 'dot', 'cover'] as const) {
+      expect(sheetRules(sheet(t))).toEqual([]);
+    }
   });
 
   test('a sheet with rules, and a Lined canvas, are ruled areas; other paper is not', () => {

@@ -7,6 +7,8 @@ import type { LineScene } from '../lines/attach';
 import { documentScene } from '../lines/sync';
 import type { Document, Element, ElementType, Sheet } from '../model';
 import { centerOf, isLine, localBox, rotationOf } from '../model/geometry';
+import { renderCover } from '../notebook/cover';
+import { renderGrain } from '../notebook/grain';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import { renderShape } from '../shapes/render';
 import type { Frozen } from '../store';
@@ -94,12 +96,14 @@ export function sheetClipId(idPrefix: string, sheetId: string): string {
 
 /**
  * A sheet's paper and the group its elements go in (the last child), clipped to the paper. `at`
- * is where the sheet is drawn (see `sheetOrigins`); default its own `x`, `y`.
+ * is where the sheet is drawn (see `sheetOrigins`); default its own `x`, `y`. `title` is the
+ * document's, which a cover's label shows.
  */
 export function renderSheet(
   sheet: Frozen<Sheet>,
   ctx: RenderContext,
   at: SheetOrigin = sheet,
+  title = '',
 ): SvgNode {
   const clipId = sheetClipId(ctx.idPrefix, sheet.id);
   const size = { width: sheet.width, height: sheet.height };
@@ -107,16 +111,15 @@ export function renderSheet(
   return h('g', { 'data-sheet': sheet.id, transform: `translate(${num(at.x)} ${num(at.y)})` }, [
     h('clipPath', { id: clipId }, [h('rect', size)]),
     h('rect', { class: 'paper', ...size, fill: color }),
+    renderCover(sheet, title, ctx),
     paperLines(sheet, ctx),
+    renderGrain(sheet, ctx),
     // Elements on the paper: automatic ink follows the paper's colour.
     h('g', { 'clip-path': `url(#${clipId})`, style: inkStyle(inkOn(color)) }),
   ]);
 }
 
-/**
- * The colour a sheet is filled with: its paper's, or a cover's cloth. (The cover's pattern and
- * title label come with #33.)
- */
+/** The colour a sheet is filled with: its paper's, or a cover's cloth (notebook/cover.ts). */
 export function paperColor(sheet: Frozen<Sheet>): string {
   return sheet.paper.template === 'cover' && sheet.cover ? sheet.cover.color : sheet.paper.color;
 }
@@ -160,7 +163,7 @@ export function renderScene(
   const palette = loosePalette(doc.canvas, theme);
   const origins = sheetOrigins(doc);
   const sheets = order.sheets.map(({ sheet, elements }) => {
-    const group = renderSheet(sheet, ctx, origins.get(sheet.id));
+    const group = renderSheet(sheet, ctx, origins.get(sheet.id), doc.title);
     const content = group.children[group.children.length - 1] as SvgNode;
     content.children.push(...elements.map((el) => renderElement(el, ctx)));
     return group;

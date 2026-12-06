@@ -25,7 +25,7 @@ export function renderSheetThumbnail(
   const sheet = doc.sheets.find((s) => s.id === sheetId);
   if (!sheet) return null;
   const context: RenderContext = { detail: 'low', ...ctx, scene: documentScene(doc) };
-  const group = renderSheet(sheet, context, { x: 0, y: 0 });
+  const group = renderSheet(sheet, context, { x: 0, y: 0 }, doc.title);
   const content = group.children[group.children.length - 1] as SvgNode;
   for (const el of sheetElements(doc, sheetId)) content.children.push(renderElement(el, context));
   return h(

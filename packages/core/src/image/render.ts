@@ -10,9 +10,9 @@ import type { RenderContext } from '../render/scene';
 import { h, num, type SvgNode } from '../render/svg';
 import { shownStyle, textNode } from '../render/text';
 import type { Frozen } from '../store';
+import { UI_FONT } from '../text/measure';
 import { captionLayout, imageBox, pictureBox } from './layout';
 
-const UI_FONT = `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif`;
 const PLACEHOLDER_INK = 'rgba(120, 120, 128, 0.9)';
 
 /** The id of the filter that tints picture `id`. */

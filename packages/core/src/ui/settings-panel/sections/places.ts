@@ -1,12 +1,14 @@
-// The panel's sections for a page (paper template and colour, paper size and orientation) and for
-// the canvas (background pattern and colour, and the editor's theme), as the prototype's. Paper texture and the cover's
-// colour and pattern come with the notebook templates (#79). Pure.
+// The panel's sections for a page (paper template and colour, or a cover's colour and pattern;
+// paper texture, size and orientation) and for the canvas (background pattern and colour, and the
+// editor's theme), as the prototype's. Pure.
 
 import type { Editor } from '../../../api';
 import type { Translate } from '../../../i18n';
-import type { CanvasTemplate, Document, Sheet } from '../../../model';
+import type { CanvasTemplate, Document, PaperTemplate, Sheet } from '../../../model';
 import {
   CANVAS_COLORS,
+  type CoverPattern,
+  isCover,
   type Orientation,
   PAPER_COLORS,
   PAPER_SIZES_MM,
@@ -17,10 +19,14 @@ import type { Frozen } from '../../../store';
 import type { ThemeSetting } from '../../../theme';
 import { colorName as swatchName } from '../../bubble/contents/chips';
 import type { BarButton } from '../../bubble/model';
-import { colorChoices, templateChoices } from '../../context-menu/items/paper';
+import {
+  colorChoices,
+  coverColorChoices,
+  coverPatternChoices,
+  pageTemplateChoices,
+  templateChoices,
+} from '../../context-menu/items/paper';
 import { type PanelRow, type PanelSection, section, textChoices } from '../model';
-
-const BASIC: ReadonlySet<string> = new Set(['blank', 'lined', 'grid', 'dot']);
 
 function swatches(
   id: string,
@@ -47,20 +53,34 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
     editor.setSheetPaper(sheet.id, change);
   const { size, orientation } = sheetSize(sheet);
   const sizes = Object.keys(PAPER_SIZES_MM) as PaperSizeName[];
-  const rows: PanelRow[] = [
-    textChoices<CanvasTemplate>(
-      'paper-template',
-      t('panel.paperTemplate'),
-      templateChoices(t).map((c) => [c.value, c.label] as const),
-      BASIC.has(template) ? (template as CanvasTemplate) : undefined,
-      (value) => paper({ template: value }),
-    ),
-    swatches(
-      'paper-color',
-      t('panel.paperColor'),
-      colorChoices(t, PAPER_COLORS),
-      sheet.paper.color,
-      (color) => color && paper({ color }),
+  const rows: PanelRow[] = isCover(sheet)
+    ? coverRows(editor, t, sheet)
+    : [
+        textChoices<PaperTemplate>(
+          'paper-template',
+          t('panel.paperTemplate'),
+          pageTemplateChoices(t).map((c) => [c.value, c.label] as const),
+          template,
+          (value) => paper({ template: value }),
+        ),
+        swatches(
+          'paper-color',
+          t('panel.paperColor'),
+          colorChoices(t, PAPER_COLORS),
+          sheet.paper.color,
+          (color) => color && paper({ color }),
+        ),
+      ];
+  rows.push(
+    textChoices<'smooth' | 'grain'>(
+      'paper-texture',
+      t('panel.texture'),
+      [
+        ['smooth', t('panel.texture.smooth')],
+        ['grain', t('panel.texture.grain')],
+      ],
+      sheet.paper.texture === 'grain' ? 'grain' : 'smooth',
+      (value) => paper({ texture: value === 'grain' ? 'grain' : null }),
     ),
     textChoices<PaperSizeName>(
       'paper-size',
@@ -69,7 +89,7 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
       size === 'custom' ? undefined : (size as PaperSizeName),
       (value) => editor.setSheetSize(sheet.id, { size: value }),
     ),
-  ];
+  );
   if (size !== 'square') {
     rows.push(
       textChoices<Orientation>(
@@ -82,6 +102,26 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
     );
   }
   return section('page', rows);
+}
+
+// A cover's colour and pattern, in place of the paper's template and colour.
+function coverRows(editor: Editor, t: Translate, sheet: Frozen<Sheet>): PanelRow[] {
+  return [
+    swatches(
+      'cover-color',
+      t('panel.coverColor'),
+      coverColorChoices(t),
+      sheet.cover?.color ?? null,
+      (color) => color && editor.setSheetCover(sheet.id, { color }),
+    ),
+    textChoices<CoverPattern>(
+      'cover-pattern',
+      t('panel.coverPattern'),
+      coverPatternChoices(t).map((c) => [c.value, c.label] as const),
+      sheet.cover?.pattern,
+      (pattern) => editor.setSheetCover(sheet.id, { pattern }),
+    ),
+  ];
 }
 
 export function canvasSections(
