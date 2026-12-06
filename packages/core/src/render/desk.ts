@@ -61,6 +61,8 @@ export const DESK_STYLE: string =
   `.devella-canvas{text-rendering:${TEXT_RENDERING}}` +
   // A block being typed in shows its text in the editor's textarea instead.
   '[data-editing] [data-text],[data-editing] [data-rich]{visibility:hidden}' +
+  // Picture files dragged over the canvas (image/drop.ts).
+  '.devella-canvas[data-dropping]{outline:3px dashed #007aff;outline-offset:-10px}' +
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +
   `.devella-canvas[data-theme=dark]{${vars(DESK_THEME.dark)}}`;
 

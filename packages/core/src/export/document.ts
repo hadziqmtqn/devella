@@ -5,6 +5,7 @@
 
 import { canvasTone, type Tone, toneOfColor } from '../color';
 import { createTranslator, type Translate } from '../i18n';
+import type { ImageSources } from '../image/sources';
 import { documentScene } from '../lines/sync';
 import type { Document, Element, Sheet } from '../model';
 import type { Box } from '../model/geometry';
@@ -42,6 +43,8 @@ export interface ExportSvgOptions {
   t?: Translate;
   /** Starts every id the export defines. Default `dvx`. */
   idPrefix?: string;
+  /** Pictures' files, as data URLs (see image/export.ts). Without them, pictures show as missing. */
+  images?: ImageSources;
 }
 
 /** Where the selected blocks sit on, and with which colour, when they share one surface. */
@@ -60,6 +63,7 @@ export function renderExportSvg(
     t,
     detail: 'full',
     scene: documentScene(doc),
+    images: options.images,
   };
   const { box } = frame;
   const scale = options.scale ?? 1;

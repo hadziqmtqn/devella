@@ -1,0 +1,188 @@
+// Pictures in the editor: the public commands (the toolbar's Insert menu, the I key, the bubble,
+// the panel and the context menu call these), and the import of files from the picker, a drop or
+// a paste. The slow part of an import (hashing, the worker, the asset store) runs as a store task,
+// so its result lands as one change, in order with every other change (CLAUDE.md, rule 4).
+
+import type { Point } from '../model/geometry';
+import type { DocumentStore, Draft } from '../store';
+import type { AssetStore } from './assets';
+import type { AssetCache } from './cache';
+import {
+  addImages,
+  replaceImageAsset,
+  restoreImageShape,
+  setImageCaption,
+  setImageTint,
+} from './commands';
+import { type ImageImportProblem, importImage } from './import';
+import { acceptedImages, type ImageProcessor } from './processor';
+import type { SvgSanitizer } from './svg';
+
+/** What an import did. */
+export interface ImageImportResult {
+  /** The new image blocks, selected. */
+  ids: string[];
+  /** Files that were taken but could not be imported, and why. */
+  failed: { name: string; problem: ImageImportProblem }[];
+  /** Files left out: not PNG, JPEG, WebP, GIF or SVG, or past the 12 one import takes. */
+  skipped: number;
+}
+
+/** The editor's picture commands. Each change is one undo step. */
+export interface ImageCommands {
+  /** Whether pictures can be imported: the host passed an image processor (`imageProcessor`). */
+  canInsertImages(): boolean;
+  /**
+   * Imports up to 12 PNG, JPEG, WebP, GIF or SVG files (SVG only with an `svgSanitizer`) as image
+   * blocks centred on world point `at` (default: the middle of the screen), each further one
+   * stepping down and right, and selects them; all of them are one undo step. Pictures are scaled
+   * down to 2,560 px on their longest side and stored as WebP in the asset store, once per file.
+   */
+  insertImages(files: Iterable<Blob>, options?: { at?: Point }): Promise<ImageImportResult>;
+  /**
+   * Opens the system file picker and imports the files picked, as `insertImages`; with `replace`,
+   * one file that replaces picture `replace`'s (as `replaceImage`).
+   */
+  pickImages(options?: { at?: Point; replace?: string }): void;
+  /**
+   * Shows `file` in picture `id` instead: it keeps its place, width, caption and turn; its height
+   * follows the new picture's proportions. Resolves to false when `id` is not an unlocked picture
+   * or the file cannot be imported.
+   */
+  replaceImage(id: string, file: Blob): Promise<boolean>;
+  /**
+   * Gives the pictures among `ids` (default: the selection) a caption with `text`, or with null
+   * takes their captions away. To type one, use `editText(id)`.
+   */
+  setImageCaption(text: string | null, ids?: Iterable<string>): boolean;
+  /** Tints the one-colour SVG pictures among `ids` with `color`; null shows their own colours. */
+  setImageTint(color: string | null, ids?: Iterable<string>): boolean;
+  /** "Original shape": the pictures among `ids` take their file's proportions again. */
+  restoreImageShape(ids?: Iterable<string>): boolean;
+}
+
+export interface ImagesHost {
+  readonly store: DocumentStore;
+  readonly assets: AssetStore;
+  readonly cache: AssetCache;
+  readonly processor?: ImageProcessor;
+  readonly sanitizeSvg?: SvgSanitizer;
+  selection(): readonly string[];
+  select(ids: readonly string[]): void;
+  /** The middle of the screen, in world coordinates. */
+  center(): Point;
+  /** Ends the edit in progress, if any. */
+  commit(): void;
+  /** Opens the system file picker; resolves to the files picked. */
+  pick(multiple: boolean): Promise<File[]>;
+}
+
+export class Images {
+  readonly commands: ImageCommands;
+  readonly #host: ImagesHost;
+
+  constructor(host: ImagesHost) {
+    this.#host = host;
+    const change = (recipe: (draft: Draft) => string[] | boolean) => {
+      host.commit();
+      let changed = false;
+      host.store.change(
+        (draft) => {
+          const result = recipe(draft);
+          changed = Array.isArray(result) ? result.length > 0 : result;
+        },
+        { origin: 'api' },
+      );
+      return changed;
+    };
+    const ids = (given?: Iterable<string>) => [...(given ?? host.selection())];
+    this.commands = {
+      canInsertImages: () => this.ready,
+      insertImages: (files, options) => this.insert(files, options?.at, 'api'),
+      pickImages: (options = {}) => {
+        if (!this.ready) return;
+        const { replace } = options;
+        void host.pick(replace === undefined).then((files) => {
+          if (files.length === 0) return;
+          if (replace !== undefined) void this.replace(replace, files[0] as File);
+          else void this.insert(files, options.at, 'user');
+        });
+      },
+      replaceImage: (id, file) => this.replace(id, file),
+      setImageCaption: (text, given) => change((d) => setImageCaption(d, ids(given), text)),
+      setImageTint: (color, given) => change((d) => setImageTint(d, ids(given), color)),
+      restoreImageShape: (given) => change((d) => restoreImageShape(d, ids(given))),
+    };
+  }
+
+  /** Whether pictures can be imported. */
+  get ready(): boolean {
+    return this.#host.processor !== undefined;
+  }
+
+  /** Imports `files` centred on `at` (default: the middle of the screen). */
+  async insert(
+    files: Iterable<Blob>,
+    at: Point | undefined,
+    origin: 'user' | 'api',
+  ): Promise<ImageImportResult> {
+    const host = this.#host;
+    const all = [...files];
+    const taken = acceptedImages(all);
+    const result: ImageImportResult = { ids: [], failed: [], skipped: all.length - taken.length };
+    if (!this.ready || taken.length === 0) {
+      if (!this.ready)
+        result.failed = taken.map((f) => ({ name: nameOf(f), problem: 'unreadable' }));
+      return result;
+    }
+    host.commit();
+    const point = at ?? host.center();
+    await host.store.task(
+      () => Promise.allSettled(taken.map((file) => importImage(file, this.#deps()))),
+      (draft, settled) => {
+        const assets = [];
+        for (const [i, outcome] of settled.entries()) {
+          if (outcome.status === 'fulfilled') assets.push(outcome.value);
+          else result.failed.push({ name: nameOf(taken[i]), problem: problemOf(outcome.reason) });
+        }
+        result.ids = addImages(draft, assets, point);
+      },
+      { origin },
+    );
+    if (result.ids.length > 0) host.select(result.ids);
+    return result;
+  }
+
+  async replace(id: string, file: Blob): Promise<boolean> {
+    const host = this.#host;
+    if (!this.ready) return false;
+    host.commit();
+    let replaced = false;
+    await host.store
+      .task(
+        () => importImage(file, this.#deps()),
+        (draft, asset) => {
+          replaced = replaceImageAsset(draft, id, asset);
+        },
+        { origin: 'user' },
+      )
+      .catch(() => false);
+    return replaced;
+  }
+
+  #deps() {
+    const { processor, assets, sanitizeSvg, cache, store } = this.#host;
+    return {
+      processor: processor as ImageProcessor,
+      store: assets,
+      sanitizeSvg,
+      known: (id: string) => (cache.has(id) ? store.document.assets[id] : undefined),
+      kept: (id: string, file: Blob) => cache.keep(id, file),
+    };
+  }
+}
+
+const nameOf = (file: Blob | undefined) => (file as File | undefined)?.name ?? '';
+
+const problemOf = (reason: unknown): ImageImportProblem =>
+  (reason as { problem?: ImageImportProblem })?.problem ?? 'unreadable';

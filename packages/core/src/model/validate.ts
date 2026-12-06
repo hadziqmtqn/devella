@@ -228,6 +228,7 @@ const asset = object<Asset>({
   name: string,
   store: literal('local', 'vault', 'proxy'),
   ref: string,
+  monochrome: optional(boolean),
   source: optional(
     object<NonNullable<Asset['source']>>({
       pack: string,

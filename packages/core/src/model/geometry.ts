@@ -1,6 +1,7 @@
 // Where elements are: boxes, rotation and points. One home for the geometry that hit testing,
 // selection, snapping, culling and the placeholder renderer share. Runs without a DOM.
 
+import { imageBox } from '../image/layout';
 import { lineBox } from '../lines/box';
 import type { Frozen } from '../store/freeze';
 import { tableBox } from '../table/layout';
@@ -137,6 +138,7 @@ export const elementBoxes: { [K in ElementType]?: Measure<Extract<Element, { typ
   note: noteBox,
   todo: todoBox,
   table: tableBox,
+  image: imageBox,
 };
 
 /**

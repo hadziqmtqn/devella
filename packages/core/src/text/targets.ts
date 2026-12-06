@@ -1,7 +1,8 @@
 // The blocks that can be typed into, by type: text boxes and sticky notes (their targets are here),
 // shape labels (shapes/editing.ts), line and arrow labels (lines/editing.ts), table cells
-// (table/editing.ts) and to-do lines (todo/editing.ts).
+// (table/editing.ts), to-do lines (todo/editing.ts) and picture captions (image/editing.ts).
 
+import { imageCaptionTarget } from '../image/editing';
 import { lineLabelTarget } from '../lines/editing';
 import type { Element, ElementType, NoteElement } from '../model';
 import { isLine, localBox } from '../model/geometry';
@@ -85,6 +86,7 @@ export const editTargets: { [K in ElementType]?: EditTarget } = {
   shape: shapeLabelTarget,
   table: tableCellTarget({ row: 0, col: 0 }),
   todo: todoLineTarget('title'),
+  image: imageCaptionTarget,
 };
 
 /** `target`, when it can type into `el`. */

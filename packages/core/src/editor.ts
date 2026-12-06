@@ -16,6 +16,7 @@ import { FindHighlights } from './find/overlay';
 import { onFontsLoaded, registerFonts } from './fonts';
 import { createGroupCommands } from './groups/api';
 import { createTranslator } from './i18n';
+import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
@@ -32,7 +33,7 @@ import { SceneView } from './render/view';
 import { RichTextActions } from './richtext/api';
 import { withRules } from './ruled/sync';
 import { Elements } from './selection/api';
-import { bindKeys } from './selection/keys';
+import { bindEditorKeys } from './selection/editor-keys';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection } from './selection/selection';
 import { createShapeCommands } from './shapes/api';
@@ -77,10 +78,27 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   // Before the first drawing, so the desk, automatic ink and the watermark start in the theme.
   const theme = new ThemeController(svg, options.theme);
 
+  // Picture files load as the canvas first draws them; each one loaded draws its pictures again.
+  const pictures = mountImages({
+    ...{ store, container, svg, options, size: () => size },
+    changed: () => {
+      view.imagesChanged();
+      redraw(true);
+    },
+    selection: () => selection.ids,
+    select: (ids) => selection.set(ids, store.document),
+    commit: () => editing.commit(),
+  });
+
   editors += 1;
   const view = new SceneView(
     svg,
-    { idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`, t, interactive: true },
+    {
+      idPrefix: `dv${editors}-${newId('s').slice(2, 7)}`,
+      t,
+      interactive: true,
+      images: pictures.sources,
+    },
     // Detail waits until the view stops panning or zooming, then this draws it.
     () => redraw(true),
   );
@@ -238,31 +256,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     size: () => size,
     commit: () => editing.commit(),
   });
-  const clipboardEvents = bindClipboardEvents(container, clipboard);
+  const clipboardEvents = bindClipboardEvents(container, pictures.paste(clipboard));
   const groups = createGroupCommands({ store, selection });
-  const unbindKeys = bindKeys(container, {
-    busy: () => input.gesturing,
-    hasSelection: () => selection.size > 0,
-    undo: () => store.undo(),
-    redo: () => store.redo(),
-    deleteSelection: () => elements.deleteSelection(),
-    duplicateSelection: () => elements.duplicateSelection(),
-    clipboard: (action) => clipboardEvents.key(action),
-    group: (action) => groups.run(action, 'user'),
-    style: (action) => {
-      if (action === 'copy') clipboard.commands.copyStyle();
-      else clipboard.commands.pasteStyle();
-    },
-    nudge: (dx, dy, repeat) => elements.nudge(dx, dy, repeat),
-    clearSelection: () => selection.set([], store.document),
-    tool: () => tools.tool,
-    hasTool: (tool) => isToolId(tool),
-    setTool: (tool) => {
-      if (isToolId(tool)) tools.pick(tool);
-    },
-    editSelection: () => selection.size === 1 && typing.edit(selection.ids[0] as string),
-    connect: (back) => connector.tab(back),
-    contextMenu: () => context.keyboard(),
+  const unbindKeys = bindEditorKeys(container, {
+    ...{ store, input, selection, elements, clipboard, groups, tools, typing, connector, context },
+    clipboardKey: (action) => clipboardEvents.key(action),
+    images: pictures.images,
   });
 
   // Text is measured with the fonts available; when one finishes loading, measure it all again.
@@ -331,9 +330,13 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       defaults: tools.defaults.drawing,
       selection: () => selection.ids,
     }),
+    ...pictures.images.commands,
     ...finder.commands,
     ...theme.commands,
-    ...editorExportCommands({ store, t, svg, selection, options, size: () => size, editing }),
+    ...editorExportCommands({
+      ...{ store, t, svg, selection, options, size: () => size, editing },
+      images: pictures.exportSources,
+    }),
     load(document) {
       editing.commit();
       store.load(read(document));
@@ -385,6 +388,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       frames.cancel();
       unbindKeys();
       clipboardEvents.stop();
+      pictures.destroy();
       ui?.destroy();
       context.destroy();
       input.destroy();

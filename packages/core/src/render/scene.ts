@@ -1,5 +1,7 @@
 import { AS_CHOSEN, canvasTone, type Palette, paletteFor, type Tone } from '../color';
 import type { Translate } from '../i18n';
+import { renderImage } from '../image/render';
+import type { ImageSources } from '../image/sources';
 import { renderHighlight, renderStroke } from '../ink/render';
 import type { LineScene } from '../lines/attach';
 import { documentScene } from '../lines/sync';
@@ -26,6 +28,8 @@ export interface RenderContext {
   scene?: LineScene;
   /** How much detail hand-drawn outlines get (see detail.ts). Default full, as in exports. */
   detail?: Detail;
+  /** Where pictures' files are drawn from. Without it, every picture shows as missing. */
+  images?: ImageSources;
 }
 
 /**
@@ -51,6 +55,7 @@ export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, 
   table: renderTable,
   stroke: renderStroke,
   highlight: renderHighlight,
+  image: renderImage,
 };
 
 /**
