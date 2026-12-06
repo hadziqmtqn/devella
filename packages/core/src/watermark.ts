@@ -11,6 +11,7 @@ import type { Box } from './model/geometry';
 import { h, num, type SvgNode } from './render/svg';
 import { backgroundTone, watchTheme } from './render/theme';
 import type { Frozen } from './store';
+import { UI_FONT } from './text/measure';
 
 /** The product name. A name, not UI text: it is not translated and no option replaces it. */
 export const WATERMARK_NAME = 'Devella';
@@ -38,7 +39,6 @@ const NAME_BELOW_BASELINE = 3;
 // Caveat is bundled (see fonts.ts) and registered when the editor mounts. While it loads, or if
 // a host's replacement fails to, a locally installed handwriting font stands in.
 const HAND_FONT = `Caveat, 'Patrick Hand', 'Segoe Print', 'Bradley Hand', 'Chalkboard SE', cursive`;
-const UI_FONT = `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif`;
 /**
  * The watermark as an SVG node, without a DOM, at the bottom-right of `frame` (in the export's
  * own coordinates). Export draws it last, on top of everything.

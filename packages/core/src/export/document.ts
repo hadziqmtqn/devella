@@ -113,7 +113,7 @@ function sheetGroup(
   elements: Frozen<Element>[],
   paper: 'pattern' | 'paper' | 'none',
 ): SvgNode {
-  const group = renderSheet(sheet, ctx, sheetOrigins(doc).get(sheet.id));
+  const group = renderSheet(sheet, ctx, sheetOrigins(doc).get(sheet.id), doc.title);
   const content = group.children[group.children.length - 1] as SvgNode;
   content.children.push(...elements.map((el) => renderElement(el, ctx)));
   group.children = group.children.filter((child) => {

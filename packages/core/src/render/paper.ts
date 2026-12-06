@@ -1,5 +1,7 @@
 import type { Sheet } from '../model';
-import { LINED_MARGIN, sheetRules } from '../ruled/rules';
+import { isNotebook } from '../notebook/layout';
+import { renderNotebook } from '../notebook/render';
+import { LINED_MARGIN, linedRules } from '../ruled/rules';
 import type { Frozen } from '../store';
 import type { RenderContext } from './scene';
 import { h, num, type SvgNode } from './svg';
@@ -10,8 +12,8 @@ const MARGIN_COLOR = '#f2b8c6';
 const DOT_RADIUS = 1.4;
 
 /**
- * The lines of a Lined, Grid or Dotted page, in the sheet's own coordinates. Null for Blank and
- * for templates that M5 draws (Cornell, Daily, Weekly, Cover).
+ * The lines of a Lined, Grid or Dotted page, or a notebook layout's (notebook/render.ts), in the
+ * sheet's own coordinates. Null for Blank and Cover.
  *
  * Lines are plain paths, not an SVG <pattern>: under the world transform, which changes on every
  * pan frame, WebKit without a GPU (the Linux CI runners) spent ~10 ms a frame filling a page with
@@ -21,6 +23,7 @@ const DOT_RADIUS = 1.4;
  */
 export function paperLines(sheet: Frozen<Sheet>, ctx: RenderContext): SvgNode | null {
   const { template, spacing: sp, lineColor } = sheet.paper;
+  if (isNotebook(template)) return renderNotebook(sheet, ctx);
   if (!(sp > 0)) return null;
   const { width, height } = sheet;
   let lines: SvgNode;
@@ -39,7 +42,7 @@ export function paperLines(sheet: Frozen<Sheet>, ctx: RenderContext): SvgNode | 
     ]);
   } else if (template === 'lined') {
     // The rules text snaps to (ruled/rules.ts).
-    const rules = sheetRules(sheet);
+    const rules = linedRules(sp, width, height);
     let d = '';
     for (let y = rules?.first ?? Infinity; rules && y <= rules.last; y += sp) {
       d += `M0 ${num(y)}H${num(width)}`;

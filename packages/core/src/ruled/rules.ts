@@ -1,10 +1,11 @@
 // Where the rules of ruled paper are: the lines text sits on. One place for their geometry, so
-// the paper drawing (render/paper.ts), the text tool's preview and snapping all agree. Pure math
+// the paper drawing (render/paper.ts, notebook/), the text tool's preview and snapping all agree. Pure math
 // on the document, so it runs without a DOM.
 
-import type { Document, PaperTemplate, Sheet } from '../model';
+import type { Document, Sheet } from '../model';
 import type { Point } from '../model/geometry';
-import { hasRules, sheetOrigins } from '../pages';
+import { notebookLayout } from '../notebook/layout';
+import { sheetOrigins } from '../pages';
 import { sheetAt } from '../selection/commands';
 import type { Frozen } from '../store';
 
@@ -17,42 +18,57 @@ export const MARGIN_INSET = 10;
 export const CANVAS_RULE_SPACING = 32;
 
 /**
- * The rules of one sheet, in its own coordinates: every `spacing` px from `first` to `last`
- * (inclusive). Text is written on them from `from` down (above it, in the header band, it is
- * placed freely). `left` is where text written at the margin starts, when the paper has one.
+ * Where text sits on lines in one part of a sheet, in its own coordinates: rules every `spacing`
+ * px from `first` to `last` (inclusive), for text written in the box `x1`–`x2`, `y1`–`y2`.
+ * `left` is where text written at the left of the box starts (Lined paper's margin, a column's
+ * inset).
  */
-export interface SheetRules {
+export interface RuleRegion {
+  x1: number;
+  x2: number;
+  y1: number;
+  y2: number;
   spacing: number;
   first: number;
   last: number;
-  from: number;
   left?: number;
 }
 
 /**
- * The rules of a sheet with paper `template`, `spacing` px apart, `width` × `height`: null when
- * the template has no rules (Blank, Grid, Dotted, Cover). Lines are drawn half a pixel above
- * each multiple of the spacing, so a 1 px line covers whole device pixels; text sits on the
- * line's centre. Cornell, Daily and Weekly share Lined's rules until their own layouts are drawn
- * (M5); a template only needs to be in `RULED_TEMPLATES` to get snapping.
+ * The rules of Lined paper `spacing` px apart on a `width` × `height` sheet, or null when none
+ * fit. Lines are drawn half a pixel above each multiple of the spacing, so a 1 px line covers
+ * whole device pixels; text sits on the line's centre. Text above `y1`, in the header band, is
+ * placed freely.
  */
-export function rulesOf(
-  template: PaperTemplate,
-  spacing: number,
-  height: number,
-): SheetRules | null {
-  if (!hasRules(template) || !(spacing > 0) || !(height > 0)) return null;
+export function linedRules(spacing: number, width: number, height: number): RuleRegion | null {
+  if (!(spacing > 0) || !(height > 0)) return null;
   const first = Math.ceil((Math.min(LINED_TOP, height) + 0.5) / spacing) * spacing - 0.5;
   const last = Math.floor((height + 0.5) / spacing) * spacing - 0.5;
   if (last < first) return null;
   // As the prototype: the band one rule above the header's edge still writes on the first rule.
-  const from = Math.min(LINED_TOP, height) - 2 * spacing;
-  return { spacing, first, last, from, left: LINED_MARGIN + MARGIN_INSET };
+  const y1 = Math.min(LINED_TOP, height) - 2 * spacing;
+  const left = LINED_MARGIN + MARGIN_INSET;
+  return { x1: 0, x2: width, y1, y2: height, spacing, first, last, left };
 }
 
-/** `rulesOf` for a sheet. */
-export function sheetRules(sheet: Frozen<Sheet>): SheetRules | null {
-  return rulesOf(sheet.paper.template, sheet.paper.spacing, sheet.height);
+/**
+ * The regions of a sheet where text sits on lines: one for Lined paper, one per area of a
+ * notebook layout (notebook/), none for paper without rules (Blank, Grid, Dotted, Cover).
+ */
+export function sheetRules(sheet: Frozen<Sheet>): readonly RuleRegion[] {
+  const { template, spacing } = sheet.paper;
+  if (template === 'lined') {
+    const lined = linedRules(spacing, sheet.width, sheet.height);
+    return lined ? [lined] : [];
+  }
+  return notebookLayout(sheet)?.regions ?? [];
+}
+
+/** The region of `sheet` that local point `p` writes in, if any. */
+export function ruleRegionAt(sheet: Frozen<Sheet>, p: Point): RuleRegion | null {
+  return (
+    sheetRules(sheet).find((r) => p.x >= r.x1 && p.x <= r.x2 && p.y >= r.y1 && p.y <= r.y2) ?? null
+  );
 }
 
 /**
@@ -72,9 +88,9 @@ export interface RuledArea {
 }
 
 /**
- * The ruled paper at world point `p`: a sheet with rules, or a canvas with the Lined template
- * where no sheet is. Null on Blank, Grid and Dotted paper, and on a sheet's header band above its
- * first rule (text there is placed freely).
+ * The ruled paper at world point `p`: a region of a sheet with rules, or a canvas with the Lined
+ * template where no sheet is. Null on Blank, Grid and Dotted paper, and where a ruled sheet has
+ * no lines (Lined paper's header band: text there is placed freely).
  */
 export function ruledAreaAt(doc: Frozen<Document>, p: Point): RuledArea | null {
   const sheet = sheetAt(doc, p);
@@ -91,18 +107,17 @@ export function ruledAreaAt(doc: Frozen<Document>, p: Point): RuledArea | null {
       right: Infinity,
     };
   }
-  const rules = sheetRules(sheet);
-  if (!rules) return null;
   const o = sheetOrigins(doc).get(sheet.id) ?? sheet;
-  if (p.y < o.y + rules.from) return null;
+  const region = ruleRegionAt(sheet, { x: p.x - o.x, y: p.y - o.y });
+  if (!region) return null;
   return {
     sheetId: sheet.id,
-    spacing: rules.spacing,
-    offset: o.y + rules.first,
-    top: o.y + rules.first,
-    bottom: o.y + rules.last,
-    right: o.x + sheet.width,
-    left: rules.left === undefined ? undefined : o.x + rules.left,
+    spacing: region.spacing,
+    offset: o.y + region.first,
+    top: o.y + region.first,
+    bottom: o.y + region.last,
+    right: o.x + region.x2,
+    left: region.left === undefined ? undefined : o.x + region.left,
   };
 }
 

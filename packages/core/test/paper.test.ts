@@ -73,13 +73,10 @@ describe('paper templates', () => {
     expect((group.children.at(-1) as typeof node).attrs['clip-path']).toBe('url(#t-clip-g)');
   });
 
-  test('templates M5 draws, and zero spacing, fall back to plain paper', () => {
+  test('zero spacing falls back to plain paper', () => {
     const svg = toSvgString(
       renderScene(
-        doc([
-          sheet('c', 'cornell'),
-          { ...sheet('z', 'grid'), paper: { ...sheet('z', 'grid').paper, spacing: 0 } },
-        ]),
+        doc([{ ...sheet('z', 'grid'), paper: { ...sheet('z', 'grid').paper, spacing: 0 } }]),
         ctx,
       ),
     );

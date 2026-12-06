@@ -30,6 +30,9 @@ const FALLBACKS = [
   'cursive',
 ];
 
+/** The system's interface font, for words the editor prints itself (labels, the watermark). */
+export const UI_FONT = `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif`;
+
 /** A CSS `font-family` list for a document's family, with fallbacks. */
 export function fontFamily(family: string): string {
   const quoted = `'${family.replace(/[\\']/g, '\\$&')}'`;
