@@ -169,11 +169,14 @@ test('highlights and links; Ctrl/Cmd + click on a page link shows that page', as
 
   // A plain click selects; Ctrl/Cmd + click follows the link to its page.
   const before = await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getViewport());
-  const box = await link.boundingBox();
+  // Aimed at the link's underline: Firefox gives a nested <tspan> with per-glyph `rotate` (natural
+  // handwriting) a bogus box under `text-rendering: geometricPrecision`.
+  const box = await svg(page).locator('[data-link-line]').boundingBox();
   const origin = await svg(page).boundingBox();
   if (!box || !origin) throw new Error('not drawn');
   const x = box.x - origin.x + box.width / 2;
-  const y = box.y - origin.y + box.height / 2;
+  // A little above the line, on the word.
+  const y = box.y - origin.y - 6;
   await click(page, x, y);
   expect(await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getViewport())).toEqual(
     before,

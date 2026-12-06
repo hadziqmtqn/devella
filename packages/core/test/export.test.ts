@@ -110,6 +110,25 @@ describe('export scope', () => {
     expect(frame?.elements).toBeUndefined();
   });
 
+  test('selection and canvas frames are whole px, grown outward, so pictures are not stretched', () => {
+    // Turned 30°, the block's bounds have fractional edges.
+    const turned = { ...on(null, rect('t', 10.25, 20.5, 101.3, 40)), rotation: 30 };
+    const d = doc([], [turned]);
+    for (const scope of ['selection', 'canvas'] as const) {
+      const [frame] = resolveScope(d, { scope, ids: ['t'] });
+      const box = frame?.box as { x: number; y: number; width: number; height: number };
+      for (const v of Object.values(box)) expect(Number.isInteger(v)).toBe(true);
+      // Still around the turned block and its padding.
+      const pad = scope === 'selection' ? 24 : 48;
+      const a = (30 * Math.PI) / 180;
+      const w = 101.3 * Math.cos(a) + 40 * Math.sin(a);
+      const cx = 10.25 + 101.3 / 2;
+      expect(box.x).toBeLessThanOrEqual(cx - w / 2 - pad);
+      expect(box.x + box.width).toBeGreaterThanOrEqual(cx + w / 2 + pad);
+      expect(box.x + box.width).toBeLessThan(cx + w / 2 + pad + 1);
+    }
+  });
+
   test('nothing to export', () => {
     const empty = doc([], []);
     expect(resolveScope(empty, { scope: 'canvas' })).toEqual([]);
@@ -151,6 +170,15 @@ describe('export SVG', () => {
     expect(svg).toContain('class="paper-lines"');
   });
 
+  test('text is drawn unhinted, as the canvas draws it', async () => {
+    const { DESK_STYLE } = await import('../src/render/desk');
+    const [page, canvas] = svgOf(three(), { scope: 'page', sheet: 'p1' }, { scope: 'canvas' });
+    for (const svg of [page, canvas]) {
+      expect(svg).toMatch(/^<svg [^>]*text-rendering="geometricPrecision"/);
+    }
+    expect(DESK_STYLE).toContain('.devella-canvas{text-rendering:geometricPrecision}');
+  });
+
   test('every scope carries the watermark, last and at the bottom-right', () => {
     const d = three();
     const svgs = svgOf(
@@ -164,8 +192,8 @@ describe('export SVG', () => {
       expect(svg).toContain('>Devella</tspan>');
       expect(svg.lastIndexOf('<a ')).toBeGreaterThan(svg.lastIndexOf('data-id='));
     }
-    // Page 1 is 400 × 300: 16 px in from its right and bottom edges.
-    expect(svgs[0]).toMatch(/<text x="384" y="284"/);
+    // Page 1 is 400 × 300: where the screen draws it, 16 px in plus the link's padding.
+    expect(svgs[0]).toMatch(/<text x="380" y="279"/);
   });
 
   test('the watermark turns light on dark paper', () => {

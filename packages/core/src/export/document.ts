@@ -19,7 +19,7 @@ import {
   sceneOrder,
 } from '../render/scene';
 import { h, num, SVG_NS, type SvgNode } from '../render/svg';
-import { INK, inkStyle } from '../render/text';
+import { INK, inkStyle, TEXT_RENDERING } from '../render/text';
 import type { Frozen } from '../store';
 import { renderWatermark } from '../watermark';
 import type { ExportFrame } from './scope';
@@ -82,6 +82,8 @@ export function renderExportSvg(
       viewBox: `${num(box.x)} ${num(box.y)} ${num(box.width)} ${num(box.height)}`,
       width: num(box.width * scale),
       height: num(box.height * scale),
+      // As the canvas draws text (its stylesheet sets the same).
+      'text-rendering': TEXT_RENDERING,
     },
     [
       options.fontCss ? h('style', {}, [options.fontCss]) : null,

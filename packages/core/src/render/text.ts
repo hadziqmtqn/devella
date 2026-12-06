@@ -46,6 +46,14 @@ export const AUTO_FILL: string = `fill:var(--devella-ink,${INK.dark})`;
 /** The same for a stroke. */
 export const AUTO_STROKE: string = `stroke:var(--devella-ink,${INK.dark})`;
 
+/**
+ * How the canvas and every export draw text. Chromium on Linux hints glyphs and rounds their
+ * advances on screen but not in a picture drawn through `<img>`, so at 2× a line came out up to
+ * 6 px shorter on screen than in its export. Unhinted, both draw glyphs where core's layout
+ * measured them; macOS does not hint, so nothing changes there.
+ */
+export const TEXT_RENDERING = 'geometricPrecision';
+
 /** A `style` attribute that sets the automatic ink for everything inside. */
 export function inkStyle(color: string): string {
   return `--devella-ink:${color}`;

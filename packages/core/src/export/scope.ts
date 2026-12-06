@@ -129,9 +129,18 @@ export function elementsBox(doc: Frozen<Document>, elements: Frozen<Element>[]):
   );
 }
 
-const grow = (box: Box, by: number): Box => ({
-  x: box.x - by,
-  y: box.y - by,
-  width: box.width + 2 * by,
-  height: box.height + 2 * by,
-});
+/**
+ * `box` grown by `by` on every side, its edges then moved out to whole px. A picture is a whole
+ * number of pixels: a frame with a fractional size would be stretched to fit, and every line in
+ * it would land between pixels where the screen draws it on them.
+ */
+const grow = (box: Box, by: number): Box => {
+  const x = Math.floor(box.x - by);
+  const y = Math.floor(box.y - by);
+  return {
+    x,
+    y,
+    width: Math.ceil(box.x + box.width + by) - x,
+    height: Math.ceil(box.y + box.height + by) - y,
+  };
+};

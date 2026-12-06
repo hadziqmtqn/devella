@@ -15,6 +15,7 @@ import type { CanvasTemplate, Document } from '../model';
 import type { Frozen } from '../store';
 import type { RenderContext } from './scene';
 import { h, num, type SvgAttrs, type SvgNode, toDom } from './svg';
+import { TEXT_RENDERING } from './text';
 
 type Canvas = Document['canvas'];
 type Viewport = Document['viewport'];
@@ -56,6 +57,8 @@ export const DESK_STYLE: string =
   // The canvas takes focus on a press so its keys (Delete, arrows…) stay with this editor. No
   // ring: browsers count that focus as keyboard focus, as the press's default is prevented.
   '.devella-canvas:focus{outline:none}' +
+  // Glyphs at their exact size and position, unhinted (TEXT_RENDERING in text.ts).
+  `.devella-canvas{text-rendering:${TEXT_RENDERING}}` +
   // A block being typed in shows its text in the editor's textarea instead.
   '[data-editing] [data-text],[data-editing] [data-rich]{visibility:hidden}' +
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +
