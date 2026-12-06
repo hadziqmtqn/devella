@@ -570,7 +570,7 @@ describe('page and canvas menus', () => {
       'paste-here insert-here | select-all | show-all zoom-100 | canvas-background',
     );
     expect(outline(find(entries, 'insert-here').submenu ?? [])).toBe(
-      'insert-text insert-note insert-todo insert-table | insert-page',
+      'insert-text insert-note insert-todo insert-table insert-image | insert-page',
     );
     expect(find(entries, 'zoom-100').disabled).toBe(true);
     expect(find(entries, 'canvas-color-default').checked).toBe(true);

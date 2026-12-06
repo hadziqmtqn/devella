@@ -97,7 +97,12 @@ for (const s of SIZES) {
         /Stickers/,
         /Washi tape.*W/,
       ]);
-      await expect(menu(page).getByRole('menuitem', { name: /^Image/ })).toHaveAttribute(
+      // Image opens the file picker (images.spec.ts); stickers come later.
+      await expect(menu(page).getByRole('menuitem', { name: /^Image/ })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      await expect(menu(page).getByRole('menuitem', { name: /^Stickers/ })).toHaveAttribute(
         'aria-disabled',
         'true',
       );
