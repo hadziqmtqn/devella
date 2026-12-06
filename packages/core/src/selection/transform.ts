@@ -317,30 +317,35 @@ function resizeBox(
     }
     case 'image':
     case 'sticker': {
-      // Pictures and stickers keep their proportions; Shift stretches a picture.
-      const kx = (x2 - x1) / Math.max(1, ob.width);
-      const ky = (y2 - y1) / Math.max(1, ob.height);
+      if (orig.type !== 'image' && orig.type !== 'sticker') return;
+      // Pictures and stickers keep their proportions; Shift stretches a picture. A picture's
+      // caption sits under it and does not scale.
+      const pw = Math.max(1, orig.width);
+      const ph = Math.max(1, orig.height);
+      const caption = ob.height - orig.height;
+      const kx = (x2 - x1) / pw;
+      const ky = (y2 - y1 - caption) / ph;
       let width: number;
       let height: number;
       if (shift && target.type === 'image') {
-        width = west || east ? ob.width * kx : ob.width;
-        height = north || south ? ob.height * ky : ob.height;
+        width = west || east ? pw * kx : pw;
+        height = north || south ? ph * ky : ph;
       } else {
         const k = corner ? Math.max(kx, ky) : west || east ? kx : ky;
-        width = ob.width * k;
-        height = ob.height * k;
+        width = pw * k;
+        height = ph * k;
       }
       target.width = Math.max(MIN_SIZE, width);
       target.height = Math.max(MIN_SIZE, height);
       target.x = west
         ? right - target.width
         : north || south
-          ? ob.x + (ob.width - target.width) / 2
+          ? ob.x + (pw - target.width) / 2
           : ob.x;
       target.y = north
-        ? bottom - target.height
+        ? bottom - caption - target.height
         : west || east
-          ? ob.y + (ob.height - target.height) / 2
+          ? ob.y + (ph - target.height) / 2
           : ob.y;
       return;
     }

@@ -9,6 +9,7 @@ import type { Frozen } from '../../../store';
 import { type BarEntry, joinGroups } from '../model';
 import { lineGroups, shapeGroups, tableGroups, todoGroups } from './blocks';
 import { action, type BubbleContext, choiceChip } from './chips';
+import { imageGroups } from './image';
 import { strokeGroups, tapeGroups } from './ink';
 import { textGroups } from './text';
 
@@ -43,8 +44,7 @@ export function sharedKind(elements: readonly Frozen<Element>[]): BubbleKind | n
 
 const EDGES: readonly AlignEdge[] = ['left', 'center', 'right', 'top', 'middle', 'bottom'];
 
-// The settings of one kind of block. Images and stickers have none yet: caption and Replace come
-// with image import (#36).
+// The settings of one kind of block. Stickers have none yet.
 function kindGroups(context: BubbleContext, kind: BubbleKind): BarEntry[][] {
   const els = context.elements as never[];
   switch (kind) {
@@ -64,6 +64,8 @@ function kindGroups(context: BubbleContext, kind: BubbleKind): BarEntry[][] {
       return strokeGroups(context, els);
     case 'tape':
       return tapeGroups(context, els);
+    case 'image':
+      return imageGroups(context, els);
     default:
       return [];
   }

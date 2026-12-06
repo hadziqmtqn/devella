@@ -217,6 +217,11 @@ export class SceneView {
     if (now) markEditing(now.node, this.#editingPart);
   }
 
+  /** A picture's file loaded (or failed to): the next `update` redraws the pictures it changed. */
+  imagesChanged(): void {
+    this.#drawn = null;
+  }
+
   /** Text was measured again (fonts loaded): the next `update` re-indexes and redraws text. */
   remeasure(): void {
     this.index.reset();
@@ -360,7 +365,7 @@ export class SceneView {
     const sheet = el.parentId === null ? undefined : sheets.get(el.parentId);
     // On paper every colour shows as chosen; an element whose sheet is gone is drawn loose.
     const palette = sheet ? AS_CHOSEN : this.#loose.palette;
-    const inputs = inputsOf(el, sheet, palette, elements, this.#detail);
+    const inputs = inputsOf(el, sheet, palette, elements, this.#detail, this.#ctx.images);
     const upright = lettersUpright(el, this.#detail);
     const drawn = this.#elements.get(el.id);
     if (drawn && same(drawn.inputs, inputs)) {

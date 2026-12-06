@@ -8,6 +8,8 @@ import type { EditorClipboard } from '../clipboard/host';
 import type { Tone } from '../color';
 import { type FontSource, resolveFonts } from '../fonts';
 import type { Translate } from '../i18n';
+import { assetIdsOf } from '../image/export';
+import type { ImageSources } from '../image/sources';
 import { visibleWorld } from '../input/viewport';
 import type { Box } from '../model/geometry';
 import { pageOrder } from '../pages';
@@ -99,6 +101,8 @@ export interface ExportHost {
   commit(): void;
   /** Forgets text laid out with a fallback font, once the real one has loaded. */
   relayout(): void;
+  /** The files of pictures `assetIds`, as data URLs for the export to embed. */
+  images?(assetIds: ReadonlySet<string>): Promise<ImageSources>;
 }
 
 const MIME: Record<ExportFormat, string> = {
@@ -140,6 +144,9 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     scale: number,
     background: ExportBackground,
   ): Promise<SvgNode> => {
+    const doc = host.store.document;
+    const shown = frame.elements ?? doc.elements;
+    const images = host.images ? await host.images(assetIdsOf(shown)) : undefined;
     const render = () =>
       renderExportSvg(host.store.document, frame, {
         background,
@@ -147,6 +154,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
         scale,
         t: host.t,
         idPrefix: prefix(),
+        images,
       });
     let node = render();
     // A font nothing on screen has asked for yet is not loaded, and text was laid out with a
@@ -325,6 +333,8 @@ export interface EditorExportParts {
   size(): { width: number; height: number } | null;
   /** The text editor: typing ends before an export. */
   editing: { commit(): void };
+  /** Pictures' files as data URLs (see `ExportHost.images`). */
+  images?: ExportHost['images'];
 }
 
 /** Export commands for a mounted editor, from its parts (what `createEditor` calls). */
@@ -344,5 +354,6 @@ export function editorExportCommands(parts: EditorExportParts): ExportCommands {
     clipboard: parts.options.clipboard,
     commit: () => parts.editing.commit(),
     relayout: resetTextLayouts,
+    images: parts.images,
   });
 }

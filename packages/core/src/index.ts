@@ -26,6 +26,7 @@ export {
   type Translate,
   type TranslatorOptions,
 } from './i18n';
+export * from './image';
 export * from './ink';
 export * from './input';
 export type { EditorActivity } from './input/activity';

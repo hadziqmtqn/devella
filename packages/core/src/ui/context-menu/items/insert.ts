@@ -1,5 +1,5 @@
-// Insert here: a text box, sticky note, to-do list or table where the menu was opened, and on the
-// empty canvas a new page too.
+// Insert here: a text box, sticky note, to-do list, table or picture where the menu was opened,
+// and on the empty canvas a new page too.
 
 import type { InsertKind } from '../../../insert/api';
 import type { MenuContext, MenuEntry, MenuItem } from '../model';
@@ -19,6 +19,12 @@ export function insertHere(context: MenuContext, page: boolean): MenuItem {
     block('note', t('menu.kind.note')),
     block('todo', t('menu.kind.todo')),
     block('table', t('menu.kind.table')),
+    {
+      id: 'insert-image',
+      label: t('menu.kind.image'),
+      disabled: !editor.canInsertImages(),
+      run: () => editor.pickImages({ at }),
+    },
   ];
   if (page) {
     submenu.push(SEPARATOR, {

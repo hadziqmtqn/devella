@@ -14,6 +14,8 @@ import type { FindCommands } from './find/api';
 import type { FontSource } from './fonts';
 import type { GroupCommands } from './groups/api';
 import type { TranslatorOptions } from './i18n';
+import type { ImageCommands } from './image/api';
+import type { ImageOptions } from './image/mount';
 import type { EditorActivity } from './input/activity';
 import type { ViewCommands } from './input/api';
 import type { Viewport } from './input/viewport';
@@ -44,7 +46,7 @@ import type { InkToolId, ToolChangeEvent, ToolId } from './tools';
 import type { UiOptions } from './ui';
 
 /** Options for `createEditor`. */
-export interface EditorOptions {
+export interface EditorOptions extends ImageOptions {
   /** A saved document (any schema version this build reads). Without one, an empty document. */
   document?: unknown;
   /** BCP 47 language tag for UI text. Default `en`. */
@@ -100,6 +102,7 @@ export interface Editor
     TextCommands,
     RichTextCommands,
     InsertCommands,
+    ImageCommands,
     DrawingCommands,
     ViewCommands,
     FindCommands,

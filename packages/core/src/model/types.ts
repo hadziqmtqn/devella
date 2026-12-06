@@ -43,6 +43,11 @@ export interface Asset {
   store: 'local' | 'vault' | 'proxy';
   /** IndexedDB key, vault path or bucket object key. */
   ref: string;
+  /**
+   * An SVG drawn in one colour, which a tint can recolour. Optional, so documents without it
+   * are still schema 2.
+   */
+  monochrome?: boolean;
   /** Set when the asset came from an icon pack. */
   source?: { pack: string; icon: string; version: string; license: string };
 }

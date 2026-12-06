@@ -2,8 +2,9 @@
 // with the select tool, and a block just placed. Typing in another block ends first (and selects
 // that block); then this block is selected and the textarea opens over the right part of it: a
 // table's cell, a to-do list's line (the list picks it, see `Todos.edit`) or a shape's label,
-// or a line's, which the first keystroke makes.
+// or a line's or a picture's caption, which the first keystroke makes.
 
+import { captionOnFirstKey } from '../image/editing';
 import type { PointerInfo } from '../input/controller';
 import type { LineDefaults } from '../lines/commands';
 import { lineLabelOnFirstKey } from '../lines/editing';
@@ -87,7 +88,9 @@ export class Typing {
     if (editing.editing !== id) editing.commit();
     selection.set([id], store.document);
     const prepare =
-      labelOnFirstKey(el, this.#host.shape()) ?? lineLabelOnFirstKey(el, this.#host.line());
+      labelOnFirstKey(el, this.#host.shape()) ??
+      lineLabelOnFirstKey(el, this.#host.line()) ??
+      captionOnFirstKey(el);
     const part = target ?? (cell && el.type === 'table' ? tableCellTarget(cell) : undefined);
     return editing.start(id, { key, prepare, target: part });
   }

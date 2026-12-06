@@ -1,0 +1,102 @@
+// Pictures in a mounted editor: the asset store (the host's, or one in memory), the files the
+// canvas draws (cache.ts), the commands (api.ts), drops on the canvas, pasted files, the picker,
+// and data URLs for exports. editor.ts makes this once and wires it in.
+
+import type { ClipboardEventHandlers } from '../clipboard/events';
+import { visibleWorld } from '../input/viewport';
+import { centerOf, type Point } from '../model/geometry';
+import type { DocumentStore } from '../store';
+import { Images } from './api';
+import { type AssetStore, memoryAssetStore } from './assets';
+import { AssetCache } from './cache';
+import { bindImageDrop, withImagePaste } from './drop';
+import { exportSources } from './export';
+import { pickImageFiles } from './picker';
+import type { ImageProcessor } from './processor';
+import type { ImageSources } from './sources';
+import type { SvgSanitizer } from './svg';
+
+/** The `createEditor` options for pictures. */
+export interface ImageOptions {
+  /**
+   * Where picture files are kept. Default: in memory, gone when the page closes. `@devella/web`
+   * passes IndexedDB.
+   */
+  assets?: AssetStore;
+  /**
+   * The Web Worker that hashes, scales and re-encodes imported pictures. Without it, pictures
+   * cannot be imported (`canInsertImages()` is false). `@devella/web` passes one.
+   */
+  imageProcessor?: ImageProcessor;
+  /** Cleans SVG files before they are kept. Without it, SVG imports are refused. */
+  svgSanitizer?: SvgSanitizer;
+}
+
+export interface ImagePartsHost {
+  readonly store: DocumentStore;
+  readonly container: HTMLElement;
+  readonly svg: SVGSVGElement;
+  readonly options: ImageOptions;
+  /** A file finished loading: the canvas draws the pictures again. */
+  changed(): void;
+  /** The canvas size in CSS px, once laid out: pictures go in the middle of the screen. */
+  size(): { width: number; height: number } | null;
+  selection(): readonly string[];
+  select(ids: readonly string[]): void;
+  commit(): void;
+}
+
+export interface ImageParts {
+  readonly images: Images;
+  /** What the canvas draws pictures from. */
+  readonly sources: ImageSources;
+  /** Data URLs of pictures' files, for an export. */
+  exportSources(assetIds: ReadonlySet<string>): Promise<ImageSources>;
+  /** The editor's clipboard handlers, with pasted picture files imported. */
+  paste(handlers: ClipboardEventHandlers): ClipboardEventHandlers;
+  destroy(): void;
+}
+
+export function mountImages(host: ImagePartsHost): ImageParts {
+  const { store, container, svg, options } = host;
+  const assets = options.assets ?? memoryAssetStore();
+  const cache = new AssetCache({
+    store: assets,
+    document: () => store.document,
+    urls: container.ownerDocument.defaultView?.URL ?? URL,
+    changed: host.changed,
+  });
+  const images = new Images({
+    store,
+    assets,
+    cache,
+    processor: options.imageProcessor,
+    sanitizeSvg: options.svgSanitizer,
+    selection: host.selection,
+    select: host.select,
+    center: () => {
+      const size = host.size();
+      const box = size && visibleWorld(store.document.viewport, size.width, size.height);
+      return box ? centerOf(box) : { x: 0, y: 0 };
+    },
+    commit: host.commit,
+    pick: (multiple) => pickImageFiles(container, multiple),
+  });
+  const insert = (files: File[], at?: Point) => void images.insert(files, at, 'user');
+  const unbindDrop = bindImageDrop({
+    svg,
+    document: () => store.document,
+    ready: () => images.ready,
+    insert,
+  });
+  return {
+    images,
+    sources: cache,
+    exportSources: (ids) => exportSources(ids, (id) => cache.file(id)),
+    paste: (handlers) => withImagePaste(handlers, () => images.ready, insert),
+    destroy() {
+      unbindDrop();
+      cache.destroy();
+    },
+  };
+}

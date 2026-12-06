@@ -31,6 +31,7 @@ import {
   section,
   textChoices,
 } from '../model';
+import { imageRows } from './image';
 
 type Shape = Frozen<ShapeElement>;
 type TextBlock = Frozen<TextElement> | Frozen<NoteElement>;
@@ -65,6 +66,9 @@ export function blockSections(context: BubbleContext): PanelSection[] {
       break;
     case 'tape':
       rows = [...groupRows(tapeGroups(context, els)), tapeWidth(context)];
+      break;
+    case 'image':
+      rows = imageRows({ ...context, elements: els });
       break;
     default:
       break;

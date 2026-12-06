@@ -1,0 +1,85 @@
+// One file through the import pipeline (spec, "Alur impor gambar"): checked, hashed for its asset
+// id, processed by the host's worker (a picture) or sanitized (an SVG), and kept by the asset
+// store. The result is the asset's metadata for the document; putting it there, and the image
+// block, is a command (commands.ts). Runs without a DOM.
+
+import type { Asset } from '../model';
+import type { Frozen } from '../store';
+import type { AssetStore } from './assets';
+import { type ImageProcessor, imageFormat, MAX_IMAGE_SIDE } from './processor';
+import { isMonochrome, type SvgSanitizer, svgSize } from './svg';
+
+/** Why a file was not imported. */
+export type ImageImportProblem = 'format' | 'no-sanitizer' | 'unreadable';
+
+export class ImageImportError extends Error {
+  readonly problem: ImageImportProblem;
+
+  constructor(problem: ImageImportProblem, cause?: unknown) {
+    super(`image import: ${problem}`, { cause });
+    this.name = 'ImageImportError';
+    this.problem = problem;
+  }
+}
+
+export interface ImageImportDeps {
+  readonly processor: ImageProcessor;
+  readonly store: AssetStore;
+  /** The host's SVG sanitizer; without one, SVG files are refused. */
+  readonly sanitizeSvg?: SvgSanitizer;
+  /**
+   * The asset with id `id` when the document has it and its file is at hand: the same file again
+   * is neither processed nor stored again.
+   */
+  known(id: string): Frozen<Asset> | undefined;
+  /** The file kept for asset `id`: shown from this local copy at once. */
+  kept?(id: string, file: Blob): void;
+}
+
+/** Imports `file` and resolves to its asset; rejects with an `ImageImportError`. */
+export async function importImage(
+  file: Blob & { name?: string },
+  deps: ImageImportDeps,
+): Promise<Asset> {
+  const format = imageFormat(file);
+  if (!format) throw new ImageImportError('format');
+  if (format === 'svg' && !deps.sanitizeSvg) throw new ImageImportError('no-sanitizer');
+  let hash: string;
+  try {
+    hash = await deps.processor.hash(file);
+  } catch (error) {
+    throw new ImageImportError('unreadable', error);
+  }
+  const known = deps.known(hash);
+  if (known) return structuredClone(known) as Asset;
+
+  let kept: { blob: Blob; mime: string; width: number; height: number; monochrome?: boolean };
+  try {
+    if (format === 'raster') {
+      kept = await deps.processor.process(file, MAX_IMAGE_SIDE);
+    } else {
+      const clean = await (deps.sanitizeSvg as SvgSanitizer)(await file.text());
+      const mime = 'image/svg+xml';
+      kept = { blob: new Blob([clean], { type: mime }), mime, ...svgSize(clean) };
+      if (isMonochrome(clean)) kept.monochrome = true;
+    }
+  } catch (error) {
+    throw error instanceof ImageImportError ? error : new ImageImportError('unreadable', error);
+  }
+  const { blob, mime, width, height } = kept;
+  const ref = await deps.store.put(blob, { hash, mime, width, height });
+  deps.kept?.(hash, blob);
+  const asset: Asset = {
+    id: hash,
+    kind: format,
+    mime,
+    width,
+    height,
+    bytes: blob.size,
+    name: file.name ?? '',
+    store: deps.store.kind,
+    ref,
+  };
+  if (kept.monochrome) asset.monochrome = true;
+  return asset;
+}

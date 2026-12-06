@@ -288,16 +288,19 @@ class Toolbar {
     }
     const slot = SLOTS.find((s): s is InsertSlot => s !== 'separator' && s.kind === 'insert');
     if (!slot || slot.id !== id) return null;
+    // Image opens the file picker: pictures are inserted, not drawn with a tool.
+    const ready = (id: string) => (id === 'image' ? editor.canInsertImages() : editor.hasTool(id));
     return slot.items.map((item) => ({
       id: item.id,
       label: t(item.label),
       icon: item.icon,
       key: item.key,
-      disabled: !editor.hasTool(item.id),
+      disabled: !ready(item.id),
       note: soon,
       run: () => {
-        if (!editor.hasTool(item.id)) return;
-        pickTool(editor, item.id);
+        if (!ready(item.id)) return;
+        if (item.id === 'image') editor.pickImages();
+        else pickTool(editor, item.id);
         editor.focus();
       },
     }));

@@ -1,19 +1,25 @@
 import {
+  type AssetStore,
   createEditor,
   type Document,
   type Editor,
   type EditorChangeEvent,
   type FontSource,
   type Frozen,
+  ImageImportError,
+  type ImageProcessor,
   parseTheme,
   registerFonts,
   resolveFonts,
+  type SvgSanitizer,
   type ThemeChangeEvent,
   type ThemeSetting,
 } from '@devella/core';
 import { Autosave, type AutosaveStep } from './autosave/autosave';
 import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
 import { browserClipboard } from './clipboard';
+import { indexedDbAssets } from './images/assets';
+import { imageWorker } from './images/worker';
 
 export const TAG_NAME = 'devella-canvas';
 
@@ -26,6 +32,13 @@ let sharedStorage: DocumentStorage | null = null;
 const storage = (): DocumentStorage => {
   sharedStorage ??= indexedDbStorage();
   return sharedStorage;
+};
+
+// One asset store and one image worker for every editor on the page.
+let sharedImages: { assets: AssetStore; imageProcessor: ImageProcessor } | null = null;
+const images = () => {
+  sharedImages ??= { assets: indexedDbAssets(), imageProcessor: imageWorker() };
+  return sharedImages;
 };
 
 const STYLE = `
@@ -51,6 +64,7 @@ export class DevellaCanvas extends Base {
   // A stored document may still be shown: nothing has set, loaded or changed the document yet.
   #mayRestore = true;
   #fonts: readonly FontSource[] | undefined;
+  #svgSanitizer: SvgSanitizer | undefined;
 
   /** The current document (frozen), or the one waiting to be shown. */
   get document(): Frozen<Document> | undefined {
@@ -87,6 +101,18 @@ export class DevellaCanvas extends Base {
     // Checks the entries now, rather than when the element connects.
     else resolveFonts(value);
     this.#fonts = value;
+  }
+
+  /**
+   * Cleans SVG files before they are imported (the `svgSanitizer` option of `createEditor`).
+   * Without one, SVG imports are refused. Takes effect for imports from then on.
+   */
+  get svgSanitizer(): SvgSanitizer | undefined {
+    return this.#svgSanitizer;
+  }
+
+  set svgSanitizer(value: SvgSanitizer | undefined) {
+    this.#svgSanitizer = value;
   }
 
   load(document: unknown): void {
@@ -149,6 +175,12 @@ export class DevellaCanvas extends Base {
       document: this.#document,
       fonts: this.#fonts,
       clipboard: browserClipboard(),
+      ...images(),
+      // Read at each import, so a sanitizer set later still applies.
+      svgSanitizer: (svg) => {
+        if (!this.#svgSanitizer) throw new ImageImportError('no-sanitizer');
+        return this.#svgSanitizer(svg);
+      },
       theme: parseTheme(this.getAttribute('theme')) ?? undefined,
     });
     this.#document = undefined;
