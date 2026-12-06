@@ -3,13 +3,10 @@
 
 export const FIND_STYLE = `
 .devella-find {
-  --dv-fill: rgba(118, 118, 128, 0.12); --dv-label-2: rgba(60, 60, 67, 0.66);
   position: absolute; top: 70px; left: 50%; transform: translateX(-50%); z-index: 1;
   display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; box-sizing: border-box;
-  border-radius: 14px; background: rgba(255, 255, 255, 0.94); color: rgba(0, 0, 0, 0.86);
-  border: 0.5px solid rgba(0, 0, 0, 0.08); max-width: calc(100% - 16px);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(28, 25, 48, 0.12),
-    0 2px 6px rgba(28, 25, 48, 0.06);
+  border-radius: 14px; background: var(--dv-surface); color: var(--dv-label);
+  max-width: calc(100% - 16px); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   font: 14px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 .devella-find[hidden] { display: none; }
@@ -33,8 +30,8 @@ export const FIND_STYLE = `
 }
 .devella-find button:hover { background: var(--dv-fill); }
 .devella-find button svg { width: 18px; height: 18px; }
-.devella-find button:focus-visible { outline: 2px solid #007aff; outline-offset: -2px; }
-.devella-find:focus-within { box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.35), 0 12px 32px rgba(28, 25, 48, 0.12); }
+.devella-find button:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: -2px; }
+.devella-find:focus-within { box-shadow: 0 0 0 2px var(--dv-sel), var(--dv-shadow); }
 @media (max-width: 560px) {
   .devella-find { left: 8px; right: 8px; transform: none; }
   .devella-find input { flex: 1; width: auto; }

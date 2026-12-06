@@ -12,6 +12,7 @@ import type { UiLayout } from '../layout';
 import { SETTINGS_EVENT, type SettingsRequest } from '../state';
 import type { PreferenceStorage } from '../storage';
 import { RecentColors } from '../strip/recent';
+import { chooseTheme } from '../theme';
 import { panelSections } from './sections';
 import { PanelState } from './state';
 import { panelShown, panelTarget, targetTitle } from './target';
@@ -31,6 +32,7 @@ export class SettingsPanel {
   readonly #host: PanelHost;
   readonly #view: PanelView;
   readonly #recent: RecentColors;
+  readonly #storage: PreferenceStorage | null;
   readonly #offs: (() => void)[] = [];
   /** What the panel was drawn for; null forces a redraw. */
   #drawn: unknown[] | null = null;
@@ -45,6 +47,7 @@ export class SettingsPanel {
   ) {
     this.#host = host;
     const { editor, t } = host;
+    this.#storage = storage;
     this.state = new PanelState(storage);
     this.#recent = new RecentColors(storage);
     this.#view = new PanelView(root.ownerDocument, {
@@ -92,6 +95,7 @@ export class SettingsPanel {
       () => container.removeEventListener('pointerdown', onPress as EventListener, true),
       editor.on('selectionchange', leave),
       editor.on('toolchange', leave),
+      editor.on('themechange', update),
       // A frame drawn for a pan leaves the document as it was: nothing to do.
       editor.on('draw', () => {
         if (editor.getDocument() !== this.#doc) update();
@@ -146,6 +150,7 @@ export class SettingsPanel {
       editor.getTool(),
       target.kind === 'page' ? target.sheet.id : '',
       this.state.pinned,
+      editor.getTheme(),
     ];
     const same = this.#drawn?.length === key.length && key.every((k, i) => k === this.#drawn?.[i]);
     el.hidden = false;
@@ -156,6 +161,7 @@ export class SettingsPanel {
         editor,
         t,
         recent: this.#recent,
+        chooseTheme: (theme) => chooseTheme(editor, this.#storage, theme),
         changed: () => {
           this.#drawn = null;
           this.update();

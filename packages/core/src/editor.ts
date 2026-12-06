@@ -26,7 +26,7 @@ import { lineDefaults } from './lines/commands';
 import { syncLines } from './lines/sync';
 import { createEmptyDocument, loadDocument, measureBlock, newId } from './model';
 import { createPageCommands, sheetOrigins } from './pages';
-import { canvasSize, mountCanvas } from './render/canvas';
+import { canvasSize, mountCanvas, watchSize } from './render/canvas';
 import { FrameLoop } from './render/frames';
 import { SceneView } from './render/view';
 import { RichTextActions } from './richtext/api';
@@ -44,6 +44,7 @@ import { createTextCommands } from './text/api';
 import { TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
 import { Typing } from './text/typing';
+import { ThemeController } from './theme';
 import { Todos } from './todo/api';
 import { isToolId, Toolbox, type ToolId, type ToolOptions } from './tools';
 import { mountUi } from './ui';
@@ -73,6 +74,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
   registerFonts(doc, options.fonts);
   const svg = mountCanvas(container, t('canvas.label'));
+  // Before the first drawing, so the desk, automatic ink and the watermark start in the theme.
+  const theme = new ThemeController(svg, options.theme);
 
   editors += 1;
   const view = new SceneView(
@@ -102,6 +105,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       activity: (listener) => activity.on(listener),
       textselection: (listener) => richText.events.onSelection(listener),
       linkrequest: (listener) => richText.events.onLink(listener),
+      themechange: (listener) => theme.on(listener),
     },
     store.document.viewport,
   );
@@ -128,15 +132,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const redraw = (scene: boolean) => frames.request(scene);
   const finder = new Finder({ store, size: () => size, redraw: () => redraw(false) });
 
-  const resize = win?.ResizeObserver
-    ? new win.ResizeObserver(() => {
-        input.moved();
-        size = canvasSize(svg);
-        view.setSize(size);
-        redraw(true);
-      })
-    : null;
-  resize?.observe(svg);
+  const unwatchSize = watchSize(svg, () => {
+    input.moved();
+    size = canvasSize(svg);
+    view.setSize(size);
+    redraw(true);
+  });
 
   const input = new InputController(svg, {
     getViewport: () => store.document.viewport,
@@ -331,6 +332,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection: () => selection.ids,
     }),
     ...finder.commands,
+    ...theme.commands,
     ...editorExportCommands({ store, t, svg, selection, options, size: () => size, editing }),
     load(document) {
       editing.commit();
@@ -386,13 +388,14 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       ui?.destroy();
       context.destroy();
       input.destroy();
-      resize?.disconnect();
+      unwatchSize();
+      theme.destroy();
       store.destroy();
       view.destroy();
       watermark.destroy();
       svg.remove();
     },
   };
-  const ui = options.toolbar === false ? null : mountUi(container, editor, t, options.ui);
+  const ui = options.toolbar === false ? null : mountUi(container, editor, t, options);
   return editor;
 }

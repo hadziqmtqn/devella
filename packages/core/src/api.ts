@@ -37,6 +37,7 @@ import type { TableToolOptions } from './table/tool';
 import type { TextCommands } from './text/api';
 import type { NoteToolOptions, TextToolOptions } from './text/tool';
 import type { TypingCommands } from './text/typing';
+import type { ThemeChangeEvent, ThemeCommands, ThemeSetting } from './theme';
 import type { TodoCommands } from './todo/api';
 import type { TodoToolOptions } from './todo/tool';
 import type { InkToolId, ToolChangeEvent, ToolId } from './tools';
@@ -52,6 +53,13 @@ export interface EditorOptions {
   messages?: TranslatorOptions['messages'];
   /** Quiet time (ms) before `change` fires, so a burst of edits is saved once. Default 250. */
   changeDelay?: number;
+  /**
+   * The theme of the canvas and the built-in UI: `system` (the default) follows the system's light
+   * or dark mode as it changes; `light` and `dark` force one; `auto` is read as `system`. Set here,
+   * it wins over the choice the user made in the built-in UI earlier (kept in the browser); left
+   * out, that choice applies. Change it later with `setTheme`.
+   */
+  theme?: ThemeSetting | 'auto';
   /** False hides the whole built-in UI. Default true. */
   toolbar?: boolean;
   /** Hides parts of the built-in UI, for example `{ zoom: false }`. */
@@ -95,7 +103,8 @@ export interface Editor
     DrawingCommands,
     ViewCommands,
     FindCommands,
-    ExportCommands {
+    ExportCommands,
+    ThemeCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
@@ -181,6 +190,11 @@ export interface Editor
    * it with `formatText({ link })`.
    */
   on(type: 'linkrequest', listener: (request: LinkRequest) => void): () => void;
+  /**
+   * Fires when the theme setting changes (`setTheme`, or the built-in UI's Theme control), or when
+   * the system's mode changes what `system` resolves to.
+   */
+  on(type: 'themechange', listener: (event: ThemeChangeEvent) => void): () => void;
   /** Fires when the tool changes (`setTool`, a key, or back to select after placing a block). */
   on(type: 'toolchange', listener: (event: ToolChangeEvent) => void): () => void;
   /**

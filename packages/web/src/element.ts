@@ -5,8 +5,11 @@ import {
   type EditorChangeEvent,
   type FontSource,
   type Frozen,
+  parseTheme,
   registerFonts,
   resolveFonts,
+  type ThemeChangeEvent,
+  type ThemeSetting,
 } from '@devella/core';
 import { Autosave, type AutosaveStep } from './autosave/autosave';
 import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
@@ -35,9 +38,10 @@ const STYLE = `
  * `<devella-canvas>`: the Devella editor as a custom element. Set `document` to show a saved
  * document; listen for `devella-change` (its `detail` has `document` and `origin`) to save it.
  * Or set `autosave="<key>"` to have the element keep the document in IndexedDB itself.
+ * `theme="system|light|dark"` sets the theme (see `theme`).
  */
 export class DevellaCanvas extends Base {
-  static observedAttributes: string[] = ['autosave'];
+  static observedAttributes: string[] = ['autosave', 'theme'];
 
   #root: HTMLDivElement | null = null;
   #editor: Editor | null = null;
@@ -106,6 +110,23 @@ export class DevellaCanvas extends Base {
     else this.setAttribute('autosave', key);
   }
 
+  /**
+   * The theme of the canvas and the built-in UI, reflected as the `theme` attribute: `system`
+   * follows the system's light or dark mode, `light` and `dark` force one (`auto` is read as
+   * `system`). Set, it wins over the choice the user made in the built-in UI on an earlier visit;
+   * the user can still change it for the session. Without it the user's choice applies, else
+   * `system`. Reads the editor's current setting while the element is on the page. Listen for
+   * `devella-themechange` to hear of changes.
+   */
+  get theme(): ThemeSetting | null {
+    return this.#editor?.getTheme() ?? parseTheme(this.getAttribute('theme'));
+  }
+
+  set theme(value: ThemeSetting | 'auto' | null) {
+    if (value === null) this.removeAttribute('theme');
+    else this.setAttribute('theme', value);
+  }
+
   undo(): boolean {
     return this.#editor?.undo() ?? false;
   }
@@ -128,12 +149,16 @@ export class DevellaCanvas extends Base {
       document: this.#document,
       fonts: this.#fonts,
       clipboard: browserClipboard(),
+      theme: parseTheme(this.getAttribute('theme')) ?? undefined,
     });
     this.#document = undefined;
     this.#editor.on('change', (detail: EditorChangeEvent) => {
       this.#mayRestore = false;
       this.#autosave?.change(detail.document);
       this.dispatchEvent(new CustomEvent('devella-change', { detail }));
+    });
+    this.#editor.on('themechange', (detail: ThemeChangeEvent) => {
+      this.dispatchEvent(new CustomEvent('devella-themechange', { detail }));
     });
     this.#startAutosave();
   }
@@ -149,7 +174,13 @@ export class DevellaCanvas extends Base {
   }
 
   attributeChangedCallback(name: string, before: string | null, after: string | null): void {
-    if (name !== 'autosave' || before === after || !this.#editor) return;
+    if (before === after || !this.#editor) return;
+    if (name === 'theme') {
+      // Removed, or not a theme: back to following the system.
+      this.#editor.setTheme(parseTheme(after) ?? 'system');
+      return;
+    }
+    if (name !== 'autosave') return;
     this.#stopAutosave();
     this.#startAutosave();
     // A new key while on the page: keep what is shown and store it under that key.
@@ -221,6 +252,8 @@ declare global {
   }
   interface HTMLElementEventMap {
     'devella-change': CustomEvent<EditorChangeEvent>;
+    /** The theme setting changed, or what `system` resolves to. */
+    'devella-themechange': CustomEvent<ThemeChangeEvent>;
     /** A document stored by autosave is now shown. */
     'devella-restore': CustomEvent<AutosaveDocumentDetail>;
     /** Autosave finished writing a document. */
