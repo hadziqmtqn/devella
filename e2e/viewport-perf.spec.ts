@@ -209,6 +209,8 @@ test('the desk and paper templates cost little while panning', async ({
   page,
   browserName,
 }, info) => {
+  // Thirteen pans of 2.5 s each, with a load before each: more than the default 30 s.
+  test.setTimeout(120_000);
   const software = softwareWebKit(browserName);
   const base = bigDocument(0);
   const sheet = { ...base.sheets[0], width: 2400, height: 8020 };
