@@ -11,6 +11,13 @@ import { sendElements } from './send';
 /** Element commands on the editor. */
 export interface ElementCommands {
   /**
+   * The selected element ids. Selection is view state: it is not saved and changing it is not an
+   * undo step. Ids that leave the document (undo, delete, load) leave the selection.
+   */
+  getSelection(): readonly string[];
+  /** Selects these elements; ids not in the document are ignored. `[]` clears the selection. */
+  setSelection(ids: Iterable<string>): void;
+  /**
    * Deletes elements (default: the selection) and the lines attached to them, as one undo step.
    * Locked elements are kept. Returns the ids removed, lines included.
    */
@@ -61,6 +68,8 @@ export class Elements {
     this.#host = host;
     const targets = (ids: Iterable<string> | undefined) => [...(ids ?? host.selection.ids)];
     this.commands = {
+      getSelection: () => host.selection.ids,
+      setSelection: (ids) => host.selection.set(ids, host.store.document),
       deleteElements: (ids) => this.#run('api', (draft) => deleteElements(draft, targets(ids)), []),
       duplicateElements: (ids) => this.#duplicate('api', () => targets(ids)),
       moveElements: (dx, dy, ids) =>

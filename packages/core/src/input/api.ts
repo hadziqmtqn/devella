@@ -6,10 +6,21 @@ import { type Box, unionBox, worldBox } from '../model/geometry';
 import { sheetBox, sheetOrigins } from '../pages';
 import { elementsById, originOf } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
-import { centerViewport, fitViewport, revealViewport, worldToScreen } from './viewport';
+import {
+  centerViewport,
+  clampZoom,
+  fitViewport,
+  revealViewport,
+  type Viewport,
+  worldToScreen,
+} from './viewport';
 
 /** View commands on the editor. */
 export interface ViewCommands {
+  /** Pan and zoom: `screen = world × zoom + (x, y)`. */
+  getViewport(): Frozen<Viewport>;
+  /** Pans and zooms (zoom is clamped to 10–400%). Saved with the document; not an undo step. */
+  setViewport(viewport: Viewport): void;
   /**
    * Pans and zooms so every page and element (or only elements `ids`) is on screen, centred, at
    * 100% at most ("Show all"). Returns false when there is nothing to show.
@@ -48,6 +59,8 @@ export interface ViewHost {
 export function createViewCommands(host: ViewHost): ViewCommands {
   const { store } = host;
   return {
+    getViewport: () => store.document.viewport,
+    setViewport: ({ x, y, zoom }) => store.setViewport({ x, y, zoom: clampZoom(zoom) }),
     zoomToFit(ids) {
       const size = host.size();
       const box =

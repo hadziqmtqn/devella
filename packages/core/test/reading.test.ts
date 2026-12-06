@@ -1,0 +1,383 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  createDocumentStore,
+  createEditor,
+  createEmptyDocument,
+  type Document,
+  type Element,
+  type ReadingPage,
+  type Sheet,
+} from '../src';
+import type { PointerInfo } from '../src/input/controller';
+import { removeSheet, renameSheet, sheetOrigins } from '../src/pages';
+import {
+  pressTurn,
+  ReadingMode,
+  ReadingTargets,
+  readingKey,
+  readingViewport,
+  turnedPage,
+  WheelTurns,
+} from '../src/reading';
+import { ReadingTool } from '../src/reading/tool';
+import { SpatialIndex } from '../src/render/spatial';
+import { todoLayout } from '../src/todo/layout';
+import { type FakeElement, fakeContainer } from './fake-dom';
+import { rect, textBox, todo } from './fixtures';
+
+function sheet(id: string, name: string, order: number): Sheet {
+  return {
+    id,
+    name,
+    x: order * 900,
+    y: 0,
+    width: 800,
+    height: 1000,
+    paper: { color: '#fffdf9', template: 'blank', spacing: 24, lineColor: '#e2e5ee' },
+    order,
+  };
+}
+
+const on = <T extends Element>(el: T, parentId: string | null): T => ({ ...el, parentId });
+
+function doc(sheets: Sheet[], elements: Element[] = []): Document {
+  return { ...createEmptyDocument('Reading'), sheets, elements };
+}
+
+const three = () => [sheet('p1', 'One', 0), sheet('p2', 'Two', 1), sheet('p3', 'Three', 2)];
+
+describe('reading keys and turns', () => {
+  test('page keys turn, Esc leaves, other keys and modified keys do nothing', () => {
+    for (const key of ['ArrowRight', 'ArrowDown', 'PageDown', ' ']) {
+      expect(readingKey({ key })).toBe('next');
+    }
+    for (const key of ['ArrowLeft', 'ArrowUp', 'PageUp']) {
+      expect(readingKey({ key })).toBe('previous');
+    }
+    expect(readingKey({ key: ' ', shiftKey: true })).toBe('previous');
+    expect(readingKey({ key: 'Home' })).toBe('first');
+    expect(readingKey({ key: 'End' })).toBe('last');
+    expect(readingKey({ key: 'Escape' })).toBe('exit');
+    expect(readingKey({ key: 'v' })).toBeNull();
+    expect(readingKey({ key: 'ArrowRight', ctrlKey: true })).toBeNull();
+    expect(readingKey({ key: 'ArrowRight', metaKey: true })).toBeNull();
+  });
+
+  test('a turn stays within the pages', () => {
+    expect(turnedPage(0, 3, 'next')).toBe(1);
+    expect(turnedPage(2, 3, 'next')).toBe(2);
+    expect(turnedPage(0, 3, 'previous')).toBe(0);
+    expect(turnedPage(1, 3, 'first')).toBe(0);
+    expect(turnedPage(0, 3, 'last')).toBe(2);
+    expect(turnedPage(0, 0, 'next')).toBe(-1);
+  });
+
+  test('a sideways swipe turns; a tap turns on the outer thirds only', () => {
+    expect(pressTurn(-80, 10, 400, 900)).toBe('next');
+    expect(pressTurn(80, -10, 400, 900)).toBe('previous');
+    // Mostly up or down, or too short: not a swipe, and too far for a tap.
+    expect(pressTurn(-60, 70, 400, 900)).toBeNull();
+    expect(pressTurn(-30, 0, 400, 900)).toBeNull();
+    expect(pressTurn(0, 0, 850, 900)).toBe('next');
+    expect(pressTurn(2, 2, 601, 900)).toBe('next');
+    expect(pressTurn(0, 0, 50, 900)).toBe('previous');
+    expect(pressTurn(0, 0, 299, 900)).toBe('previous');
+    expect(pressTurn(0, 0, 450, 900)).toBeNull();
+    expect(pressTurn(0, 0, 50, 0)).toBeNull();
+  });
+
+  test('one wheel scroll turns one page; a long one at most one per 800 ms', () => {
+    const wheel = new WheelTurns();
+    expect(wheel.wheel({ deltaX: 0, deltaY: 40 }, 0)).toBe('next');
+    // Momentum: the same scroll goes on.
+    for (let t = 16; t < 700; t += 16) expect(wheel.wheel({ deltaX: 0, deltaY: 30 }, t)).toBeNull();
+    expect(wheel.wheel({ deltaX: 0, deltaY: 30 }, 820)).toBe('next');
+    // After a pause, a new scroll turns at once, either way.
+    expect(wheel.wheel({ deltaX: 0, deltaY: -40 }, 1100)).toBe('previous');
+    // Small deltas never turn; sideways counts when it is larger; lines count as 16 px.
+    expect(wheel.wheel({ deltaX: 0, deltaY: 5 }, 2000)).toBeNull();
+    expect(wheel.wheel({ deltaX: 50, deltaY: 5 }, 3000)).toBe('next');
+    expect(wheel.wheel({ deltaX: 0, deltaY: -1, deltaMode: 1 }, 4000)).toBe('previous');
+  });
+
+  test('the page is fitted whole, centred, above the bar', () => {
+    const box = { x: 900, y: 0, width: 800, height: 1000 };
+    const v = readingViewport(box, 1200, 900);
+    // Height decides: 900 - 28 - 84 = 788 px for 1000 units.
+    expect(v.zoom).toBeCloseTo(0.788);
+    expect(v.x + box.x * v.zoom + (box.width * v.zoom) / 2).toBeCloseTo(600);
+    expect(v.y + box.y * v.zoom).toBeCloseTo(28);
+    // Narrow screens keep 16 px at the sides; a small page zooms in no further than 300%.
+    const narrow = readingViewport({ x: 0, y: 0, width: 800, height: 100 }, 400, 900);
+    expect(narrow.zoom).toBeCloseTo(368 / 800);
+    expect(readingViewport({ x: 0, y: 0, width: 50, height: 50 }, 1200, 900).zoom).toBe(3);
+  });
+});
+
+function reading(initial: Document, size = { width: 1200, height: 900 }) {
+  const store = createDocumentStore(initial);
+  const shown: (string | null)[] = [];
+  const prepare = vi.fn();
+  const mode = new ReadingMode({
+    store,
+    size: () => size,
+    visible: () => ({ x: 900, y: 0, width: 1000, height: 900 }),
+    prepare,
+    showing: (id) => shown.push(id),
+  });
+  const events: (ReadingPage | null)[] = [];
+  mode.on((page) => events.push(page));
+  return { store, mode, shown, prepare, events };
+}
+
+describe('reading mode state', () => {
+  test('starts on the page most in view, turns, and fits each page', () => {
+    const { store, mode, shown, prepare, events } = reading(doc(three()));
+    expect(mode.commands.getReadingPage()).toBeNull();
+    expect(mode.enter()).toBe(true);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(mode.commands.getReadingPage()).toEqual({ id: 'p2', name: 'Two', index: 1, count: 3 });
+    expect(shown).toEqual(['p2']);
+    expect(store.document.viewport).toEqual(
+      readingViewport({ x: 900, y: 0, width: 800, height: 1000 }, 1200, 900),
+    );
+    mode.turn('next');
+    mode.turn('next'); // the last page stays
+    expect(mode.pageId).toBe('p3');
+    mode.turn('first');
+    expect(events.map((p) => p?.index)).toEqual([1, 2, 0]);
+    expect(shown).toEqual(['p2', 'p3', 'p1']);
+  });
+
+  test('a page is chosen by index (kept within the pages) or by id', () => {
+    const { mode } = reading(doc(three()));
+    expect(mode.commands.setReadingPage(1)).toBe(false); // not reading
+    mode.enter('p1');
+    expect(mode.commands.setReadingPage(9)).toBe(true);
+    expect(mode.pageId).toBe('p3');
+    expect(mode.commands.setReadingPage(-4)).toBe(true);
+    expect(mode.pageId).toBe('p1');
+    expect(mode.commands.setReadingPage('p2')).toBe(true);
+    expect(mode.commands.setReadingPage('nope')).toBe(false);
+    expect(mode.pageId).toBe('p2');
+  });
+
+  test('without pages, or with an unknown page, it does not start', () => {
+    expect(reading(doc([])).mode.enter()).toBe(false);
+    const { mode, prepare } = reading(doc(three()));
+    expect(mode.enter('nope')).toBe(false);
+    expect(mode.active).toBe(false);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  test('leaving puts the view back, or shows the last page read whole', () => {
+    const { store, mode, events } = reading(doc(three()));
+    const before = store.document.viewport;
+    mode.enter();
+    expect(mode.exit()).toBe(true);
+    expect(store.document.viewport).toEqual(before);
+    expect(events.at(-1)).toBeNull();
+    expect(mode.exit()).toBe(false);
+
+    mode.enter('p1');
+    mode.turn('next');
+    mode.turn('next');
+    mode.exit();
+    expect(store.document.viewport).toEqual(
+      readingViewport({ x: 1800, y: 0, width: 800, height: 1000 }, 1200, 900),
+    );
+  });
+
+  test('never changes the document: only the viewport moves', () => {
+    const initial = doc(three(), [on(rect('r', 10, 10), 'p1')]);
+    const { store, mode } = reading(initial);
+    const content = store.document.elements;
+    const sheets = store.document.sheets;
+    mode.enter();
+    mode.turn('next');
+    mode.exit();
+    expect(store.document.elements).toBe(content);
+    expect(store.document.sheets).toBe(sheets);
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('follows the document: a renamed, removed or last page', () => {
+    const { store, mode, events } = reading(doc(three()));
+    mode.enter('p2');
+    store.change((d) => renameSheet(d, 'p2', 'Second'));
+    mode.changed();
+    expect(events.at(-1)).toMatchObject({ id: 'p2', name: 'Second' });
+    store.change((d) => removeSheet(d, 'p2'));
+    mode.changed();
+    // The page now in its place.
+    expect(mode.commands.getReadingPage()).toEqual({
+      id: 'p3',
+      name: 'Three',
+      index: 1,
+      count: 2,
+    });
+    store.change((d) => {
+      removeSheet(d, 'p1');
+      removeSheet(d, 'p3');
+    });
+    mode.changed();
+    expect(mode.active).toBe(false);
+    expect(events.at(-1)).toBeNull();
+  });
+
+  test('fits again when the canvas changes size', () => {
+    const size = { width: 1200, height: 900 };
+    const { store, mode } = reading(doc(three()), size);
+    mode.enter('p1');
+    size.width = 600;
+    size.height = 500;
+    mode.resized();
+    expect(store.document.viewport).toEqual(
+      readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 600, 500),
+    );
+  });
+});
+
+describe('reading click targets', () => {
+  const pages = three();
+  const els = [on(rect('a', 10, 10), 'p1'), on(rect('b', 10, 10), 'p2')];
+  const store = createDocumentStore(doc(pages, els));
+  const index = new SpatialIndex();
+  index.sync(store.document.elements, sheetOrigins(store.document));
+
+  test('only blocks on the page being read answer, in the order kinds were added', () => {
+    const targets = new ReadingTargets();
+    const seen: string[] = [];
+    targets.add((el) => {
+      seen.push(`late:${el.id}`);
+      return null;
+    });
+    const remove = targets.add((el) => ({ cursor: 'pointer', run: () => seen.push(el.id) }), true);
+    targets.at(store, index, 'p1', { x: 20, y: 20 })?.run();
+    expect(seen).toEqual(['a']);
+    // Page two's block is drawn at 900 + 10.
+    expect(targets.at(store, index, 'p1', { x: 920, y: 20 })).toBeNull();
+    targets.at(store, index, 'p2', { x: 920, y: 20 })?.run();
+    expect(seen).toEqual(['a', 'b']);
+    remove();
+    expect(targets.at(store, index, 'p1', { x: 20, y: 20 })).toBeNull();
+    expect(seen.at(-1)).toBe('late:a');
+  });
+});
+
+describe('the reading tool', () => {
+  const info = (x: number, y: number): PointerInfo =>
+    ({ screen: { x, y }, world: { x, y }, shift: false, alt: false, mod: false }) as PointerInfo;
+  const make = (action: (() => void) | null = null) => {
+    const turns: string[] = [];
+    let now = 0;
+    const tool = new ReadingTool({
+      actionAt: () => action && { cursor: 'pointer', run: action },
+      width: () => 900,
+      turn: (turn) => turns.push(turn),
+      now: () => now,
+    });
+    return { tool, turns, tick: (ms: number) => (now += ms) };
+  };
+
+  test('takes no panning, and a click on a target acts instead of turning', () => {
+    const run = vi.fn();
+    const { tool, turns } = make(run);
+    expect(tool.pans).toBe(false);
+    tool.down(info(850, 300))?.end(info(850, 300));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(turns).toEqual([]);
+    tool.hover(info(10, 10));
+    expect(tool.cursor).toBe('pointer');
+  });
+
+  test('taps on the outer thirds and swipes turn; the wheel turns once per scroll', () => {
+    const { tool, turns, tick } = make();
+    tool.down(info(850, 300))?.end(info(850, 300));
+    tool.down(info(100, 300))?.end(info(101, 300));
+    tool.down(info(450, 300))?.end(info(450, 300));
+    tool.down(info(500, 300))?.end(info(380, 310));
+    const wheel = (deltaY: number, ctrlKey = false) =>
+      tool.wheel({ deltaX: 0, deltaY, deltaMode: 0, ctrlKey, metaKey: false } as WheelEvent);
+    expect(wheel(40)).toBe(true);
+    tick(16);
+    wheel(40);
+    tick(500);
+    wheel(-40, true); // a pinch: taken, but no turn
+    expect(turns).toEqual(['next', 'previous', 'next', 'next']);
+  });
+});
+
+describe('reading mode in the editor', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function mount(elements: Element[]) {
+    const { container, root } = fakeContainer();
+    const editor = createEditor(container, { document: doc(three(), elements), toolbar: false });
+    const svg = root.children[0] as FakeElement & Record<string, unknown>;
+    Object.assign(svg, {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+      setPointerCapture() {},
+      releasePointerCapture() {},
+      hasPointerCapture: () => false,
+    });
+    const pointer = (type: string, x: number, y: number) =>
+      svg.dispatch({
+        ...{ type, clientX: x, clientY: y, pointerId: 1, button: 0 },
+        ...{ shiftKey: false, altKey: false, ctrlKey: false, metaKey: false },
+        preventDefault() {},
+      });
+    return { editor, svg, pointer };
+  }
+
+  test('enters and leaves through the API, with the event, and clears the selection', () => {
+    const { editor, svg } = mount([on(rect('r', 10, 10), 'p1')]);
+    const events: (ReadingPage | null)[] = [];
+    editor.on('readingchange', (page) => events.push(page));
+    editor.setSelection(['r']);
+    editor.setTool('rect');
+    expect(editor.enterReadingMode('p2')).toBe(true);
+    expect(editor.getSelection()).toEqual([]);
+    expect(editor.getTool()).toBe('select');
+    expect(svg.hasAttribute('data-reading')).toBe(true);
+    expect(svg.find('data-sheet', 'p2')[0]?.hasAttribute('data-read')).toBe(true);
+    expect(svg.find('data-sheet', 'p1')[0]?.hasAttribute('data-read')).toBe(false);
+    expect(editor.setReadingPage(0)).toBe(true);
+    expect(svg.find('data-sheet', 'p1')[0]?.hasAttribute('data-read')).toBe(true);
+    expect(editor.exitReadingMode()).toBe(true);
+    expect(svg.hasAttribute('data-reading')).toBe(false);
+    expect(events.map((p) => p?.id ?? null)).toEqual(['p2', 'p1', null]);
+  });
+
+  test('a single click ticks a to-do box; a press elsewhere selects nothing', () => {
+    // Screen = world at zoom 1 (no layout here, so the view is not fitted).
+    const list = on(todo('t', 20, 20, 'Plan', [['Milk', false]]), 'p1');
+    const { editor, pointer } = mount([list]);
+    editor.enterReadingMode('p1');
+    const c = todoLayout(list).items[0]?.check ?? { x: 0, y: 0, size: 0 };
+    const [x, y] = [20 + c.x + c.size / 2, 20 + c.y + c.size / 2];
+    pointer('pointerdown', x, y);
+    pointer('pointerup', x, y);
+    const now = editor.getDocument().elements[0];
+    expect(now?.type === 'todo' && now.items[0]?.done).toBe(true);
+    pointer('pointerdown', 200, 30);
+    pointer('pointerup', 200, 30);
+    expect(editor.getSelection()).toEqual([]);
+    // A normal command: it undoes.
+    expect(editor.undo()).toBe(true);
+  });
+
+  test('a link on another page turns to it', () => {
+    const link = on(textBox('l', 20, 20, '[go](#Three)'), 'p1');
+    const { editor, pointer } = mount([link]);
+    editor.enterReadingMode('p1');
+    pointer('pointerdown', 30, 30);
+    pointer('pointerup', 30, 30);
+    expect(editor.getReadingPage()?.id).toBe('p3');
+  });
+});

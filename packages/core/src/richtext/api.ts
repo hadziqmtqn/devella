@@ -127,22 +127,34 @@ export class RichTextActions {
    * tick it; with Ctrl/Cmd (`mod`) on a link, follow it. Null elsewhere.
    */
   action(el: Frozen<Element>, at: Point, mod: boolean): BlockAction | null {
+    if (mod) {
+      const href = this.linkAt(el, at);
+      return href ? { cursor: 'pointer', run: () => this.openLink(href) } : null;
+    }
+    const spot = this.#spot(el, at);
+    if (!spot || spot.el.locked) return null;
+    const { el: block, layout, point, width } = spot;
+    const zoom = this.#host.store.document.viewport.zoom;
+    const index = checkAt(layout, point, width, block.style.align, HIT_PX / zoom);
+    if (index === null) return null;
+    return { cursor: 'pointer', run: () => this.#tick(block.id, index) };
+  }
+
+  /** The address of the link at world point `at` in text box or note `el`, or null. */
+  linkAt(el: Frozen<Element>, at: Point): string | null {
+    const spot = this.#spot(el, at);
+    return spot ? linkAt(spot.layout, spot.point, spot.width, spot.el.style.align) : null;
+  }
+
+  // Where world point `at` falls in the text of `el`, a text box or note.
+  #spot(el: Frozen<Element>, at: Point) {
     if (!isTextBlock(el)) return null;
     const doc = this.#host.store.document;
     const local = toLocal(el, originOf(doc, el), at);
     const box = localBox(el);
     const pad = el.type === 'note' ? el.padding : 0;
     const point = { x: local.x - box.x - pad, y: local.y - box.y - pad };
-    const width = box.width - 2 * pad;
-    const layout = blockLayout(el);
-    if (mod) {
-      const href = linkAt(layout, point, width, el.style.align);
-      return href ? { cursor: 'pointer', run: () => this.openLink(href) } : null;
-    }
-    if (el.locked) return null;
-    const index = checkAt(layout, point, width, el.style.align, HIT_PX / doc.viewport.zoom);
-    if (index === null) return null;
-    return { cursor: 'pointer', run: () => this.#tick(el.id, index) };
+    return { el, layout: blockLayout(el), point, width: box.width - 2 * pad };
   }
 
   #tick(id: string, index: number): void {

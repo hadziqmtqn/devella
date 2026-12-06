@@ -43,6 +43,13 @@ export interface Tool {
   doubleClick?(pointer: PointerInfo): void;
   activate?(): void;
   deactivate?(): void;
+  /**
+   * The wheel over the canvas. Return true when the tool took it: the canvas then neither pans
+   * nor zooms.
+   */
+  wheel?(event: WheelEvent): boolean;
+  /** False: Space + drag, the middle button and pinch do not pan or zoom while it is active. */
+  readonly pans?: boolean;
 }
 
 /** What the input layer needs from the editor. */
@@ -73,6 +80,8 @@ export class InputController {
   readonly #win: Window | null;
   readonly #tools = new Map<string, Tool>();
   #tool: Tool | null = null;
+  // Takes the presses instead of the picked tool, which stays picked (reading mode).
+  #override: Tool | null = null;
   #gesture: { pointerId: number; gesture: Gesture; drag: 'no' | 'ready' | 'moving' } | null = null;
   #space = false;
   #hovered = false;
@@ -137,6 +146,27 @@ export class InputController {
     return this.#tool?.id ?? null;
   }
 
+  /**
+   * Lets `tool` take the canvas's input instead of the picked tool, which stays picked and comes
+   * back with `null`. Cancels a gesture in progress.
+   */
+  setOverride(tool: Tool | null): void {
+    if (tool === this.#override) return;
+    this.cancel();
+    this.#override = tool;
+    this.#cursor();
+  }
+
+  // The tool presses, hovers and the wheel go to now.
+  get #active(): Tool | null {
+    return this.#override ?? this.#tool;
+  }
+
+  // Whether Space, the middle button and pinch may pan and zoom now.
+  get #pans(): boolean {
+    return this.#active?.pans !== false;
+  }
+
   /** Whether Space is held, which turns a drag into a pan whatever the tool. */
   get spaceHeld(): boolean {
     return this.#space;
@@ -169,6 +199,7 @@ export class InputController {
     this.cancel();
     this.#tool?.deactivate?.();
     this.#tool = null;
+    this.#override = null;
     for (const off of this.#off.splice(0)) off();
   }
 
@@ -208,12 +239,12 @@ export class InputController {
 
   #down(event: PointerEvent): void {
     if (this.#gesture) return; // one gesture at a time; a second finger waits
-    const pan = event.button === 1 || (event.button === 0 && this.#space);
+    const pan = this.#pans && (event.button === 1 || (event.button === 0 && this.#space));
     if (!pan && event.button !== 0) return;
     // The canvas takes focus, so keys (Delete, arrows…) go to this editor and not another one.
     this.#svg.focus?.({ preventScroll: true });
     const info = this.#info(event);
-    const gesture = pan ? this.#pan(info) : this.#tool?.down(info);
+    const gesture = pan ? this.#pan(info) : this.#active?.down(info);
     if (!gesture) return;
     event.preventDefault(); // no text selection, no middle-click autoscroll
     this.#gesture = { pointerId: event.pointerId, gesture, drag: pan ? 'no' : 'ready' };
@@ -230,8 +261,8 @@ export class InputController {
         this.#host.dragging?.(true);
       }
       current.gesture.move(this.#info(event));
-    } else if (!this.#space && this.#tool?.hover) {
-      this.#tool.hover(this.#info(event));
+    } else if (!this.#space && this.#active?.hover) {
+      this.#active.hover(this.#info(event));
       this.#cursor(); // the tool may want another cursor over what is under the pointer
     }
   }
@@ -252,7 +283,7 @@ export class InputController {
   #double(event: MouseEvent): void {
     if (this.#gesture || this.#space || event.button !== 0) return;
     // A MouseEvent, not a PointerEvent: tools read only its position and keys.
-    this.#tool?.doubleClick?.(this.#info(event as PointerEvent));
+    this.#active?.doubleClick?.(this.#info(event as PointerEvent));
   }
 
   #lost(event: PointerEvent): void {
@@ -276,6 +307,7 @@ export class InputController {
 
   #wheel(event: WheelEvent): void {
     event.preventDefault(); // the canvas owns the wheel: no page scroll, no browser zoom
+    if (this.#active?.wheel?.(event)) return;
     if (this.#pinch && (event.ctrlKey || event.metaKey)) return;
     const next = wheelViewport(this.#host.getViewport(), event, this.#point(event));
     this.#host.setViewport(next);
@@ -283,6 +315,7 @@ export class InputController {
 
   #pinchStart(event: Event): void {
     event.preventDefault();
+    if (!this.#pans) return;
     this.#pinch = { zoom: this.#host.getViewport().zoom };
   }
 
@@ -308,7 +341,7 @@ export class InputController {
     if (isEditable(event.composedPath()[0])) return;
     // Space scrolls the page; over the canvas it means "pan" instead.
     if (this.#hovered || this.#gesture) event.preventDefault();
-    if (this.#space) return;
+    if (this.#space || !this.#pans) return;
     this.#space = true;
     this.#cursor();
   }
@@ -327,7 +360,7 @@ export class InputController {
 
   #cursor(): void {
     const cursor =
-      this.#gesture?.gesture.cursor ?? (this.#space ? 'grab' : (this.#tool?.cursor ?? ''));
+      this.#gesture?.gesture.cursor ?? (this.#space ? 'grab' : (this.#active?.cursor ?? ''));
     if (this.#svg.style.cursor !== cursor) this.#svg.style.cursor = cursor;
   }
 }

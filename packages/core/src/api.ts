@@ -25,6 +25,7 @@ import type { LineDefaults, LineKind } from './lines/commands';
 import type { LineToolOptions } from './lines/tool';
 import type { Document } from './model';
 import type { PageCommands } from './pages';
+import type { ReadingCommands, ReadingPage } from './reading';
 import type { RichTextCommands } from './richtext/api';
 import type { LinkRequest, TextSelection } from './richtext/selection';
 import type { ElementCommands } from './selection/api';
@@ -107,24 +108,14 @@ export interface Editor
     ViewCommands,
     FindCommands,
     ExportCommands,
-    ThemeCommands {
+    ThemeCommands,
+    ReadingCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */
   getDocument(): Frozen<Document>;
   undo(): boolean;
   redo(): boolean;
-  /** Pan and zoom: `screen = world × zoom + (x, y)`. */
-  getViewport(): Frozen<Viewport>;
-  /** Pans and zooms (zoom is clamped to 10–400%). Saved with the document; not an undo step. */
-  setViewport(viewport: Viewport): void;
-  /**
-   * The selected element ids. Selection is view state: it is not saved and changing it is not an
-   * undo step. Ids that leave the document (undo, delete, load) leave the selection.
-   */
-  getSelection(): readonly string[];
-  /** Selects these elements; ids not in the document are ignored. `[]` clears the selection. */
-  setSelection(ids: Iterable<string>): void;
   /**
    * Picks a tool: `select`, `lasso` (draw a loop: ink and lines about 60% inside it and blocks
    * whose centre is inside are selected; drag inside the selection to move it), `text` (a click or drag on the canvas makes a text box), `note` (a
@@ -198,6 +189,11 @@ export interface Editor
    * the system's mode changes what `system` resolves to.
    */
   on(type: 'themechange', listener: (event: ThemeChangeEvent) => void): () => void;
+  /**
+   * Fires when reading mode starts, shows another page, or the page it shows is renamed or
+   * moved, with that page; and with null when it stops.
+   */
+  on(type: 'readingchange', listener: (page: ReadingPage | null) => void): () => void;
   /** Fires when the tool changes (`setTool`, a key, or back to select after placing a block). */
   on(type: 'toolchange', listener: (event: ToolChangeEvent) => void): () => void;
   /**

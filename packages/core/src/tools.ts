@@ -139,6 +139,15 @@ export class ToolDefaults {
   }
 }
 
+/** What the editor's tool methods are made from; `Editor` declares their overloads. */
+export interface ToolCommands {
+  setTool(tool: ToolId, options?: ToolOptions): void;
+  getTool(): ToolId;
+  /** `never`: the editor's overloads say what each tool returns. */
+  getToolOptions(tool: ToolId): never;
+  hasTool(tool: unknown): tool is ToolId;
+}
+
 export interface ToolboxHost {
   readonly store: DocumentStore;
   readonly selection: Selection;
@@ -193,6 +202,17 @@ export class Toolbox {
     this.#input.setTool(tool);
     const event = { tool };
     for (const listener of [...this.#listeners]) listener(event);
+  }
+
+  /** The editor's tool methods; api.ts says what each does. */
+  commands(): ToolCommands {
+    return {
+      setTool: (tool: ToolId, options?: ToolOptions) => this.set(tool, options),
+      getTool: () => this.tool,
+      // The editor's overloads say what each tool returns.
+      getToolOptions: (tool: ToolId) => this.defaults.get(tool) as never,
+      hasTool: (tool: unknown): tool is ToolId => isToolId(tool),
+    };
   }
 
   on(listener: (event: ToolChangeEvent) => void): () => void {

@@ -61,6 +61,11 @@ export const DESK_STYLE: string =
   `.devella-canvas{text-rendering:${TEXT_RENDERING}}` +
   // A block being typed in shows its text in the editor's textarea instead.
   '[data-editing] [data-text],[data-editing] [data-rich]{visibility:hidden}' +
+  // Reading mode (reading/): only the page being read; nothing loose, no selection or guides.
+  '.devella-canvas[data-reading] [data-sheet]:not([data-read]),' +
+  '.devella-canvas[data-reading] [data-layer=loose],' +
+  '.devella-canvas[data-reading] [data-layer=active],' +
+  '.devella-canvas[data-reading] [data-layer=overlay]{display:none}' +
   // Picture files dragged over the canvas (image/drop.ts).
   '.devella-canvas[data-dropping]{outline:3px dashed #007aff;outline-offset:-10px}' +
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +

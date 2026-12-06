@@ -29,13 +29,15 @@ export interface TodoGestureHost {
 
 /**
  * What a press at world point `at` on to-do list `el` does: on a checkbox it checks or opens the
- * item, on "+ Add task" it adds one. Null elsewhere, and on a locked list.
+ * item, on "+ Add task" it adds one (unless `checksOnly`, as in reading mode). Null elsewhere, and
+ * on a locked list.
  */
 export function todoAction(
   host: TodoGestureHost,
   doc: Frozen<Document>,
   el: Frozen<TodoElement>,
   at: Point,
+  checksOnly = false,
 ): BlockAction | null {
   if (el.locked) return null;
   const L = todoLayout(el);
@@ -47,7 +49,7 @@ export function todoAction(
     const { index } = part;
     return { cursor: 'pointer', run: () => host.toggle(el.id, index) };
   }
-  if (part?.kind === 'add') return { cursor: 'pointer', run: () => host.add(el.id) };
+  if (part?.kind === 'add' && !checksOnly) return { cursor: 'pointer', run: () => host.add(el.id) };
   return null;
 }
 

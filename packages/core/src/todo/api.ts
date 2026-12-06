@@ -106,6 +106,11 @@ export class Todos {
     return todoAction(this.#gestures, this.#host.store.document, el, at);
   }
 
+  /** A press at world point `at` on `el` that ticks a checkbox, or null (reading mode). */
+  checkAction(el: Frozen<TodoElement>, at: Point): BlockAction | null {
+    return todoAction(this.#gestures, this.#host.store.document, el, at, true);
+  }
+
   #todo(id: string): Frozen<TodoElement> | undefined {
     const el = elementsById(this.#host.store.document).get(id);
     return el?.type === 'todo' ? el : undefined;
