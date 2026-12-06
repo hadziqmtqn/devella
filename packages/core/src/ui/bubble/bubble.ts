@@ -2,7 +2,7 @@
 // "Bubble menu, strip alat, dan panel"). It is placed again after every frame the editor draws, so
 // it follows the canvas while it pans, and hides while typing, dragging, while a toolbar menu is
 // open, while the find bar is open (it would cover the hit being shown), and when the selection
-// is off screen. Beside an open Pages panel, never over it. Reading mode (#34) will hide it too.
+// is off screen. Beside an open Pages panel, never over it. Reading mode hides it too.
 // Only the public editor API is used.
 
 import type { Editor } from '../../api';
