@@ -90,7 +90,7 @@ async function center(page: Page, selector: string) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-const document = (page: Page) =>
+const saved = (page: Page) =>
   canvas(page).evaluate((el: DevellaCanvas) => JSON.parse(JSON.stringify(el.document)));
 
 test.beforeEach(async ({ page }) => {
@@ -136,7 +136,7 @@ test('the book button opens one page without the editing chrome; Esc and Done le
   await expect(bar(page)).toBeHidden();
   await expect(toolbar).toBeVisible();
   await expect(svg(page).locator('[data-sheet="p2"]')).toBeVisible();
-  expect((await document(page)).viewport).toEqual(notebook.viewport);
+  expect((await saved(page)).viewport).toEqual(notebook.viewport);
 
   await book(page).click();
   await expect(bar(page)).toBeVisible();
@@ -199,7 +199,7 @@ test('read through three pages with keys and taps', async ({ page }) => {
   await page.keyboard.press('t');
   await page.keyboard.press('Delete');
   expect(await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getTool())).toBe('select');
-  expect((await document(page)).elements).toHaveLength(3);
+  expect((await saved(page)).elements).toHaveLength(3);
 });
 
 test('a swipe and the wheel turn pages', async ({ page }) => {
@@ -245,14 +245,14 @@ test('a single click ticks a to-do box and a checklist box, and follows a page l
 
   const box = await center(page, '[data-todo-check="0"]');
   await page.mouse.click(box.x, box.y);
-  await expect.poll(async () => (await document(page)).elements[0].items[0].done).toBe(true);
+  await expect.poll(async () => (await saved(page)).elements[0].items[0].done).toBe(true);
   // Still reading, nothing selected.
   await expect(bar(page)).toBeVisible();
   expect(await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getSelection())).toEqual([]);
 
   const check = await center(page, '[data-marker="check"]');
   await page.mouse.click(check.x, check.y);
-  await expect.poll(async () => (await document(page)).elements[1].text).toMatch(/^☑ Pack/);
+  await expect.poll(async () => (await saved(page)).elements[1].text).toMatch(/^☑ Pack/);
 
   const link = await center(page, '[data-link]');
   await page.mouse.click(link.x, link.y);
@@ -265,7 +265,7 @@ test('a single click ticks a to-do box and a checklist box, and follows a page l
     el.editor?.undo();
     el.editor?.undo();
   });
-  const after = await document(page);
+  const after = await saved(page);
   expect(after.elements[0].items[0].done).toBe(false);
   expect(after.elements[1].text).toMatch(/^☐ Pack/);
 });
