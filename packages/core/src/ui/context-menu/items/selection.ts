@@ -1,6 +1,6 @@
 // What every selection menu has, from the spec: Duplicate; Copy to and Move to another page or
 // the canvas; Arrange; Lock position; Delete, in red at the bottom. Cut, Copy, Paste, Style, Align
-// and Group are in clipboard.ts; Save as sticker comes with #75, Export with #78.
+// and Group are in clipboard.ts; Save as sticker comes with #75; Export is in export.ts.
 
 import { pageOrder } from '../../../pages';
 import type { ArrangeOrder } from '../../../selection/arrange';

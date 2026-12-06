@@ -7,6 +7,7 @@ import type { Translate } from '../../i18n';
 import type { Document, Element, Sheet } from '../../model';
 import type { Shortcut } from '../../shortcuts/editing';
 import type { Frozen } from '../../store';
+import type { ExportRequest } from '../state';
 
 /** A keyboard shortcut shown next to an item (shortcuts/editing.ts). */
 export type { Shortcut };
@@ -48,6 +49,8 @@ export interface MenuContext {
   rename(id: string): void;
   /** Opens the settings panel for a page or the canvas; absent without the panel. */
   settings?(from: 'page' | 'canvas', sheet?: string): void;
+  /** Opens the export dialog on a scope; absent without the dialog. */
+  exportDialog?(request: ExportRequest): void;
 }
 
 /** Whether `entry` is an item (not a separator). */
