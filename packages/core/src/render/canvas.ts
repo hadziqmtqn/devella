@@ -26,3 +26,12 @@ export function canvasSize(svg: SVGSVGElement): { width: number; height: number 
   const { width, height } = svg.getBoundingClientRect();
   return { width, height };
 }
+
+/** Calls `onResize` when the canvas changes size. Returns the function that stops watching. */
+export function watchSize(svg: SVGSVGElement, onResize: () => void): () => void {
+  const Observer = svg.ownerDocument.defaultView?.ResizeObserver;
+  if (!Observer) return () => {};
+  const observer = new Observer(onResize);
+  observer.observe(svg);
+  return () => observer.disconnect();
+}

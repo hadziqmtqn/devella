@@ -6,14 +6,11 @@
 
 export const SETTINGS_STYLE = `
 .devella-settings {
-  --dv-sel: #007aff; --dv-sep: rgba(60, 60, 67, 0.18); --dv-hover: rgba(118, 118, 128, 0.12);
   position: absolute; top: 64px; right: 12px; z-index: 2; box-sizing: border-box;
   width: 252px; max-height: calc(100% - 136px); display: flex; flex-direction: column;
-  border-radius: 16px; background: rgba(255, 255, 255, 0.94);
-  border: 0.5px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(28, 25, 48, 0.12),
-    0 2px 6px rgba(28, 25, 48, 0.06);
-  color: rgba(0, 0, 0, 0.86); user-select: none; -webkit-user-select: none;
+  border-radius: 16px; background: var(--dv-surface);
+  border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
+  color: var(--dv-label); user-select: none; -webkit-user-select: none;
   font: 500 12px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   animation: devella-bar-in 0.12s ease-out;
 }
@@ -27,11 +24,11 @@ export const SETTINGS_STYLE = `
 }
 .devella-sp-icon {
   flex: none; width: 28px; height: 28px; padding: 0; margin: 0; border: 0; border-radius: 7px;
-  display: grid; place-items: center; background: transparent; color: rgba(60, 60, 67, 0.75);
+  display: grid; place-items: center; background: transparent; color: var(--dv-label-2);
   cursor: default; -webkit-tap-highlight-color: transparent;
 }
-.devella-sp-icon:hover { background: var(--dv-hover); }
-.devella-sp-icon[aria-pressed='true'] { background: rgba(0, 122, 255, 0.12); color: var(--dv-sel); }
+.devella-sp-icon:hover { background: var(--dv-fill); }
+.devella-sp-icon[aria-pressed='true'] { background: var(--dv-sel-soft); color: var(--dv-sel); }
 .devella-sp-icon:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: 1px; }
 .devella-sp-icon svg {
   width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6;
@@ -43,12 +40,12 @@ export const SETTINGS_STYLE = `
 }
 .devella-sp-section { display: flex; flex-direction: column; gap: 12px; }
 .devella-sp-section + .devella-sp-section { padding-top: 14px; border-top: 0.5px solid var(--dv-sep); }
-.devella-sp-label { margin-bottom: 6px; color: rgba(60, 60, 67, 0.75); }
+.devella-sp-label { margin-bottom: 6px; color: var(--dv-label-2); }
 .devella-sp-row-more { margin-top: -6px; }
 .devella-sp-items { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .devella-sp-seg {
   flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 9px;
-  background: rgba(118, 118, 128, 0.12);
+  background: var(--dv-fill);
 }
 .devella-sp-seg .devella-bb { flex: 1 1 auto; height: 28px; border-radius: 7px; font-weight: 500; }
 .devella-sp-items .devella-bb-swatch { min-width: 30px; height: 30px; }

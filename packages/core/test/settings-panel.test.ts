@@ -62,7 +62,7 @@ function sectionsFor(elements: Element[], ids: string[], sheets: Sheet[] = []) {
   });
   if (!target) throw new Error('no target');
   const sections = panelSections(
-    { editor, t, recent: new RecentColors(null), changed: () => {} },
+    { editor, t, recent: new RecentColors(null), chooseTheme: () => {}, changed: () => {} },
     target,
   );
   return { editor, sections };
@@ -295,7 +295,7 @@ describe('panel sections', () => {
   test('page: template, colour, size and orientation', () => {
     const editor = editorWith([], [page]);
     const sections = panelSections(
-      { editor, t, recent: new RecentColors(null), changed: () => {} },
+      { editor, t, recent: new RecentColors(null), chooseTheme: () => {}, changed: () => {} },
       { kind: 'page', sheet: page },
     );
     expect(rowIds(sections)).toEqual([
@@ -312,23 +312,41 @@ describe('panel sections', () => {
     expect(after?.orientation).toBe('landscape');
   });
 
-  test('canvas: template and colour', () => {
+  test('canvas: template, colour and theme', () => {
     const editor = editorWith([]);
+    const chosen: string[] = [];
     const sections = panelSections(
-      { editor, t, recent: new RecentColors(null), changed: () => {} },
+      {
+        editor,
+        t,
+        recent: new RecentColors(null),
+        chooseTheme: (theme) => chosen.push(theme),
+        changed: () => {},
+      },
       { kind: 'canvas' },
     );
-    expect(rowIds(sections)).toEqual(['canvas-template', 'canvas-color']);
+    expect(rowIds(sections)).toEqual(['canvas-template', 'canvas-color', 'theme']);
     expect(button(sections, 'canvas-color-default').pressed).toBe(true);
     button(sections, 'canvas-color-#2a2738').run();
     expect(editor.getDocument().canvas.color).toBe('#2a2738');
+    // System, Light, Dark; the editor's setting is the one pressed.
+    expect(button(sections, 'theme-system').pressed).toBe(true);
+    expect(button(sections, 'theme-dark').label).toBe('Dark');
+    button(sections, 'theme-dark').run();
+    expect(chosen).toEqual(['dark']);
   });
 
   test('a tool: its strip as rows, without ⋯', () => {
     const editor = editorWith([]);
     let changed = 0;
     const sections = panelSections(
-      { editor, t, recent: new RecentColors(null), changed: () => changed++ },
+      {
+        editor,
+        t,
+        recent: new RecentColors(null),
+        chooseTheme: () => {},
+        changed: () => changed++,
+      },
       { kind: 'tool', tool: 'ellipse' },
     );
     expect(rowIds(sections)).toEqual(['color']);

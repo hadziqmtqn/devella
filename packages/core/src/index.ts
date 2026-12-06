@@ -68,6 +68,14 @@ export * from './store';
 export * from './table';
 export type { TableCommands } from './table/api';
 export * from './text';
+export {
+  parseTheme,
+  resolveTheme,
+  THEME_SETTINGS,
+  type ThemeChangeEvent,
+  type ThemeCommands,
+  type ThemeSetting,
+} from './theme';
 export * from './todo';
 export type { InkToolId, ToolChangeEvent, ToolId } from './tools';
 export { EXPORT_EVENT, type ExportRequest, type UiOptions } from './ui';

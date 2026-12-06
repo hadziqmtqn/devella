@@ -8,6 +8,7 @@ import type { Viewport } from './input/viewport';
 import type { LinkRequest, TextSelection } from './richtext/selection';
 import type { SelectionChangeEvent } from './selection/selection';
 import type { Frozen } from './store';
+import type { ThemeChangeEvent } from './theme';
 import type { ToolChangeEvent } from './tools';
 
 export type EditorEventType =
@@ -19,6 +20,7 @@ export type EditorEventType =
   | 'activity'
   | 'textselection'
   | 'linkrequest'
+  | 'themechange'
   | 'draw';
 
 type On<E> = (listener: (event: E) => void) => () => void;
@@ -32,6 +34,7 @@ export interface EventSources {
   activity: On<Readonly<EditorActivity>>;
   textselection: On<TextSelection | null>;
   linkrequest: On<LinkRequest>;
+  themechange: On<ThemeChangeEvent>;
 }
 
 export class EditorEvents {

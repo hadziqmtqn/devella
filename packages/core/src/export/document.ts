@@ -156,7 +156,10 @@ function deskLayer(
   const canvas = pattern ? doc.canvas : { ...doc.canvas, template: 'blank' as const };
   // The desk fills its `<svg>` from 0, 0; moved to the frame, its lines stay on world multiples.
   const desk = renderDesk(canvas, { x: -box.x, y: -box.y, zoom: 1 }, ctx);
-  return h('g', { transform: `translate(${num(box.x)} ${num(box.y)})`, style: deskVars(theme) }, [
+  // A canvas with a colour of its own takes its tone from it, so the file is the same whatever
+  // the theme on screen.
+  const tone = canvasTone(doc.canvas.color, theme);
+  return h('g', { transform: `translate(${num(box.x)} ${num(box.y)})`, style: deskVars(tone) }, [
     desk,
   ]);
 }
