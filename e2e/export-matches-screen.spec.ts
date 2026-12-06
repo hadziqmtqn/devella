@@ -268,7 +268,16 @@ interface Diff {
   diff: string;
 }
 
-const THRESHOLD = 64;
+/**
+ * Both pictures are blurred with a 3 × 3 [1 2 1] kernel before they are compared, and a pixel
+ * differs when a channel (alpha included) is off by more than this. The blur takes out how an
+ * engine anti-aliases a glyph's edge: Chromium on Linux rasterises text on screen and text in a
+ * picture with different anti-aliasing and a bias of about 0.3 device px, the same everywhere, and
+ * that alone made 0.8% of pixels differ by more than 64 unblurred. What the comparison is for is
+ * still caught: the whole picture 1 px off makes 2 to 3% of pixels differ, and wrong colours or a
+ * fallback font change far more than an edge.
+ */
+const THRESHOLD = 48;
 
 /** Compares the screen's PNG with the export's, decoded and diffed in the browser. */
 async function compare(page: Page, screen: Buffer, c: Case, scale: number): Promise<Diff> {
@@ -303,8 +312,29 @@ async function compare(page: Page, screen: Buffer, c: Case, scale: number): Prom
       let y1 = height;
       let x2 = -1;
       let y2 = -1;
-      const pa = a.data.data;
-      const pb = b.data.data;
+      const blur = (src: Uint8ClampedArray) => {
+        const out = new Float32Array(src.length);
+        const k = [1, 2, 1];
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            for (let c = 0; c < 4; c += 1) {
+              let sum = 0;
+              for (let dy = -1; dy <= 1; dy += 1) {
+                const yy = Math.min(height - 1, Math.max(0, y + dy));
+                for (let dx = -1; dx <= 1; dx += 1) {
+                  const xx = Math.min(width - 1, Math.max(0, x + dx));
+                  sum +=
+                    (src[(yy * width + xx) * 4 + c] ?? 0) * (k[dx + 1] ?? 0) * (k[dy + 1] ?? 0);
+                }
+              }
+              out[(y * width + x) * 4 + c] = sum / 16;
+            }
+          }
+        }
+        return out;
+      };
+      const pa = blur(a.data.data);
+      const pb = blur(b.data.data);
       for (let i = 0; i < pa.length; i += 4) {
         // Alpha counts as a channel: a transparent pixel in the export is a difference.
         let d = 0;
@@ -321,7 +351,8 @@ async function compare(page: Page, screen: Buffer, c: Case, scale: number): Prom
           y2 = Math.max(y2, y);
           mask.data.set([255, 0, 0, 255], i);
         } else {
-          mask.data.set([pa[i] ?? 0, pa[i + 1] ?? 0, pa[i + 2] ?? 0, 40], i);
+          const sp = a.data.data;
+          mask.data.set([sp[i] ?? 0, sp[i + 1] ?? 0, sp[i + 2] ?? 0, 40], i);
         }
       }
       octx.putImageData(mask, 0, 0);
@@ -357,16 +388,17 @@ async function fontsReady(page: Page) {
 const dataUrl = (url: string) => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
 
 /**
- * The share of pixels allowed to differ by more than THRESHOLD on a channel, per scale and engine.
- * At scale 1 every engine draws the export as the screen does (0 to 2 pixels of 290,000 seen).
- * At scale 2 two engines draw some text a hair differently in a picture than on screen, which no
- * export code controls: WebKit puts the watermark's "made with" (a system font, laid out as HTML on
- * screen) half a device pixel off (up to 0.06% seen), and Firefox's synthetic bold and text
- * anti-aliasing differ (up to 0.11% seen). Each limit leaves about twice what was seen.
+ * The share of pixels allowed to differ (after the blur, by more than THRESHOLD), per scale and
+ * engine. Seen, macOS and Linux (Playwright's image, as CI) alike:
+ * - scale 1: 0 in Chromium and WebKit, up to 0.014% in Firefox on macOS;
+ * - scale 2: up to 0.03% in Chromium on Linux, 0.045% in Firefox on macOS (synthetic bold and
+ *   text anti-aliasing in a picture), 0.003% in WebKit.
+ * Each limit sits about twice above what was seen and under what a real mismatch costs: the
+ * watermark 4 px off, as it was before #32, made 0.05% differ at scale 1 and 0.11% at scale 2.
  */
 const TOLERANCE: Record<number, Record<string, number>> = {
-  1: { chromium: 0.0005, firefox: 0.0005, webkit: 0.0005 },
-  2: { chromium: 0.0005, firefox: 0.0025, webkit: 0.0015 },
+  1: { chromium: 0.0001, firefox: 0.0003, webkit: 0.0001 },
+  2: { chromium: 0.0006, firefox: 0.0009, webkit: 0.0001 },
 };
 
 test.beforeEach(async ({ page }) => {
@@ -394,7 +426,7 @@ for (const scale of [1, 2]) {
           caret: 'hide',
         });
         const diff = await compare(page, screen, c, scale);
-        const tolerance = TOLERANCE[scale]?.[browserName] ?? 0.0005;
+        const tolerance = TOLERANCE[scale]?.[browserName] ?? 0.0001;
         if (diff.share >= tolerance) {
           for (const [name, url] of [
             ['screen.png', diff.screen],

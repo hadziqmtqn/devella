@@ -170,6 +170,15 @@ describe('export SVG', () => {
     expect(svg).toContain('class="paper-lines"');
   });
 
+  test('text is drawn unhinted, as the canvas draws it', async () => {
+    const { DESK_STYLE } = await import('../src/render/desk');
+    const [page, canvas] = svgOf(three(), { scope: 'page', sheet: 'p1' }, { scope: 'canvas' });
+    for (const svg of [page, canvas]) {
+      expect(svg).toMatch(/^<svg [^>]*text-rendering="geometricPrecision"/);
+    }
+    expect(DESK_STYLE).toContain('.devella-canvas{text-rendering:geometricPrecision}');
+  });
+
   test('every scope carries the watermark, last and at the bottom-right', () => {
     const d = three();
     const svgs = svgOf(
