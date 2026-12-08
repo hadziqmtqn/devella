@@ -6,6 +6,7 @@
 import { faceElement, pickerElement } from '../bubble/bar';
 import { bubbleIcon } from '../bubble/icons';
 import type { BarField } from '../bubble/model';
+import { pxStepper } from '../controls/px-stepper';
 import { icon } from '../toolbar/icons';
 import type { PanelRow, PanelSection, RowEntry } from './model';
 
@@ -35,6 +36,10 @@ export class PanelView {
   readonly #pin: HTMLButtonElement;
   readonly #body: HTMLElement;
   #pinned = false;
+  /** A size slider is being dragged. */
+  #live = false;
+  /** What to draw once the drag ends. */
+  #pending: [string, boolean, readonly PanelSection[]] | null = null;
 
   constructor(doc: Document, options: PanelViewOptions) {
     this.#doc = doc;
@@ -69,8 +74,13 @@ export class PanelView {
     this.element = el;
   }
 
-  /** Shows `sections` under `title`. */
+  /** Shows `sections` under `title`; while a size slider is dragged, once the drag ends. */
   render(title: string, pinned: boolean, sections: readonly PanelSection[]): void {
+    if (this.#live) {
+      this.#pending = [title, pinned, sections];
+      return;
+    }
+    this.#pending = null;
     this.#title.textContent = title;
     this.#pinned = pinned;
     const label = pinned ? this.#labels.unpin : this.#labels.pin;
@@ -87,6 +97,13 @@ export class PanelView {
       const again = this.#body.querySelector<HTMLElement>(`[data-id="${cssEscape(focusId)}"]`);
       again?.focus();
     }
+  }
+
+  // A size slider drag started or ended; once it ends, what came in meanwhile is drawn.
+  #dragging(live: boolean): void {
+    this.#live = live;
+    const pending = this.#pending;
+    if (!live && pending) this.render(...pending);
   }
 
   #headButton(id: string, face: Element): HTMLButtonElement {
@@ -131,6 +148,10 @@ export class PanelView {
   #entry(entry: RowEntry): HTMLElement {
     if (entry.kind === 'picker') return pickerElement(this.#doc, entry);
     if (entry.kind === 'field') return this.#field(entry);
+    if (entry.kind === 'size') {
+      const { labels, value, apply } = entry;
+      return pxStepper(this.#doc, { labels, value, apply, live: (on) => this.#dragging(on) });
+    }
     const b = this.#doc.createElement('button');
     b.type = 'button';
     b.className = 'devella-bb';

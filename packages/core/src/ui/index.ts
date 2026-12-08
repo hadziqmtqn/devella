@@ -7,6 +7,7 @@ import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
 import { isApple } from './context-menu/shortcuts';
+import { PX_STEPPER_STYLE } from './controls/px-stepper';
 import { EXPORT_STYLE, mountExportDialog } from './export-dialog';
 import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
@@ -116,6 +117,7 @@ export function mountUi(
     (pages ? PAGES_STYLE : '') +
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
+    (bubble || settings ? PX_STEPPER_STYLE : '') +
     (settings ? SETTINGS_STYLE : '') +
     (exporting ? EXPORT_STYLE : '');
   root.append(style);

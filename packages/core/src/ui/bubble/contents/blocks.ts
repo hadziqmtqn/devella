@@ -1,6 +1,6 @@
 // The bubble for shapes, lines, to-do lists and tables (spec table):
 // - shape: rectangle, ellipse or diamond; stroke colour; fill; fill style (when filled);
-// - line and arrow: line or arrow; line shape; colour; a single line's label;
+// - line and arrow: line or arrow; line shape; colour; a single line's label, and its size;
 // - to-do: card colour; add task;
 // - table: add row and column (one table); header row colour.
 
@@ -13,7 +13,15 @@ import { NOTE_COLORS } from '../../../text/blocks';
 import { TODO_COLORS } from '../../../todo/commands';
 import type { BubbleIconName } from '../icons';
 import type { BarEntry } from '../model';
-import { action, type BubbleContext, choiceChip, colorChip, shared, toggle } from './chips';
+import {
+  action,
+  type BubbleContext,
+  choiceChip,
+  colorChip,
+  fontSizeChip,
+  shared,
+  toggle,
+} from './chips';
 
 type Shape = Frozen<ShapeElement>;
 
@@ -91,11 +99,20 @@ export function lineGroups(context: BubbleContext, lines: readonly Shape[]): Bar
   const groups: BarEntry[][] = [kinds, [route, color]];
   const only = lines.length === 1 ? lines[0] : undefined;
   if (only && !only.locked) {
-    groups.push([
+    const label: BarEntry[] = [
       action('label', t(only.label ? 'menu.editLabel' : 'bubble.addLabel'), { icon: 'label' }, () =>
         editor.editText(only.id),
       ),
-    ]);
+    ];
+    // A labelled line gets the label's size next to it (the prototype's).
+    if (only.label) {
+      label.push(
+        fontSizeChip(context, only.label.style.fontSize, (fontSize, gesture) =>
+          editor.updateLines({ fontSize }, ids, { gesture }),
+        ),
+      );
+    }
+    groups.push(label);
   }
   return groups;
 }

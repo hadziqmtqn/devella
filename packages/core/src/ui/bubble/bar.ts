@@ -1,11 +1,13 @@
 // Draws bar entries (model.ts): the bubble's and the strip's row of buttons, and under it the one
-// row a chip or field opened. A choice runs and closes the row; Esc closes it. Presses don't take
+// row a chip or field opened. A choice runs and closes the row; the text size row stays open
+// (controls/px-stepper.ts). Esc closes it. Presses don't take
 // focus from the canvas (except the picker and the link field, which need it), so keys still
 // reach the editor.
 
+import { pxStepper } from '../controls/px-stepper';
 import { drawField } from './field';
 import { bubbleIcon } from './icons';
-import type { BarChip, BarEntry, BarField, BarPicker, Face } from './model';
+import type { BarChip, BarEntry, BarField, BarPicker, BarSize, Face } from './model';
 
 export interface QuickBarOptions {
   className: string;
@@ -66,6 +68,10 @@ export class QuickBar {
   #open: string | null = null;
   /** The open field's input. */
   #input: HTMLInputElement | null = null;
+  /** A size slider in the open row is being dragged. */
+  #live = false;
+  /** Entries came in while it was: draw them when the drag ends. */
+  #stale = false;
 
   constructor(doc: Document, options: QuickBarOptions) {
     this.#doc = doc;
@@ -101,10 +107,17 @@ export class QuickBar {
     return this.#open;
   }
 
-  /** Shows `entries`; a row stays open while its chip is still there. */
+  /**
+   * Shows `entries`; a row stays open while its chip is still there. While a size slider is
+   * dragged, the bar is drawn once the drag ends.
+   */
   set(entries: readonly BarEntry[]): void {
     this.#entries = entries;
     if (this.#open !== null && !this.#find(this.#open)) this.#open = null;
+    if (this.#live) {
+      this.#stale = true;
+      return;
+    }
     this.#render();
   }
 
@@ -118,10 +131,12 @@ export class QuickBar {
     if (this.#find(id)) this.#toggle(id);
   }
 
-  #find(id: string): BarChip | BarField | undefined {
+  #find(id: string): BarChip | BarSize | BarField | undefined {
     return this.#entries.find(
-      (e): e is BarChip | BarField =>
-        e !== 'sep' && (e.kind === 'chip' || e.kind === 'field') && e.id === id,
+      (e): e is BarChip | BarSize | BarField =>
+        e !== 'sep' &&
+        (e.kind === 'chip' || e.kind === 'size' || e.kind === 'field') &&
+        e.id === id,
     );
   }
 
@@ -132,6 +147,8 @@ export class QuickBar {
   }
 
   #render(): void {
+    this.#stale = false;
+    this.#live = false;
     this.#main.replaceChildren(...this.#entries.map((entry) => this.#entry(entry)));
     const open = this.#open === null ? undefined : this.#find(this.#open);
     this.#row.hidden = !open;
@@ -141,10 +158,24 @@ export class QuickBar {
     this.#drawn();
   }
 
-  #rowFor(open: BarChip | BarField): void {
+  #rowFor(open: BarChip | BarSize | BarField): void {
     this.#row.setAttribute('aria-label', open.label);
     this.#row.setAttribute('role', 'group');
-    if (open.kind === 'field') {
+    if (open.kind === 'size') {
+      // − and + keep the row open: the bar is drawn again with it still open.
+      const { labels, value, apply } = open;
+      this.#row.append(
+        pxStepper(this.#doc, {
+          labels,
+          value,
+          apply,
+          live: (dragging) => {
+            this.#live = dragging;
+            if (!dragging && this.#stale) this.#render();
+          },
+        }),
+      );
+    } else if (open.kind === 'field') {
       const done = () => {
         this.#open = null;
         this.#render();
@@ -191,7 +222,7 @@ export class QuickBar {
       return b;
     }
     if (entry.kind === 'field' && entry.pressed) b.setAttribute('data-on', '');
-    if (entry.kind === 'chip') {
+    if (entry.kind === 'chip' || entry.kind === 'size') {
       b.className += ' devella-bb-chip';
       const caret = this.#doc.createElement('span');
       caret.className = 'devella-bb-caret';

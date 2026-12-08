@@ -2,6 +2,7 @@
 // a colour picker, and separators. Built per selection or tool (contents/, strip/model.ts) and
 // drawn by bar.ts. Pure.
 
+import type { PxStepperLabels } from '../controls/px-stepper';
 import type { IconName } from '../toolbar/icons';
 import type { BubbleIconName } from './icons';
 
@@ -45,6 +46,22 @@ export interface BarChip {
   choices: readonly BarChoice[];
 }
 
+/**
+ * A chip whose row is the free text size control (controls/px-stepper.ts): a px field, a slider
+ * and − and +. − and + keep the row open.
+ */
+export interface BarSize {
+  kind: 'size';
+  id: string;
+  label: string;
+  face: Face;
+  /** The size in use, px, or undefined when the blocks differ. */
+  value: number | undefined;
+  labels: PxStepperLabels;
+  /** Applies `size`; calls with the same `gesture` are one slider drag (one undo step). */
+  apply(size: number, gesture?: string): void;
+}
+
 /** A text field in its own row (a link address): Enter applies it. */
 export interface BarField {
   kind: 'field';
@@ -72,7 +89,7 @@ export interface BarPicker {
   pick(color: string): void;
 }
 
-export type BarEntry = BarButton | BarChip | BarField | BarPicker | 'sep';
+export type BarEntry = BarButton | BarChip | BarSize | BarField | BarPicker | 'sep';
 
 /** The entries with separators only between groups: none first, last or twice in a row. */
 export function joinGroups(groups: readonly (readonly BarEntry[])[]): BarEntry[] {
