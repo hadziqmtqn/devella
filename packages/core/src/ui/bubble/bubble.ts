@@ -55,6 +55,9 @@ export class Bubble {
       editor.on('activity', update),
       editor.on('toolchange', update),
       state.on(update),
+      state.onLink(() => {
+        if (!this.#bar.element.hidden) this.#bar.openRow('link');
+      }),
       layout.on(update),
     );
     this.update();

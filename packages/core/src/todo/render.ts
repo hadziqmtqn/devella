@@ -7,9 +7,11 @@ import { AS_CHOSEN, type Palette } from '../color';
 import { createTranslator, type Translate } from '../i18n';
 import { centerOf, rotationOf } from '../model/geometry';
 import type { TodoElement } from '../model/types';
+import { naturalLine } from '../render/natural-line';
 import type { RenderContext } from '../render/scene';
 import { h, num, type SvgNode } from '../render/svg';
 import { inkOn } from '../render/text';
+import { naturalOf } from '../render/upright';
 import type { Frozen } from '../store/freeze';
 import { type LayoutStyle, layoutText, type TextLayout } from '../text/layout';
 import { fontFamily } from '../text/measure';
@@ -54,8 +56,17 @@ export function renderTodo(
   const { x, y } = el;
   const left = x + L.pad;
 
-  const text = (layout: TextLayout, style: LayoutStyle, at: number, top: number, attrs = {}) =>
-    h(
+  const natural = naturalOf(el, ctx.detail);
+  // `part`: the title or an item, written naturally when the list is; the add row never is.
+  const text = (
+    layout: TextLayout,
+    style: LayoutStyle,
+    at: number,
+    top: number,
+    attrs = {},
+    part?: string,
+  ) => {
+    const node = h(
       'text',
       {
         'font-family': family,
@@ -65,9 +76,25 @@ export function renderTodo(
         ...attrs,
       },
       layout.lines.map((line, i) =>
-        h('tspan', { x: at, y: top + layout.baseline + i * layout.lineHeight }, [line.text]),
+        h(
+          'tspan',
+          {
+            x: at,
+            y: top + layout.baseline + i * layout.lineHeight,
+            ...naturalLine(
+              natural && part ? { ...natural, seed: `${natural.seed}:${part}` } : undefined,
+              i,
+              line.text,
+              style.fontSize,
+            ),
+          },
+          [line.text],
+        ),
       ),
     );
+    const marker = part ? el.style.highlight : null;
+    return marker ? h('g', {}, [...highlightBands(layout, style, at, top, marker), node]) : node;
+  };
 
   const box = { x, y, width: el.width, height: L.height };
   const nodes: SvgNode[] = [
@@ -79,10 +106,14 @@ export function renderTodo(
       stroke: 'rgba(43, 40, 64, 0.1)',
       'stroke-width': 1,
     }),
-    text(L.title, L.titleStyle, left, y + L.titleTop, {
-      'data-todo-title': '',
-      'data-part': todoPart('title'),
-    }),
+    text(
+      L.title,
+      L.titleStyle,
+      left,
+      y + L.titleTop,
+      { 'data-todo-title': '', 'data-part': todoPart('title') },
+      todoPart('title'),
+    ),
     progress(
       L,
       left,
@@ -102,12 +133,19 @@ export function renderTodo(
   L.items.forEach((item, i) => {
     nodes.push(
       renderCheck(item, x, y, i, checks),
-      text(item.text, L.itemStyle, left + L.indent, y + item.top, {
-        'data-todo-item': i,
-        'data-part': todoPart(i),
-        'data-done': item.done ? '' : undefined,
-        'fill-opacity': item.done ? 0.5 : undefined,
-      }),
+      text(
+        item.text,
+        L.itemStyle,
+        left + L.indent,
+        y + item.top,
+        {
+          'data-todo-item': i,
+          'data-part': todoPart(i),
+          'data-done': item.done ? '' : undefined,
+          'fill-opacity': item.done ? 0.5 : undefined,
+        },
+        todoPart(i),
+      ),
     );
   });
 
@@ -126,6 +164,33 @@ export function renderTodo(
     { transform: rotation ? `rotate(${num(rotation)} ${num(c.x)} ${num(c.y)})` : undefined },
     nodes,
   );
+}
+
+// The whole list's text highlight (the panel's Text highlight): a band behind each line's words,
+// as rich text draws its highlighted words.
+function highlightBands(
+  layout: TextLayout,
+  style: LayoutStyle,
+  left: number,
+  top: number,
+  color: string,
+): SvgNode[] {
+  const size = style.fontSize;
+  return layout.lines
+    .map((line, i) => ({ line, base: top + layout.baseline + i * layout.lineHeight }))
+    .filter(({ line }) => line.width > 0 && line.text.trim() !== '')
+    .map(({ line, base }) =>
+      h('rect', {
+        'data-highlight': '',
+        x: left - 2,
+        y: base - size * 0.72,
+        width: line.width + 4,
+        height: size * 0.84,
+        rx: size * 0.16,
+        fill: color,
+        'fill-opacity': 0.9,
+      }),
+    );
 }
 
 // The bar fills with the share of checked items; "done/total" sits right of it.

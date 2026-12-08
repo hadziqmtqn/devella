@@ -146,11 +146,11 @@ test('templates and texture are chosen in the page settings; the export draws th
   }
   await expect(inPanel(page, 'Weekly')).toHaveAttribute('aria-pressed', 'true');
 
-  await inPanel(page, 'Grain').click();
+  await inPanel(page, 'Fine paper grain').click();
   await expect.poll(async () => (await firstSheet(page))?.paper.texture).toBe('grain');
   await expect(svg(page).locator('[data-sheet="p"] .paper-grain')).toHaveCount(1);
   expect(await exportedPage(page, 'p')).toContain('class="paper-grain"');
-  await inPanel(page, 'Smooth').click();
+  await inPanel(page, 'Smooth paper').click();
   await expect(svg(page).locator('[data-sheet="p"] .paper-grain')).toHaveCount(0);
 });
 

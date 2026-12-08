@@ -9,9 +9,11 @@ import { AS_CHOSEN, type Palette } from '../color';
 import { renderLine } from '../lines/render';
 import type { ShapeElement } from '../model';
 import { isLine, localBox, rotationOf } from '../model/geometry';
+import type { Detail } from '../render/detail';
 import type { RenderContext } from '../render/scene';
 import { h, num, type SvgNode } from '../render/svg';
 import { AUTO_FILL, AUTO_STROKE, textNode } from '../render/text';
+import { naturalOf } from '../render/upright';
 import type { Frozen } from '../store';
 import { fillStyleOf } from './color';
 import { type BoxShape, isBoxShape } from './geometry';
@@ -28,12 +30,13 @@ export function renderShape(
   ctx?: RenderContext,
   palette: Palette = AS_CHOSEN,
 ): SvgNode | null {
-  if (isBoxShape(el)) return renderBoxShape(el, palette, ctx?.detail === 'low');
+  if (isBoxShape(el)) return renderBoxShape(el, palette, ctx?.detail);
   return isLine(el) ? renderLine(el, ctx, palette) : null;
 }
 
 // `low`: zoomed out (render/detail.ts): a hand-drawn outline as its plain stroke, no shading.
-function renderBoxShape(el: BoxShape, palette: Palette, low: boolean): SvgNode {
+function renderBoxShape(el: BoxShape, palette: Palette, detail: Detail | undefined): SvgNode {
+  const low = detail === 'low';
   const box = localBox(el);
   const geometry = geometryOf(el);
   const paths = shapePaths(geometry);
@@ -109,11 +112,12 @@ function renderBoxShape(el: BoxShape, palette: Palette, low: boolean): SvgNode {
     const label = labelLayout(el);
     // In the shape's frame, as the paths.
     nodes.push(
-      textNode(label.layout, labelStyle(el, el.label.style, palette), {
-        ...label.box,
-        x: label.box.x - box.x,
-        y: label.box.y - box.y,
-      }),
+      textNode(
+        label.layout,
+        labelStyle(el, el.label.style, palette),
+        { ...label.box, x: label.box.x - box.x, y: label.box.y - box.y },
+        naturalOf(el, detail),
+      ),
     );
   }
 

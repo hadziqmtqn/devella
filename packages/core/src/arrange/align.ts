@@ -3,6 +3,7 @@
 
 import type { Document } from '../model';
 import { type Box, unionBox } from '../model/geometry';
+import { sheetBox } from '../pages';
 import { moveElements } from '../selection/commands';
 import type { Draft, Frozen } from '../store';
 import { type Unit, unitsOf } from './units';
@@ -54,14 +55,31 @@ function move(draft: Draft, unit: Unit, dx: number, dy: number): boolean {
   return moveElements(draft, unit.ids, dx, dy).length > 0;
 }
 
+// The page a lone unit sits on, in world coordinates (the prototype's "Align on the page"); none
+// when it is loose on the canvas.
+function pageOf(doc: Frozen<Document>, unit: Unit): Box | null {
+  const byId = new Map(doc.elements.map((el) => [el.id, el]));
+  for (const id of unit.ids) {
+    const parent = byId.get(id)?.parentId;
+    const sheet = parent ? doc.sheets.find((s) => s.id === parent) : undefined;
+    if (sheet) return sheetBox(doc, sheet);
+  }
+  return null;
+}
+
 /**
- * Lines up elements `ids` on one edge, or the middle, of the box around them all. Groups move as
- * one; locked elements stay. Needs two units or more. Returns whether anything moved.
+ * Lines up elements `ids` on one edge, or the middle, of the box around them all; a single block
+ * or group on a page, on that edge of the page. Groups move as one; locked elements stay. Returns
+ * whether anything moved.
  */
 export function alignElements(draft: Draft, ids: Iterable<string>, edge: AlignEdge): boolean {
   const units = unitsOf(draft.document, ids);
-  if (units.length < 2) return false;
-  const target = edgeOf(unionBox(units.map((u) => u.box)) as Box, edge);
+  const frame =
+    units.length === 1
+      ? pageOf(draft.document, units[0] as Unit)
+      : unionBox(units.map((u) => u.box));
+  if (!frame || units.length === 0) return false;
+  const target = edgeOf(frame, edge);
   let moved = false;
   for (const unit of units) {
     const d = target - edgeOf(unit.box, edge);

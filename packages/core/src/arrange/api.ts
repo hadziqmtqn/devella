@@ -16,7 +16,8 @@ export interface AlignCommands {
   /**
    * Lines up elements (default: the selection) on the left, centre or right, or the top, middle
    * or bottom, of the box around them all. A group moves as one; locked elements stay, and a line
-   * attached to a block follows it. Needs two blocks or groups. Returns whether anything moved.
+   * attached to a block follows it. A single block or group on a page lines up with that edge of
+   * the page instead; loose on the canvas it stays. Returns whether anything moved.
    */
   alignElements(edge: AlignEdge, ids?: Iterable<string>): boolean;
   /**

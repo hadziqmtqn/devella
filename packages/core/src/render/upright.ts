@@ -18,9 +18,21 @@ export const UPRIGHT_ROTATE = 'data-rotate';
 
 /** Whether `el` draws natural letters upright at `detail` (absent: full, as in exports). */
 export function lettersUpright(el: Frozen<Block>, detail: Detail | undefined): boolean {
-  return (
-    (el.type === 'text' || el.type === 'note') && el.style.natural === true && detail === 'low'
-  );
+  return detail === 'low' && writesNaturally(el);
+}
+
+/** Whether `el`'s text is natural handwriting: a block's style, or a shape's label. */
+export function writesNaturally(el: Frozen<Block>): boolean {
+  if (el.type === 'shape') return el.label?.style.natural === true;
+  return 'style' in el && el.style.natural === true;
+}
+
+/** Natural letters for block `el` at `detail`, or none when it writes uniformly. */
+export function naturalOf(
+  el: Frozen<Block>,
+  detail: Detail | undefined,
+): { seed: string; upright: boolean } | undefined {
+  return writesNaturally(el) ? { seed: el.id, upright: lettersUpright(el, detail) } : undefined;
 }
 
 /** Stands the natural letters inside `node` upright, or turns them again. */

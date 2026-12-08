@@ -96,13 +96,15 @@ export interface TodoToolOptions {
   /** Text colour: hex, or 'auto' (the default: dark on a light card, light on a dark one). */
   ink?: string;
   lineHeight?: number;
+  /** Natural handwriting (true) or uniform letters (the default). */
+  natural?: boolean;
 }
 
 /** Options from `setTool('todo', …)` merged into what new lists look like; bad values are ignored. */
 export function todoDefaults(base: TodoDefaults, o: TodoToolOptions): TodoDefaults {
-  const { font, fontSize, ink, lineHeight } = o;
+  const { font, fontSize, ink, lineHeight, natural } = o;
   return {
-    style: styleFrom(base.style, { font, fontSize, color: ink, lineHeight }),
+    style: styleFrom(base.style, { font, fontSize, color: ink, lineHeight, natural }),
     color: typeof o.color === 'string' && o.color ? o.color : base.color,
     checkStyle:
       o.checkStyle === 'bullet' || o.checkStyle === 'box' ? o.checkStyle : base.checkStyle,

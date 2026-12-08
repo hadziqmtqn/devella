@@ -145,13 +145,14 @@ export function mountUi(
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, floating));
-  if (formatBubble) {
-    const nav = doc.defaultView?.navigator;
-    const mac = isApple(nav?.platform || nav?.userAgent);
-    cleanups.push(mountFormatBubble(root, { ...floating, mac }));
-  }
+  const nav = doc.defaultView?.navigator;
+  const mac = isApple(nav?.platform || nav?.userAgent);
+  if (formatBubble) cleanups.push(mountFormatBubble(root, { ...floating, mac }));
   if (settings) {
-    cleanups.push(mountSettingsPanel(root, container, { editor, t, layout }, storage));
+    // Link opens the link box of the bubble over the selection (or of the format bubble).
+    const openLink = bubble || formatBubble ? () => state.requestLink() : undefined;
+    const host = { editor, t, layout, mac, ...(openLink ? { openLink } : {}) };
+    cleanups.push(mountSettingsPanel(root, container, host, storage));
   }
   if (exporting) cleanups.push(mountExportDialog(root, container, editor, t));
   if (menu) {

@@ -44,7 +44,10 @@ export interface TodoCommands {
   /** Takes the checked items out ("Remove completed tasks"). */
   removeDoneTodoItems(id: string): boolean;
   setTodoTitle(id: string, title: string): boolean;
-  /** The card colour or check style of to-do lists (default: the selected ones). */
+  /**
+   * The card colour, check style or text highlight of to-do lists (default: the selected ones);
+   * the check style also of text boxes' and sticky notes' checklists among them.
+   */
   setTodoStyle(style: TodoStyle, ids?: Iterable<string>): boolean;
 }
 

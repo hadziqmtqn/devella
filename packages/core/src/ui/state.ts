@@ -1,6 +1,6 @@
 // What the parts of the built-in UI tell each other: whether a toolbar menu is open (the bubble
-// and the strip hide meanwhile and come back as soon as it closes), and the ⋯ button's request
-// for the full settings panel.
+// and the strip hide meanwhile and come back as soon as it closes), the ⋯ button's request for
+// the full settings panel, and the panel's request for the link box.
 
 import type { ExportScope } from '../export/scope';
 
@@ -33,6 +33,7 @@ export interface ExportRequest {
 export class UiState {
   readonly #container: HTMLElement;
   readonly #listeners = new Set<() => void>();
+  readonly #linkListeners = new Set<() => void>();
   #menuOpen = false;
 
   constructor(container: HTMLElement) {
@@ -74,7 +75,19 @@ export class UiState {
     );
   }
 
+  /** The settings panel's Link: asks the bubble showing the selection to open its link box. */
+  requestLink(): void {
+    for (const listener of [...this.#linkListeners]) listener();
+  }
+
+  /** Calls `listener` when the link box is asked for. */
+  onLink(listener: () => void): () => void {
+    this.#linkListeners.add(listener);
+    return () => this.#linkListeners.delete(listener);
+  }
+
   clear(): void {
     this.#listeners.clear();
+    this.#linkListeners.clear();
   }
 }

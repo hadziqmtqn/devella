@@ -5,6 +5,7 @@
 import type { DocumentStore, Draft } from '../store';
 import { type ArrangeOrder, arrangeElements, isArrangeOrder } from './arrange';
 import { deleteElements, duplicateElements, moveElements, setLocked } from './commands';
+import { rotateElements } from './rotate';
 import type { Selection } from './selection';
 import { sendElements } from './send';
 
@@ -37,6 +38,14 @@ export interface ElementCommands {
    * everything, `forward` or `backward` past the nearest element above or below that overlaps.
    */
   arrangeElements(order: ArrangeOrder, ids?: Iterable<string>): boolean;
+  /**
+   * Turns blocks (default: the selection) by `degrees` clockwise around their own centres, as one
+   * undo step. Lines, ink, highlights and washi tape don't turn; locked blocks stay. Returns
+   * whether any turned.
+   */
+  rotateElements(degrees: number, ids?: Iterable<string>): boolean;
+  /** Sets the angle of blocks (default: the selection) to `degrees`; 0 stands them upright. */
+  setElementRotation(degrees: number, ids?: Iterable<string>): boolean;
   /**
    * Moves elements (default: the selection) onto page `sheet`, or onto the canvas (null), with
    * the lines between them, and selects them. From one other page they keep their place on the
@@ -81,6 +90,10 @@ export class Elements {
       arrangeElements: (order, ids) =>
         isArrangeOrder(order) &&
         this.#run('api', (draft) => arrangeElements(draft, targets(ids), order), false),
+      rotateElements: (degrees, ids) =>
+        this.#run('api', (draft) => rotateElements(draft, targets(ids), degrees), false),
+      setElementRotation: (degrees, ids) =>
+        this.#run('api', (draft) => rotateElements(draft, targets(ids), degrees, true), false),
       moveElementsTo: (sheet, ids) => this.#send(sheet, targets(ids), false),
       copyElementsTo: (sheet, ids) => this.#send(sheet, targets(ids), true),
     };

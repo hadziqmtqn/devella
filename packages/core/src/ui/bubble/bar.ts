@@ -20,7 +20,16 @@ export interface QuickBarOptions {
 
 /** What a button shows (model.ts `Face`); the settings panel draws its buttons with it too. */
 export function faceElement(doc: Document, face: Face): Element {
-  if ('icon' in face) return bubbleIcon(doc, face.icon);
+  if ('icon' in face) {
+    const svg = bubbleIcon(doc, face.icon);
+    if (face.text === undefined) return svg;
+    const both = doc.createElement('span');
+    both.className = 'devella-bb-icontext';
+    const text = doc.createElement('span');
+    text.textContent = face.text;
+    both.append(svg, text);
+    return both;
+  }
   const span = doc.createElement('span');
   if ('text' in face) {
     span.className = 'devella-bb-text';
@@ -41,6 +50,23 @@ export function faceElement(doc: Document, face: Face): Element {
   return span;
 }
 
+/**
+ * Names button `b`: its tooltip is `label`. When the face is words the label does not contain
+ * (a choice with a longer tip), the words are its name and the tip its description, so what is
+ * read out matches what is seen.
+ */
+export function nameButton(b: Element, label: string, face: Face): void {
+  b.setAttribute('data-tip', label);
+  // With an icon, the label tells apart faces that share their words (15° left and right).
+  const text = 'text' in face && !('icon' in face) ? face.text : undefined;
+  if (text && !label.toLowerCase().includes(text.toLowerCase())) {
+    b.setAttribute('aria-label', text);
+    b.setAttribute('aria-description', label);
+  } else {
+    b.setAttribute('aria-label', label);
+  }
+}
+
 /** The colour picker (the browser's own) as a rainbow dot. */
 export function pickerElement(doc: Document, entry: BarPicker): HTMLElement {
   const label = doc.createElement('label');
@@ -49,6 +75,10 @@ export function pickerElement(doc: Document, entry: BarPicker): HTMLElement {
   label.setAttribute('data-tip', entry.label);
   const dot = doc.createElement('span');
   dot.className = 'devella-dot devella-dot-pick';
+  if (entry.pressed) {
+    label.setAttribute('data-picked', '');
+    dot.style.background = entry.value;
+  }
   const input = doc.createElement('input');
   input.type = 'color';
   input.value = entry.value;
@@ -290,6 +320,7 @@ export class QuickBar {
     b.type = 'button';
     b.className = 'devella-bb';
     b.setAttribute('data-id', id);
+    // The bubble's word faces (a font, a size) are values: the label names the button.
     b.setAttribute('aria-label', label);
     b.setAttribute('data-tip', label);
     b.append(this.#face(face));

@@ -9,6 +9,7 @@ import type { Frozen } from '../store';
 import { blockLayout, noteBox, textBox } from '../text/blocks';
 import type { TextLayout } from '../text/layout';
 import { fontFamily } from '../text/measure';
+import { type NaturalLines, naturalLine } from './natural-line';
 import type { RenderContext } from './scene';
 import { h, num, type SvgNode } from './svg';
 import { lettersUpright } from './upright';
@@ -64,7 +65,12 @@ export function inkStyle(color: string): string {
  * Laid-out text as a `<text>` with a `<tspan>` per line, aligned in `box` (its left and width)
  * from `box.y`, the top of the first line. `auto` ink comes from `--devella-ink`.
  */
-export function textNode(layout: TextLayout, style: Frozen<TextStyle>, box: Box): SvgNode {
+export function textNode(
+  layout: TextLayout,
+  style: Frozen<TextStyle>,
+  box: Box,
+  natural?: NaturalLines,
+): SvgNode {
   const anchor = style.align === 'center' ? 'middle' : style.align === 'right' ? 'end' : undefined;
   const x =
     style.align === 'center'
@@ -85,7 +91,15 @@ export function textNode(layout: TextLayout, style: Frozen<TextStyle>, box: Box)
       style: auto ? `white-space:pre;${AUTO_FILL}` : 'white-space:pre',
     },
     layout.lines.map((line, i) =>
-      h('tspan', { x, y: box.y + layout.baseline + i * layout.lineHeight }, [line.text]),
+      h(
+        'tspan',
+        {
+          x,
+          y: box.y + layout.baseline + i * layout.lineHeight,
+          ...naturalLine(natural, i, line.text, style.fontSize),
+        },
+        [line.text],
+      ),
     ),
   );
 }

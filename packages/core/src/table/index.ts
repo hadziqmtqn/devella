@@ -14,4 +14,5 @@ export {
   tableLayout,
 } from './layout';
 export { cellInk, renderTable } from './render';
+export type { TableStyleChange } from './style';
 export type { TableToolOptions } from './tool';

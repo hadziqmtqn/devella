@@ -98,6 +98,41 @@ describe('what each tool strip holds', () => {
     return e;
   };
 
+  test('text, sticky note, to-do and table tools: their quick settings, kept for the next block', () => {
+    const text = make('text');
+    expect(idsOf(text.entries())).toEqual(['font', 'size', 'ink', '|', 'more']);
+    const ink = find(text.entries(), 'ink');
+    if (ink.kind !== 'chip') throw new Error('ink is a chip');
+    ink.choices.find((c) => c.id === 'ink-#e5484d')?.run();
+    expect((text.editor.getToolOptions('text') as { style: { color: string } }).style.color).toBe(
+      '#e5484d',
+    );
+    expect(text.changes()).toBe(1);
+    expect(idsOf(make('note').entries())).toEqual([
+      'note-color',
+      'pin',
+      '|',
+      'font',
+      'size',
+      '|',
+      'more',
+    ]);
+    const note = make('note');
+    const pin = find(note.entries(), 'pin');
+    if (pin.kind === 'button') pin.run();
+    expect((note.editor.getToolOptions('note') as { pinned: boolean }).pinned).toBe(true);
+    expect(idsOf(make('todo').entries())).toEqual(['card-color', '|', 'more']);
+    const table = make('table');
+    expect(idsOf(table.entries())).toEqual(['header-color', '|', 'more']);
+    const header = find(table.entries(), 'header-color');
+    if (header.kind === 'chip') header.choices[1]?.run();
+    expect((table.editor.getToolOptions('table') as { headerFill: string }).headerFill).toBe(
+      header.kind === 'chip'
+        ? header.choices[1]?.face && (header.choices[1].face as { color: string }).color
+        : '',
+    );
+  });
+
   test('the tools with a strip', () => {
     for (const tool of [
       'pen',
@@ -108,10 +143,14 @@ describe('what each tool strip holds', () => {
       'diamond',
       'line',
       'arrow',
+      'text',
+      'note',
+      'table',
+      'todo',
     ]) {
       expect(isStripTool(tool)).toBe(true);
     }
-    for (const tool of ['select', 'text', 'note', 'table', 'todo', 'eraser']) {
+    for (const tool of ['select', 'lasso', 'eraser']) {
       expect(isStripTool(tool)).toBe(false);
     }
   });
