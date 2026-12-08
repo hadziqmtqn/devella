@@ -1,15 +1,17 @@
-// An empty spot on a page: Insert here; Select all on this page; Paper (template and colour) and
-// Page settings (the settings panel, when the UI has it);
+// An empty spot on a page: Insert here; Select all on this page; Paper (template, colour and
+// texture) and Page settings (the settings panel, when the UI has it);
 // Duplicate page, Move page, Rename; Delete page, in red at the bottom. Paste here is in clipboard.ts,
-// paper texture and the notebook templates with #79, Export this page in export.ts.
+// Export this page in export.ts.
 
-import type { CanvasTemplate } from '../../../model';
-import { PAPER_COLORS, pageOrder } from '../../../pages';
-import { type MenuEntry, SEPARATOR } from '../model';
+import type { Editor } from '../../../api';
+import type { PaperTemplate, Sheet } from '../../../model';
+import { isCover, PAPER_COLORS, pageOrder } from '../../../pages';
+import type { Frozen } from '../../../store';
+import { type MenuContext, type MenuEntry, SEPARATOR } from '../model';
 import { BANDS, type MenuSection } from '../registry';
 import { choices } from './common';
 import { insertHere } from './insert';
-import { colorChoices, templateChoices } from './paper';
+import { colorChoices, type PaperTexture, pageTemplateChoices, textureChoices } from './paper';
 
 export const pageSections: readonly MenuSection[] = [
   {
@@ -40,26 +42,9 @@ export const pageSections: readonly MenuSection[] = [
     target: 'page',
     band: BANDS.page.paper,
     items: (context) => {
-      const { editor, t, sheet } = context;
+      const { t, sheet } = context;
       if (!sheet) return null;
-      const template = sheet.paper.template;
-      const submenu: MenuEntry[] = [
-        ...choices<CanvasTemplate>(
-          'paper-template',
-          templateChoices(t),
-          template === 'blank' || template === 'lined' || template === 'grid' || template === 'dot'
-            ? template
-            : undefined,
-          (value) => editor.setSheetPaper(sheet.id, { template: value }),
-        ),
-        SEPARATOR,
-        ...choices<string>(
-          'paper-color',
-          colorChoices(t, PAPER_COLORS),
-          sheet.paper.color.toLowerCase(),
-          (color) => editor.setSheetPaper(sheet.id, { color }),
-        ),
-      ];
+      const submenu = paperSubmenu(context, sheet);
       const open = context.settings;
       return [
         { id: 'paper', label: t('menu.paper'), submenu },
@@ -128,3 +113,35 @@ export const pageSections: readonly MenuSection[] = [
         : null,
   },
 ];
+
+// Template, colour and texture, one group each. A cover keeps only the texture: its cloth hides
+// the paper colour, and it is made with Add cover rather than chosen as a template. Its colour and
+// pattern are in Page settings.
+function paperSubmenu({ editor, t }: MenuContext, sheet: Frozen<Sheet>): MenuEntry[] {
+  const paper = (change: Parameters<Editor['setSheetPaper']>[1]) =>
+    editor.setSheetPaper(sheet.id, change);
+  const texture = choices<PaperTexture>(
+    'paper-texture',
+    textureChoices(t),
+    sheet.paper.texture === 'grain' ? 'grain' : 'smooth',
+    (value) => paper({ texture: value === 'grain' ? 'grain' : null }),
+  );
+  if (isCover(sheet)) return texture;
+  return [
+    ...choices<PaperTemplate>(
+      'paper-template',
+      pageTemplateChoices(t),
+      sheet.paper.template,
+      (template) => paper({ template }),
+    ),
+    SEPARATOR,
+    ...choices<string>(
+      'paper-color',
+      colorChoices(t, PAPER_COLORS),
+      sheet.paper.color.toLowerCase(),
+      (color) => paper({ color }),
+    ),
+    SEPARATOR,
+    ...texture,
+  ];
+}

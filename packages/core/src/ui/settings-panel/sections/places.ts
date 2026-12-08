@@ -23,8 +23,10 @@ import {
   colorChoices,
   coverColorChoices,
   coverPatternChoices,
+  type PaperTexture,
   pageTemplateChoices,
   templateChoices,
+  textureChoices,
 } from '../../context-menu/items/paper';
 import { type PanelRow, type PanelSection, section, textChoices } from '../model';
 
@@ -72,13 +74,10 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
         ),
       ];
   rows.push(
-    textChoices<'smooth' | 'grain'>(
+    textChoices<PaperTexture>(
       'paper-texture',
       t('panel.texture'),
-      [
-        ['smooth', t('panel.texture.smooth')],
-        ['grain', t('panel.texture.grain')],
-      ],
+      textureChoices(t).map((c) => [c.value, c.label] as const),
       sheet.paper.texture === 'grain' ? 'grain' : 'smooth',
       (value) => paper({ texture: value === 'grain' ? 'grain' : null }),
     ),
