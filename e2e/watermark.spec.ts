@@ -135,6 +135,94 @@ test('it follows a dark theme behind a canvas without its own colour', async ({ 
   await expect(watermark(page)).toHaveAttribute('data-tone', 'light');
 });
 
+// WCAG contrast ratio between two "rgb(r, g, b)" colours, after the ink is laid over the surface
+// at the link's opacity (what the eye sees).
+function contrast(ink: string, surface: string, opacity: number): number {
+  const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  const s = rgb(surface);
+  const seen = rgb(ink).map((v, i) => v * opacity + (s[i] ?? 0) * (1 - opacity));
+  const lum = (c: number[]) => {
+    const [r = 0, g = 0, b = 0] = c.map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [a, b] = [lum(seen), lum(s)].sort((x, y) => y - x) as [number, number];
+  return (a + 0.05) / (b + 0.05);
+}
+
+test('it takes light ink over a dark page on a light desk, and dark ink again off it', async ({
+  page,
+}) => {
+  // The link sits in a closed shadow root; for this test only, keep a handle on closed roots so
+  // the ink's computed colour can be read.
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow;
+    const roots: ShadowRoot[] = [];
+    (window as unknown as { __roots: ShadowRoot[] }).__roots = roots;
+    Element.prototype.attachShadow = function (init) {
+      const root = attach.call(this, init);
+      roots.push(root);
+      return root;
+    };
+  });
+  await page.reload();
+  await expect(canvas(page).locator('svg.devella-canvas')).toHaveCount(1);
+  const host = await canvas(page).boundingBox();
+  if (!host) throw new Error('no bounding box');
+
+  const DARK_PAPER = '#1b1926';
+  const desk = '#fffdf9';
+  const doc = {
+    ...example,
+    layout: { mode: 'free', notebookGap: 48 },
+    canvas: { ...example.canvas, color: desk },
+    elements: [],
+    sheets: [
+      {
+        id: 'dark',
+        name: 'Dark',
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 300,
+        paper: { color: DARK_PAPER, template: 'blank', spacing: 24, lineColor: '#3a3542' },
+        order: 0,
+      },
+    ],
+    // The page's top-left 300 × 200 px in from the bottom-right: it covers the corner.
+    viewport: { x: host.width - 300, y: host.height - 200, zoom: 1 },
+  };
+  await canvas(page).evaluate((el: DevellaCanvas, d) => {
+    el.load(d);
+  }, doc);
+
+  const ink = () =>
+    page.evaluate(() => {
+      const roots = (window as unknown as { __roots: ShadowRoot[] }).__roots;
+      const link = roots.map((r) => r.querySelector('a[data-tone]')).find(Boolean);
+      if (!link) throw new Error('no watermark link');
+      const s = getComputedStyle(link);
+      return { color: s.color, opacity: Number(s.opacity) };
+    });
+
+  await expect(watermark(page)).toHaveAttribute('data-tone', 'dark');
+  const onPaper = await ink();
+  expect(contrast(onPaper.color, 'rgb(27, 25, 38)', onPaper.opacity)).toBeGreaterThan(3);
+  await expectInCorner(page);
+
+  // Pan the page away to the top-left: the desk is under the corner again.
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    el.editor?.setViewport({ x: 0, y: 0, zoom: 1 });
+  });
+  await expect(watermark(page)).toHaveAttribute('data-tone', 'light');
+  const onDesk = await ink();
+  expect(contrast(onDesk.color, 'rgb(255, 253, 249)', onDesk.opacity)).toBeGreaterThan(2.5);
+  // And the ink differs from the one on the dark paper.
+  expect(onDesk.color).not.toBe(onPaper.color);
+});
+
 test('host CSS cannot hide, move or fade it', async ({ page }) => {
   const before = await expectInCorner(page);
   // Rules from the page and from inside the canvas's open shadow root (where core used directly
