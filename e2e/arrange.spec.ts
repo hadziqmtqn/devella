@@ -78,7 +78,7 @@ test('distribute horizontally evens out the gaps', async ({ page }) => {
   }
   await rightClick(page, 240, 190);
   await item(page, 'Distribute').click();
-  await item(page, 'Horizontally').click();
+  await item(page, 'Horizontal').click();
   // Span 60..560 holds 300 px of blocks: gaps of 100.
   await expect.poll(async () => (await elements(page)).map((el) => el.x)).toEqual([60, 260, 460]);
 });

@@ -62,7 +62,7 @@ export function blockSections(context: BubbleContext): PanelSection[] {
       break;
     case 'stroke':
     case 'highlight':
-      rows = groupRows(strokeGroups(context, els));
+      rows = strokeRows(context, els, kind);
       break;
     case 'tape':
       rows = [...groupRows(tapeGroups(context, els)), tapeWidth(context)];
@@ -141,6 +141,19 @@ function textRows(context: BubbleContext, blocks: readonly TextBlock[]): PanelRo
     ),
   );
   return rows;
+}
+
+// The bubble's colour and thickness; the panel names the thickness after the tool (the prototype's
+// "Pen thickness", "Highlighter thickness").
+function strokeRows(
+  context: BubbleContext,
+  strokes: readonly never[],
+  kind: 'stroke' | 'highlight',
+): PanelRow[] {
+  const label = context.t(kind === 'stroke' ? 'panel.penThickness' : 'panel.markerThickness');
+  return groupRows(strokeGroups(context, strokes)).map((row) =>
+    row.id === 'thickness' ? { ...row, label } : row,
+  );
 }
 
 // Edges (rectangles), Stroke style, Sloppiness, and the label's font and size: the same for shapes

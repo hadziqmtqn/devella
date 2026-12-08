@@ -70,14 +70,14 @@ test('every colour is one tap; the tool keeps it for what it draws next', async 
 
 test('a picked colour joins the recent colours, kept after a reload', async ({ page }) => {
   await pickFromShapeMenu(page, 'Rectangle');
-  await strip(page).getByLabel('Custom colour').fill('#123456');
+  await strip(page).getByLabel('Custom color').fill('#123456');
   expect(await stroke(page, 'rect')).toBe('#123456');
-  await expect(swatch(page, 'Recent colour #123456')).toHaveAttribute('aria-pressed', 'true');
+  await expect(swatch(page, 'Recent color #123456')).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await expect(svg(page)).toBeVisible();
   await pickFromShapeMenu(page, 'Diamond');
-  await expect(swatch(page, 'Recent colour #123456')).toBeVisible();
-  await swatch(page, 'Recent colour #123456').click();
+  await expect(swatch(page, 'Recent color #123456')).toBeVisible();
+  await swatch(page, 'Recent color #123456').click();
   expect(await stroke(page, 'diamond')).toBe('#123456');
 });
 

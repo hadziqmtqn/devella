@@ -104,7 +104,7 @@ export function stripEntries(context: StripContext): BarEntry[] {
     ? Object.entries(spec.sizes).map(([name, size], i) =>
         toggle(
           `size-${name}`,
-          t('bubble.sizeStep', { size: name }),
+          t('bubble.thicknessStep', { size: name }),
           { bar: barHeight(i) },
           drawing?.size === size,
           () => set({ size }),

@@ -20,7 +20,7 @@ export function strokeGroups(context: BubbleContext, els: readonly Inked[]): Bar
       colorChip(
         context,
         'ink',
-        t('bubble.ink'),
+        t(marker ? 'bubble.markerColor' : 'bubble.ink'),
         marker ? Object.values(HIGHLIGHTS) : INK_SWATCHES,
         shared(els.map((el) => el.color)),
         (color) => color && editor.setDrawingStyle({ color }, ids),

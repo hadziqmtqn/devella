@@ -1,13 +1,17 @@
+import { MARKER_SIZES, PEN_SIZES } from '../src/drawing/settings';
 import type {
   Document,
   Element,
+  HighlightElement,
   NoteElement,
   ShapeElement,
+  StrokeElement,
   TableElement,
   TextElement,
   TextStyle,
   TodoElement,
 } from '../src/model';
+import { HIGHLIGHTS } from '../src/richtext/highlights';
 import example from './fixtures/example-v2.json' with { type: 'json' };
 
 export { example };
@@ -134,6 +138,51 @@ export function v1Doc(elements: Element[], extra: Partial<Document> = {}): Recor
     sheets: [],
     elements,
     assets: {},
+    ...extra,
+  };
+}
+
+/** A pen stroke, size M. */
+export function pen(id: string, extra: Partial<StrokeElement> = {}): StrokeElement {
+  return {
+    id,
+    type: 'stroke',
+    tool: 'pen',
+    parentId: null,
+    x: 100,
+    y: 100,
+    rotation: 0,
+    z: 1,
+    locked: false,
+    color: 'auto',
+    size: PEN_SIZES.M,
+    points: [
+      [0, 0, 0.5],
+      [40, 10, 0.6],
+      [80, 0, 0.5],
+    ],
+    ...extra,
+  };
+}
+
+/** A yellow highlighter stroke, size M. */
+export function marker(id: string, extra: Partial<HighlightElement> = {}): HighlightElement {
+  return {
+    id,
+    type: 'highlight',
+    parentId: null,
+    x: 100,
+    y: 200,
+    rotation: 0,
+    z: 0,
+    locked: false,
+    color: HIGHLIGHTS.yellow,
+    size: MARKER_SIZES.M,
+    opacity: 0.7,
+    points: [
+      [0, 0],
+      [120, 0],
+    ],
     ...extra,
   };
 }
