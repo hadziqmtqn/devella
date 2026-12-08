@@ -60,7 +60,7 @@ export function tapeGroups(
         TAPE_PATTERNS.map((pattern) => ({
           value: pattern,
           label: t(`bubble.pattern.${pattern}`),
-          face: { text: t(`bubble.pattern.${pattern}`) },
+          face: { icon: `pattern-${pattern}` as const },
         })),
         shared(tapes.map((el) => el.pattern)),
         (pattern) => editor.setDrawingStyle({ pattern }, ids),

@@ -120,7 +120,7 @@ export function stripEntries(context: StripContext): BarEntry[] {
             TAPE_PATTERNS.map((pattern) => ({
               value: pattern,
               label: t(`bubble.pattern.${pattern}`),
-              face: { text: t(`bubble.pattern.${pattern}`) },
+              face: { icon: `pattern-${pattern}` as const },
             })),
             drawing.pattern,
             (pattern) => set({ pattern }),

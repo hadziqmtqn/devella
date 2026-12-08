@@ -1,6 +1,7 @@
 // The look of the bubble and the strip, from the prototype: a 12 px rounded glass bar of 30 px
 // buttons, chips with a small caret, colour dots with a blue ring for the one in use, a red delete
-// button, and the open row under a hairline. No backdrop blur: the bubble moves every frame while
+// button, and a chip's sub-bubble (`.ebsub`) with its arrow at the chip, flipped when it sits
+// above; the font list writes each name in its font with a check on the one in use. No backdrop blur: the bubble moves every frame while
 // the canvas pans (spec, Performa).
 
 export const BAR_STYLE = `
@@ -13,12 +14,31 @@ export const BAR_STYLE = `
   animation: devella-bar-in 0.12s ease-out;
 }
 .devella-bar[hidden] { display: none; }
-.devella-bar-main, .devella-bar-row { display: flex; align-items: center; gap: 2px; }
-.devella-bar-row {
-  flex-wrap: wrap; max-width: 300px; margin-top: 4px; padding-top: 4px;
-  border-top: 0.5px solid var(--dv-sep);
+.devella-bar-main, .devella-sub-row { display: flex; align-items: center; gap: 2px; }
+.devella-bar-sub {
+  position: absolute; left: 0; top: 0; box-sizing: border-box; width: max-content; padding: 6px;
+  border-radius: 12px; background: var(--dv-surface); border: 0.5px solid var(--dv-line);
+  box-shadow: var(--dv-shadow); animation: devella-bar-in 0.12s ease-out;
 }
-.devella-bar-row[hidden] { display: none; }
+.devella-bar-sub[hidden] { display: none; }
+.devella-bar-sub::before {
+  content: ''; position: absolute; top: -5px; left: calc(var(--devella-arrow, 50%) - 5px);
+  width: 10px; height: 10px; transform: rotate(45deg); background: var(--dv-surface-solid);
+  border-top: 0.5px solid var(--dv-line); border-left: 0.5px solid var(--dv-line);
+  border-top-left-radius: 2px;
+}
+.devella-bar-sub[data-up]::before { top: auto; bottom: -5px; transform: rotate(225deg); }
+.devella-sub-row { flex-wrap: wrap; max-width: 300px; }
+.devella-sub-list { display: flex; flex-direction: column; gap: 1px; min-width: 200px; }
+.devella-sub-list .devella-bb {
+  width: 100%; height: 36px; padding: 0 12px; justify-content: space-between;
+}
+.devella-sub-list .devella-bb-font { font-size: 20px; }
+.devella-sub-list .devella-bb[aria-selected='true'] { background: var(--dv-tint-soft); }
+.devella-sub-list .devella-bb[aria-selected='true']::after {
+  content: ''; width: 5px; height: 10px; margin-left: 12px; border-right: 1.8px solid var(--dv-tint);
+  border-bottom: 1.8px solid var(--dv-tint); transform: translateY(-1px) rotate(45deg);
+}
 .devella-bar-sep { flex: none; width: 0.5px; height: 18px; margin: 0 3px; background: var(--dv-sep); }
 .devella-bb {
   position: relative; flex: none; height: 30px; min-width: 30px; padding: 0 6px; margin: 0;
@@ -41,7 +61,6 @@ export const BAR_STYLE = `
   border-bottom: 1.4px solid var(--dv-label-2); transform: translateY(-2px) rotate(45deg);
 }
 .devella-bb-font { font-size: 17px; font-weight: 400; }
-.devella-bb-choice .devella-bb-font { font-size: 16px; padding: 0 3px; }
 .devella-bb-danger { color: var(--dv-danger); }
 .devella-bb-danger:hover { background: var(--dv-danger-soft); }
 .devella-bb-swatch { min-width: 28px; padding: 0; }
@@ -86,8 +105,11 @@ export const BAR_STYLE = `
 }
 .devella-bar-option:hover, .devella-bar-option[aria-selected='true'] { background: var(--dv-fill); }
 @keyframes devella-bar-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .devella-bar { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .devella-bar, .devella-bar-sub { animation: none; } }
 @media (forced-colors: active) {
-  .devella-bb[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .devella-bb[aria-pressed='true'], .devella-bb[aria-selected='true'] {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+  .devella-bar-sub::before { border-color: CanvasText; }
 }
 `;

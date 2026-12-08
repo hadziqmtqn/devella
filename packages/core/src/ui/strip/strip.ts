@@ -127,7 +127,9 @@ export class Strip {
     if (panel && x + width > panel.x - EDGE && y < panel.y + panel.height && y + height > panel.y) {
       x = Math.max(EDGE, panel.x - width - EDGE);
     }
-    const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    const at = { x: Math.round(x), y: Math.round(y) };
+    const transform = `translate(${at.x}px, ${at.y}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
+    this.#bar.moved(at, host);
   }
 }

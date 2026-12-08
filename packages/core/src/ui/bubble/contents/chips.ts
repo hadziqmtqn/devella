@@ -1,5 +1,5 @@
 // Chips the bubble's contents share: colour, size, font and choice chips, and what each needs to
-// know about the selection. Each chip opens one row of choices; picking one applies it.
+// know about the selection. Each chip opens a sub-bubble of choices; picking one applies it.
 
 import type { Editor } from '../../../api';
 import { INK_NAMES } from '../../../color';
@@ -143,7 +143,7 @@ export function fontNames(): string[] {
   return [...new Set(BUNDLED_FONTS.map((font) => font.name))];
 }
 
-/** "Aa" in the font in use; its row writes each font's name in that font. */
+/** "Aa" in the font in use; its list writes each font's name in that font, one per row. */
 export function fontChip(
   context: BubbleContext,
   current: string | undefined,
@@ -156,7 +156,7 @@ export function fontChip(
     face: { text: name, font: name },
   }));
   const chip = choiceChip('font', t('bubble.font'), options, current, apply);
-  return { ...chip, face: { text: 'Aa', font: current } };
+  return { ...chip, face: { text: 'Aa', font: current }, list: true };
 }
 
 /** A toggle button. */

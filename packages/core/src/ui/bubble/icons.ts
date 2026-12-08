@@ -20,10 +20,27 @@ export type BubbleIconName =
   | 'route-curve'
   | 'route-elbow'
   | 'route-smooth'
-  | 'align'
   | 'group'
   | 'ungroup'
-  | 'cover';
+  | 'cover'
+  | 'fill-solid'
+  | 'fill-hachure'
+  | 'fill-cross'
+  | 'fill-dots'
+  | 'pattern-plain'
+  | 'pattern-stripes'
+  | 'pattern-dots'
+  | 'pattern-grid'
+  | 'align-left'
+  | 'align-center'
+  | 'align-right'
+  | 'align-top'
+  | 'align-middle'
+  | 'align-bottom';
+
+const SQUARE: IconShape = ['rect', 4.2, 4.2, 15.6, 15.6, 3.6];
+const HACHURE = 'M5.5 12.5 12.5 5.5M5.5 18.5 18.5 5.5M11.5 18.5 18.5 11.5';
+const STRIP: IconShape = ['rect', 3, 7.8, 18, 8.4, 1.2];
 
 const ICONS: Readonly<Record<BubbleIconName, readonly IconShape[]>> = {
   trash: [
@@ -78,7 +95,6 @@ const ICONS: Readonly<Record<BubbleIconName, readonly IconShape[]>> = {
   'route-curve': [['path', 'M5 18C7 9 13 6 19 6']],
   'route-elbow': [['path', 'M5 18h7V6h7']],
   'route-smooth': [['path', 'M5 18c7 0 7-12 14-12']],
-  align: [['path', 'M5 4v16M8.5 7.5h10M8.5 12h6M8.5 16.5h8']],
   group: [
     ['dashed', 'M4 4h16v16H4z'],
     ['rect', 7, 7, 5, 5, 1],
@@ -92,6 +108,55 @@ const ICONS: Readonly<Record<BubbleIconName, readonly IconShape[]>> = {
     ['path', 'M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z'],
     ['circle', 12, 12, 2.6],
     ['path', 'M4.5 19.5l15-15'],
+  ],
+  // Fill styles, tape patterns and the align edges: the prototype's 20 px icons, scaled to 24.
+  'fill-solid': [['solid', 4.2, 4.2, 15.6, 15.6, 3.6]],
+  'fill-hachure': [SQUARE, ['path', HACHURE]],
+  'fill-cross': [
+    SQUARE,
+    ['path', `${HACHURE}M5.5 11.5 12.5 18.5M5.5 5.5 18.5 18.5M11.5 5.5 18.5 12.5`],
+  ],
+  'fill-dots': [
+    SQUARE,
+    ['dot', 8.9, 8.9, 1.3],
+    ['dot', 15.1, 8.9, 1.3],
+    ['dot', 12, 12, 1.3],
+    ['dot', 8.9, 15.1, 1.3],
+    ['dot', 15.1, 15.1, 1.3],
+  ],
+  'pattern-plain': [STRIP],
+  'pattern-stripes': [STRIP, ['path', 'M8.4 7.8l-3 8.4M13.2 7.8l-3 8.4M18 7.8l-3 8.4']],
+  'pattern-dots': [STRIP, ['dot', 7.8, 12, 0.8], ['dot', 12, 12, 0.8], ['dot', 16.2, 12, 0.8]],
+  'pattern-grid': [STRIP, ['path', 'M3 12h18M9 7.8v8.4M15 7.8v8.4']],
+  'align-left': [
+    ['path', 'M4.2 3.6v16.8'],
+    ['rect', 7.2, 6, 12, 4.2, 1.2],
+    ['rect', 7.2, 13.8, 7.2, 4.2, 1.2],
+  ],
+  'align-center': [
+    ['path', 'M12 3.6v16.8'],
+    ['rect', 5.4, 6, 13.2, 4.2, 1.2],
+    ['rect', 7.8, 13.8, 8.4, 4.2, 1.2],
+  ],
+  'align-right': [
+    ['path', 'M19.8 3.6v16.8'],
+    ['rect', 4.8, 6, 12, 4.2, 1.2],
+    ['rect', 9.6, 13.8, 7.2, 4.2, 1.2],
+  ],
+  'align-top': [
+    ['path', 'M3.6 4.2h16.8'],
+    ['rect', 6, 7.2, 4.2, 12, 1.2],
+    ['rect', 13.8, 7.2, 4.2, 7.2, 1.2],
+  ],
+  'align-middle': [
+    ['path', 'M3.6 12h16.8'],
+    ['rect', 6, 5.4, 4.2, 13.2, 1.2],
+    ['rect', 13.8, 7.8, 4.2, 8.4, 1.2],
+  ],
+  'align-bottom': [
+    ['path', 'M3.6 19.8h16.8'],
+    ['rect', 6, 4.8, 4.2, 12, 1.2],
+    ['rect', 13.8, 9.6, 4.2, 7.2, 1.2],
   ],
 };
 

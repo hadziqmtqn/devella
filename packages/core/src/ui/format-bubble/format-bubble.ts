@@ -99,10 +99,11 @@ export class FormatBubble {
     this.#size ??= { width: el.offsetWidth ?? 0, height: el.offsetHeight ?? 0 };
     const toolbar = layout.toolbar();
     const top = toolbar && !toolbar.bottom ? toolbar.y + toolbar.height + TOOLBAR_ROOM : TOP_ROOM;
+    const host = layout.host();
     const at = placeBubble({
       box: selection.box,
       size: this.#size,
-      host: layout.host(),
+      host,
       top,
       panel: layout.box('pages'),
       rightPanel: layout.box('settings'),
@@ -114,6 +115,7 @@ export class FormatBubble {
     }
     const transform = `translate(${at.x}px, ${at.y}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
+    this.#bar.moved(at, host);
   }
 
   destroy(): void {

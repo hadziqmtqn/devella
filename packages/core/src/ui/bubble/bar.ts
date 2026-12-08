@@ -1,13 +1,13 @@
-// Draws bar entries (model.ts): the bubble's and the strip's row of buttons, and under it the one
-// row a chip or field opened. A choice runs and closes the row; the text size row stays open
-// (controls/px-stepper.ts). Esc closes it. Presses don't take
-// focus from the canvas (except the picker and the link field, which need it), so keys still
-// reach the editor.
+// Draws bar entries (model.ts): the bubble's and the strip's row of buttons, and the sub-bubble
+// (sub.ts) a chip or field opens, anchored to it. A choice runs and closes the sub-bubble; the
+// text size control keeps it open (controls/px-stepper.ts). Esc closes it and hands the keyboard
+// back to its chip; a press outside the bar closes it too. Opening, switching or closing one never
+// draws the main row again, so the bar keeps its size and its place. Presses don't take focus from
+// the canvas (except the picker and the fields, which need it), so keys still reach the editor.
 
-import { pxStepper } from '../controls/px-stepper';
-import { drawField } from './field';
 import { bubbleIcon } from './icons';
-import type { BarChip, BarEntry, BarField, BarPicker, BarSize, Face } from './model';
+import type { BarEntry, BarPicker, Face } from './model';
+import { SubBubble, type SubEntry } from './sub';
 
 export interface QuickBarOptions {
   className: string;
@@ -62,16 +62,23 @@ export class QuickBar {
   readonly element: HTMLElement;
   readonly #doc: Document;
   readonly #main: HTMLElement;
-  readonly #row: HTMLElement;
+  readonly #sub: SubBubble;
   readonly #drawn: () => void;
   #entries: readonly BarEntry[] = [];
   #open: string | null = null;
-  /** The open field's input. */
-  #input: HTMLInputElement | null = null;
-  /** A size slider in the open row is being dragged. */
+  /** The chips and fields of the main row, by id. */
+  readonly #chips = new Map<string, HTMLElement>();
+  /** Where the owner put the bar, and the editor's size, for placing the sub-bubble. */
+  #at: { x: number; y: number } | null = null;
+  #host: { width: number; height: number } | null = null;
+  /** The main row's size and the open chip's place in it, measured once per draw. */
+  #measured: { width: number; height: number; chipX: number; chipWidth: number } | null = null;
+  /** A size slider in the sub-bubble is being dragged. */
   #live = false;
   /** Entries came in while it was: draw them when the drag ends. */
   #stale = false;
+  /** Stops closing the sub-bubble on a press outside the bar; set while one is open. */
+  #outside: (() => void) | null = null;
 
   constructor(doc: Document, options: QuickBarOptions) {
     this.#doc = doc;
@@ -83,10 +90,8 @@ export class QuickBar {
     el.hidden = true;
     this.#main = doc.createElement('div');
     this.#main.className = 'devella-bar-main';
-    this.#row = doc.createElement('div');
-    this.#row.className = 'devella-bar-row';
-    this.#row.hidden = true;
-    el.append(this.#main, this.#row);
+    this.#sub = new SubBubble(doc);
+    el.append(this.#main, this.#sub.element);
     const keepFocus = (event: Event) => {
       const target = event.target as Element | null;
       if (!target?.closest?.('input, .devella-bb-picker')) event.preventDefault();
@@ -94,26 +99,37 @@ export class QuickBar {
     el.addEventListener('pointerdown', keepFocus);
     el.addEventListener('mousedown', keepFocus);
     el.addEventListener('keydown', (event: KeyboardEvent) => {
+      // Enter and Space press the focused button; they are not the editor's (Enter would start
+      // typing into the selection instead).
+      const target = event.target as Element | null;
+      if ((event.key === 'Enter' || event.key === ' ') && target?.closest?.('button')) {
+        event.stopPropagation();
+        return;
+      }
       if (event.key !== 'Escape') return;
       event.stopPropagation();
-      if (this.#open !== null) this.#toggle(null);
-      else options.escape();
+      // Esc closes the sub-bubble first and hands the keyboard back to its chip.
+      if (this.#open !== null) {
+        const chip = this.#chips.get(this.#open);
+        this.#toggle(null);
+        chip?.focus();
+      } else options.escape();
     });
     this.element = el;
   }
 
-  /** The chip or field whose row is open, or null. */
+  /** The chip or field whose sub-bubble is open, or null. */
   get open(): string | null {
     return this.#open;
   }
 
   /**
-   * Shows `entries`; a row stays open while its chip is still there. While a size slider is
-   * dragged, the bar is drawn once the drag ends.
+   * Shows `entries`; a sub-bubble stays open while its chip is still there. While a size slider
+   * is dragged, the bar is drawn once the drag ends.
    */
   set(entries: readonly BarEntry[]): void {
     this.#entries = entries;
-    if (this.#open !== null && !this.#find(this.#open)) this.#open = null;
+    if (this.#open !== null && !this.#find(this.#open)) this.#setOpen(null);
     if (this.#live) {
       this.#stale = true;
       return;
@@ -121,89 +137,119 @@ export class QuickBar {
     this.#render();
   }
 
-  /** Closes the open row. */
+  /** Closes the open sub-bubble. */
   close(): void {
     if (this.#open !== null) this.#toggle(null);
   }
 
-  /** Opens the row of chip or field `id` (its input focused), if the bar has it. */
+  /** Opens the sub-bubble of chip or field `id` (its input focused), if the bar has it. */
   openRow(id: string): void {
     if (this.#find(id)) this.#toggle(id);
   }
 
-  #find(id: string): BarChip | BarSize | BarField | undefined {
+  /**
+   * The owner placed the bar at `at` (px from the editor's top-left corner) in an editor of size
+   * `host`: the open sub-bubble goes under or over it.
+   */
+  moved(at: { x: number; y: number }, host: { width: number; height: number }): void {
+    this.#at = at;
+    this.#host = host;
+    this.#placeSub();
+  }
+
+  #find(id: string): SubEntry | undefined {
     return this.#entries.find(
-      (e): e is BarChip | BarSize | BarField =>
+      (e): e is SubEntry =>
         e !== 'sep' &&
         (e.kind === 'chip' || e.kind === 'size' || e.kind === 'field') &&
         e.id === id,
     );
   }
 
-  #toggle(id: string | null): void {
+  // Opens or closes a sub-bubble without drawing the main row again, so the bar keeps its size.
+  #toggle(id: string | null, keyboard = false): void {
+    this.#setOpen(id);
+    this.#drawSub();
+    if (id === null) return;
+    if (keyboard || this.#find(id)?.kind === 'field') this.#sub.focus();
+  }
+
+  #setOpen(id: string | null): void {
     this.#open = id;
-    this.#render();
-    if (id !== null) this.#input?.focus();
+    this.#measured = null;
+    for (const [chipId, chip] of this.#chips) {
+      chip.setAttribute('aria-expanded', String(chipId === id));
+    }
+    // A field (the link box) is left to its owner: a press outside ends typing, which hides it.
+    const field = id !== null && this.#find(id)?.kind === 'field';
+    if (id !== null && !field && !this.#outside) {
+      // The editor's shadow root (or document): presses inside it have their real targets there.
+      const root = this.element.getRootNode?.();
+      if (!root) return;
+      const outside = (event: Event) => {
+        if (!this.element.contains(event.target as Node | null)) this.#toggle(null);
+      };
+      root.addEventListener('pointerdown', outside, true);
+      this.#outside = () => root.removeEventListener('pointerdown', outside, true);
+    } else if ((id === null || field) && this.#outside) {
+      this.#outside();
+      this.#outside = null;
+    }
   }
 
   #render(): void {
     this.#stale = false;
     this.#live = false;
+    this.#chips.clear();
     this.#main.replaceChildren(...this.#entries.map((entry) => this.#entry(entry)));
-    const open = this.#open === null ? undefined : this.#find(this.#open);
-    this.#row.hidden = !open;
-    this.#row.replaceChildren();
-    this.#input = null;
-    if (open) this.#rowFor(open);
+    this.#measured = null;
+    this.#drawSub();
     this.#drawn();
   }
 
-  #rowFor(open: BarChip | BarSize | BarField): void {
-    this.#row.setAttribute('aria-label', open.label);
-    this.#row.setAttribute('role', 'group');
-    if (open.kind === 'size') {
-      // − and + keep the row open: the bar is drawn again with it still open.
-      const { labels, value, apply } = open;
-      this.#row.append(
-        pxStepper(this.#doc, {
-          labels,
-          value,
-          apply,
-          live: (dragging) => {
-            this.#live = dragging;
-            if (!dragging && this.#stale) this.#render();
-          },
-        }),
-      );
-    } else if (open.kind === 'field') {
-      const done = () => {
-        this.#open = null;
+  #drawSub(): void {
+    const open = this.#open === null ? undefined : this.#find(this.#open);
+    if (!open) {
+      this.#sub.clear();
+      return;
+    }
+    this.#sub.draw(open, {
+      face: (face) => faceElement(this.#doc, face),
+      pick: (choice) => {
+        this.#setOpen(null);
+        choice.run();
         this.#render();
-      };
-      const field = drawField(this.#doc, open, {
-        apply: (value) => {
-          open.apply(value);
-          done();
-        },
-        cancel: () => {
-          open.cancel?.();
-          done();
-        },
-      });
-      this.#input = field.input;
-      this.#row.append(field.element);
-    } else
-      for (const choice of open.choices) {
-        const b = this.#button(choice.id, choice.label, choice.face);
-        b.className += ' devella-bb-choice';
-        b.setAttribute('aria-pressed', String(choice.checked));
-        b.addEventListener('click', () => {
-          this.#open = null;
-          choice.run();
-          this.#render();
-        });
-        this.#row.append(b);
-      }
+      },
+      done: () => {
+        this.#setOpen(null);
+        this.#render();
+      },
+      live: (dragging) => {
+        this.#live = dragging;
+        if (!dragging && this.#stale) this.#render();
+      },
+    });
+    this.#placeSub();
+  }
+
+  #placeSub(): void {
+    const at = this.#at;
+    const host = this.#host;
+    const chip = this.#open === null ? undefined : this.#chips.get(this.#open);
+    if (!at || !host || !chip) return;
+    const el = this.element;
+    this.#measured ??= {
+      width: el.offsetWidth ?? 0,
+      height: el.offsetHeight ?? 0,
+      chipX: chip.offsetLeft ?? 0,
+      chipWidth: chip.offsetWidth ?? 0,
+    };
+    const { width, height, chipX, chipWidth } = this.#measured;
+    this.#sub.place(
+      { x: at.x, y: at.y, width, height },
+      { x: at.x + chipX, width: chipWidth },
+      host,
+    );
   }
 
   #entry(entry: BarEntry): HTMLElement {
@@ -228,9 +274,14 @@ export class QuickBar {
       caret.className = 'devella-bb-caret';
       b.append(caret);
     }
-    b.setAttribute('aria-haspopup', 'true');
+    b.setAttribute('aria-haspopup', entry.kind === 'chip' && entry.list ? 'listbox' : 'true');
     b.setAttribute('aria-expanded', String(this.#open === entry.id));
-    b.addEventListener('click', () => this.#toggle(this.#open === entry.id ? null : entry.id));
+    b.setAttribute('aria-controls', this.#sub.id);
+    // A click from the keyboard (Enter, Space) has no detail: focus goes into the sub-bubble.
+    b.addEventListener('click', (event: MouseEvent) =>
+      this.#toggle(this.#open === entry.id ? null : entry.id, event.detail === 0),
+    );
+    this.#chips.set(entry.id, b);
     return b;
   }
 
