@@ -59,7 +59,7 @@ export function shapeGroups(context: BubbleContext, shapes: readonly Shape[]): B
         FILL_STYLES.map((style) => ({
           value: style,
           label: t(`menu.fillStyle.${style}`),
-          face: { text: t(`menu.fillStyle.${style}`) },
+          face: { icon: `fill-${style}` as const },
         })),
         shared(shapes.map((el) => el.fillStyle ?? 'solid')),
         (fillStyle) => editor.updateShapes({ fillStyle }, ids),

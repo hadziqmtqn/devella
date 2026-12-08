@@ -105,6 +105,7 @@ export class Bubble {
     }
     const transform = `translate(${at.x}px, ${at.y}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
+    this.#bar.moved(at, host);
   }
 
   destroy(): void {

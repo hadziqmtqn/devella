@@ -6,6 +6,7 @@ import type { AlignEdge } from '../../../arrange/align';
 import type { Element } from '../../../model';
 import { isLine } from '../../../model/geometry';
 import type { Frozen } from '../../../store';
+import type { BubbleIconName } from '../icons';
 import { type BarEntry, joinGroups } from '../model';
 import { lineGroups, shapeGroups, tableGroups, todoGroups } from './blocks';
 import { action, type BubbleContext, choiceChip } from './chips';
@@ -43,6 +44,14 @@ export function sharedKind(elements: readonly Frozen<Element>[]): BubbleKind | n
 }
 
 const EDGES: readonly AlignEdge[] = ['left', 'center', 'right', 'top', 'middle', 'bottom'];
+const ALIGN_ICONS: Readonly<Record<AlignEdge, BubbleIconName>> = {
+  left: 'align-left',
+  center: 'align-center',
+  right: 'align-right',
+  top: 'align-top',
+  middle: 'align-middle',
+  bottom: 'align-bottom',
+};
 
 // The settings of one kind of block. Stickers have none yet.
 function kindGroups(context: BubbleContext, kind: BubbleKind): BarEntry[][] {
@@ -82,12 +91,12 @@ function multiGroup(context: BubbleContext): BarEntry[] {
       EDGES.map((edge) => ({
         value: edge,
         label: t(`menu.align.${edge}`),
-        face: { text: t(`menu.align.${edge}`) },
+        face: { icon: ALIGN_ICONS[edge] },
       })),
       undefined,
       (edge) => editor.alignElements(edge, ids),
     ),
-    face: { icon: 'align' as const },
+    face: { icon: 'align-left' as const },
   };
   const group = elements[0]?.groupId;
   const grouped = group !== undefined && elements.every((el) => el.groupId === group);

@@ -9,7 +9,11 @@ export type IconShape =
   | ['dashed', string]
   | ['rect', number, number, number, number, number]
   | ['circle', number, number, number]
-  | ['ellipse', number, number, number, number];
+  | ['ellipse', number, number, number, number]
+  /** A rounded rectangle filled with the text colour (a solid fill swatch). */
+  | ['solid', number, number, number, number, number]
+  /** A dot filled with the text colour. */
+  | ['dot', number, number, number];
 
 export type IconName =
   | 'select'
@@ -154,7 +158,8 @@ export function drawIcon(doc: Document, name: string, shapes: readonly IconShape
 
 function part(doc: Document, shape: IconShape): SVGElement {
   const [kind] = shape;
-  const tag = kind === 'dashed' ? 'path' : kind;
+  const tag =
+    kind === 'dashed' ? 'path' : kind === 'solid' ? 'rect' : kind === 'dot' ? 'circle' : kind;
   const el = doc.createElementNS(SVG, tag) as SVGElement;
   const set = (attrs: Record<string, string | number>) => {
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
@@ -163,7 +168,12 @@ function part(doc: Document, shape: IconShape): SVGElement {
   else if (shape[0] === 'dashed') set({ d: shape[1], 'stroke-dasharray': '2.6 2.3' });
   else if (shape[0] === 'rect') {
     set({ x: shape[1], y: shape[2], width: shape[3], height: shape[4], rx: shape[5] });
+  } else if (shape[0] === 'solid') {
+    set({ x: shape[1], y: shape[2], width: shape[3], height: shape[4], rx: shape[5] });
+    set({ fill: 'currentColor', 'fill-opacity': 0.85 });
   } else if (shape[0] === 'circle') set({ cx: shape[1], cy: shape[2], r: shape[3] });
-  else set({ cx: shape[1], cy: shape[2], rx: shape[3], ry: shape[4] });
+  else if (shape[0] === 'dot') {
+    set({ cx: shape[1], cy: shape[2], r: shape[3], fill: 'currentColor', stroke: 'none' });
+  } else set({ cx: shape[1], cy: shape[2], rx: shape[3], ry: shape[4] });
   return el;
 }

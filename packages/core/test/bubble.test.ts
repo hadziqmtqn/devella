@@ -10,7 +10,7 @@ import {
 } from '../src';
 import { bubbleEntries, bubbleKind, sharedKind } from '../src/ui/bubble/contents';
 import { type BarEntry, joinGroups } from '../src/ui/bubble/model';
-import { BUBBLE_GAP, placeBubble } from '../src/ui/bubble/place';
+import { ARROW_INSET, BUBBLE_GAP, placeBubble, placeSub, SUB_GAP } from '../src/ui/bubble/place';
 import { type FakeElement, fakeContainer } from './fake-dom';
 import { line, note, rect, style, table, textBox, todo } from './fixtures';
 
@@ -372,6 +372,41 @@ describe('placing the bubble', () => {
   });
 });
 
+describe("placing a chip's sub-bubble", () => {
+  const host = { width: 1000, height: 700 };
+  const parent = { x: 300, y: 200, width: 240, height: 38 };
+  const size = { width: 120, height: 50 };
+
+  test('under the parent, centred on the chip, the arrow at the chip', () => {
+    const at = placeSub({ parent, chip: { x: 400, width: 30 }, size, host });
+    expect(at).toEqual({ x: 355, y: 200 + 38 + SUB_GAP, up: false, arrow: 60 });
+  });
+
+  test('above the parent when there is no room below; the arrow flips', () => {
+    const low = { ...parent, y: 640 };
+    const at = placeSub({ parent: low, chip: { x: 400, width: 30 }, size, host });
+    expect(at).toEqual({ x: 355, y: 640 - 50 - SUB_GAP, up: true, arrow: 60 });
+  });
+
+  test('kept within the editor; the arrow still points at the chip', () => {
+    const left = placeSub({ parent, chip: { x: 2, width: 30 }, size, host });
+    expect(left.x).toBe(8);
+    expect(left.arrow).toBe(ARROW_INSET);
+    const right = placeSub({ parent, chip: { x: 960, width: 30 }, size, host });
+    expect(right.x).toBe(1000 - 120 - 8);
+    expect(right.arrow).toBe(975 - 872);
+    const far = placeSub({ parent, chip: { x: 990, width: 10 }, size, host });
+    expect(far.arrow).toBe(120 - ARROW_INSET);
+  });
+
+  test('it never moves the parent: the parent is placed from its main row only', () => {
+    const box = { x: 400, y: 300, width: 100, height: 80 };
+    const before = placeBubble({ box, size: { width: 200, height: 38 }, host, top: 70 });
+    placeSub({ parent, chip: { x: 400, width: 30 }, size, host });
+    expect(placeBubble({ box, size: { width: 200, height: 38 }, host, top: 70 })).toEqual(before);
+  });
+});
+
 describe('placing the bubble beside the Pages panel', () => {
   test('moves right of an open panel it would cover', () => {
     const host = { width: 1000, height: 700 };
@@ -443,5 +478,86 @@ describe('the bubble in the built-in UI', () => {
     expect(el?.hidden).toBe(false);
     editor.editText('t');
     expect(el?.hidden).toBe(true);
+  });
+});
+
+const filled = (id: string): Element => ({ ...rect(id, 0, 0), fill: '#fde4ec' });
+
+describe('sub-bubbles: what they hold', () => {
+  const chipOf = (elements: Element[], selected: string[], id: string) => {
+    const { editor } = editorWith(elements);
+    const els = editor.getDocument().elements.filter((el) => selected.includes(el.id));
+    const entry = bubbleEntries({ editor, t, ids: selected, elements: els }, () => {}).find(
+      (e) => e !== 'sep' && e.id === id,
+    );
+    if (!entry || entry === 'sep' || entry.kind !== 'chip') throw new Error(`no chip ${id}`);
+    return entry;
+  };
+
+  test('the font menu is a list, each name in its own font, the one in use checked', () => {
+    const font = chipOf([textBox('t', 0, 0, 'hi')], ['t'], 'font');
+    expect(font.list).toBe(true);
+    expect(font.choices.map((c) => c.face)).toContainEqual({ text: 'Caveat', font: 'Caveat' });
+    expect(font.choices.filter((c) => c.checked).map((c) => c.label)).toEqual(['Patrick Hand']);
+  });
+
+  test('fill style, tape pattern and align show icons, named for assistive technology', () => {
+    const fill = chipOf([filled('r')], ['r'], 'fill-style');
+    expect(fill.choices.map((c) => c.face)).toEqual([
+      { icon: 'fill-solid' },
+      { icon: 'fill-hachure' },
+      { icon: 'fill-cross' },
+      { icon: 'fill-dots' },
+    ]);
+    expect(fill.choices.map((c) => c.label)).toEqual(['Solid', 'Hachure', 'Cross-hatch', 'Dots']);
+    const pattern = chipOf([tape('w')], ['w'], 'pattern');
+    expect(pattern.choices.map((c) => c.face)).toEqual([
+      { icon: 'pattern-plain' },
+      { icon: 'pattern-stripes' },
+      { icon: 'pattern-dots' },
+      { icon: 'pattern-grid' },
+    ]);
+    const align = chipOf([rect('a', 0, 0), rect('b', 300, 0)], ['a', 'b'], 'align');
+    expect(align.face).toEqual({ icon: 'align-left' });
+    expect(align.choices.every((c) => 'icon' in c.face)).toBe(true);
+    expect(align.choices.map((c) => c.label)).toContain('Top');
+  });
+});
+
+describe('sub-bubbles in the built-in UI', () => {
+  const bubbleIn = (root: FakeElement) =>
+    root.descendants().find((el) => el.getAttribute('aria-label') === 'Quick settings') as
+      | (FakeElement & { hidden: boolean })
+      | undefined;
+
+  test('a chip opens its choices in a sub-bubble, not in the bar; a choice closes it', () => {
+    const { editor, root } = editorWith([filled('r')], {});
+    editor.setSelection(['r']);
+    const bar = bubbleIn(root);
+    if (!bar) throw new Error('no bubble');
+    const main = bar.children[0] as FakeElement;
+    const sub = bar.children[1] as FakeElement & { hidden: boolean; id: string };
+    const chip = bar.find('data-id', 'fill-style')[0] as FakeElement;
+    expect(sub.hidden).toBe(true);
+    expect(chip.getAttribute('aria-controls')).toBe(sub.id);
+    const before = [...main.childNodes];
+    chip.dispatch({ type: 'click', detail: 1 });
+    expect(sub.hidden).toBe(false);
+    expect(chip.getAttribute('aria-expanded')).toBe('true');
+    expect(sub.getAttribute('data-for')).toBe('fill-style');
+    // The main row is not drawn again: the bar keeps its size and its place.
+    expect(main.childNodes).toEqual(before);
+    expect(main.find('data-id', 'fill-style-hachure')).toHaveLength(0);
+    const hachure = sub.find('data-id', 'fill-style-hachure')[0] as FakeElement;
+    expect(hachure.getAttribute('aria-label')).toBe('Hachure');
+    expect(hachure.find('data-icon', 'fill-hachure')).toHaveLength(1);
+    // Switching to another chip.
+    (bar.find('data-id', 'stroke')[0] as FakeElement).dispatch({ type: 'click', detail: 1 });
+    expect(sub.getAttribute('data-for')).toBe('stroke');
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+    (bar.find('data-id', 'fill-style')[0] as FakeElement).dispatch({ type: 'click', detail: 1 });
+    (sub.find('data-id', 'fill-style-hachure')[0] as FakeElement).dispatch({ type: 'click' });
+    expect(editor.getDocument().elements[0]).toMatchObject({ fillStyle: 'hachure' });
+    expect(sub.hidden).toBe(true);
   });
 });

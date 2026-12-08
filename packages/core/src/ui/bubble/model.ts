@@ -1,5 +1,5 @@
-// What the bubble and the tool strip hold, as data: buttons, chips that open one row of choices,
-// a colour picker, and separators. Built per selection or tool (contents/, strip/model.ts) and
+// What the bubble and the tool strip hold, as data: buttons, chips that open a sub-bubble of
+// choices, a colour picker, and separators. Built per selection or tool (contents/, strip/model.ts) and
 // drawn by bar.ts. Pure.
 
 import type { PxStepperLabels } from '../controls/px-stepper';
@@ -16,7 +16,7 @@ export type Face =
   /** A thickness bar, `px` tall. */
   | { bar: number };
 
-/** One choice in a chip's row. */
+/** One choice in a chip's sub-bubble. */
 export interface BarChoice {
   id: string;
   label: string;
@@ -37,18 +37,23 @@ export interface BarButton {
   run(): void;
 }
 
-/** A small button that opens one row of choices under the bar; picking one closes it. */
+/**
+ * A small button that opens its choices in a sub-bubble under the bar; picking one closes it.
+ * The settings panel shows them as a row instead.
+ */
 export interface BarChip {
   kind: 'chip';
   id: string;
   label: string;
   face: Face;
   choices: readonly BarChoice[];
+  /** One choice per row with a check on the one in use (the font menu), not a row of buttons. */
+  list?: boolean;
 }
 
 /**
- * A chip whose row is the free text size control (controls/px-stepper.ts): a px field, a slider
- * and − and +. − and + keep the row open.
+ * A chip whose sub-bubble is the free text size control (controls/px-stepper.ts): a px field, a
+ * slider and − and +. − and + keep it open.
  */
 export interface BarSize {
   kind: 'size';
@@ -62,7 +67,7 @@ export interface BarSize {
   apply(size: number, gesture?: string): void;
 }
 
-/** A text field in its own row (a link address): Enter applies it. */
+/** A text field in its own sub-bubble (a link address): Enter applies it. */
 export interface BarField {
   kind: 'field';
   id: string;
