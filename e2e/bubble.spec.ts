@@ -177,10 +177,13 @@ test.describe('each kind of block changes one setting from the bubble', () => {
     await click(page, 340, 315);
     await expect(bubble(page)).toBeVisible();
     await button(page, 'Text size').click();
-    await button(page, 'Size L').click();
-    expect((await element(page, 't1')).style).toMatchObject({ fontSize: 32 });
-    // Picking closes the row; the chip shows the new size.
-    await expect(button(page, 'Size L')).toHaveCount(0);
+    const field = bubble(page).getByRole('spinbutton', { name: 'Text size in px' });
+    await field.fill('32');
+    await field.press('Enter');
+    await expect
+      .poll(async () => (await element(page, 't1')).style)
+      .toMatchObject({ fontSize: 32 });
+    // The chip shows the new size: the preset's name when it is one.
     await expect(button(page, 'Text size')).toHaveText('L');
   });
 
