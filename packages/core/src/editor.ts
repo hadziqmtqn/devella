@@ -114,7 +114,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   let toolOverlay: ToolOverlay = {};
   // Always on: the NOTICE attribution term. No option, style or API removes it.
   const watermark = mountWatermark(container, svg, t);
-  watermark.update(store.document);
+  watermark.update(store.document, size);
 
   const activity = new Activity();
   const events = new EditorEvents(
@@ -137,7 +137,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       const doc = store.document;
       if (scene) {
         view.update(doc);
-        watermark.update(doc);
+        watermark.update(doc, size, reading.mode.pageId);
         editing.position();
       } else {
         view.fill();
