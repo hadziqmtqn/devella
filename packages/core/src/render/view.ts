@@ -104,7 +104,6 @@ export class SceneView {
    */
   constructor(svg: SVGSVGElement, ctx: RenderContext, settled?: () => void) {
     this.#motion = settled ? new ViewportMotion(svg.ownerDocument.defaultView, settled) : null;
-    this.#layer = settled ? new PanLayer(svg) : null;
     this.#doc = svg.ownerDocument;
     this.#svg = svg;
     // Lines attached to blocks look their blocks up as drawn now.
@@ -117,6 +116,7 @@ export class SceneView {
     };
     const layers = mountWorld(svg);
     this.world = layers.world;
+    this.#layer = settled ? new PanLayer(svg, this.world) : null;
     this.#desk = new Desk(svg, layers.deskLines, ctx);
     this.#sheetLayer = layers.sheets;
     this.#looseLayer = layers.loose;
