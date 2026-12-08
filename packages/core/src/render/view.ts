@@ -7,7 +7,7 @@ import type { Frozen } from '../store';
 import { textLayoutGeneration } from '../text/layout';
 import { domArea } from './area';
 import { arrange, onlyViewport } from './arrange';
-import { Desk } from './desk';
+import { Desk } from './desk-view';
 import { type Detail, detailFor } from './detail';
 import { inputsOf, same } from './inputs';
 import { LooseLayer } from './loose';
@@ -108,10 +108,11 @@ export class SceneView {
         origin: (parentId) => (parentId === null ? undefined : this.#origins.get(parentId)),
       },
     };
-    this.#desk = new Desk(svg, ctx);
     const layer = (name: string) => h('g', { 'data-layer': name });
     this.world = toDom(
       h('g', { 'data-layer': 'world' }, [
+        // The desk's Grid, Lined or Dotted pattern, in world space (desk-lines.ts).
+        layer('desk-lines'),
         layer('sheets'),
         layer('loose'),
         // What is being drawn, so the rest is not redrawn every frame.
@@ -122,7 +123,10 @@ export class SceneView {
       this.#doc,
     ) as SVGGElement;
     svg.appendChild(this.world);
-    const [sheets, loose, active, overlay] = Array.from(this.world.childNodes) as SVGElement[];
+    const [deskLines, sheets, loose, active, overlay] = Array.from(
+      this.world.childNodes,
+    ) as SVGElement[];
+    this.#desk = new Desk(svg, deskLines as SVGElement, ctx);
     this.#sheetLayer = sheets as SVGElement;
     this.#looseLayer = loose as SVGElement;
     this.active = active as SVGGElement;
@@ -163,9 +167,13 @@ export class SceneView {
     for (const [sheetId, drawn] of this.#sheets) markRead(drawn.node, sheetId === id);
   }
 
-  setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {
+  /**
+   * Shows `viewport`: sets the world group's transform. `moving`: a pan or zoom gesture is under
+   * way and nothing else changed, so the desk is left as drawn.
+   */
+  setViewport({ x, y, zoom }: Frozen<Document['viewport']>, moving = false): void {
     this.world.setAttribute('transform', `translate(${num(x)} ${num(y)}) scale(${zoom})`);
-    this.#desk.setViewport({ x, y, zoom });
+    this.#desk.setViewport({ x, y, zoom }, moving);
   }
 
   /** The canvas size in CSS px; the next `update` uses it. Null turns culling off. */
@@ -203,7 +211,7 @@ export class SceneView {
         this.#draw(FILL_PER_FRAME);
       }
     }
-    this.setViewport(doc.viewport);
+    this.setViewport(doc.viewport, !!this.#motion?.moving && !edited && !resized);
   }
 
   /**

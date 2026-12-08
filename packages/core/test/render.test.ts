@@ -270,10 +270,11 @@ describe('the scene view rebuilds only what changed', () => {
     expect(node('a')).toBe(a);
   });
 
-  test('the world has the sheets, loose, active and overlay layers in that order', () => {
+  test('the world has the desk-lines, sheets, loose, active and overlay layers in that order', () => {
     const { svg } = setup(doc([], []));
     const world = svg.find('data-layer', 'world')[0];
     expect(world?.children.map((g) => g.getAttribute('data-layer'))).toEqual([
+      'desk-lines',
       'sheets',
       'loose',
       'active',
