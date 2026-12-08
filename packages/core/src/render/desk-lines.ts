@@ -20,10 +20,6 @@ import { h, num, type SvgNode } from './svg';
 
 type Viewport = Document['viewport'];
 
-// DIAGNOSTIC (#137): desk variant picked by the perf diagnostic spec. Reverted before review.
-const dv = () => (globalThis as { __deskVariant?: string }).__deskVariant ?? 'cur';
-const small = () => dv() === 'm1';
-
 /** Screens of desk drawn past the screen on every side. */
 export const DESK_MARGIN = 4;
 
@@ -39,8 +35,7 @@ export function deskArea(
   keep = 1,
 ): Box {
   const screen = visibleWorld(viewport, Math.max(1, size.width), Math.max(1, size.height));
-  const margin = small() ? 1 : DESK_MARGIN;
-  const span = 2 * margin + 1;
+  const span = 2 * DESK_MARGIN + 1;
   if (
     current &&
     current.width <= screen.width * span * 2 &&
@@ -48,7 +43,7 @@ export function deskArea(
   ) {
     return current;
   }
-  return growBox(screen, screen.width * margin, screen.height * margin);
+  return growBox(screen, screen.width * DESK_MARGIN, screen.height * DESK_MARGIN);
 }
 
 /** Screens of desk drawn ahead and behind along a long pan, and across it (`panArea`). */
@@ -74,8 +69,8 @@ export function panArea(
   if (!alongX && !alongY) return current;
   return growBox(
     screen,
-    screen.width * (alongX ? (small() ? 2 : PAN_AHEAD) : small() ? 1 : PAN_ACROSS),
-    screen.height * (alongY ? (small() ? 2 : PAN_AHEAD) : small() ? 1 : PAN_ACROSS),
+    screen.width * (alongX ? PAN_AHEAD : PAN_ACROSS),
+    screen.height * (alongY ? PAN_AHEAD : PAN_ACROSS),
   );
 }
 
@@ -116,39 +111,6 @@ export function deskLinesInWorld(
   const x2 = area.x + area.width;
   const y2 = area.y + area.height;
   const [x1, y1] = [area.x, area.y];
-  const z0 = zoom > 0 && Number.isFinite(zoom) ? zoom : 1;
-  const line = () => {
-    const v = dv();
-    const out: Record<string, string | number> = { ...LINE };
-    if (v === 'nonss') {
-      delete out['vector-effect'];
-      out['stroke-width'] = 1 / z0;
-    }
-    if (v === 'nocrisp') delete out['shape-rendering'];
-    return out;
-  };
-  if (template === 'grid' && dv() === 'pattern') {
-    const tile = { x: 0, y: 0, width: minor * 5, height: minor * 5 };
-    const w = 1 / z0;
-    let dMinor = '';
-    for (let i = 1; i < 5; i++)
-      dMinor += `M${num(i * minor)} 0V${num(minor * 5)}M0 ${num(i * minor)}H${num(minor * 5)}`;
-    const dMajor = `M0 0V${num(minor * 5)}M0 0H${num(minor * 5)}`;
-    return [
-      h('pattern', { id, ...tile, patternUnits: 'userSpaceOnUse' }, [
-        h('path', { fill: 'none', 'stroke-width': w, ...asStroke(ink.minor), d: dMinor }),
-        h('path', { fill: 'none', 'stroke-width': w, ...asStroke(ink.major), d: dMajor }),
-      ]),
-      h('rect', {
-        x: x1,
-        y: y1,
-        width: area.width,
-        height: area.height,
-        fill: `url(#${id})`,
-        'pointer-events': 'none',
-      }),
-    ];
-  }
   if (template === 'grid') {
     // A line every `minor`, every fifth one (counted from world 0) darker.
     let minorPath = '';
@@ -164,8 +126,8 @@ export function deskLinesInWorld(
       else minorPath += d;
     }
     return [
-      h('path', { ...line(), ...asStroke(ink.minor), d: minorPath }),
-      h('path', { ...line(), ...asStroke(ink.major), d: majorPath }),
+      h('path', { ...LINE, ...asStroke(ink.minor), d: minorPath }),
+      h('path', { ...LINE, ...asStroke(ink.major), d: majorPath }),
     ];
   }
   if (template === 'lined') {

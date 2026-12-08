@@ -4,13 +4,13 @@ import { type Browser, expect, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
 import { bigDocument } from './big-document';
 
-const VARIANTS = ['cur', 'm1', 'nonss', 'nocrisp', 'pattern'];
+const VARIANTS = ['cur', 'nowc', 'noclip', 'off'];
 
 async function open(browser: Browser, variant: string) {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.addInitScript((v) => {
-    (globalThis as { __deskVariant?: string }).__deskVariant = v;
+    (globalThis as { __panVariant?: string }).__panVariant = v;
   }, variant);
   await page.goto('/');
   await expect(page.locator('devella-canvas svg.devella-canvas')).toHaveCount(1);
