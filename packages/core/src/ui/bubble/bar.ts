@@ -50,6 +50,23 @@ export function faceElement(doc: Document, face: Face): Element {
   return span;
 }
 
+/**
+ * Names button `b`: its tooltip is `label`. When the face is words the label does not contain
+ * (a choice with a longer tip), the words are its name and the tip its description, so what is
+ * read out matches what is seen.
+ */
+export function nameButton(b: Element, label: string, face: Face): void {
+  b.setAttribute('data-tip', label);
+  // With an icon, the label tells apart faces that share their words (15° left and right).
+  const text = 'text' in face && !('icon' in face) ? face.text : undefined;
+  if (text && !label.toLowerCase().includes(text.toLowerCase())) {
+    b.setAttribute('aria-label', text);
+    b.setAttribute('aria-description', label);
+  } else {
+    b.setAttribute('aria-label', label);
+  }
+}
+
 /** The colour picker (the browser's own) as a rainbow dot. */
 export function pickerElement(doc: Document, entry: BarPicker): HTMLElement {
   const label = doc.createElement('label');
@@ -303,8 +320,7 @@ export class QuickBar {
     b.type = 'button';
     b.className = 'devella-bb';
     b.setAttribute('data-id', id);
-    b.setAttribute('aria-label', label);
-    b.setAttribute('data-tip', label);
+    nameButton(b, label, face);
     b.append(this.#face(face));
     if ('color' in face) b.className += ' devella-bb-swatch';
     return b;

@@ -8,7 +8,8 @@ import {
   type Sheet,
   type TapeElement,
 } from '../src';
-import type { BarButton, BarPicker } from '../src/ui/bubble/model';
+import { nameButton } from '../src/ui/bubble/bar';
+import type { BarButton, BarPicker, Face } from '../src/ui/bubble/model';
 import type { PanelRow, PanelSection } from '../src/ui/settings-panel/model';
 import { panelSections } from '../src/ui/settings-panel/sections';
 import { panelTarget } from '../src/ui/settings-panel/target';
@@ -364,5 +365,30 @@ describe('places', () => {
     expect(rows.at(-1)).toBe('page-hint');
     const sizes = sections.flatMap((s) => s.rows).flatMap((r) => r.entries);
     expect(sizes.some((e) => /^A4 · 210 × 297 mm$/.test(e.label))).toBe(true);
+  });
+});
+
+describe('button names', () => {
+  const named = (label: string, face: Face) => {
+    const attrs = new Map<string, string>();
+    nameButton({ setAttribute: (k: string, v: string) => attrs.set(k, v) } as never, label, face);
+    return Object.fromEntries(attrs);
+  };
+
+  test('a word face whose tip does not contain it is named by the word', () => {
+    expect(named('Letters tilt like real handwriting', { text: 'Natural' })).toEqual({
+      'data-tip': 'Letters tilt like real handwriting',
+      'aria-label': 'Natural',
+      'aria-description': 'Letters tilt like real handwriting',
+    });
+  });
+
+  test('otherwise, and with an icon, the label is the name', () => {
+    expect(named('Hide the header row', { text: 'Hide' })['aria-label']).toBe(
+      'Hide the header row',
+    );
+    expect(named('Rotate 15° left', { icon: 'rotate-left', text: '15°' })['aria-label']).toBe(
+      'Rotate 15° left',
+    );
   });
 });

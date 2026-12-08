@@ -3,7 +3,7 @@
 // the colour picker and text fields, which need it), so keys still reach the editor. Drawing again
 // keeps the scroll position and the focused button.
 
-import { faceElement, pickerElement } from '../bubble/bar';
+import { faceElement, nameButton, pickerElement } from '../bubble/bar';
 import { bubbleIcon } from '../bubble/icons';
 import type { BarField } from '../bubble/model';
 import { pxStepper } from '../controls/px-stepper';
@@ -165,8 +165,7 @@ export class PanelView {
     if ('color' in entry.face) b.className += ' devella-bb-swatch';
     if (entry.danger) b.className += ' devella-bb-danger';
     b.setAttribute('data-id', entry.id);
-    b.setAttribute('aria-label', entry.label);
-    b.setAttribute('data-tip', entry.label);
+    nameButton(b, entry.label, entry.face);
     if (entry.pressed !== undefined) b.setAttribute('aria-pressed', String(entry.pressed));
     b.append(faceElement(this.#doc, entry.face));
     b.addEventListener('click', () => entry.run());
