@@ -12,7 +12,7 @@ import { bubbleEntries, bubbleKind, sharedKind } from '../src/ui/bubble/contents
 import { type BarEntry, joinGroups } from '../src/ui/bubble/model';
 import { BUBBLE_GAP, placeBubble } from '../src/ui/bubble/place';
 import { type FakeElement, fakeContainer } from './fake-dom';
-import { line, note, rect, table, textBox, todo } from './fixtures';
+import { line, note, rect, style, table, textBox, todo } from './fixtures';
 
 const t = createTranslator();
 
@@ -226,6 +226,7 @@ describe('what the bubble changes: one undo step each', () => {
     const entry = entries.find((e) => e !== 'sep' && e.id === chip);
     if (!entry || entry === 'sep') throw new Error(`no ${chip}`);
     if (entry.kind === 'button') entry.run();
+    else if (entry.kind === 'size') entry.apply(Number(choice));
     else if (entry.kind === 'chip') {
       const c = entry.choices.find((x) => x.id === `${chip}-${choice}`);
       if (!c) throw new Error(`no ${choice} in ${chip}`);
@@ -250,6 +251,54 @@ describe('what the bubble changes: one undo step each', () => {
     editor.undo();
     expect(editor.getDocument().elements[1]).toMatchObject({ color: '#dcecfb' });
     expect(editor.getDocument().elements[1]).not.toHaveProperty('pinned', true);
+  });
+
+  const sizeOf = (entries: BarEntry[]) => {
+    const entry = entries.find((e) => e !== 'sep' && e.id === 'size');
+    if (!entry || entry === 'sep' || entry.kind !== 'size') throw new Error('no size chip');
+    return entry;
+  };
+
+  test('the size chip shows the preset name when the size is one, else the px', () => {
+    const { editor } = editorWith([
+      { ...textBox('a', 0, 0, 'hi'), style: { ...textBox('a', 0, 0, 'hi').style, fontSize: 32 } },
+      {
+        ...textBox('b', 0, 200, 'yo'),
+        style: { ...textBox('b', 0, 0, 'yo').style, fontSize: 27.5 },
+      },
+    ]);
+    expect(sizeOf(bubbleOf(editor, ['a']))).toMatchObject({ face: { text: 'L' }, value: 32 });
+    expect(sizeOf(bubbleOf(editor, ['b']))).toMatchObject({ face: { text: '28' }, value: 27.5 });
+    expect(sizeOf(bubbleOf(editor, ['a', 'b']))).toMatchObject({
+      face: { text: '–' },
+      value: undefined,
+    });
+  });
+
+  test('a slider drag (one gesture) is one undo step; the next drag is another', () => {
+    const { editor } = editorWith([textBox('t', 0, 0, 'hi')]);
+    const before = editor.getDocument().elements[0];
+    const size = sizeOf(bubbleOf(editor, ['t']));
+    for (const px of [30, 40, 52]) size.apply(px, 'drag-1');
+    expect(editor.getDocument().elements[0]).toMatchObject({ style: { fontSize: 52 } });
+    sizeOf(bubbleOf(editor, ['t'])).apply(60, 'drag-2');
+    editor.undo();
+    expect(editor.getDocument().elements[0]).toMatchObject({ style: { fontSize: 52 } });
+    editor.undo();
+    expect(editor.getDocument().elements[0]).toEqual(before);
+  });
+
+  test('a labelled line gets the label size next to its label button', () => {
+    const plain = line('l', 0, 0, 100, 0);
+    expect(ids([plain], ['l'])).not.toContain('size');
+    const labelled = {
+      ...plain,
+      label: { text: 'yes', style: { ...style }, verticalAlign: 'middle' as const },
+    };
+    expect(ids([labelled], ['l'])).toEqual(expect.arrayContaining(['label', 'size']));
+    const { editor } = editorWith([labelled]);
+    sizeOf(bubbleOf(editor, ['l'])).apply(36);
+    expect(editor.getDocument().elements[0]).toMatchObject({ label: { style: { fontSize: 36 } } });
   });
 
   test('table header colour: none turns the header row off', () => {
