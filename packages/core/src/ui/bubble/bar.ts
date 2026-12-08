@@ -99,6 +99,13 @@ export class QuickBar {
     el.addEventListener('pointerdown', keepFocus);
     el.addEventListener('mousedown', keepFocus);
     el.addEventListener('keydown', (event: KeyboardEvent) => {
+      // Enter and Space press the focused button; they are not the editor's (Enter would start
+      // typing into the selection instead).
+      const target = event.target as Element | null;
+      if ((event.key === 'Enter' || event.key === ' ') && target?.closest?.('button')) {
+        event.stopPropagation();
+        return;
+      }
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       // Esc closes the sub-bubble first and hands the keyboard back to its chip.
@@ -173,7 +180,9 @@ export class QuickBar {
     for (const [chipId, chip] of this.#chips) {
       chip.setAttribute('aria-expanded', String(chipId === id));
     }
-    if (id !== null && !this.#outside) {
+    // A field (the link box) is left to its owner: a press outside ends typing, which hides it.
+    const field = id !== null && this.#find(id)?.kind === 'field';
+    if (id !== null && !field && !this.#outside) {
       // The editor's shadow root (or document): presses inside it have their real targets there.
       const root = this.element.getRootNode?.();
       if (!root) return;
@@ -182,7 +191,7 @@ export class QuickBar {
       };
       root.addEventListener('pointerdown', outside, true);
       this.#outside = () => root.removeEventListener('pointerdown', outside, true);
-    } else if (id === null && this.#outside) {
+    } else if ((id === null || field) && this.#outside) {
       this.#outside();
       this.#outside = null;
     }
