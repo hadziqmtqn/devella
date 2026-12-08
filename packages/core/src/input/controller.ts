@@ -1,6 +1,7 @@
 // Pointer, wheel and key input on the editor's <svg>. Pan and zoom are built in; everything else
 // (select, draw, type) comes as a Tool that turns a press into a Gesture.
 
+import { canvasRect } from '../render/canvas';
 import { type Point, panBy, screenToWorld, type Viewport, wheelViewport, zoomAt } from './viewport';
 
 /** A pointer event, in screen px (from the canvas's top-left corner) and in world units. */
@@ -218,7 +219,7 @@ export class InputController {
     // Measured again after a quiet moment, in case the page moved the canvas without a resize.
     const time = event.timeStamp;
     if (!this.#rect || !(time - this.#rectTime < 250)) {
-      const { left, top } = this.#svg.getBoundingClientRect();
+      const { left, top } = canvasRect(this.#svg);
       this.#rect = { left, top };
     }
     this.#rectTime = time;

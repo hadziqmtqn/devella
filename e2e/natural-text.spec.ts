@@ -192,6 +192,10 @@ test('a zoom sweep and a pan change nothing but the world transform', async ({ p
       ),
     ];
     const culled = [...world.querySelectorAll('[data-layer="sheets"], [data-layer="loose"]')];
+    const deskLines = world.querySelector('[data-layer="desk-lines"]') as Element;
+    const extended = new Set<string>();
+    // Frames a pan moved the painted canvas on the compositor (#65).
+    let moved = 0;
     const found: string[] = [];
     // A long pan puts blocks into the DOM and takes them out as they near and leave the screen
     // (culling, #8); nothing else changes.
@@ -205,7 +209,28 @@ test('a zoom sweep and a pan change nothing but the world transform', async ({ p
         if (r.type === 'attributes' && r.target === world && r.attributeName === 'transform') {
           continue;
         }
+        // The canvas is the compositor layer (#65): a pan moves it with a CSS transform, and its
+        // clip says how much of what it painted around the screen to keep.
+        if (r.type === 'attributes' && r.target === svg && r.attributeName === 'style') {
+          const rest = (style: string | null) =>
+            (style ?? '')
+              .split(';')
+              .map((rule) => rule.trim())
+              .filter((rule) => rule && !/^(transform|clip-path):/.test(rule))
+              .sort()
+              .join(';');
+          if (rest(r.oldValue) === rest(svg.getAttribute('style'))) {
+            if (/translate\(/.test(svg.style.transform)) moved += 1;
+            continue;
+          }
+        }
         if (culling && r.type === 'childList' && culled.includes(r.target as Element)) continue;
+        // Past two screens, a pan that paints the canvas again anyway (past the compositor
+        // layer's margin) extends the desk's pattern in its own nodes, spaced as it is.
+        if (culling && r.type === 'attributes' && deskLines.contains(r.target)) {
+          extended.add(r.attributeName ?? '');
+          continue;
+        }
         const inWorld = world.contains(r.target);
         const inStill = still.some((layer) => layer.contains(r.target));
         if (r.type === 'childList' || !inWorld || inStill) {
@@ -219,6 +244,7 @@ test('a zoom sweep and a pan change nothing but the world transform', async ({ p
       subtree: true,
       childList: true,
       attributes: true,
+      attributeOldValue: true,
       characterData: true,
     });
     for (let i = 0; i <= 60; i++) {
@@ -227,6 +253,9 @@ test('a zoom sweep and a pan change nothing but the world transform', async ({ p
       editor.setViewport({ x: 150 - 150 * zoom, y: 150 - 150 * zoom, zoom });
       await frame();
     }
+    // The zoom settles: the next gesture is a pan, which the compositor moves.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await frame();
     // Pans without settling in between: a short one, inside the area culling keeps in the DOM,
     // then one of three screens there and back.
     const { width } = svg.getBoundingClientRect();
@@ -243,9 +272,12 @@ test('a zoom sweep and a pan change nothing but the world transform', async ({ p
     }
     await new Promise((resolve) => setTimeout(resolve, 0));
     observer.disconnect();
-    return found;
+    return { found, extended: [...extended].sort(), moved };
   });
-  expect(mutations).toEqual([]);
+  expect(mutations.found).toEqual([]);
+  expect(mutations.moved).toBeGreaterThan(20);
+  // Only where the desk's colour and lines reach, if anything.
+  expect(mutations.extended.filter((name) => !['d', 'x', 'y'].includes(name))).toEqual([]);
 });
 
 test('zoomed out past 45%, the letters stand upright once settled, in the same nodes', async ({

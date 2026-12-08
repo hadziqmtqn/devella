@@ -3,7 +3,7 @@
 // (desk-lines.ts), so a pan or zoom changes nothing here. While the view moves the pattern stays
 // as drawn; once it settles it is spaced for the new zoom and moved to cover the new screen.
 
-import type { Document } from '../model';
+import type { CanvasTemplate, Document } from '../model';
 import type { Box } from '../model/geometry';
 import type { Frozen } from '../store';
 import { DESK_STYLE, deskSpacing, inkFor, renderDesk } from './desk';
@@ -13,6 +13,9 @@ import { h, patchChildren, patchDom, type SvgNode, toDom } from './svg';
 
 type Canvas = Document['canvas'];
 type Viewport = Document['viewport'];
+
+/** What the view is doing, for `Desk.setViewport`. */
+export type DeskMotion = 'still' | 'moving' | 'repainting';
 
 export class Desk {
   readonly #ctx: RenderContext;
@@ -26,6 +29,8 @@ export class Desk {
   #key = '';
   #linesKey = '';
   #area: Box | null = null;
+  // The zoom the pattern is spaced for.
+  #zoom = 1;
 
   /**
    * Puts the desk's colour first in `svg`, so everything added after it is drawn on top. `lines`
@@ -54,10 +59,13 @@ export class Desk {
   }
 
   /**
-   * Shows `viewport`. While `moving` (a pan or zoom gesture, nothing else changed) nothing is
-   * drawn: the world group's transform moves the pattern.
+   * Shows `viewport`. `motion` says what the view is doing:
+   * - `still`: the pattern is spaced for the zoom and covers the screen with margins to spare;
+   * - `moving`: a pan or zoom is under way and nothing is drawn, the world transform moves it;
+   * - `repainting`: under way, but the canvas is painted again this frame anyway (pan-layer.ts),
+   *   so a pan that nears the edge of the drawn area gets more of it, spaced as it is.
    */
-  setViewport(viewport: Frozen<Viewport>, moving = false): void {
+  setViewport(viewport: Frozen<Viewport>, motion: DeskMotion = 'still'): void {
     const canvas = this.#canvas;
     if (!canvas) return;
     const size = this.#size;
@@ -65,7 +73,7 @@ export class Desk {
       const { minor, lined } = deskSpacing(viewport.zoom);
       const key = `pattern|${canvas.template}|${canvas.color}|${minor}|${lined}`;
       this.#drawScreen(renderDesk(canvas, viewport, this.#ctx), key);
-      this.#drawLines([], 'none', null);
+      this.#drawLines([], 'none', null, viewport.zoom);
       return;
     }
     const ink = inkFor(canvas.color);
@@ -82,15 +90,41 @@ export class Desk {
       ]),
       `colour|${look}`,
     );
-    if (moving && this.#linesKey.startsWith(`${look}|`)) return;
+    const drawn = this.#linesKey.startsWith(`${look}|`);
+    if (drawn && motion !== 'still') {
+      // Within a gesture the spacing stays; a pan may only extend the area.
+      if (motion === 'moving' || viewport.zoom !== this.#zoom) return;
+      const area = deskArea(viewport, size, this.#area, 2);
+      if (area !== this.#area) this.#drawArea(canvas.template, this.#zoom, area, this.#linesKey);
+      return;
+    }
     const { minor, lined } = worldSpacing(viewport.zoom);
     // Dots are sized for the zoom they are drawn at; lines keep 1 px themselves.
     const scale = canvas.template === 'dot' ? viewport.zoom : '';
     const key = `${look}|${minor}|${lined}|${scale}`;
     const area = deskArea(viewport, size, key === this.#linesKey ? this.#area : null);
     if (key === this.#linesKey && area === this.#area) return;
+    this.#drawArea(canvas.template, viewport.zoom, area, key);
+  }
+
+  // The desk's colour and pattern over world `area`, spaced for `zoom`. The colour shows past the
+  // canvas's own box while a pan moves it (pan-layer.ts), and takes the pointer there, so a
+  // gesture that starts on it still reaches the canvas.
+  #drawArea(template: CanvasTemplate, zoom: number, area: Box, key: string): void {
+    const canvas = this.#canvas;
+    if (!canvas) return;
+    const ink = inkFor(canvas.color);
     const id = `${this.#ctx.idPrefix}-desk`;
-    this.#drawLines(deskLinesInWorld(canvas.template, viewport.zoom, ink, area, id), key, area);
+    const colour = h('rect', {
+      class: 'desk-area',
+      x: area.x,
+      y: area.y,
+      width: area.width,
+      height: area.height,
+      ...ink.fill,
+    });
+    const nodes = [colour, ...deskLinesInWorld(template, zoom, ink, area, id)];
+    this.#drawLines(nodes, key, area, zoom);
   }
 
   destroy(): void {
@@ -118,9 +152,10 @@ export class Desk {
   }
 
   // The world-space pattern: the same nodes when only spacing and area changed.
-  #drawLines(nodes: SvgNode[], key: string, area: Box | null): void {
+  #drawLines(nodes: SvgNode[], key: string, area: Box | null, zoom: number): void {
     this.#linesKey = key;
     this.#area = area;
+    this.#zoom = zoom;
     if (patchChildren(this.#lines, nodes)) return;
     const doc = this.#lines.ownerDocument;
     this.#lines.replaceChildren(...nodes.map((node) => toDom(node, doc)));

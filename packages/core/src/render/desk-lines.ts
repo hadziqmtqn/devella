@@ -8,7 +8,8 @@
 // anti-aliases in software, which made smooth lines expensive and blurry there (see desk.ts).
 //
 // They cover the screen plus a margin of screens on every side (`deskArea`), so a pan or a zoom
-// out within one gesture stays covered; the area moves when the view settles.
+// out within one gesture stays covered. The area moves when the view settles, or during a long pan
+// on a frame that paints the canvas again anyway (desk-view.ts).
 
 import { visibleWorld } from '../input/viewport';
 import type { CanvasTemplate, Document } from '../model';

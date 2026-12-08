@@ -6,6 +6,7 @@
 import { isEditable } from '../input/controller';
 import { screenToWorld, worldToScreen } from '../input/viewport';
 import type { Point } from '../model/geometry';
+import { canvasRect } from '../render/canvas';
 import type { SpatialIndex } from '../render/spatial';
 import type { Selection } from '../selection/selection';
 import type { DocumentStore } from '../store';
@@ -131,7 +132,7 @@ export class ContextRequests {
   }
 
   #screen(event: MouseEvent): Point {
-    const rect = this.#host.svg.getBoundingClientRect();
+    const rect = canvasRect(this.#host.svg);
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 }

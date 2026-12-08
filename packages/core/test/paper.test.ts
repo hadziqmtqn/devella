@@ -186,7 +186,10 @@ describe('the canvas background', () => {
     const world = svg.find('data-layer', 'world')[0] as FakeElement;
     const group = world.children[0];
     expect(group?.getAttribute('data-layer')).toBe('desk-lines');
-    const [minor, major] = group?.children ?? [];
+    // The colour first, under the lines: it shows past the canvas while a pan moves it.
+    const [colour, minor, major] = group?.children ?? [];
+    expect(colour?.getAttribute('class')).toBe('desk-area');
+    expect(colour?.getAttribute('x')).toBe('-1200');
     // The screen plus four screens each side: x -1200..1500, y -800..1000; a line every 24.
     expect(major?.getAttribute('d')?.startsWith('M-1200 -800V1000M-1080 -800V1000')).toBe(true);
     expect(minor?.getAttribute('d')?.startsWith('M-1176 -800V1000M-1152 -800V1000')).toBe(true);
@@ -204,14 +207,14 @@ describe('the canvas background', () => {
     // A new spacing step respaces the lines in the same nodes.
     store.setViewport({ x: 0, y: 0, zoom: 0.3 });
     draw();
-    expect(group?.children[1]).toBe(major);
+    expect(group?.children[2]).toBe(major);
     // 24 x 0.3 = 7.2 px is too dense: every 36 px on screen, 120 in the world.
     expect(major?.getAttribute('d')).toContain('M0 -2666.67V3333.33M600 -2666.67V3333.33');
     // Another template is another drawing.
     store.change((draft) => draft.set('canvas', { color: null, template: 'dot' }));
     draw();
-    expect(group?.children.map((el) => el.tagName)).toEqual(['pattern', 'rect']);
-    expect(group?.children[0]?.getAttribute('width')).toBe('120');
+    expect(group?.children.map((el) => el.tagName)).toEqual(['rect', 'pattern', 'rect']);
+    expect(group?.children[1]?.getAttribute('width')).toBe('120');
   });
 
   test('while the view moves the desk stays as drawn, and is respaced once it settles', () => {
@@ -227,7 +230,7 @@ describe('the canvas background', () => {
       view.setSize({ width: 300, height: 200 });
       view.update(store.document);
       const world = svg.find('data-layer', 'world')[0] as FakeElement;
-      const major = world.children[0]?.children[1];
+      const major = world.children[0]?.children[2];
       const d = major?.getAttribute('d');
       // A pinch out past the spacing step and a long pan, one gesture.
       for (const [x, zoom] of [
@@ -242,7 +245,7 @@ describe('the canvas background', () => {
       vi.advanceTimersByTime(300);
       expect(settled).toBe(1);
       view.update(store.document);
-      expect(world.children[0]?.children[1]).toBe(major);
+      expect(world.children[0]?.children[2]).toBe(major);
       expect(major?.getAttribute('d')).not.toBe(d);
       expect(major?.getAttribute('d')).toContain('M6600 -2666.67V3333.33');
     } finally {

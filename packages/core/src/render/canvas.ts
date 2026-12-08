@@ -35,3 +35,33 @@ export function watchSize(svg: SVGSVGElement, onResize: () => void): () => void 
   observer.observe(svg);
   return () => observer.disconnect();
 }
+
+// How far the canvas is moved on the compositor while a pan is under way (pan-layer.ts).
+const shifts = new WeakMap<Element, { x: number; y: number }>();
+
+/**
+ * Moves the canvas by (`x`, `y`) px with a CSS transform: what it painted moves without being
+ * painted again. (0, 0) puts it back. `canvasRect` keeps measuring from where it stands.
+ */
+export function shiftCanvas(svg: SVGSVGElement, x: number, y: number): void {
+  const transform = x === 0 && y === 0 ? '' : `translate(${x}px, ${y}px)`;
+  if (svg.style.transform !== transform) svg.style.transform = transform;
+  if (transform) shifts.set(svg, { x, y });
+  else shifts.delete(svg);
+}
+
+/**
+ * Where the canvas is on the page, for turning a pointer's client position into screen px: its
+ * box without the shift of a pan in progress.
+ */
+export function canvasRect(svg: Element): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
+  const { left, top, width, height } = svg.getBoundingClientRect();
+  const shift = shifts.get(svg);
+  if (!shift) return { left, top, width, height };
+  return { left: left - shift.x, top: top - shift.y, width, height };
+}
