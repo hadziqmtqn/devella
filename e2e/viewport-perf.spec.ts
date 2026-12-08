@@ -44,6 +44,20 @@ function frameBound(
   return software ? control * softwareFactor + 8 : control * factor + margin;
 }
 
+// Outside software WebKit, frames come at the display's vsync (the control's P50, ~16.7 ms), so a
+// frame time is a whole number of vsyncs plus timer jitter: a frame that misses one vsync measures
+// 32.5-34.2 ms on the CI runners. A P95 bound in between, such as the control's 17.1 × 1.5 + 8 =
+// 33.65 ms, passed or failed the same pan on that jitter alone (#137: Firefox at 40% on main, before
+// and after #130, measured 33.2-34.0 ms, and 33.0-33.3 with a blank desk). So a pan's slow frames
+// may miss one vsync but not two. Regressions that make most frames late still fail the P50
+// bound, and ones that add a second missed vsync fail this one.
+const oneMissedVsync = (control: number) => 2 * control + 2;
+// The share of a pan's frames that missed their vsync (took over 1.5 control frames), reported but
+// not checked: for the same code it ranges from 0 to 30% between CI runners in Firefox (#137),
+// while the empty control misses none, so no fixed share separates a slow runner from a regression.
+const missedShare = (frames: number[], control: number) =>
+  frames.filter((f) => f > 1.5 * control).length / Math.max(1, frames.length);
+
 // The 2,000-element pan in software WebKit, once shapes were drawn for real (PR #61, run
 // 47065760288, 40% zoom, frame P50): blank page 28 ms, text boxes only 30, shapes as neat outlines
 // with no fill or label 42, no labels 47, no fill 49, as drawn 53. No single feature dominates: the
@@ -177,7 +191,8 @@ for (const zoom of [1, 0.4]) {
       frameP50: (before.frameP50 + after.frameP50) / 2,
       frameP95: (before.frameP95 + after.frameP95) / 2,
     };
-    const report = { zoom, ...summary(stats), control };
+    const missed = missedShare(stats.frames, control.frameP50);
+    const report = { zoom, ...summary(stats), missed, control };
     await info.attach('frame-stats', {
       body: JSON.stringify(report, null, 2),
       contentType: 'application/json',
@@ -190,14 +205,19 @@ for (const zoom of [1, 0.4]) {
     expect(report.scriptP50).toBeLessThan(4);
     expect(report.scriptP95).toBeLessThan(10);
     // The elements cost the browser little on top of an empty page: a typical frame at most 20%
-    // + 4 ms slower, slow frames at most 50% + 8 ms. Without culling, WebKit on a Mac goes from
-    // 17 to ~30 ms here. (Looser in software WebKit on CI, see `SOFTWARE_P50`.)
+    // + 4 ms slower, slow frames at most one vsync late (`oneMissedVsync`). Without culling,
+    // WebKit on a Mac goes from 17 to ~30 ms here. (Looser in software WebKit on CI, see
+    // `SOFTWARE_P50`, where frames do not follow a vsync.)
     expect(report.frameP50).toBeLessThanOrEqual(
       frameBound(software, control.frameP50, 1.2, 4, SOFTWARE_P50),
     );
-    expect(report.frameP95).toBeLessThanOrEqual(
-      frameBound(software, control.frameP95, 1.5, 8, SOFTWARE_P95),
-    );
+    if (software) {
+      expect(report.frameP95).toBeLessThanOrEqual(
+        frameBound(software, control.frameP95, 1.5, 8, SOFTWARE_P95),
+      );
+    } else {
+      expect(report.frameP95).toBeLessThanOrEqual(oneMissedVsync(control.frameP50));
+    }
   });
 }
 

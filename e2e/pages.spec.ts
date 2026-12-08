@@ -95,9 +95,10 @@ test('notebook layout stacks the pages', async ({ page }) => {
 test('canvas background: lines, dots, colour, and back to the theme colour', async ({ page }) => {
   const desk = svg(page).locator('[data-layer="desk"]');
   await expect(desk).toHaveAttribute('data-template', 'grid');
-  // On screen, grid lines are world-space paths in the world group (#118), not a <pattern>.
+  // On screen, grid lines are world-space paths in the world group (#118), not a <pattern>: a
+  // minor and a major path for each of 9 column and 9 row bands (#137).
   const lines = svg(page).locator('[data-layer="world"] > [data-layer="desk-lines"]');
-  await expect(lines.locator('path')).toHaveCount(2);
+  await expect(lines.locator('path')).toHaveCount(36);
   await expect(desk.locator('pattern')).toHaveCount(0);
   const themeFill = await desk.locator('rect.desk').evaluate((r) => getComputedStyle(r).fill);
   expect(themeFill).toBe('rgb(239, 238, 245)');
