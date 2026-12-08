@@ -48,14 +48,13 @@ function frameBound(
 // frame time is a whole number of vsyncs plus timer jitter: a frame that misses one vsync measures
 // 32.5-34.2 ms on the CI runners. A P95 bound in between, such as the control's 17.1 × 1.5 + 8 =
 // 33.65 ms, passed or failed the same pan on that jitter alone (#137: Firefox at 40% on main, before
-// and after #130, measured 33.2-34.0 ms with a blank-desk floor of 33.0-33.3). So a pan's slow
-// frames may miss one vsync but never two (`oneMissedVsync`), and how many miss one is bounded
-// separately (`MISSED`): a regression that makes more frames late shows there, not in the P95.
+// and after #130, measured 33.2-34.0 ms, and 33.0-33.3 with a blank desk). So a pan's slow frames
+// may miss one vsync but not two. Regressions that make most frames late still fail the P50
+// bound, and ones that add a second missed vsync fail this one.
 const oneMissedVsync = (control: number) => 2 * control + 2;
-// At most this share of a pan's frames may miss their vsync (take over 1.5 control frames). On
-// the CI runners Firefox misses 0-8% at 100% and 5-29% at 40%, depending on the runner (40% with a
-// blank desk: 4-13%), Chromium 0-1%. A share over half moves the P50 bound instead.
-const MISSED = 1 / 3;
+// The share of a pan's frames that missed their vsync (took over 1.5 control frames), reported but
+// not checked: for the same code it ranges from 0 to 30% between CI runners in Firefox (#137),
+// while the empty control misses none, so no fixed share separates a slow runner from a regression.
 const missedShare = (frames: number[], control: number) =>
   frames.filter((f) => f > 1.5 * control).length / Math.max(1, frames.length);
 
@@ -206,9 +205,9 @@ for (const zoom of [1, 0.4]) {
     expect(report.scriptP50).toBeLessThan(4);
     expect(report.scriptP95).toBeLessThan(10);
     // The elements cost the browser little on top of an empty page: a typical frame at most 20%
-    // + 4 ms slower, slow frames at most one vsync late, and at most a third of frames late at
-    // all. Without culling, WebKit on a Mac goes from 17 to ~30 ms here. (Looser in software
-    // WebKit on CI, see `SOFTWARE_P50`, where frames do not follow a vsync.)
+    // + 4 ms slower, slow frames at most one vsync late (`oneMissedVsync`). Without culling,
+    // WebKit on a Mac goes from 17 to ~30 ms here. (Looser in software WebKit on CI, see
+    // `SOFTWARE_P50`, where frames do not follow a vsync.)
     expect(report.frameP50).toBeLessThanOrEqual(
       frameBound(software, control.frameP50, 1.2, 4, SOFTWARE_P50),
     );
@@ -218,7 +217,6 @@ for (const zoom of [1, 0.4]) {
       );
     } else {
       expect(report.frameP95).toBeLessThanOrEqual(oneMissedVsync(control.frameP50));
-      expect(report.missed).toBeLessThanOrEqual(MISSED);
     }
   });
 }
