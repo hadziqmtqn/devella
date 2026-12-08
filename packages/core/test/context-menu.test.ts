@@ -551,6 +551,59 @@ describe('page and canvas menus', () => {
     expect(editor.getDocument().sheets.map((s) => s.id)).not.toContain(p1);
   });
 
+  test('Paper: the notebook templates and the texture, current ones ticked, one undo step each', () => {
+    const { editor, p1 } = withPages();
+    const paper = () => editor.getDocument().sheets.find((s) => s.id === p1)?.paper;
+    const submenu = () =>
+      find(menuFor(editor, { kind: 'page', sheet: p1 }), 'paper').submenu ?? [];
+    // Three groups: templates, colours, texture.
+    const groups = outline(submenu()).split(' | ');
+    expect(groups).toHaveLength(3);
+    expect(groups[0]).toBe(
+      'paper-template-blank paper-template-lined paper-template-grid paper-template-dot ' +
+        'paper-template-cornell paper-template-daily paper-template-weekly',
+    );
+    expect(groups[1]).toMatch(/^paper-color-/);
+    expect(groups[2]).toBe('paper-texture-smooth paper-texture-grain');
+    expect(find(submenu(), 'paper-template-cornell').label).toBe('Cornell');
+    expect(find(submenu(), 'paper-texture-grain').label).toBe('Grain');
+    expect(find(submenu(), 'paper-texture-smooth').checked).toBe(true);
+
+    run(submenu(), 'paper-template-cornell');
+    expect(paper()?.template).toBe('cornell');
+    expect(find(submenu(), 'paper-template-cornell').checked).toBe(true);
+    expect(find(submenu(), 'paper-template-blank').checked).toBe(false);
+
+    run(submenu(), 'paper-texture-grain');
+    expect(paper()).toMatchObject({ template: 'cornell', texture: 'grain' });
+    expect(find(submenu(), 'paper-texture-grain').checked).toBe(true);
+    expect(find(submenu(), 'paper-texture-smooth').checked).toBe(false);
+
+    run(submenu(), 'paper-texture-smooth');
+    expect(paper()?.texture).toBeUndefined();
+
+    editor.undo();
+    expect(paper()).toMatchObject({ template: 'cornell', texture: 'grain' });
+    editor.undo();
+    expect(paper()?.template).toBe('cornell');
+    expect(paper()?.texture).toBeUndefined();
+    editor.undo();
+    expect(paper()?.template).toBe('blank');
+  });
+
+  test('Paper on a cover offers only the texture', () => {
+    const { editor } = withPages();
+    const cover = editor.addCover();
+    if (!cover) throw new Error('no cover');
+    const submenu = () =>
+      find(menuFor(editor, { kind: 'page', sheet: cover }), 'paper').submenu ?? [];
+    expect(outline(submenu())).toBe('paper-texture-smooth paper-texture-grain');
+    run(submenu(), 'paper-texture-grain');
+    const sheet = editor.getDocument().sheets.find((s) => s.id === cover);
+    expect(sheet?.paper).toMatchObject({ template: 'cover', texture: 'grain' });
+    expect(find(submenu(), 'paper-texture-grain').checked).toBe(true);
+  });
+
   test('Insert here adds the block at the spot, and Select all on this page', () => {
     const { editor, p1 } = withPages();
     run(menuFor(editor, { kind: 'page', sheet: p1 }, { x: 100, y: 120 }), 'insert-note');
