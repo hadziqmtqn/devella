@@ -2,9 +2,14 @@
 // `files` store of the `devella-assets` database, shared by every document in this browser, so
 // the same file is stored once. Files are stored as their bytes and type, not as Blobs: WebKit
 // refuses Blobs in IndexedDB where storage is ephemeral (private windows).
+//
+// The `owners` store records, per asset id, the documents the file was kept for (#37). `retain`
+// lets a document go of the files it no longer uses, and deletes a file once no document is left.
+// Files without an owners record (kept before version 2, or without an owner) are never deleted:
+// some document saved elsewhere may still show them.
 
 import type { AssetStore } from '@devella/core';
-import { committed, databaseOpener, settle } from '../idb';
+import { committed, databaseOpener, ensureStore, settle } from '../idb';
 
 export const ASSETS_DB = 'devella-assets';
 
@@ -12,33 +17,95 @@ interface StoredFile {
   type: string;
   bytes: ArrayBuffer;
 }
-const STORE = 'files';
+interface StoredOwners {
+  owners: string[];
+}
+const FILES = 'files';
+const OWNERS = 'owners';
+const BY_OWNER = 'owner';
 
 /** An asset store that keeps files in this browser's IndexedDB. */
 export function indexedDbAssets(name: string = ASSETS_DB): AssetStore {
-  const open = databaseOpener(name, STORE);
+  const open = databaseOpener(name, 2, (db) => {
+    ensureStore(db, FILES);
+    if (!db.objectStoreNames.contains(OWNERS)) {
+      db.createObjectStore(OWNERS).createIndex(BY_OWNER, 'owners', { multiEntry: true });
+    }
+  });
+  // A read-write transaction over files and owners: writes in it happen together or not at all.
+  const write = async () => {
+    const tx = (await open()).transaction([FILES, OWNERS], 'readwrite');
+    return { tx, files: tx.objectStore(FILES), owners: tx.objectStore(OWNERS) };
+  };
+  // Reads asset `id`'s owners record (undefined when it has none) and hands it to `then`, inside
+  // the transaction.
+  const withOwners = (
+    owners: IDBObjectStore,
+    id: string,
+    then: (record: StoredOwners | undefined) => void,
+  ) => {
+    const reading = owners.get(id);
+    reading.onsuccess = () => then(reading.result as StoredOwners | undefined);
+  };
+
   return {
     kind: 'local',
     async put(file, meta) {
       // Read before the transaction opens: it closes once nothing is pending.
       const bytes = await file.arrayBuffer();
-      const tx = (await open()).transaction(STORE, 'readwrite');
-      const store = tx.objectStore(STORE);
-      // Kept once: a file already there under this hash is the same file. Put from the request's
-      // own callback, while the transaction is surely still active.
-      const counting = store.count(meta.hash);
+      const { tx, files, owners } = await write();
+      const { hash, owner } = meta;
+      // Kept once: a file already there under this hash is the same file. Written from the
+      // request's own callback, while the transaction is surely still active.
+      const counting = files.count(hash);
       counting.onsuccess = () => {
-        if (counting.result === 0) store.put({ type: file.type, bytes }, meta.hash);
+        if (counting.result === 0) {
+          files.put({ type: file.type, bytes } satisfies StoredFile, hash);
+          if (owner !== undefined) owners.put({ owners: [owner] } satisfies StoredOwners, hash);
+        } else if (owner !== undefined) {
+          withOwners(owners, hash, (record) => {
+            if (record && !record.owners.includes(owner)) {
+              owners.put({ owners: [...record.owners, owner] } satisfies StoredOwners, hash);
+            }
+          });
+        }
       };
       await committed(tx);
-      return meta.hash;
+      return hash;
     },
     async get(ref) {
-      const store = (await open()).transaction(STORE, 'readonly').objectStore(STORE);
+      const store = (await open()).transaction(FILES, 'readonly').objectStore(FILES);
       const record = (await settle(store.get(ref))) as StoredFile | undefined;
       return record?.bytes instanceof ArrayBuffer
         ? new Blob([record.bytes], { type: record.type })
         : null;
+    },
+    async retain(owner, used) {
+      const { tx, files, owners } = await write();
+      const listing = owners.index(BY_OWNER).getAllKeys(owner);
+      listing.onsuccess = () => {
+        const held = new Set(listing.result as string[]);
+        for (const id of held) {
+          if (used.has(id)) continue;
+          withOwners(owners, id, (record) => {
+            const rest = (record?.owners ?? []).filter((o) => o !== owner);
+            if (rest.length > 0) {
+              owners.put({ owners: rest } satisfies StoredOwners, id);
+              return;
+            }
+            owners.delete(id);
+            files.delete(id);
+          });
+        }
+        for (const id of used) {
+          if (held.has(id)) continue;
+          withOwners(owners, id, (record) => {
+            if (record)
+              owners.put({ owners: [...record.owners, owner] } satisfies StoredOwners, id);
+          });
+        }
+      };
+      await committed(tx);
     },
   };
 }

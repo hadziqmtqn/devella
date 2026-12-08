@@ -35,3 +35,28 @@ export function fakeProcessor(): ImageProcessor & { processed: number } {
   };
   return processor;
 }
+
+/**
+ * The fake processor, slowed down: each `process` call waits until the test calls `release()`,
+ * so a test can act while a picture is still processing.
+ */
+export function slowProcessor(): ImageProcessor & { waiting(): number; release(): void } {
+  const inner = fakeProcessor();
+  let held: (() => void)[] = [];
+  return {
+    hash: (file) => inner.hash(file),
+    async process(file, maxSide) {
+      await new Promise<void>((resolve) => held.push(resolve));
+      return inner.process(file, maxSide);
+    },
+    waiting: () => held.length,
+    release() {
+      const now = held;
+      held = [];
+      for (const resolve of now) resolve();
+    },
+  };
+}
+
+/** The asset id an import gives `file`. */
+export const assetIdOf = (file: Blob): Promise<string> => fakeProcessor().hash(file);

@@ -1,5 +1,4 @@
-// Opening an IndexedDB database with one object store, shared by autosave (documents) and the
-// asset store (picture files).
+// IndexedDB helpers shared by autosave (documents) and the asset store (picture files).
 
 /** Resolves with a request's result, rejects with its error. */
 export const settle = <T>(request: IDBRequest<T>): Promise<T> =>
@@ -7,6 +6,11 @@ export const settle = <T>(request: IDBRequest<T>): Promise<T> =>
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+
+/** Creates object store `store` in `db` unless it is there. */
+export function ensureStore(db: IDBDatabase, store: string): void {
+  if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+}
 
 /** Resolves when `tx` commits: a write counts then, not when its request succeeds. */
 export const committed = (tx: IDBTransaction): Promise<void> =>
@@ -17,19 +21,22 @@ export const committed = (tx: IDBTransaction): Promise<void> =>
   });
 
 /**
- * A function that opens database `name` (version 1, with object store `store`) the first time it
- * is called and hands back the same connection after that.
+ * A function that opens database `name` the first time it is called and hands back the same
+ * connection after that. `upgrade` brings an older database (or none) up to `version`; it runs
+ * inside the upgrade transaction.
  */
-export function databaseOpener(name: string, store: string): () => Promise<IDBDatabase> {
+export function databaseOpener(
+  name: string,
+  version: number,
+  upgrade: (db: IDBDatabase, tx: IDBTransaction) => void,
+): () => Promise<IDBDatabase> {
   let db: Promise<IDBDatabase> | null = null;
   return () => {
     if (db) return db;
     const opening = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name, 1);
+      const request = indexedDB.open(name, version);
       request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(store)) {
-          request.result.createObjectStore(store);
-        }
+        upgrade(request.result, request.transaction as IDBTransaction);
       };
       request.onsuccess = () => {
         const opened = request.result;
