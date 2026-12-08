@@ -320,7 +320,9 @@ export class QuickBar {
     b.type = 'button';
     b.className = 'devella-bb';
     b.setAttribute('data-id', id);
-    nameButton(b, label, face);
+    // The bubble's word faces (a font, a size) are values: the label names the button.
+    b.setAttribute('aria-label', label);
+    b.setAttribute('data-tip', label);
     b.append(this.#face(face));
     if ('color' in face) b.className += ' devella-bb-swatch';
     return b;
