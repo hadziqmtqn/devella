@@ -1,28 +1,20 @@
 import { describe, expect, test } from 'vitest';
 import { canvasRect } from '../src/render/canvas';
 import { covers, laneMargins, PanLayer, restMargins } from '../src/render/pan-layer';
-import { FakeDocument } from './fake-dom';
 
 const size = { width: 800, height: 600 };
 
 function canvas() {
-  const dom = new FakeDocument();
-  const svg = dom.createElementNS('', 'svg');
-  const world = dom.createElementNS('', 'g');
-  svg.appendChild(world);
-  Object.assign(svg, {
+  const style: Record<string, string> = {};
+  const svg = {
+    style,
     getBoundingClientRect: () => {
-      const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(svg.style.transform ?? '');
+      const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(style.transform ?? '');
       const [x, y] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
       return { left: 10 + x, top: 20 + y, width: 800, height: 600 };
     },
-  });
-  const layer = new PanLayer(svg as unknown as SVGSVGElement, world as unknown as SVGElement, 'p');
-  const clip = () => {
-    const rect = svg.find('data-layer', 'painted-clip')[0]?.children[0];
-    return ['x', 'y', 'width', 'height'].map((name) => Number(rect?.getAttribute(name)));
   };
-  return { svg, world, layer, clip };
+  return svg as unknown as SVGSVGElement & { style: Record<string, string> };
 }
 
 describe('the pan layer', () => {
@@ -36,18 +28,14 @@ describe('the pan layer', () => {
   });
 
   test('a pan moves the painted canvas; a zoom or a settled view paints it again', () => {
-    const { svg, world, layer, clip } = canvas();
-    // The world is clipped to what the layer paints, which bounds the layer.
-    const painted = svg.children[1];
-    expect(svg.children.map((el) => el.tagName)).toEqual(['clipPath', 'g']);
-    expect(painted?.getAttribute('clip-path')).toBe('url(#p)');
-    expect(painted?.children[0]).toBe(world);
+    const svg = canvas();
+    const layer = new PanLayer(svg);
     expect(svg.style.overflow).toBe('visible');
     expect(svg.style.willChange).toBe('transform');
     layer.setSize(size);
     const still = { x: 0, y: 0, zoom: 1 };
     expect(layer.show(still, false)).toEqual({ painted: still, repaint: true });
-    expect(clip()).toEqual([-400, -300, 1600, 1200]);
+    expect(svg.style.clipPath).toBe('inset(-300px -400px -300px -400px)');
 
     // Within the margin: moved on the compositor, by whole pixels; the world stays as painted.
     expect(layer.show({ x: -120.4, y: 30.6, zoom: 1 }, true)).toEqual({
@@ -56,23 +44,18 @@ describe('the pan layer', () => {
     });
     expect(svg.style.transform).toBe('translate(-120px, 31px)');
     // Pointer positions are measured from where the canvas stands, not where it moved.
-    expect(canvasRect(svg as unknown as Element)).toEqual({
-      left: 10,
-      top: 20,
-      width: 800,
-      height: 600,
-    });
+    expect(canvasRect(svg)).toEqual({ left: 10, top: 20, width: 800, height: 600 });
 
     // Past the margin: painted again where the view is, with a lane ahead of the pan.
     const far = { x: -500, y: 30, zoom: 1 };
     expect(layer.show(far, true)).toEqual({ painted: far, repaint: true });
     expect(svg.style.transform).toBe('');
-    expect(clip()).toEqual([-200, -150, 2600, 900]);
+    expect(svg.style.clipPath).toBe('inset(-150px -1600px -150px -200px)');
 
     // A zoom: the world transform follows every frame, the layer only covers the screen...
     const zoomed = { x: -500, y: 30, zoom: 1.2 };
     expect(layer.show(zoomed, true)).toEqual({ painted: zoomed, repaint: true });
-    expect(clip()).toEqual([0, 0, 800, 600]);
+    expect(svg.style.clipPath).toBe('inset(0px 0px 0px 0px)');
     // ...and the rest of that gesture pans the same way.
     const panned = { x: -510, y: 30, zoom: 1.2 };
     expect(layer.show(panned, true)).toEqual({ painted: panned, repaint: true });
@@ -80,7 +63,7 @@ describe('the pan layer', () => {
 
     // Settled: the margins of a still view again.
     expect(layer.show(panned, false)).toEqual({ painted: panned, repaint: false });
-    expect(clip()).toEqual([-400, -300, 1600, 1200]);
+    expect(svg.style.clipPath).toBe('inset(-300px -400px -300px -400px)');
     const next = { x: -530, y: 30, zoom: 1.2 };
     expect(layer.show(next, true).repaint).toBe(false);
     expect(svg.style.transform).toBe('translate(-20px, 0px)');
@@ -88,11 +71,11 @@ describe('the pan layer', () => {
     layer.destroy();
     expect(svg.style.transform).toBe('');
     expect(svg.style.overflow).toBe('');
-    expect(svg.children).toEqual([world]);
   });
 
   test('without a size it only follows the view', () => {
-    const { svg, layer } = canvas();
+    const svg = canvas();
+    const layer = new PanLayer(svg);
     const a = { x: 5, y: 5, zoom: 1 };
     expect(layer.show(a, true)).toEqual({ painted: a, repaint: true });
     expect(svg.style.transform ?? '').toBe('');

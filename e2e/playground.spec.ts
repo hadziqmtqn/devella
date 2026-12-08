@@ -18,8 +18,8 @@ test('playground mounts an empty <devella-canvas>', async ({ page }) => {
   expect(drawn).toEqual(host);
 
   // It starts with an empty document: the desk, the world's layers (the desk's pattern and find
-  // highlights too) and the clip around them are there, nothing is drawn in them.
-  await expect(svg.locator('[data-layer]')).toHaveCount(10);
+  // highlights too) are there, nothing is drawn in them.
+  await expect(svg.locator('[data-layer]')).toHaveCount(8);
   await expect(svg.locator('[data-sheet], [data-id]')).toHaveCount(0);
 });
 

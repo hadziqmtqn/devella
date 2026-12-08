@@ -1,6 +1,6 @@
 // Panning through the browser's compositor (#65). The canvas `<svg>` is its own compositing layer
 // (`will-change: transform`), painted a margin past the screen on every side (`overflow: visible`,
-// the world group clipped to that box, which bounds the layer). A pan moves that layer with a CSS transform: what is painted moves
+// bounded by a `clip-path`). A pan moves that layer with a CSS transform: what is painted moves
 // without being painted again, and the world group keeps the transform it was painted with. Once
 // the view settles, the world transform takes the new viewport and the CSS transform goes.
 //
@@ -17,7 +17,6 @@
 import type { Document } from '../model';
 import type { Frozen } from '../store';
 import { shiftCanvas } from './canvas';
-import { h, toDom } from './svg';
 
 type Viewport = Frozen<Document['viewport']>;
 
@@ -78,35 +77,12 @@ export class PanLayer {
   #margins: Margins = NONE;
   // A zoom in this gesture: the world transform follows every frame until the view settles.
   #direct = false;
-  // The rect of the clip around the world: how much of it the layer paints.
-  readonly #clip: SVGElement;
-  readonly #clipPath: SVGElement;
-  readonly #painting: SVGElement;
-  readonly #world: SVGElement;
+  #clip = '';
 
-  /**
-   * Makes `svg` the layer. `world` (in `svg`) goes into a group clipped to what the layer paints,
-   * which bounds the layer: `id` names the clip. Call before any gesture: it moves `world`.
-   */
-  constructor(svg: SVGSVGElement, world: SVGElement, id: string) {
+  constructor(svg: SVGSVGElement) {
     this.#svg = svg;
-    this.#world = world;
     svg.style.overflow = 'visible';
     svg.style.willChange = 'transform';
-    const doc = svg.ownerDocument;
-    const clip = toDom(
-      h('clipPath', { id, 'data-layer': 'painted-clip' }, [
-        h('rect', { x: 0, y: 0, width: '100%', height: '100%' }),
-      ]),
-      doc,
-    );
-    const painting = toDom(h('g', { 'data-layer': 'painted', 'clip-path': `url(#${id})` }), doc);
-    world.replaceWith(painting);
-    painting.appendChild(world);
-    svg.insertBefore(clip, painting);
-    this.#painting = painting;
-    this.#clipPath = clip;
-    this.#clip = clip.firstChild as SVGElement;
   }
 
   /** The canvas size; null (no layout) turns the layer off. Takes effect on the next `show`. */
@@ -148,8 +124,7 @@ export class PanLayer {
     const style = this.#svg.style;
     style.overflow = '';
     style.willChange = '';
-    this.#painting.replaceWith(this.#world);
-    this.#clipPath.remove();
+    style.clipPath = '';
   }
 
   #paint(viewport: Viewport, margins: Margins): Shown {
@@ -157,20 +132,11 @@ export class PanLayer {
     this.#painted = viewport;
     this.#margins = margins;
     shiftCanvas(this.#svg, 0, 0);
-    const size = this.#size;
-    if (size) {
-      const { left, right, top, bottom } = margins;
-      const box = {
-        x: -left,
-        y: -top,
-        width: size.width + left + right,
-        height: size.height + top + bottom,
-      };
-      for (const [name, value] of Object.entries(box)) {
-        if (this.#clip.getAttribute(name) !== String(value)) {
-          this.#clip.setAttribute(name, String(value));
-        }
-      }
+    const { left, right, top, bottom } = margins;
+    const clip = `inset(${-top}px ${-right}px ${-bottom}px ${-left}px)`;
+    if (clip !== this.#clip) {
+      this.#clip = clip;
+      this.#svg.style.clipPath = clip;
     }
     return { painted: viewport, repaint };
   }
