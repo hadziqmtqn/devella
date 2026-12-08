@@ -1,6 +1,7 @@
 // Pictures in a mounted editor: the asset store (the host's, or one in memory), the files the
 // canvas draws (cache.ts), the commands (api.ts), drops on the canvas, pasted files, the picker,
-// and data URLs for exports. editor.ts makes this once and wires it in.
+// data URLs for exports, and the cleanup of files nothing uses (cleanup.ts), run when the editor
+// starts and each time a burst of changes settles. editor.ts makes this once and wires it in.
 
 import type { ClipboardEventHandlers } from '../clipboard/events';
 import { visibleWorld } from '../input/viewport';
@@ -9,6 +10,7 @@ import type { DocumentStore } from '../store';
 import { Images } from './api';
 import { type AssetStore, memoryAssetStore } from './assets';
 import { AssetCache } from './cache';
+import { AssetCleanup } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
 import { exportSources } from './export';
 import { pickImageFiles } from './picker';
@@ -39,6 +41,8 @@ export interface ImagePartsHost {
   readonly options: ImageOptions;
   /** A file finished loading: the canvas draws the pictures again. */
   changed(): void;
+  /** Calls `listener` each time a burst of document changes has settled. */
+  settled(listener: () => void): () => void;
   /** The canvas size in CSS px, once laid out: pictures go in the middle of the screen. */
   size(): { width: number; height: number } | null;
   selection(): readonly string[];
@@ -66,10 +70,16 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     urls: container.ownerDocument.defaultView?.URL ?? URL,
     changed: host.changed,
   });
+  const cleanup = new AssetCleanup({
+    store,
+    assets,
+    forget: (used) => cache.forgetExcept(used),
+  });
   const images = new Images({
     store,
     assets,
     cache,
+    cleanup,
     processor: options.imageProcessor,
     sanitizeSvg: options.svgSanitizer,
     selection: host.selection,
@@ -89,6 +99,8 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     ready: () => images.ready,
     insert,
   });
+  const unwatch = host.settled(() => void cleanup.run());
+  void cleanup.run();
   return {
     images,
     sources: cache,
@@ -96,6 +108,7 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     paste: (handlers) => withImagePaste(handlers, () => images.ready, insert),
     destroy() {
       unbindDrop();
+      unwatch();
       cache.destroy();
     },
   };

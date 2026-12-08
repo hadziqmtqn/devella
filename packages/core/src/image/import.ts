@@ -5,7 +5,7 @@
 
 import type { Asset } from '../model';
 import type { Frozen } from '../store';
-import type { AssetStore } from './assets';
+import type { AssetMeta, AssetStore } from './assets';
 import { type ImageProcessor, imageFormat, MAX_IMAGE_SIDE } from './processor';
 import { isMonochrome, type SvgSanitizer, svgSize } from './svg';
 
@@ -34,6 +34,10 @@ export interface ImageImportDeps {
   known(id: string): Frozen<Asset> | undefined;
   /** The file kept for asset `id`: shown from this local copy at once. */
   kept?(id: string, file: Blob): void;
+  /** The id of the document the file is for: the store records it as the file's owner. */
+  readonly owner?: string;
+  /** Aborted when the result is no longer wanted: the file is then not stored. */
+  readonly signal?: AbortSignal;
 }
 
 /** Imports `file` and resolves to its asset; rejects with an `ImageImportError`. */
@@ -67,7 +71,10 @@ export async function importImage(
     throw error instanceof ImageImportError ? error : new ImageImportError('unreadable', error);
   }
   const { blob, mime, width, height } = kept;
-  const ref = await deps.store.put(blob, { hash, mime, width, height });
+  deps.signal?.throwIfAborted();
+  const meta: AssetMeta = { hash, mime, width, height };
+  if (deps.owner !== undefined) meta.owner = deps.owner;
+  const ref = await deps.store.put(blob, meta);
   deps.kept?.(hash, blob);
   const asset: Asset = {
     id: hash,

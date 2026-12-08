@@ -1,0 +1,117 @@
+// Files no picture needs any more (#37). A file stays while the document, or any version of it
+// undo or redo can bring back, shows it, or while an import that may use it is still running;
+// otherwise the document lets go of it in the asset store (`AssetStore.retain`), which deletes it
+// once no document uses it.
+//
+// Cleanups and imports take turns: a cleanup waits for the imports in progress to land in the
+// document (an import's file is not in the document until then), and an import waits for a
+// cleanup in progress to finish before it looks for or stores a file (the cleanup may be deleting
+// that very file). So no picture ever lands pointing at a file a cleanup just deleted. Runs
+// without a DOM.
+
+import type { Element } from '../model';
+import type { DocumentStore, Frozen } from '../store';
+import type { AssetStore } from './assets';
+import { assetIdsOf } from './export';
+
+export interface AssetCleanupHost {
+  readonly store: DocumentStore;
+  readonly assets: AssetStore;
+  /** A cleanup finished: copies of files not in `used` may be gone from the store. */
+  forget(used: ReadonlySet<string>): void;
+}
+
+/** An import in progress, which holds cleanups off until it ends. */
+export interface ImportLease {
+  /** Resolves once no cleanup is running: the import may then look for and store files. */
+  readonly ready: Promise<void>;
+  /** The import landed in the document, or was dropped. Calling it again does nothing. */
+  end(): void;
+}
+
+export class AssetCleanup {
+  readonly #host: AssetCleanupHost;
+  #imports = 0;
+  #running: Promise<void> | null = null;
+  // A cleanup was asked for while it had to wait.
+  #wanted = false;
+  // The owner and files of the last cleanup: the same again has nothing to do.
+  #last = '';
+  // Asset ids per element list: lists are frozen and shared between undo steps, so each is read
+  // once.
+  readonly #seen = new WeakMap<readonly Frozen<Element>[], ReadonlySet<string>>();
+
+  constructor(host: AssetCleanupHost) {
+    this.#host = host;
+  }
+
+  /** Starts an import: cleanups wait until `end()`. */
+  lease(): ImportLease {
+    this.#imports += 1;
+    let ended = false;
+    return {
+      ready: this.#running ?? Promise.resolve(),
+      end: () => {
+        if (ended) return;
+        ended = true;
+        this.#imports -= 1;
+        // The import may have stored a file that did not land: look again.
+        this.#last = '';
+        if (this.#imports === 0 && this.#wanted) void this.run();
+      },
+    };
+  }
+
+  /** The asset ids the document and every version undo or redo can bring back show. */
+  used(): Set<string> {
+    const used = new Set<string>();
+    for (const doc of this.#host.store.reachable()) {
+      let ids = this.#seen.get(doc.elements);
+      if (!ids) {
+        ids = assetIdsOf(doc.elements);
+        this.#seen.set(doc.elements, ids);
+      }
+      for (const id of ids) used.add(id);
+    }
+    return used;
+  }
+
+  /**
+   * Lets go of the files nothing needs any more; while imports are running, once they have all
+   * ended. Resolves when this cleanup is done, or at once when it has to wait. A store without
+   * `retain` keeps every file.
+   */
+  run(): Promise<void> {
+    const { store, assets } = this.#host;
+    if (!assets.retain) return Promise.resolve();
+    if (this.#imports > 0 || this.#running) {
+      this.#wanted = true;
+      return this.#running ?? Promise.resolve();
+    }
+    this.#wanted = false;
+    const owner = store.document.id;
+    const used = this.used();
+    const key = `${owner} ${[...used].sort().join(' ')}`;
+    if (key === this.#last) return Promise.resolve();
+    const running = assets
+      .retain(owner, used)
+      .then(
+        () => {
+          this.#last = key;
+          this.#host.forget(used);
+        },
+        () => {}, // the store could not clean up now: the next cleanup tries again
+      )
+      .finally(() => {
+        this.#running = null;
+        if (this.#wanted && this.#imports === 0) void this.run();
+      });
+    this.#running = running;
+    return running;
+  }
+
+  /** Resolves when no cleanup is running. */
+  async idle(): Promise<void> {
+    while (this.#running) await this.#running;
+  }
+}

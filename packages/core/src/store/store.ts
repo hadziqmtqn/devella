@@ -60,6 +60,11 @@ export interface DocumentStore {
   /** Resolves when every task started so far has been applied or dropped. */
   idle(): Promise<void>;
   /**
+   * The document and every version of it undo or redo can bring back (with repeats). What
+   * a cleanup must keep: the files these versions show.
+   */
+  reachable(): Frozen<Document>[];
+  /**
    * Takes back a run of same-key changes that is still open (the last undo step, and nothing has
    * ended it): the document goes back to how it was before the run and the step is gone, as if
    * it never happened. For a drag that is cancelled half-way. The viewport stays. Returns false,
@@ -213,6 +218,12 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
 
     idle() {
       return queue.then(() => {});
+    },
+
+    reachable() {
+      const docs = [current];
+      for (const step of [...past, ...future]) docs.push(step.before, step.after);
+      return docs;
     },
 
     discard(key, origin = 'api') {

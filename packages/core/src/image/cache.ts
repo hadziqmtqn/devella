@@ -73,6 +73,19 @@ export class AssetCache implements ImageSources {
     this.#host.changed();
   }
 
+  /**
+   * Lets go of the files of assets not in `used`: a cleanup may have deleted them from the store,
+   * so an import of the same file stores it again rather than trusting this copy.
+   */
+  forgetExcept(used: ReadonlySet<string>): void {
+    for (const [id, url] of this.#urls) {
+      if (used.has(id)) continue;
+      if (url) this.#host.urls.revokeObjectURL(url);
+      this.#urls.delete(id);
+      this.#files.delete(id);
+    }
+  }
+
   /** Lets go of every object URL. */
   destroy(): void {
     this.#destroyed = true;

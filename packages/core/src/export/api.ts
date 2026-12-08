@@ -182,6 +182,9 @@ export function createExportCommands(host: ExportHost): ExportCommands {
 
   const ready = async () => {
     host.commit();
+    // Pictures still being imported land first, so the export shows them (#37); their files are
+    // then loaded as data URLs before anything is drawn (`images`).
+    await host.store.idle();
     // Text is laid out with the page's fonts: let any still loading finish first.
     await win?.document.fonts?.ready;
   };

@@ -79,9 +79,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   // Before the first drawing, so the desk, automatic ink and the watermark start in the theme.
   const theme = new ThemeController(svg, options.theme);
 
+  const changes = new SettledChanges(store, options.changeDelay ?? 250);
   // Picture files load as the canvas first draws them; each one loaded draws its pictures again.
   const pictures = mountImages({
     ...{ store, container, svg, options, size: () => size },
+    settled: (listener) => changes.on(listener),
     changed: () => {
       view.imagesChanged();
       redraw(true);
@@ -284,7 +286,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redraw(true);
   });
 
-  const changes = new SettledChanges(store, options.changeDelay ?? 250);
   store.on('change', ({ origin }) => {
     selection.prune(store.document);
     finder.changed();

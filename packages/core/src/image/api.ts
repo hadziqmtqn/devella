@@ -2,11 +2,19 @@
 // the panel and the context menu call these), and the import of files from the picker, a drop or
 // a paste. The slow part of an import (hashing, the worker, the asset store) runs as a store task,
 // so its result lands as one change, in order with every other change (CLAUDE.md, rule 4).
+//
+// While an import is processing (#37), nothing of it is in the document: its picture appears,
+// as one undo step, only once its file is stored, so there is never an empty block to delete,
+// move or undo. Undo and redo meanwhile act on the steps already there; the import lands after
+// them, on the document as it is then. A replace whose picture was deleted (or undone away)
+// meanwhile changes nothing. A file stored for an import that did not land is let go of by the
+// next cleanup (cleanup.ts), which waits for imports in progress.
 
 import type { Point } from '../model/geometry';
 import type { DocumentStore, Draft } from '../store';
 import type { AssetStore } from './assets';
 import type { AssetCache } from './cache';
+import type { AssetCleanup } from './cleanup';
 import {
   addImages,
   replaceImageAsset,
@@ -14,7 +22,7 @@ import {
   setImageCaption,
   setImageTint,
 } from './commands';
-import { type ImageImportProblem, importImage } from './import';
+import { type ImageImportDeps, type ImageImportProblem, importImage } from './import';
 import { acceptedImages, type ImageProcessor } from './processor';
 import type { SvgSanitizer } from './svg';
 
@@ -65,6 +73,7 @@ export interface ImagesHost {
   readonly store: DocumentStore;
   readonly assets: AssetStore;
   readonly cache: AssetCache;
+  readonly cleanup: AssetCleanup;
   readonly processor?: ImageProcessor;
   readonly sanitizeSvg?: SvgSanitizer;
   selection(): readonly string[];
@@ -137,18 +146,27 @@ export class Images {
     }
     host.commit();
     const point = at ?? host.center();
-    await host.store.task(
-      () => Promise.allSettled(taken.map((file) => importImage(file, this.#deps()))),
-      (draft, settled) => {
-        const assets = [];
-        for (const [i, outcome] of settled.entries()) {
-          if (outcome.status === 'fulfilled') assets.push(outcome.value);
-          else result.failed.push({ name: nameOf(taken[i]), problem: problemOf(outcome.reason) });
-        }
-        result.ids = addImages(draft, assets, point);
-      },
-      { origin },
-    );
+    const lease = host.cleanup.lease();
+    try {
+      await host.store.task(
+        async (signal) => {
+          await lease.ready;
+          const deps = this.#deps(signal);
+          return Promise.allSettled(taken.map((file) => importImage(file, deps)));
+        },
+        (draft, settled) => {
+          const assets = [];
+          for (const [i, outcome] of settled.entries()) {
+            if (outcome.status === 'fulfilled') assets.push(outcome.value);
+            else result.failed.push({ name: nameOf(taken[i]), problem: problemOf(outcome.reason) });
+          }
+          result.ids = addImages(draft, assets, point);
+        },
+        { origin },
+      );
+    } finally {
+      lease.end();
+    }
     if (result.ids.length > 0) host.select(result.ids);
     return result;
   }
@@ -158,19 +176,24 @@ export class Images {
     if (!this.ready) return false;
     host.commit();
     let replaced = false;
+    const lease = host.cleanup.lease();
     await host.store
       .task(
-        () => importImage(file, this.#deps()),
+        async (signal) => {
+          await lease.ready;
+          return importImage(file, this.#deps(signal));
+        },
         (draft, asset) => {
           replaced = replaceImageAsset(draft, id, asset);
         },
         { origin: 'user' },
       )
-      .catch(() => false);
+      .catch(() => false)
+      .finally(() => lease.end());
     return replaced;
   }
 
-  #deps() {
+  #deps(signal: AbortSignal): ImageImportDeps {
     const { processor, assets, sanitizeSvg, cache, store } = this.#host;
     return {
       processor: processor as ImageProcessor,
@@ -178,6 +201,8 @@ export class Images {
       sanitizeSvg,
       known: (id: string) => (cache.has(id) ? store.document.assets[id] : undefined),
       kept: (id: string, file: Blob) => cache.keep(id, file),
+      owner: store.document.id,
+      signal,
     };
   }
 }
