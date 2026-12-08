@@ -62,10 +62,15 @@ export class PanLayer {
   #direct = false;
   #clip = '';
 
+  // DIAGNOSTIC (#137): variant picked by the perf diagnostic spec. Reverted before review.
+  readonly #variant: string;
+
   constructor(svg: SVGSVGElement) {
     this.#svg = svg;
-    svg.style.overflow = 'visible';
-    svg.style.willChange = 'transform';
+    this.#variant = (globalThis as { __panVariant?: string }).__panVariant ?? 'cur';
+    const v = this.#variant;
+    if (v === 'cur' || v === 'nowc') svg.style.overflow = 'visible';
+    if (v === 'cur' || v === 'noclip') svg.style.willChange = 'transform';
   }
 
   /** The canvas size; null (no layout) turns the layer off. Takes effect on the next `show`. */
@@ -83,7 +88,8 @@ export class PanLayer {
     const painted = this.#painted;
     if (!size || !painted || !moving) {
       this.#direct = false;
-      return this.#paint(viewport, size ? restMargins(size) : NONE);
+      const rest = this.#variant === 'cur' || this.#variant === 'nowc';
+      return this.#paint(viewport, size && rest ? restMargins(size) : NONE);
     }
     if (this.#direct || viewport.zoom !== painted.zoom) {
       this.#direct = true;
@@ -117,7 +123,7 @@ export class PanLayer {
     shiftCanvas(this.#svg, 0, 0);
     const { left, right, top, bottom } = margins;
     const clip = `inset(${-top}px ${-right}px ${-bottom}px ${-left}px)`;
-    if (clip !== this.#clip) {
+    if (clip !== this.#clip && (this.#variant === 'cur' || this.#variant === 'nowc')) {
       this.#clip = clip;
       this.#svg.style.clipPath = clip;
     }
