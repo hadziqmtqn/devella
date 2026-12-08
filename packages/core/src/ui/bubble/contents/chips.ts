@@ -7,8 +7,10 @@ import { BUNDLED_FONTS } from '../../../fonts';
 import type { Translate } from '../../../i18n';
 import type { Element } from '../../../model';
 import type { Frozen } from '../../../store';
+import { TEXT_SIZES } from '../../../text/style';
 import { shared } from '../../context-menu/items/common';
-import type { BarButton, BarChip, BarChoice, Face } from '../model';
+import { FONT_PX_MAX, FONT_PX_MIN } from '../../controls/font-px';
+import type { BarButton, BarChip, BarChoice, BarSize, Face } from '../model';
 
 /** What the bubble is built from: the editor, and the selected elements and their ids. */
 export interface BubbleContext {
@@ -99,6 +101,36 @@ export function sizeChip(
   return choiceChip(id, label, options, current, apply, {
     text: current === undefined ? '–' : String(Math.round(current)),
   });
+}
+
+/**
+ * The text size chip (prototype `pxStepper`): its face is the preset's name (S, M, L, XL) when the
+ * size is one, else the size in px; its row is the free size control.
+ */
+export function fontSizeChip(
+  context: BubbleContext,
+  current: number | undefined,
+  apply: (size: number, gesture?: string) => void,
+): BarSize {
+  const { t } = context;
+  const preset = Object.entries(TEXT_SIZES).find(([, px]) => px === current)?.[0];
+  const text = preset ?? (current === undefined ? '–' : String(Math.round(current)));
+  return {
+    kind: 'size',
+    id: 'size',
+    label: t('bubble.size'),
+    face: { text },
+    value: current,
+    labels: {
+      field: t('bubble.sizePx'),
+      fieldTip: t('bubble.sizePxTip', { min: FONT_PX_MIN, max: FONT_PX_MAX }),
+      unit: t('bubble.sizeUnit'),
+      slider: t('bubble.sizeSlider'),
+      smaller: t('bubble.sizeSmaller'),
+      larger: t('bubble.sizeLarger'),
+    },
+    apply,
+  };
 }
 
 /** Thickness bars, thin to thick: 2, 4, 6 and 9 px (the prototype's). */

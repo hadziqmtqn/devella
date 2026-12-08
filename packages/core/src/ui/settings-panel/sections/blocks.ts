@@ -10,13 +10,13 @@ import type { LineStyle } from '../../../lines/commands';
 import type { Element, NoteElement, ShapeElement, TextElement, TodoElement } from '../../../model';
 import { HIGHLIGHTS } from '../../../richtext/highlights';
 import type { Frozen } from '../../../store';
-import { TEXT_SIZES } from '../../../text/style';
 import { sharedKind } from '../../bubble/contents';
 import { lineGroups, shapeGroups, tableGroups, todoGroups } from '../../bubble/contents/blocks';
 import {
   type BubbleContext,
   colorChip,
   fontChip,
+  fontSizeChip,
   shared,
   sizeChip,
 } from '../../bubble/contents/chips';
@@ -29,6 +29,7 @@ import {
   type PanelRow,
   type PanelSection,
   section,
+  sizeRow,
   textChoices,
 } from '../model';
 import { imageRows } from './image';
@@ -52,7 +53,11 @@ export function blockSections(context: BubbleContext): PanelSection[] {
       rows = [...groupRows(shapeGroups(context, els)), ...outlineRows(context, els, true)];
       break;
     case 'line':
-      rows = [...groupRows(lineGroups(context, els)), ...outlineRows(context, els, false)];
+      // The bubble's label size is the panel's Text size row, further down.
+      rows = [
+        ...groupRows(lineGroups(context, els)).filter((row) => row.id !== 'size'),
+        ...outlineRows(context, els, false),
+      ];
       break;
     case 'todo':
       rows = todoRows(context, els);
@@ -160,8 +165,10 @@ function strokeRows(
 // (`boxes`) and lines, through their own commands.
 function outlineRows(context: BubbleContext, shapes: readonly Shape[], boxes: boolean): PanelRow[] {
   const { editor, t, ids } = context;
-  const update = (change: OutlineChange) =>
-    boxes ? editor.updateShapes(change, ids) : editor.updateLines(change, ids);
+  const update = (change: OutlineChange, gesture?: string) =>
+    boxes
+      ? editor.updateShapes(change, ids, { gesture })
+      : editor.updateLines(change, ids, { gesture });
   const rows: PanelRow[] = [];
   if (boxes && shapes.every((el) => el.shape === 'rect')) {
     rows.push(
@@ -194,14 +201,11 @@ function outlineRows(context: BubbleContext, shapes: readonly Shape[], boxes: bo
         update({ font }),
       ),
     ),
-    chipRow(
-      sizeChip(
+    sizeRow(
+      fontSizeChip(
         context,
-        'size',
-        t('bubble.size'),
-        TEXT_SIZES,
         shared(shapes.map((el) => el.label?.style.fontSize)),
-        (fontSize) => update({ fontSize }),
+        (fontSize, gesture) => update({ fontSize }, gesture),
       ),
     ),
   );
@@ -233,14 +237,9 @@ function fontRows(context: BubbleContext): PanelRow[] {
         editor.setTextStyle({ font }, ids),
       ),
     ),
-    chipRow(
-      sizeChip(
-        context,
-        'size',
-        t('bubble.size'),
-        TEXT_SIZES,
-        shared(styles.map((s) => s?.fontSize)),
-        (fontSize) => editor.setTextStyle({ fontSize }, ids),
+    sizeRow(
+      fontSizeChip(context, shared(styles.map((s) => s?.fontSize)), (fontSize, gesture) =>
+        editor.setTextStyle({ fontSize }, ids, { gesture }),
       ),
     ),
   ];

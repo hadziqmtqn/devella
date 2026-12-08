@@ -4,10 +4,13 @@
 // with every choice showing. Pure.
 
 import { choiceChip } from '../bubble/contents/chips';
-import type { BarButton, BarChip, BarEntry, BarField, BarPicker } from '../bubble/model';
+import type { BarButton, BarChip, BarEntry, BarField, BarPicker, BarSize } from '../bubble/model';
 
-/** What a row can hold: buttons (toggles, swatches), the colour picker, a text field. */
-export type RowEntry = BarButton | BarPicker | BarField;
+/**
+ * What a row can hold: buttons (toggles, swatches), the colour picker, a text field, the free
+ * text size control.
+ */
+export type RowEntry = BarButton | BarPicker | BarField | BarSize;
 
 export interface PanelRow {
   id: string;
@@ -41,6 +44,11 @@ export function chipRow(chip: BarChip): PanelRow {
   };
 }
 
+/** The text size chip as a row: the free size control under the chip's label (Text size). */
+export function sizeRow(size: BarSize): PanelRow {
+  return { id: size.id, label: size.label, entries: [size] };
+}
+
 /**
  * The bubble's groups as rows: each chip and each field gets a row of its own; the buttons of a
  * group (bold and underline, add row and add column) share one, under `label` when given.
@@ -60,6 +68,9 @@ export function groupRows(groups: readonly (readonly BarEntry[])[], label?: stri
       if (entry.kind === 'chip') {
         flush();
         rows.push(chipRow(entry));
+      } else if (entry.kind === 'size') {
+        flush();
+        rows.push(sizeRow(entry));
       } else if (entry.kind === 'field') {
         flush();
         rows.push({ id: entry.id, label: entry.label, entries: [entry] });

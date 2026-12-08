@@ -68,6 +68,7 @@ function sectionsFor(elements: Element[], ids: string[], sheets: Sheet[] = []) {
   return { editor, sections };
 }
 
+const sizeOfLabel = (el: Element) => (el.type === 'shape' ? el.label?.style.fontSize : undefined);
 const rowIds = (sections: PanelSection[]) => sections.flatMap((s) => s.rows.map((r) => r.id));
 const button = (sections: PanelSection[], id: string) => {
   for (const s of sections)
@@ -302,6 +303,42 @@ describe('panel sections', () => {
   test('table: rows and columns, header colour, font and size', () => {
     const { sections } = sectionsFor([table('b', 0, 0)], ['b']);
     expect(rowIds(sections)).toEqual(['add-row+add-column', 'header-color', 'font', 'size']);
+  });
+
+  test('Text size is the free size control for every block with text, no S–XL buttons', () => {
+    const labelled = {
+      ...line('l', 0, 0, 100, 0),
+      label: {
+        text: 'yes',
+        style: { ...textBox('x', 0, 0, '').style },
+        verticalAlign: 'middle' as const,
+      },
+    };
+    const blocks: [Element, (el: Element) => number | undefined][] = [
+      [textBox('t', 0, 0, 'Hi'), (el) => ('style' in el ? el.style.fontSize : undefined)],
+      [note('n', 0, 0, 'Hi'), (el) => ('style' in el ? el.style.fontSize : undefined)],
+      [{ ...rect('r', 0, 0), label: labelled.label }, (el) => sizeOfLabel(el)],
+      [labelled, (el) => sizeOfLabel(el)],
+      [
+        todo('d', 0, 0, 'Plan', [['draft', false]]),
+        (el) => ('style' in el ? el.style.fontSize : undefined),
+      ],
+      [table('b', 0, 0), (el) => ('style' in el ? el.style.fontSize : undefined)],
+    ];
+    for (const [block, size] of blocks) {
+      const { editor, sections } = sectionsFor([block], [block.id]);
+      const rows = sections.flatMap((s) => s.rows).filter((r) => r.id === 'size');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.label).toBe('Text size');
+      const entry = rows[0]?.entries[0];
+      if (entry?.kind !== 'size') throw new Error(`no size control for ${block.type}`);
+      expect(rows[0]?.entries).toHaveLength(1);
+      entry.apply(37.5, `panel-${block.id}`);
+      entry.apply(38.5, `panel-${block.id}`);
+      expect(size(editor.getDocument().elements[0] as Element)).toBe(38.5);
+      editor.undo();
+      expect(size(editor.getDocument().elements[0] as Element)).toBe(size(block));
+    }
   });
 
   test('several blocks: Align, Distribute from three, Group', () => {

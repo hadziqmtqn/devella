@@ -8,15 +8,14 @@ import type { ListStyle } from '../../../richtext/format';
 import { pageLinkSuggestions } from '../../../richtext/links';
 import type { Frozen } from '../../../store';
 import { NOTE_COLORS } from '../../../text/blocks';
-import { TEXT_SIZES } from '../../../text/style';
 import type { BarEntry } from '../model';
 import {
   type BubbleContext,
   choiceChip,
   colorChip,
   fontChip,
+  fontSizeChip,
   shared,
-  sizeChip,
   toggle,
 } from './chips';
 
@@ -32,8 +31,8 @@ export function textGroups(context: BubbleContext, blocks: readonly TextBlock[])
   const size = shared(blocks.map((el) => el.style.fontSize));
   const style = [
     fontChip(context, font, (f) => editor.setTextStyle({ font: f }, ids)),
-    sizeChip(context, 'size', t('bubble.size'), TEXT_SIZES, size, (s) =>
-      editor.setTextStyle({ fontSize: s }, ids),
+    fontSizeChip(context, size, (fontSize, gesture) =>
+      editor.setTextStyle({ fontSize }, ids, { gesture }),
     ),
   ];
   const groups: BarEntry[][] = [];
