@@ -4,7 +4,7 @@ import { type Browser, expect, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
 import { bigDocument } from './big-document';
 
-const VARIANTS = ['cur', 'b3', 'b9', 'pattern'];
+const VARIANTS = ['cur', 'm1', 'nonss', 'nocrisp', 'pattern'];
 
 async function open(browser: Browser, variant: string) {
   const context = await browser.newContext();
@@ -44,8 +44,6 @@ test('pan-layer variants', async ({ browser, browserName }, info) => {
     ['full@0.4', full, 0.4, 0],
     ['zoom', full, 1, 0.4],
     ['blankdesk@1', blankDesk, 1, 0],
-    ['blankdesk@0.4', blankDesk, 0.4, 0],
-    ['blankdesk-zoom', blankDesk, 1, 0.4],
   ];
   const out: Record<string, Record<string, ReturnType<typeof stats>[]>> = {};
   for (let round = 0; round < 3; round++) {
