@@ -149,6 +149,34 @@ export function deskLinesInWorld(
       }),
     ];
   }
+  const nb = dv() === 'b9' ? 9 : dv() === 'b3' ? 3 : 0;
+  if (template === 'grid' && nb > 0) {
+    // Vertical lines grouped by column band, horizontal ones by row band: one path per band and
+    // tone, so a tile only meets the paths of the bands it lies in.
+    const out: SvgNode[] = [];
+    for (const [axis, from, to] of [
+      ['x', x1, x2],
+      ['y', y1, y2],
+    ] as const) {
+      const minors = Array.from({ length: nb }, () => '');
+      const majors = Array.from({ length: nb }, () => '');
+      const width = (to - from) / nb;
+      for (const i of steps(from, to, minor)) {
+        const b = Math.min(nb - 1, Math.floor((i * minor - from) / width));
+        const d =
+          axis === 'x'
+            ? `M${num(i * minor)} ${num(y1)}V${num(y2)}`
+            : `M${num(x1)} ${num(i * minor)}H${num(x2)}`;
+        if (i % 5 === 0) majors[b] += d;
+        else minors[b] += d;
+      }
+      for (let b = 0; b < nb; b++) {
+        out.push(h('path', { ...LINE, ...asStroke(ink.minor), d: minors[b] ?? '' }));
+        out.push(h('path', { ...LINE, ...asStroke(ink.major), d: majors[b] ?? '' }));
+      }
+    }
+    return out;
+  }
   if (template === 'grid') {
     // A line every `minor`, every fifth one (counted from world 0) darker.
     let minorPath = '';
