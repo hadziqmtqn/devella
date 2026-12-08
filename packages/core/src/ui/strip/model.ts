@@ -1,7 +1,8 @@
 // What the tool strip holds for each tool (spec, "Strip alat"): for the pen, highlighter and washi
 // tape, every colour as one tap, up to three recent custom colours, the colour picker and the
 // thickness steps (tape: also its pattern and recall cover); then ⋯. Shapes, lines and arrows get
-// their outline colours the same way (they have no thickness). Pure: builds bar entries.
+// their outline colours the same way (they have no thickness). The text, sticky note, to-do and
+// table tools get their quick settings as chips (blocks.ts). Pure: builds bar entries.
 
 import type { Editor } from '../../api';
 import { INK_SWATCHES, TAPE_SWATCHES } from '../../color';
@@ -17,15 +18,17 @@ import {
 import type { Translate } from '../../i18n';
 import type { LineKind } from '../../lines/commands';
 import { HIGHLIGHTS } from '../../richtext/highlights';
-import { isBoxShapeKind } from '../../shapes/geometry';
 import type { BoxShapeKind } from '../../shapes/paths';
 import type { ToolId } from '../../tools';
 import { barHeight, choiceChip, colorName, toggle } from '../bubble/contents/chips';
 import { type BarEntry, joinGroups } from '../bubble/model';
+import { isStyleTool, type StyleTool } from '../props/scope';
+import { toolScope } from '../props/tool';
+import { blockStripGroups } from './blocks';
 import type { RecentColors } from './recent';
 
-/** The tools with a strip. */
-export type StripTool = DrawingTool | BoxShapeKind | LineKind;
+/** The tools with a strip: every tool whose defaults the panel shows. */
+export type StripTool = StyleTool;
 
 interface StripSpec {
   /** The recent colours list. */
@@ -43,11 +46,11 @@ const OUTLINE: StripSpec = { list: 'stroke', colors: INK_SWATCHES };
 
 /** Whether `tool` has a strip. */
 export function isStripTool(tool: unknown): tool is StripTool {
-  return isDrawingTool(tool) || isBoxShapeKind(tool) || tool === 'line' || tool === 'arrow';
+  return isStyleTool(tool);
 }
 
-/** The swatches, recent list and thickness steps of `tool`'s strip. */
-export function stripSpec(tool: StripTool): StripSpec {
+/** The swatches, recent list and thickness steps of `tool`'s strip (a colour strip's). */
+export function stripSpec(tool: DrawingTool | BoxShapeKind | LineKind): StripSpec {
   return isDrawingTool(tool) ? SPECS[tool] : OUTLINE;
 }
 
@@ -72,7 +75,21 @@ type SetTool = (tool: string, options: { stroke: string }) => void;
 
 /** The strip's entries for `context.tool`. */
 export function stripEntries(context: StripContext): BarEntry[] {
-  const { editor, t, tool, recent, changed, more } = context;
+  const { editor, t, tool, changed, more } = context;
+  const tail: BarEntry[] = [
+    { kind: 'button', id: 'more', label: t('bubble.more'), face: { icon: 'more' }, run: more },
+  ];
+  if (tool === 'text' || tool === 'note' || tool === 'todo' || tool === 'table') {
+    return joinGroups([...blockStripGroups(toolScope({ editor, t, tool, changed })), tail]);
+  }
+  return joinGroups([...colorStripGroups({ ...context, tool }), tail]);
+}
+
+// Pen, highlighter, washi tape, shapes and lines: their colours one tap away.
+function colorStripGroups(
+  context: StripContext & { tool: DrawingTool | BoxShapeKind | LineKind },
+): BarEntry[][] {
+  const { editor, t, tool, recent, changed } = context;
   const spec = stripSpec(tool);
   const drawing = isDrawingTool(tool) ? editor.getDrawingDefaults(tool) : null;
   const current = drawing
@@ -130,8 +147,5 @@ export function stripEntries(context: StripContext): BarEntry[] {
           ),
         ]
       : [];
-  const tail: BarEntry[] = [
-    { kind: 'button', id: 'more', label: t('bubble.more'), face: { icon: 'more' }, run: more },
-  ];
-  return joinGroups([colors, custom, sizes, tape, tail]);
+  return [colors, custom, sizes, tape];
 }
