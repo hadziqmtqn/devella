@@ -6,7 +6,6 @@ import {
   type EditorChangeEvent,
   type FontSource,
   type Frozen,
-  ImageImportError,
   type ImageProcessor,
   parseTheme,
   registerFonts,
@@ -19,6 +18,7 @@ import { Autosave, type AutosaveStep } from './autosave/autosave';
 import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
 import { browserClipboard } from './clipboard';
 import { indexedDbAssets } from './images/assets';
+import { defaultSvgSanitizer } from './images/sanitize';
 import { imageWorker } from './images/worker';
 
 export const TAG_NAME = 'devella-canvas';
@@ -64,7 +64,7 @@ export class DevellaCanvas extends Base {
   // A stored document may still be shown: nothing has set, loaded or changed the document yet.
   #mayRestore = true;
   #fonts: readonly FontSource[] | undefined;
-  #svgSanitizer: SvgSanitizer | undefined;
+  #svgSanitizer: SvgSanitizer = defaultSvgSanitizer;
 
   /** The current document (frozen), or the one waiting to be shown. */
   get document(): Frozen<Document> | undefined {
@@ -104,15 +104,17 @@ export class DevellaCanvas extends Base {
   }
 
   /**
-   * Cleans SVG files before they are imported (the `svgSanitizer` option of `createEditor`).
-   * Without one, SVG imports are refused. Takes effect for imports from then on.
+   * Cleans SVG files before they are imported (the `svgSanitizer` option of `createEditor`):
+   * DOMPurify with its SVG profile by default (`domPurifySvgSanitizer`). A host may set its own;
+   * setting null or undefined brings the default back, so sanitizing cannot be turned off. Takes
+   * effect for imports from then on.
    */
-  get svgSanitizer(): SvgSanitizer | undefined {
+  get svgSanitizer(): SvgSanitizer {
     return this.#svgSanitizer;
   }
 
-  set svgSanitizer(value: SvgSanitizer | undefined) {
-    this.#svgSanitizer = value;
+  set svgSanitizer(value: SvgSanitizer | null | undefined) {
+    this.#svgSanitizer = value ?? defaultSvgSanitizer;
   }
 
   load(document: unknown): void {
@@ -177,10 +179,7 @@ export class DevellaCanvas extends Base {
       clipboard: browserClipboard(),
       ...images(),
       // Read at each import, so a sanitizer set later still applies.
-      svgSanitizer: (svg) => {
-        if (!this.#svgSanitizer) throw new ImageImportError('no-sanitizer');
-        return this.#svgSanitizer(svg);
-      },
+      svgSanitizer: (svg) => this.#svgSanitizer(svg),
       theme: parseTheme(this.getAttribute('theme')) ?? undefined,
     });
     this.#document = undefined;
