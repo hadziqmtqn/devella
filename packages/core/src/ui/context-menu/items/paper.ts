@@ -1,5 +1,5 @@
 // Choices the page and canvas menus share: the paper templates there are, and colour swatches;
-// and a page's own: the notebook templates, the cover's colours and patterns.
+// and a page's own: the notebook templates, the paper texture, the cover's colours and patterns.
 
 import type { Translate } from '../../../i18n';
 import type { CanvasTemplate, PaperTemplate } from '../../../model';
@@ -23,6 +23,16 @@ export function pageTemplateChoices(t: Translate): Choice<PaperTemplate>[] {
     { value: 'cornell', label: t('menu.template.cornell') },
     { value: 'daily', label: t('menu.template.daily') },
     { value: 'weekly', label: t('menu.template.weekly') },
+  ];
+}
+
+export type PaperTexture = 'smooth' | 'grain';
+
+/** Smooth or Grain paper, for any page (the cover included). */
+export function textureChoices(t: Translate): Choice<PaperTexture>[] {
+  return [
+    { value: 'smooth', label: t('panel.texture.smooth') },
+    { value: 'grain', label: t('panel.texture.grain') },
   ];
 }
 
