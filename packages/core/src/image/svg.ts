@@ -5,7 +5,8 @@
 
 /**
  * Cleans an SVG's text for display: removes scripts, event handlers, `foreignObject` and outside
- * references, and returns the clean text. Throws (or rejects) for a file it will not pass.
+ * references, and returns the clean text. Throws (or rejects) for a file it will not pass; an
+ * `ImageImportError` it throws keeps its problem (`svg-unusable` when nothing usable is left).
  * `@devella/web` passes DOMPurify with its SVG profile.
  */
 export type SvgSanitizer = (svg: string) => string | Promise<string>;

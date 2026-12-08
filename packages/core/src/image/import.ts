@@ -9,8 +9,11 @@ import type { AssetMeta, AssetStore } from './assets';
 import { type ImageProcessor, imageFormat, MAX_IMAGE_SIDE } from './processor';
 import { isMonochrome, type SvgSanitizer, svgSize } from './svg';
 
-/** Why a file was not imported. */
-export type ImageImportProblem = 'format' | 'no-sanitizer' | 'unreadable';
+/**
+ * Why a file was not imported. `svg-unusable`: the sanitizer left no SVG to show (not an `<svg>`
+ * root, or nothing drawn once the unsafe parts were removed).
+ */
+export type ImageImportProblem = 'format' | 'no-sanitizer' | 'svg-unusable' | 'unreadable';
 
 export class ImageImportError extends Error {
   readonly problem: ImageImportProblem;
@@ -62,6 +65,7 @@ export async function importImage(
     if (format === 'raster') {
       kept = await deps.processor.process(file, MAX_IMAGE_SIDE);
     } else {
+      // Size, one-colour check and the stored file all come from the sanitized text.
       const clean = await (deps.sanitizeSvg as SvgSanitizer)(await file.text());
       const mime = 'image/svg+xml';
       kept = { blob: new Blob([clean], { type: mime }), mime, ...svgSize(clean) };

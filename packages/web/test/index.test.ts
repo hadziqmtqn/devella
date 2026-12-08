@@ -1,6 +1,12 @@
 import { SCHEMA_VERSION as coreVersion } from '@devella/core';
 import { expect, test } from 'vitest';
-import { DevellaCanvas, defineDevellaCanvas, SCHEMA_VERSION, TAG_NAME } from '../src/index';
+import {
+  DevellaCanvas,
+  defaultSvgSanitizer,
+  defineDevellaCanvas,
+  SCHEMA_VERSION,
+  TAG_NAME,
+} from '../src/index';
 
 test('@devella/web exposes the core schema version', () => {
   expect(SCHEMA_VERSION).toBe(coreVersion);
@@ -22,4 +28,23 @@ test('can be imported outside a browser without defining the element', () => {
   expect(TAG_NAME).toBe('devella-canvas');
   expect(typeof DevellaCanvas).toBe('function');
   expect(() => defineDevellaCanvas()).not.toThrow();
+});
+
+test('passes DOMPurify by default; a host may set its own but cannot turn sanitizing off', () => {
+  const element = new DevellaCanvas();
+  expect(element.svgSanitizer).toBe(defaultSvgSanitizer);
+  const own = (svg: string) => svg;
+  element.svgSanitizer = own;
+  expect(element.svgSanitizer).toBe(own);
+  element.svgSanitizer = undefined;
+  expect(element.svgSanitizer).toBe(defaultSvgSanitizer);
+  element.svgSanitizer = null;
+  expect(element.svgSanitizer).toBe(defaultSvgSanitizer);
+});
+
+test('outside a browser the default sanitizer refuses SVG instead of passing it through', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+  expect(() => defaultSvgSanitizer(svg)).toThrow(
+    expect.objectContaining({ problem: 'no-sanitizer' }),
+  );
 });

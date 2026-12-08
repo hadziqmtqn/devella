@@ -12,6 +12,11 @@ export {
   TAG_NAME,
 } from './element';
 export { ASSETS_DB, indexedDbAssets } from './images/assets';
+export {
+  defaultSvgSanitizer,
+  domPurifySvgSanitizer,
+  type SanitizerWindow,
+} from './images/sanitize';
 export { imageWorker } from './images/worker';
 
 defineDevellaCanvas();

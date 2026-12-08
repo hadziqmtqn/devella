@@ -163,6 +163,25 @@ describe('importImage', () => {
     expect(result.monochrome).toBe(true);
   });
 
+  test('size, one-colour check and the stored file come from the sanitized SVG', async () => {
+    const store = memoryAssetStore();
+    const clean =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 40"><path fill="red"/><path fill="blue"/></svg>';
+    const result = await importImage(svgFile(), deps({ store, sanitizeSvg: () => clean }));
+    expect(result).toMatchObject({ width: 10, height: 40 });
+    expect(result.monochrome).toBeUndefined();
+    expect(await ((await store.get(result.ref)) as Blob).text()).toBe(clean);
+  });
+
+  test("a sanitizer's refusal keeps its problem", async () => {
+    const refuse = () => {
+      throw new ImageImportError('svg-unusable');
+    };
+    await expect(importImage(svgFile(), deps({ sanitizeSvg: refuse }))).rejects.toMatchObject({
+      problem: 'svg-unusable',
+    });
+  });
+
   test('what cannot be read or is not a picture fails with its reason', async () => {
     await expect(
       importImage(new File(['x'], 'a.txt', { type: 'text/plain' }), deps()),

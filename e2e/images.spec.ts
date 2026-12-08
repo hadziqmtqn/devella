@@ -287,7 +287,7 @@ test('exports draw the picture and keep the watermark', async ({ page }) => {
 const ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12"><path d="M0 0h24v12H0z" fill="#111"/></svg>';
 
-test('SVG is refused without a sanitizer; with one it imports and a one-colour icon can be tinted', async ({
+test('SVG imports through the built-in DOMPurify sanitizer; a one-colour icon can be tinted', async ({
   page,
 }) => {
   const insert = () =>
@@ -295,14 +295,13 @@ test('SVG is refused without a sanitizer; with one it imports and a one-colour i
       const file = new File([text], 'icon.svg', { type: 'image/svg+xml' });
       return el.editor?.insertImages([file]);
     }, ICON);
-  const refused = await insert();
-  expect(refused?.ids).toEqual([]);
-  expect(refused?.failed).toEqual([{ name: 'icon.svg', problem: 'no-sanitizer' }]);
-
-  await canvas(page).evaluate((el: DevellaCanvas) => {
-    // Test only: the icon above is harmless. #38 passes DOMPurify here.
-    el.svgSanitizer = (text) => text;
+  // Sanitizing cannot be turned off: unset, the element goes back to its default.
+  const kept = await canvas(page).evaluate((el: DevellaCanvas) => {
+    const before = el.svgSanitizer;
+    el.svgSanitizer = undefined;
+    return el.svgSanitizer === before && typeof before === 'function';
   });
+  expect(kept).toBe(true);
   const done = await insert();
   expect(done?.ids).toHaveLength(1);
   const doc = await documentOf(page);

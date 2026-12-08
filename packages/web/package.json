@@ -28,6 +28,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@devella/core": "workspace:*"
+    "@devella/core": "workspace:*",
+    "dompurify": "^3.5.1"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
   }
 }
