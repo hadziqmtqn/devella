@@ -10,6 +10,14 @@
 // They cover the screen plus a margin of screens on every side (`deskArea`), so a pan or a zoom
 // out within one gesture stays covered. The area moves when the view settles, or during a long pan
 // on a frame that paints the canvas again anyway (`panArea`, desk-view.ts).
+//
+// The lines are split into bands (`DESK_BANDS`): vertical lines grouped by the column of the area
+// they lie in, horizontal ones by row, one path per band and tone. Firefox rasterizes the desk in
+// tiles and, for each tile, walks every path whose box meets it: with one path per tone, every
+// tile walked all the lines of the whole area (9 × 9 screens), on every frame of a zoom or a pan
+// past the pan layer's margin. On the CI runners that dropped up to 4 times as many frames as a
+// blank desk (#137). Banded, a tile meets the paths of its column and its row only. Lines are not
+// cut at band edges, so there are no seams.
 
 import { visibleWorld } from '../input/viewport';
 import type { CanvasTemplate, Document } from '../model';
@@ -22,6 +30,9 @@ type Viewport = Document['viewport'];
 
 /** Screens of desk drawn past the screen on every side. */
 export const DESK_MARGIN = 4;
+
+/** Bands the lines are split into along each axis: about a screen each while still. */
+export const DESK_BANDS: number = 2 * DESK_MARGIN + 1;
 
 /**
  * The world area the desk's lines cover for `viewport` on a `size` screen. `current` is kept while
@@ -88,6 +99,41 @@ function steps(from: number, to: number, step: number): number[] {
   return out;
 }
 
+/**
+ * The lines `step` apart across `area` along `axis` (`x`: vertical lines), as `DESK_BANDS` bands.
+ * With `major` (true for the i-th line from world 0 drawn darker), each band is a minor and a major
+ * path; without, one major path. A band with no line keeps an empty path, so the layer always
+ * holds the same nodes and a new area only patches their `d` (no node is replaced during a
+ * gesture, #113).
+ */
+function bandedLines(
+  axis: 'x' | 'y',
+  area: Box,
+  step: number,
+  ink: Ink,
+  major?: (i: number) => boolean,
+): SvgNode[] {
+  const [from, size] = axis === 'x' ? [area.x, area.width] : [area.y, area.height];
+  const [x2, y2] = [area.x + area.width, area.y + area.height];
+  const minors = Array.from({ length: DESK_BANDS }, () => '');
+  const majors = Array.from({ length: DESK_BANDS }, () => '');
+  const band = size / DESK_BANDS;
+  for (const i of steps(from, from + size, step)) {
+    const at = i * step;
+    const b = Math.min(DESK_BANDS - 1, Math.max(0, Math.floor((at - from) / band)));
+    const d =
+      axis === 'x'
+        ? `M${num(at)} ${num(area.y)}V${num(y2)}`
+        : `M${num(area.x)} ${num(at)}H${num(x2)}`;
+    if (!major || major(i)) majors[b] += d;
+    else minors[b] += d;
+  }
+  return majors.flatMap((d, b) => [
+    ...(major ? [h('path', { ...LINE, ...asStroke(ink.minor), d: minors[b] ?? '' })] : []),
+    h('path', { ...LINE, ...asStroke(ink.major), d }),
+  ]);
+}
+
 const LINE = {
   fill: 'none',
   'stroke-width': 1,
@@ -108,33 +154,15 @@ export function deskLinesInWorld(
   id: string,
 ): SvgNode[] {
   const { minor, lined } = worldSpacing(zoom);
-  const x2 = area.x + area.width;
-  const y2 = area.y + area.height;
-  const [x1, y1] = [area.x, area.y];
   if (template === 'grid') {
     // A line every `minor`, every fifth one (counted from world 0) darker.
-    let minorPath = '';
-    let majorPath = '';
-    for (const i of steps(x1, x2, minor)) {
-      const d = `M${num(i * minor)} ${num(y1)}V${num(y2)}`;
-      if (i % 5 === 0) majorPath += d;
-      else minorPath += d;
-    }
-    for (const j of steps(y1, y2, minor)) {
-      const d = `M${num(x1)} ${num(j * minor)}H${num(x2)}`;
-      if (j % 5 === 0) majorPath += d;
-      else minorPath += d;
-    }
+    const fifth = (i: number) => i % 5 === 0;
     return [
-      h('path', { ...LINE, ...asStroke(ink.minor), d: minorPath }),
-      h('path', { ...LINE, ...asStroke(ink.major), d: majorPath }),
+      ...bandedLines('x', area, minor, ink, fifth),
+      ...bandedLines('y', area, minor, ink, fifth),
     ];
   }
-  if (template === 'lined') {
-    let d = '';
-    for (const j of steps(y1, y2, lined)) d += `M${num(x1)} ${num(j * lined)}H${num(x2)}`;
-    return [h('path', { ...LINE, ...asStroke(ink.major), d })];
-  }
+  if (template === 'lined') return bandedLines('y', area, lined, ink);
   if (template === 'dot') {
     // A dot every `minor`, one on world (0, 0), 1.3 px in radius on screen at the drawn zoom. The
     // tile starts half a cell before it, so the dot sits whole in the tile's middle.
@@ -145,8 +173,8 @@ export function deskLinesInWorld(
         h('circle', { ...ink.dot, cx: minor / 2, cy: minor / 2, r: 1.3 / z }),
       ]),
       h('rect', {
-        x: x1,
-        y: y1,
+        x: area.x,
+        y: area.y,
         width: area.width,
         height: area.height,
         fill: `url(#${id})`,

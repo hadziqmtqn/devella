@@ -9,6 +9,7 @@ import {
   toSvgString,
 } from '../src';
 import { luminance } from '../src/color';
+import { DESK_BANDS } from '../src/render/desk-lines';
 import { SceneView } from '../src/render/view';
 import { FakeDocument, type FakeElement } from './fake-dom';
 import { example, rect } from './fixtures';
@@ -196,6 +197,16 @@ describe('the canvas background', () => {
     expect(minor?.getAttribute('vector-effect')).toBe('non-scaling-stroke');
     expect(minor?.getAttribute('shape-rendering')).toBe('crispEdges');
     expect(minor?.getAttribute('style')).toBe('stroke:var(--devella-desk-minor)');
+    // Banded (#137): a minor and a major path per column band (vertical lines), then per row
+    // band (horizontal ones). The first column band is x -1200..-900.
+    const paths = group?.children.slice(1) ?? [];
+    expect(paths).toHaveLength(4 * DESK_BANDS);
+    expect(major?.getAttribute('d')).toBe('M-1200 -800V1000M-1080 -800V1000M-960 -800V1000');
+    // Each line once, in one band: 113 vertical lines across x -1200..1500, 75 across y -800..1000.
+    const all = paths.flatMap((p) => p.getAttribute('d')?.match(/M[^M]+/g) ?? []);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.filter((l) => l.endsWith('V1000'))).toHaveLength(113);
+    expect(all.filter((l) => l.endsWith('H1500'))).toHaveLength(75);
 
     // Panning and zooming within the area and the spacing step change nothing.
     const d = major?.getAttribute('d');
@@ -208,8 +219,10 @@ describe('the canvas background', () => {
     store.setViewport({ x: 0, y: 0, zoom: 0.3 });
     draw();
     expect(group?.children[2]).toBe(major);
+    expect(group?.children.slice(1)).toEqual(paths);
     // 24 x 0.3 = 7.2 px is too dense: every 36 px on screen, 120 in the world.
-    expect(major?.getAttribute('d')).toContain('M0 -2666.67V3333.33M600 -2666.67V3333.33');
+    const lines = paths.map((p) => p.getAttribute('d')).join('');
+    expect(lines).toContain('M0 -2666.67V3333.33M600 -2666.67V3333.33');
     // Another template is another drawing.
     store.change((draft) => draft.set('canvas', { color: null, template: 'dot' }));
     draw();
@@ -247,7 +260,8 @@ describe('the canvas background', () => {
       view.update(store.document);
       expect(world.children[0]?.children[2]).toBe(major);
       expect(major?.getAttribute('d')).not.toBe(d);
-      expect(major?.getAttribute('d')).toContain('M6600 -2666.67V3333.33');
+      const lines = world.children[0]?.children.map((p) => p.getAttribute('d') ?? '').join('');
+      expect(lines).toContain('M6600 -2666.67V3333.33');
     } finally {
       vi.useRealTimers();
     }
