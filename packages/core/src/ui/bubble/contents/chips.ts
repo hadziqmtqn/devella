@@ -76,7 +76,10 @@ export function choiceChip<T>(
   return { kind: 'chip', id, label, face: shown?.face ?? face ?? { text: '–' }, choices };
 }
 
-/** A size chip of steps such as S, M, L, XL; `bars` shows thickness bars instead of letters. */
+/**
+ * A size chip of steps such as S, M, L, XL; `bars` shows thickness bars instead of letters and
+ * names the steps "Thickness S" (the prototype's).
+ */
 export function sizeChip(
   context: BubbleContext,
   id: string,
@@ -90,7 +93,7 @@ export function sizeChip(
   const names = Object.keys(steps);
   const options = names.map((name, i) => ({
     value: steps[name] as number,
-    label: t('bubble.sizeStep', { size: name }),
+    label: t(bars ? 'bubble.thicknessStep' : 'bubble.sizeStep', { size: name }),
     face: bars ? { bar: barHeight(i) } : { text: name },
   }));
   return choiceChip(id, label, options, current, apply, {

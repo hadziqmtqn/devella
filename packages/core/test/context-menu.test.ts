@@ -739,13 +739,13 @@ describe('export items', () => {
     ]);
   });
 
-  test('Export the whole canvas… opens the dialog on the canvas; disabled when it is empty', () => {
+  test('Export whole canvas… opens the dialog on the canvas; disabled when it is empty', () => {
     const { editor } = withPages();
     const { asked, open } = recorder();
     const entries = menuFor(editor, { kind: 'canvas' }, undefined, [], undefined, open);
     expect(outline(entries)).toMatch(/canvas-background \| export-canvas$/);
     const item = find(entries, 'export-canvas');
-    expect(item.label).toBe('Export the whole canvas…');
+    expect(item.label).toBe('Export whole canvas…');
     expect(item.disabled).toBe(false);
     item.run?.();
     expect(asked).toEqual([{ scope: 'canvas' }]);

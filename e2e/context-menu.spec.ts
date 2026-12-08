@@ -213,18 +213,21 @@ test('text box: List › Bulleted, then Format › Bold, on the whole block', as
   await expect(top.nth(0)).toHaveAccessibleName('Edit text');
   await expect(top.nth(1)).toHaveAccessibleName('List');
   await expect(top.nth(2)).toHaveAccessibleName('Format');
-  await expect(top.nth(3)).toHaveAccessibleName('Highlight');
+  await expect(top.nth(3)).toHaveAccessibleName('Highlighter');
   await expect(top.nth(4)).toHaveAccessibleName('Convert to');
 
   await item(page, 'List').hover();
   await expect(item(page, 'None', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
-  await item(page, 'Bulleted', 'menuitemradio').click();
+  await item(page, 'Bulleted list', 'menuitemradio').click();
   await expect(menus(page)).toHaveCount(0);
   expect((await byId(page, 't')).text).toBe('• one\n• two');
 
   await rightClick(page, 100, 75);
   await item(page, 'List').hover();
-  await expect(item(page, 'Bulleted', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await expect(item(page, 'Bulleted list', 'menuitemradio')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   await item(page, 'Format').hover();
   const bold = item(page, 'Bold', 'menuitemcheckbox');
   await expect(bold).toHaveAttribute('aria-checked', 'false');
@@ -257,7 +260,7 @@ test('shape: Change shape › Diamond; line: Line shape › Elbow', async ({ pag
   expect((await byId(page, 'l')).route).toBe('elbow');
 });
 
-test('pen stroke: Colour › Blue, ticked next time; undo puts it back', async ({ page }) => {
+test('pen stroke: Color › Blue, ticked next time; undo puts it back', async ({ page }) => {
   const points = [0, 20, 40, 60, 80, 100, 120, 140, 160].map((x) => [x, 0, 0.5]);
   await load(page, [
     {
@@ -274,7 +277,7 @@ test('pen stroke: Colour › Blue, ticked next time; undo puts it back', async (
   ]);
   await rightClick(page, 160, 120);
   expect(await selection(page)).toEqual(['s']);
-  await item(page, 'Colour').click();
+  await item(page, 'Color').click();
   await expect(item(page, 'Automatic', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
   await item(page, 'Blue', 'menuitemradio').click();
   await expect(menus(page)).toHaveCount(0);
@@ -283,7 +286,7 @@ test('pen stroke: Colour › Blue, ticked next time; undo puts it back', async (
   expect(after.points).toEqual(points);
 
   await rightClick(page, 160, 120);
-  await item(page, 'Colour').hover();
+  await item(page, 'Color').hover();
   await expect(item(page, 'Blue', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');

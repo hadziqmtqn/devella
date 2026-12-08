@@ -348,7 +348,7 @@ test('context menu: Export › Export selection… exports the right-clicked blo
 test('context menu: Export the whole canvas… opens the dialog on the canvas', async ({ page }) => {
   // Below the pages: the empty canvas.
   await rightClick(page, 600, 500);
-  await menuItem(page, 'Export the whole canvas…').click();
+  await menuItem(page, 'Export whole canvas…').click();
   await expect(dialog(page)).toBeVisible();
   await expect(segment(page, 'scope', 'canvas')).toHaveAttribute('aria-checked', 'true');
 });

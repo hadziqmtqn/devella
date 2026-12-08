@@ -1,4 +1,4 @@
-// The context menu's section for pen and highlighter strokes (#74): Colour and Thickness from the
+// The context menu's section for pen and highlighter strokes (#74): Color and Thickness from the
 // tool strip's lists, the value the strokes share ticked, locked strokes disabled, and each choice
 // one undo step that keeps the points.
 
@@ -25,54 +25,11 @@ import {
 } from '../src/ui/context-menu/model';
 import { MenuRegistry } from '../src/ui/context-menu/registry';
 import { fakeContainer } from './fake-dom';
-import { rect } from './fixtures';
+import { marker, pen, rect } from './fixtures';
 
 const t = createTranslator();
 const registry = new MenuRegistry();
 addBuiltInSections(registry);
-
-function pen(id: string, extra: Partial<StrokeElement> = {}): StrokeElement {
-  return {
-    id,
-    type: 'stroke',
-    tool: 'pen',
-    parentId: null,
-    x: 100,
-    y: 100,
-    rotation: 0,
-    z: 1,
-    locked: false,
-    color: 'auto',
-    size: PEN_SIZES.M,
-    points: [
-      [0, 0, 0.5],
-      [40, 10, 0.6],
-      [80, 0, 0.5],
-    ],
-    ...extra,
-  };
-}
-
-function marker(id: string, extra: Partial<HighlightElement> = {}): HighlightElement {
-  return {
-    id,
-    type: 'highlight',
-    parentId: null,
-    x: 100,
-    y: 200,
-    rotation: 0,
-    z: 0,
-    locked: false,
-    color: HIGHLIGHTS.yellow,
-    size: MARKER_SIZES.M,
-    opacity: 0.7,
-    points: [
-      [0, 0],
-      [120, 0],
-    ],
-    ...extra,
-  };
-}
 
 function mount(elements: Element[]): Editor {
   const { container } = fakeContainer();
@@ -131,7 +88,7 @@ const element = <T extends Element>(editor: Editor, id: string) =>
   editor.getDocument().elements.find((el) => el.id === id) as T;
 
 describe('ink menu', () => {
-  test('pen strokes get Colour and Thickness first, from the pen strip lists', () => {
+  test('pen strokes get Color and Thickness first, from the pen strip lists', () => {
     const editor = mount([pen('a'), pen('b')]);
     for (const ids of [['a'], ['a', 'b']]) {
       expect(outline(menuFor(editor, ids))).toMatch(/^ink-color ink-size \| cut copy paste/);
@@ -154,7 +111,7 @@ describe('ink menu', () => {
     expect(sizes.filter(isItem).map((e) => e.label)).toEqual(
       Object.keys(PEN_SIZES).map((s) => `Size ${s}`),
     );
-    expect(find(entries, 'ink-color').label).toBe('Colour');
+    expect(find(entries, 'ink-color').label).toBe('Color');
     expect(find(entries, 'ink-size').label).toBe('Thickness');
   });
 

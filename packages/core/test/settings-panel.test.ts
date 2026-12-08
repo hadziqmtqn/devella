@@ -9,7 +9,7 @@ import { PanelState, PIN_KEY, type PinStorage } from '../src/ui/settings-panel/s
 import { panelShown, panelTarget, targetTitle } from '../src/ui/settings-panel/target';
 import { RecentColors } from '../src/ui/strip/recent';
 import { type FakeElement, fakeContainer } from './fake-dom';
-import { line, note, rect, table, textBox, todo } from './fixtures';
+import { line, marker, note, pen, rect, table, textBox, todo } from './fixtures';
 
 const t = createTranslator();
 
@@ -240,6 +240,31 @@ describe('panel sections', () => {
     expect(editor.getTextFormat(['t'])?.highlight).toBe('#ffc2d4');
   });
 
+  test('labels follow the prototype (#134)', () => {
+    const labels = (sections: PanelSection[]) =>
+      Object.fromEntries(sections.flatMap((s) => s.rows.map((r) => [r.id, r.label])));
+    expect(labels(sectionsFor([textBox('t', 0, 0, 'Hi')], ['t']).sections)).toMatchObject({
+      font: 'Handwriting font',
+      size: 'Text size',
+      ink: 'Ink color',
+    });
+    expect(labels(sectionsFor([note('n', 0, 0, 'Hi')], ['n']).sections)).toMatchObject({
+      'note-color': 'Sticky note color',
+      ink: 'Ink color',
+    });
+    expect(labels(sectionsFor([rect('r', 0, 0)], ['r']).sections)).toMatchObject({
+      stroke: 'Stroke',
+    });
+    expect(labels(sectionsFor([pen('p')], ['p']).sections)).toMatchObject({
+      ink: 'Ink color',
+      thickness: 'Pen thickness',
+    });
+    expect(labels(sectionsFor([marker('h')], ['h']).sections)).toMatchObject({
+      ink: 'Highlighter color',
+      thickness: 'Highlighter thickness',
+    });
+  });
+
   test('sticky note: its colour and pin, and its ink only in the panel', () => {
     const { sections } = sectionsFor([note('n', 0, 0, 'Hi')], ['n']);
     const ids = rowIds(sections);
@@ -380,6 +405,27 @@ describe('panel sections', () => {
     expect(chosen).toEqual(['dark']);
   });
 
+  test.each([
+    ['pen', 'Ink color', 'Pen thickness'],
+    ['highlighter', 'Highlighter color', 'Highlighter thickness'],
+    ['washi', 'Tape color', 'Tape width'],
+  ] as const)('the %s tool names its rows as the prototype does', (tool, color, thickness) => {
+    const sections = panelSections(
+      {
+        editor: editorWith([]),
+        t,
+        recent: new RecentColors(null),
+        chooseTheme: () => {},
+        changed: () => {},
+      },
+      { kind: 'tool', tool },
+    );
+    const rows = sections.flatMap((s) => s.rows);
+    expect(rows.find((r) => r.id === 'color')?.label).toBe(color);
+    expect(rows.find((r) => r.id === 'thickness')?.label).toBe(thickness);
+    expect(button(sections, 'size-M').label).toBe('Thickness M');
+  });
+
   test('a tool: its strip as rows, without ⋯', () => {
     const editor = editorWith([]);
     let changed = 0;
@@ -394,6 +440,7 @@ describe('panel sections', () => {
       { kind: 'tool', tool: 'ellipse' },
     );
     expect(rowIds(sections)).toEqual(['color']);
+    expect(sections[0]?.rows[0]?.label).toBe('Stroke');
     button(sections, 'color-#e5484d').run();
     expect(editor.getToolOptions('ellipse').stroke).toBe('#e5484d');
     expect(changed).toBe(1);

@@ -176,12 +176,12 @@ test.describe('each kind of block changes one setting from the bubble', () => {
     await load(page, [ELEMENTS.text]);
     await click(page, 340, 315);
     await expect(bubble(page)).toBeVisible();
-    await button(page, 'Size').click();
+    await button(page, 'Text size').click();
     await button(page, 'Size L').click();
     expect((await element(page, 't1')).style).toMatchObject({ fontSize: 32 });
     // Picking closes the row; the chip shows the new size.
     await expect(button(page, 'Size L')).toHaveCount(0);
-    await expect(button(page, 'Size')).toHaveText('L');
+    await expect(button(page, 'Text size')).toHaveText('L');
   });
 
   test('text: bold, as one undo step', async ({ page }) => {
@@ -197,10 +197,10 @@ test.describe('each kind of block changes one setting from the bubble', () => {
   test('sticky note: colour and pin', async ({ page }) => {
     await load(page, [ELEMENTS.note]);
     await click(page, 400, 380);
-    await button(page, 'Note colour').click();
+    await button(page, 'Sticky note color').click();
     await button(page, '#d5f1e7').click();
     expect((await element(page, 'n1')).color).toBe('#d5f1e7');
-    await button(page, 'Pin instead of tape').click();
+    await button(page, 'Pin it instead of tape').click();
     expect((await element(page, 'n1')).pinned).toBe(true);
   });
 
@@ -224,7 +224,7 @@ test.describe('each kind of block changes one setting from the bubble', () => {
   test('to-do: card colour', async ({ page }) => {
     await load(page, [ELEMENTS.todo]);
     await click(page, 500, 312);
-    await button(page, 'Card colour').click();
+    await button(page, 'Card color').click();
     await button(page, '#dcecfb').click();
     expect((await element(page, 'd1')).color).toBe('#dcecfb');
   });
@@ -238,7 +238,7 @@ test.describe('each kind of block changes one setting from the bubble', () => {
   test('pen stroke: thickness', async ({ page }) => {
     await load(page, [ELEMENTS.stroke], ['p1']);
     await button(page, 'Thickness').click();
-    await button(page, 'Size L').click();
+    await button(page, 'Thickness L').click();
     expect((await element(page, 'p1')).size).toBe(6);
   });
 
