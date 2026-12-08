@@ -193,6 +193,7 @@ test('a zoom sweep and a pan change nothing but the world transform', async ({ p
     ];
     const culled = [...world.querySelectorAll('[data-layer="sheets"], [data-layer="loose"]')];
     const deskLines = world.querySelector('[data-layer="desk-lines"]') as Element;
+    const paintedClip = svg.querySelector('[data-layer="painted-clip"]');
     const extended = new Set<string>();
     // Frames a pan moved the painted canvas on the compositor (#65).
     let moved = 0;
@@ -209,14 +210,15 @@ test('a zoom sweep and a pan change nothing but the world transform', async ({ p
         if (r.type === 'attributes' && r.target === world && r.attributeName === 'transform') {
           continue;
         }
-        // The canvas is the compositor layer (#65): a pan moves it with a CSS transform, and its
-        // clip says how much of what it painted around the screen to keep.
+        // The canvas is the compositor layer (#65): a pan moves it with a CSS transform, and the
+        // clip around the world says how much past the screen it paints.
+        if (r.type === 'attributes' && paintedClip?.contains(r.target)) continue;
         if (r.type === 'attributes' && r.target === svg && r.attributeName === 'style') {
           const rest = (style: string | null) =>
             (style ?? '')
               .split(';')
               .map((rule) => rule.trim())
-              .filter((rule) => rule && !/^(transform|clip-path):/.test(rule))
+              .filter((rule) => rule && !/^transform:/.test(rule))
               .sort()
               .join(';');
           if (rest(r.oldValue) === rest(svg.getAttribute('style'))) {
