@@ -9,7 +9,7 @@
 //
 // They cover the screen plus a margin of screens on every side (`deskArea`), so a pan or a zoom
 // out within one gesture stays covered. The area moves when the view settles, or during a long pan
-// on a frame that paints the canvas again anyway (desk-view.ts).
+// on a frame that paints the canvas again anyway (`panArea`, desk-view.ts).
 
 import { visibleWorld } from '../input/viewport';
 import type { CanvasTemplate, Document } from '../model';
@@ -44,6 +44,34 @@ export function deskArea(
     return current;
   }
   return growBox(screen, screen.width * DESK_MARGIN, screen.height * DESK_MARGIN);
+}
+
+/** Screens of desk drawn ahead and behind along a long pan, and across it (`panArea`). */
+export const PAN_AHEAD = 8;
+export const PAN_ACROSS = 2;
+
+/**
+ * The world area the desk's lines cover on a frame of a long pan (one past the pan layer's margin,
+ * drawn again anyway). `current` is kept while half a screen of it is left on every side.
+ * Otherwise the area runs `PAN_AHEAD` screens both ways along each axis the screen neared the
+ * edge on, and `PAN_ACROSS` screens on the others: a long strip is drawn again less often than a
+ * square of the same area, and each time costs no more (software WebKit, #65).
+ */
+export function panArea(
+  viewport: Frozen<Viewport>,
+  size: { width: number; height: number },
+  current: Box,
+): Box {
+  const screen = visibleWorld(viewport, Math.max(1, size.width), Math.max(1, size.height));
+  const near = growBox(screen, screen.width / 2, screen.height / 2);
+  const alongX = near.x < current.x || near.x + near.width > current.x + current.width;
+  const alongY = near.y < current.y || near.y + near.height > current.y + current.height;
+  if (!alongX && !alongY) return current;
+  return growBox(
+    screen,
+    screen.width * (alongX ? PAN_AHEAD : PAN_ACROSS),
+    screen.height * (alongY ? PAN_AHEAD : PAN_ACROSS),
+  );
 }
 
 /** World-space spacing at `zoom`: what `deskSpacing` gives on screen, divided by the zoom. */

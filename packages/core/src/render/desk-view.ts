@@ -7,7 +7,7 @@ import type { CanvasTemplate, Document } from '../model';
 import type { Box } from '../model/geometry';
 import type { Frozen } from '../store';
 import { DESK_STYLE, deskSpacing, inkFor, renderDesk } from './desk';
-import { deskArea, deskLinesInWorld, worldSpacing } from './desk-lines';
+import { deskArea, deskLinesInWorld, panArea, worldSpacing } from './desk-lines';
 import type { RenderContext } from './scene';
 import { h, patchChildren, patchDom, type SvgNode, toDom } from './svg';
 
@@ -94,7 +94,9 @@ export class Desk {
     if (drawn && motion !== 'still') {
       // Within a gesture the spacing stays; a pan may only extend the area.
       if (motion === 'moving' || viewport.zoom !== this.#zoom) return;
-      const area = deskArea(viewport, size, this.#area, 2);
+      const area = this.#area
+        ? panArea(viewport, size, this.#area)
+        : deskArea(viewport, size, null);
       if (area !== this.#area) this.#drawArea(canvas.template, this.#zoom, area, this.#linesKey);
       return;
     }
