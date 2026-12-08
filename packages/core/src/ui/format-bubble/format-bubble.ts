@@ -59,6 +59,7 @@ export class FormatBubble {
       editor.on('draw', update),
       editor.on('activity', update),
       editor.on('linkrequest', () => this.openLink()),
+      state.onLink(() => this.openLink()),
       state.on(update),
       layout.on(update),
     );

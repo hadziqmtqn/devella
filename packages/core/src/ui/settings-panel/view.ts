@@ -125,6 +125,13 @@ export class PanelView {
 
   #row(row: PanelRow): HTMLElement {
     const doc = this.#doc;
+    if (row.hint !== undefined) {
+      const hint = doc.createElement('p');
+      hint.className = 'devella-sp-hint';
+      hint.setAttribute('data-row', row.id);
+      hint.textContent = row.hint;
+      return hint;
+    }
     const el = doc.createElement('div');
     el.className = row.label ? 'devella-sp-row' : 'devella-sp-row devella-sp-row-more';
     el.setAttribute('data-row', row.id);

@@ -7,12 +7,12 @@ import type { Translate } from '../../i18n';
 import type { Document, Element, Sheet } from '../../model';
 import type { Frozen } from '../../store';
 import { bubbleKind } from '../bubble/contents';
-import { isStripTool, type StripTool } from '../strip/model';
+import { isStyleTool, type StyleTool } from '../props/scope';
 import type { PanelPlace } from './state';
 
 export type PanelTarget =
   | { kind: 'selection'; ids: readonly string[]; elements: readonly Frozen<Element>[] }
-  | { kind: 'tool'; tool: StripTool }
+  | { kind: 'tool'; tool: StyleTool }
   | { kind: 'page'; sheet: Frozen<Sheet> }
   | { kind: 'canvas' };
 
@@ -42,7 +42,7 @@ export function panelTarget({
     const elements = doc.elements.filter((el) => wanted.has(el.id));
     if (elements.length > 0) return { kind: 'selection', ids: selection, elements };
   }
-  if (isStripTool(tool)) return { kind: 'tool', tool };
+  if (isStyleTool(tool)) return { kind: 'tool', tool };
   return pinned ? { kind: 'canvas' } : null;
 }
 
@@ -55,7 +55,11 @@ export function panelShown(
   return state.pinned || state.open || target.kind === 'page' || target.kind === 'canvas';
 }
 
-const TOOL_TITLES: Readonly<Record<StripTool, string>> = {
+const TOOL_TITLES: Readonly<Record<StyleTool, string>> = {
+  text: 'toolbar.tool.text',
+  note: 'toolbar.tool.note',
+  todo: 'toolbar.insert.todo',
+  table: 'toolbar.insert.table',
   pen: 'toolbar.tool.pen',
   highlighter: 'toolbar.tool.highlighter',
   washi: 'toolbar.insert.washi',
@@ -79,6 +83,10 @@ export function targetTitle(t: Translate, target: PanelTarget): string {
       const { elements } = target;
       const first = elements[0];
       if (elements.length === 1 && first) return kindName(t, first);
+      const group = first?.groupId;
+      if (group !== undefined && elements.every((el) => el.groupId === group)) {
+        return t('panel.groupTitle', { count: elements.length });
+      }
       return t('panel.elements', { count: elements.length });
     }
   }

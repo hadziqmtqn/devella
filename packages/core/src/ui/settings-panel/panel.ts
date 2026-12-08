@@ -11,7 +11,6 @@ import { navAction } from '../../shortcuts/navigation';
 import type { UiLayout } from '../layout';
 import { SETTINGS_EVENT, type SettingsRequest } from '../state';
 import type { PreferenceStorage } from '../storage';
-import { RecentColors } from '../strip/recent';
 import { chooseTheme } from '../theme';
 import { panelSections } from './sections';
 import { PanelState } from './state';
@@ -22,6 +21,10 @@ export interface PanelHost {
   readonly editor: Editor;
   readonly t: Translate;
   readonly layout: UiLayout;
+  /** Shortcuts in tooltips are written the Mac way. */
+  readonly mac?: boolean;
+  /** Link: opens the link box of the bubble over the selection. */
+  readonly openLink?: () => void;
 }
 
 /** Presses there leave a page or the canvas shown: the panel, the context menu, a rename field. */
@@ -31,7 +34,6 @@ export class SettingsPanel {
   readonly state: PanelState;
   readonly #host: PanelHost;
   readonly #view: PanelView;
-  readonly #recent: RecentColors;
   readonly #storage: PreferenceStorage | null;
   readonly #offs: (() => void)[] = [];
   /** What the panel was drawn for; null forces a redraw. */
@@ -49,7 +51,6 @@ export class SettingsPanel {
     const { editor, t } = host;
     this.#storage = storage;
     this.state = new PanelState(storage);
-    this.#recent = new RecentColors(storage);
     this.#view = new PanelView(root.ownerDocument, {
       labels: {
         label: t('panel.label'),
@@ -160,7 +161,8 @@ export class SettingsPanel {
       {
         editor,
         t,
-        recent: this.#recent,
+        mac: this.#host.mac === true,
+        ...(this.#host.openLink ? { openLink: this.#host.openLink } : {}),
         chooseTheme: (theme) => chooseTheme(editor, this.#storage, theme),
         changed: () => {
           this.#drawn = null;

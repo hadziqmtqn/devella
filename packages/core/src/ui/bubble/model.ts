@@ -5,10 +5,12 @@
 import type { PxStepperLabels } from '../controls/px-stepper';
 import type { IconName } from '../toolbar/icons';
 import type { BubbleIconName } from './icons';
+import type { PanelIconName } from './icons-panel';
 
 /** What a button or choice shows. */
 export type Face =
-  | { icon: BubbleIconName | IconName }
+  /** An icon, with a short text after it when given (the panel's "15°", "Portrait"). */
+  | { icon: BubbleIconName | IconName | PanelIconName; text?: string }
   /** Text, in `font` when given (the font list writes each name in its own font). */
   | { text: string; font?: string }
   /** A colour dot: hex, `auto` (half dark, half light) or null (none, struck through). */
@@ -91,6 +93,8 @@ export interface BarPicker {
   label: string;
   /** `#rrggbb`. */
   value: string;
+  /** The colour in use is `value`, one of no preset: the dot shows it, ringed. */
+  pressed?: boolean;
   pick(color: string): void;
 }
 

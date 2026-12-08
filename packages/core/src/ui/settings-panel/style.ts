@@ -51,6 +51,8 @@ export const SETTINGS_STYLE = `
 .devella-sp-items .devella-bb-swatch { min-width: 30px; height: 30px; }
 .devella-sp-items .devella-dot { width: 22px; height: 22px; }
 .devella-sp-field { width: 100%; }
+.devella-sp-hint { margin: -4px 0 0; color: var(--dv-label-2); font-weight: 400; line-height: 1.4; }
+.devella-sp-items + .devella-sp-items { margin-top: 6px; }
 @media (max-width: 640px) { .devella-settings { width: 220px; } }
 @media (prefers-reduced-motion: reduce) { .devella-settings { animation: none; } }
 `;

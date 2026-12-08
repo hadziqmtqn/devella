@@ -1,6 +1,7 @@
 // The panel's sections for a page (paper template and colour, or a cover's colour and pattern;
-// paper texture, size and orientation) and for the canvas (background pattern and colour, and the
-// editor's theme), as the prototype's. Pure.
+// paper texture, size with its full name and size in mm, orientation, and the hint) and for the
+// canvas (background pattern and colour, the editor's theme, and the hint), as the prototype's.
+// Pure.
 
 import type { Editor } from '../../../api';
 import type { Translate } from '../../../i18n';
@@ -26,9 +27,15 @@ import {
   type PaperTexture,
   pageTemplateChoices,
   templateChoices,
-  textureChoices,
 } from '../../context-menu/items/paper';
-import { type PanelRow, type PanelSection, section, textChoices } from '../model';
+import { hintRow, type PanelRow, type PanelSection, section, textChoices } from '../model';
+import { choiceRow } from '../rows/common';
+
+// The paper sizes' short names where they differ from the full one (the prototype's).
+const SHORT: Partial<Record<PaperSizeName, string>> = {
+  folio: 'panel.paperShort.folio',
+  square: 'panel.paperShort.square',
+};
 
 function swatches(
   id: string,
@@ -74,32 +81,49 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
         ),
       ];
   rows.push(
-    textChoices<PaperTexture>(
+    choiceRow<PaperTexture>(
       'paper-texture',
       t('panel.texture'),
-      textureChoices(t).map((c) => [c.value, c.label] as const),
+      (['smooth', 'grain'] as const).map((value) => ({
+        value,
+        label: t(`panel.texture.${value}Tip`),
+        face: { text: t(`panel.texture.${value}`) },
+      })),
       sheet.paper.texture === 'grain' ? 'grain' : 'smooth',
       (value) => paper({ texture: value === 'grain' ? 'grain' : null }),
     ),
-    textChoices<PaperSizeName>(
+    choiceRow<PaperSizeName>(
       'paper-size',
       t('panel.paperSize'),
-      sizes.map((name) => [name, t(`pages.paper.${name}`)] as const),
+      sizes.map((name) => {
+        const [width, height] = PAPER_SIZES_MM[name];
+        const full = t(`pages.paper.${name}`);
+        return {
+          value: name,
+          label: t('panel.paperSizeTip', { name: full, width, height }),
+          face: { text: SHORT[name] ? t(SHORT[name]) : full },
+        };
+      }),
       size === 'custom' ? undefined : (size as PaperSizeName),
       (value) => editor.setSheetSize(sheet.id, { size: value }),
     ),
   );
   if (size !== 'square') {
     rows.push(
-      textChoices<Orientation>(
+      choiceRow<Orientation>(
         'orientation',
         t('panel.orientation'),
-        (['portrait', 'landscape'] as const).map((o) => [o, t(`pages.orientation.${o}`)] as const),
+        (['portrait', 'landscape'] as const).map((o) => ({
+          value: o,
+          label: t(`pages.orientation.${o}`),
+          face: { icon: o, text: t(`pages.orientation.${o}`) },
+        })),
         orientation,
         (value) => editor.setSheetSize(sheet.id, { orientation: value }),
       ),
     );
   }
+  rows.push(hintRow('page-hint', t('panel.pageHint')));
   return section('page', rows);
 }
 
@@ -156,5 +180,6 @@ export function canvasSections(
       editor.getTheme(),
       chooseTheme,
     ),
+    hintRow('canvas-hint', t('panel.canvasHint')),
   ]);
 }

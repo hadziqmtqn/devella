@@ -20,7 +20,16 @@ export interface QuickBarOptions {
 
 /** What a button shows (model.ts `Face`); the settings panel draws its buttons with it too. */
 export function faceElement(doc: Document, face: Face): Element {
-  if ('icon' in face) return bubbleIcon(doc, face.icon);
+  if ('icon' in face) {
+    const svg = bubbleIcon(doc, face.icon);
+    if (face.text === undefined) return svg;
+    const both = doc.createElement('span');
+    both.className = 'devella-bb-icontext';
+    const text = doc.createElement('span');
+    text.textContent = face.text;
+    both.append(svg, text);
+    return both;
+  }
   const span = doc.createElement('span');
   if ('text' in face) {
     span.className = 'devella-bb-text';
@@ -49,6 +58,10 @@ export function pickerElement(doc: Document, entry: BarPicker): HTMLElement {
   label.setAttribute('data-tip', entry.label);
   const dot = doc.createElement('span');
   dot.className = 'devella-dot devella-dot-pick';
+  if (entry.pressed) {
+    label.setAttribute('data-picked', '');
+    dot.style.background = entry.value;
+  }
   const input = doc.createElement('input');
   input.type = 'color';
   input.value = entry.value;

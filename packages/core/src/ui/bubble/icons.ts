@@ -2,6 +2,7 @@
 // lines, to-do, table) come from the toolbar's set.
 
 import { drawIcon, type IconName, type IconShape, icon } from '../toolbar/icons';
+import { isPanelIcon, type PanelIconName, panelIcon } from './icons-panel';
 
 export type BubbleIconName =
   | 'trash'
@@ -161,7 +162,11 @@ const ICONS: Readonly<Record<BubbleIconName, readonly IconShape[]>> = {
 };
 
 /** An icon from the bubble's set or the toolbar's. */
-export function bubbleIcon(doc: Document, name: BubbleIconName | IconName): SVGSVGElement {
+export function bubbleIcon(
+  doc: Document,
+  name: BubbleIconName | IconName | PanelIconName,
+): SVGSVGElement {
+  if (isPanelIcon(name)) return panelIcon(doc, name);
   return name in ICONS
     ? drawIcon(doc, name, ICONS[name as BubbleIconName])
     : icon(doc, name as IconName);

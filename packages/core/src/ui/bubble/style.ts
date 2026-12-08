@@ -81,6 +81,11 @@ export const BAR_STYLE = `
 .devella-dot-pick {
   background: conic-gradient(#ff5f6d, #ffc371, #f9f871, #5de0a5, #4fa3ff, #b57bff, #ff5f6d);
 }
+.devella-bb-picker[data-picked] .devella-dot {
+  box-shadow: inset 0 0 0 0.5px var(--dv-dot-ring), 0 0 0 2px var(--dv-surface-solid),
+    0 0 0 3.5px var(--dv-sel);
+}
+.devella-bb-icontext { display: inline-flex; align-items: center; gap: 4px; }
 .devella-bb-picker input {
   position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
   opacity: 0; cursor: default;
