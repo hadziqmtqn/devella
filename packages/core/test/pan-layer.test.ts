@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { canvasRect } from '../src/render/canvas';
-import { covers, laneMargins, PanLayer, restMargins } from '../src/render/pan-layer';
+import { covers, PanLayer, restMargins } from '../src/render/pan-layer';
 
 const size = { width: 800, height: 600 };
 
@@ -18,11 +18,8 @@ function canvas() {
 }
 
 describe('the pan layer', () => {
-  test('margins: a quarter screen while still, a lane of a screen ahead while panning', () => {
+  test('margins: a quarter screen all round', () => {
     expect(restMargins(size)).toEqual({ left: 200, right: 200, top: 150, bottom: 150 });
-    // Content moving left (the view pans right): the margin is on the right.
-    expect(laneMargins(size, -30, 0)).toEqual({ left: 100, right: 800, top: 75, bottom: 75 });
-    expect(laneMargins(size, 0, 40)).toEqual({ left: 100, right: 100, top: 600, bottom: 75 });
     expect(covers(restMargins(size), 200, -150)).toBe(true);
     expect(covers(restMargins(size), 201, 0)).toBe(false);
   });
@@ -46,11 +43,16 @@ describe('the pan layer', () => {
     // Pointer positions are measured from where the canvas stands, not where it moved.
     expect(canvasRect(svg)).toEqual({ left: 10, top: 20, width: 800, height: 600 });
 
-    // Past the margin: painted again where the view is, with a lane ahead of the pan.
+    // Past the margin: drawn where the view is, the layer no larger than the screen...
     const far = { x: -300, y: 30, zoom: 1 };
     expect(layer.show(far, true)).toEqual({ painted: far, repaint: true });
     expect(svg.style.transform).toBe('');
-    expect(svg.style.clipPath).toBe('inset(-75px -800px -75px -100px)');
+    expect(svg.style.clipPath).toBe('inset(0px 0px 0px 0px)');
+    // ...every frame of that gesture.
+    const further = { x: -310, y: 30, zoom: 1 };
+    expect(layer.show(further, true)).toEqual({ painted: further, repaint: true });
+    expect(layer.show(further, false)).toEqual({ painted: further, repaint: false });
+    expect(svg.style.clipPath).toBe('inset(-150px -200px -150px -200px)');
 
     // A zoom: the world transform follows every frame, the layer only covers the screen...
     const zoomed = { x: -300, y: 30, zoom: 1.2 };
