@@ -224,7 +224,10 @@ test('text box: List › Bulleted, then Format › Bold, on the whole block', as
 
   await rightClick(page, 100, 75);
   await item(page, 'List').hover();
-  await expect(item(page, 'Bulleted list', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await expect(item(page, 'Bulleted list', 'menuitemradio')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   await item(page, 'Format').hover();
   const bold = item(page, 'Bold', 'menuitemcheckbox');
   await expect(bold).toHaveAttribute('aria-checked', 'false');
