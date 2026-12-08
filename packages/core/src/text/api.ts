@@ -3,7 +3,8 @@
 // handwriting feel. Each is one store change, so one undo step.
 
 import type { Translate } from '../i18n';
-import type { DocumentStore, Draft } from '../store';
+import type { DocumentStore, Draft, GestureOptions } from '../store';
+import { gestureChange } from '../store/gesture';
 import { type BlockKind, convertBlock } from './convert';
 import { type NoteStyleChange, styleNotes, styleTextBlocks, type TextStyleChange } from './style';
 
@@ -26,9 +27,10 @@ export interface TextCommands {
   setHandwriting(natural: boolean, ids?: Iterable<string>): boolean;
   /**
    * Sets the font, size or ink of text boxes, sticky notes, to-do lists and tables among `ids`
-   * (default: the selection), as one undo step. Returns the ids that changed.
+   * (default: the selection), as one undo step. Calls in a row with the same `options.gesture`
+   * (a size slider being dragged) are one undo step together. Returns the ids that changed.
    */
-  setTextStyle(change: TextStyleChange, ids?: Iterable<string>): string[];
+  setTextStyle(change: TextStyleChange, ids?: Iterable<string>, options?: GestureOptions): string[];
   /**
    * Sets the colour, or pin (true) or tape (false), of the sticky notes among `ids` (default: the
    * selection), as one undo step. Returns the ids that changed.
@@ -49,20 +51,21 @@ export interface TextHost {
 
 /** The text block commands for an editor's store. */
 export function createTextCommands(host: TextHost): TextCommands {
-  const restyle = (command: (draft: Draft, ids: string[]) => string[], ids?: Iterable<string>) => {
+  const restyle = (
+    command: (draft: Draft, ids: string[]) => string[],
+    ids?: Iterable<string>,
+    options?: GestureOptions,
+  ) => {
     let changed: string[] = [];
     const targets = [...(ids ?? host.selection())];
-    host.store.change(
-      (draft) => {
-        changed = command(draft, targets);
-      },
-      { origin: 'api' },
-    );
+    host.store.change((draft) => {
+      changed = command(draft, targets);
+    }, gestureChange(options));
     return changed;
   };
   return {
-    setTextStyle: (change, ids) =>
-      restyle((draft, targets) => styleTextBlocks(draft, targets, change ?? {}), ids),
+    setTextStyle: (change, ids, options) =>
+      restyle((draft, targets) => styleTextBlocks(draft, targets, change ?? {}), ids, options),
     setNoteStyle: (change, ids) =>
       restyle((draft, targets) => styleNotes(draft, targets, change ?? {}), ids),
     convertBlock(id, to) {
