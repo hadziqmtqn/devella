@@ -348,6 +348,44 @@ test('empty page: Insert here › Sticky note starts typing; Rename… renames t
   expect(name).toBe('Ideas');
 });
 
+test('empty page: Paper › Cornell, then Paper › Grain, each ticked and one undo step', async ({
+  page,
+}) => {
+  await load(page, [], [sheet]);
+  const paper = () =>
+    canvas(page).evaluate((el: DevellaCanvas) => {
+      const p = el.getDocument()?.sheets[0]?.paper;
+      return { template: p?.template, texture: p?.texture ?? null };
+    });
+
+  await rightClick(page, 500, 200);
+  await item(page, 'Paper').click();
+  await expect(item(page, 'Blank', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await expect(item(page, 'Smooth', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await item(page, 'Cornell', 'menuitemradio').click();
+  await expect(menus(page)).toHaveCount(0);
+  expect(await paper()).toEqual({ template: 'cornell', texture: null });
+
+  await rightClick(page, 500, 200);
+  await item(page, 'Paper').click();
+  await expect(item(page, 'Cornell', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await item(page, 'Grain', 'menuitemradio').click();
+  await expect(menus(page)).toHaveCount(0);
+  expect(await paper()).toEqual({ template: 'cornell', texture: 'grain' });
+
+  await rightClick(page, 500, 200);
+  await item(page, 'Paper').click();
+  await expect(item(page, 'Grain', 'menuitemradio')).toHaveAttribute('aria-checked', 'true');
+  await expect(item(page, 'Smooth', 'menuitemradio')).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());
+  expect(await paper()).toEqual({ template: 'cornell', texture: null });
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());
+  expect(await paper()).toEqual({ template: 'blank', texture: null });
+});
+
 test('empty canvas: Select all, and Canvas background › Dark', async ({ page }) => {
   await load(page, [rect('a', 40, 40), rect('b', 240, 40)]);
   await rightClick(page, 400, 400);
