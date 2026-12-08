@@ -3,6 +3,7 @@
 // handwriting feel. Each is one store change, so one undo step.
 
 import type { Translate } from '../i18n';
+import type { Element, TextStyle } from '../model';
 import type { DocumentStore, Draft, GestureOptions } from '../store';
 import { gestureChange } from '../store/gesture';
 import { type BlockKind, convertBlock } from './convert';
@@ -19,10 +20,11 @@ export interface TextCommands {
    */
   convertBlock(id: string, to: BlockKind): boolean;
   /**
-   * Handwriting feel of text boxes and sticky notes `ids` (default: the selection): Natural
-   * (`true`: each letter leans and sits a little differently, the same on every render and export)
-   * or Uniform (`false`). Stored as `style.natural`. Locked blocks are left alone. One undo step.
-   * Returns whether anything changed.
+   * Handwriting feel of text boxes, sticky notes, to-do lists, tables and shape labels among `ids`
+   * (default: the selection): Natural (`true`: each letter leans and sits a little differently,
+   * the same on every render and export) or Uniform (`false`). Stored as `style.natural` (a
+   * shape's in its label's style). Locked blocks are left alone. One undo step. Returns whether
+   * anything changed.
    */
   setHandwriting(natural: boolean, ids?: Iterable<string>): boolean;
   /**
@@ -47,6 +49,14 @@ export interface TextHost {
   editing(): string | null;
   /** Ends the edit in progress. */
   commit(): void;
+}
+
+// The text style that carries an element's handwriting feel, or none.
+function handwritingStyle(el: Element): TextStyle | undefined {
+  if (el.type === 'shape')
+    return el.shape === 'line' || el.shape === 'arrow' ? undefined : el.label?.style;
+  if ('style' in el) return el.style;
+  return undefined;
 }
 
 /** The text block commands for an editor's store. */
@@ -85,9 +95,11 @@ export function createTextCommands(host: TextHost): TextCommands {
         (draft) => {
           for (const id of targets) {
             draft.updateElement(id, (el) => {
-              if ((el.type !== 'text' && el.type !== 'note') || el.locked) return;
-              if (natural) el.style.natural = true;
-              else delete el.style.natural;
+              if (el.locked) return;
+              const style = handwritingStyle(el);
+              if (!style) return;
+              if (natural) style.natural = true;
+              else delete style.natural;
             });
           }
         },

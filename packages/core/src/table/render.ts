@@ -7,9 +7,11 @@
 import { AS_CHOSEN, luminance, type Palette } from '../color';
 import type { TableElement, TextStyle } from '../model';
 import { centerOf, rotationOf } from '../model/geometry';
+import { type NaturalLines, naturalLine } from '../render/natural-line';
 import type { RenderContext } from '../render/scene';
 import { h, num, type SvgNode } from '../render/svg';
 import { INK } from '../render/text';
+import { naturalOf } from '../render/upright';
 import type { Frozen } from '../store';
 import { fontFamily } from '../text/measure';
 import {
@@ -53,7 +55,13 @@ export function cellInk(el: Table, row: number, palette: Palette = AS_CHOSEN): s
 }
 
 // One cell's lines, inside its padding.
-function cellText(el: Table, layout: TableLayout, at: CellRef, palette: Palette): SvgNode | null {
+function cellText(
+  el: Table,
+  layout: TableLayout,
+  at: CellRef,
+  palette: Palette,
+  natural: NaturalLines | undefined,
+): SvgNode | null {
   const lines = layout.cells[at.row]?.[at.col];
   if (!lines || lines.lines.every((line) => line.text === '')) return null;
   const style: Frozen<TextStyle> = el.style;
@@ -76,7 +84,20 @@ function cellText(el: Table, layout: TableLayout, at: CellRef, palette: Palette)
       style: ink ? 'white-space:pre' : `white-space:pre;fill:${AUTO_INK}`,
     },
     lines.lines.map((line, i) =>
-      h('tspan', { x, y: top + lines.baseline + i * lines.lineHeight }, [line.text]),
+      h(
+        'tspan',
+        {
+          x,
+          y: top + lines.baseline + i * lines.lineHeight,
+          ...naturalLine(
+            natural && { ...natural, seed: `${natural.seed}:${at.row}:${at.col}` },
+            i,
+            line.text,
+            style.fontSize,
+          ),
+        },
+        [line.text],
+      ),
     ),
   );
 }
@@ -136,10 +157,11 @@ export function renderTable(el: Table, ctx?: RenderContext, palette: Palette = A
       }),
     );
   }
+  const natural = naturalOf(el, ctx?.detail);
   el.cells.forEach((row, r) => {
     row.forEach((_, c) => {
       if (c >= el.colWidths.length) return;
-      const text = cellText(el, layout, { row: r, col: c }, palette);
+      const text = cellText(el, layout, { row: r, col: c }, palette, natural);
       if (text) nodes.push(text);
     });
   });

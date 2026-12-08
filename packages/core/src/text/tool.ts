@@ -146,6 +146,8 @@ export interface TextToolOptions {
   color?: string;
   align?: 'left' | 'center' | 'right';
   lineHeight?: number;
+  /** Natural handwriting (true; new text boxes and notes have it) or uniform letters. */
+  natural?: boolean;
 }
 
 /** Defaults for new sticky notes. */
@@ -169,6 +171,8 @@ export function styleFrom(base: TextDefaults['style'], o: TextToolOptions): Text
   if (typeof o.color === 'string' && o.color) style.color = o.color;
   if (o.align === 'left' || o.align === 'center' || o.align === 'right') style.align = o.align;
   if (positive(o.lineHeight)) style.lineHeight = o.lineHeight;
+  if (o.natural === true) style.natural = true;
+  else if (o.natural === false) delete style.natural;
   return style;
 }
 

@@ -174,27 +174,51 @@ export function setTodoTitle(draft: Draft, id: string, title: string): boolean {
   });
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
 /** What `setTodoStyle` changes. */
 export interface TodoStyle {
   /** Card colour: one of TODO_COLORS or any colour. */
   color?: string;
   /** Round (`bullet`) or square (`box`) checkboxes. */
   checkStyle?: CheckStyle;
+  /** A highlight behind all the list's text (`#rrggbb`), or null for none. */
+  highlight?: string | null;
 }
 
-/** Sets the card colour or check style of the to-do lists among `ids`. True when any changed. */
+/**
+ * Sets the card colour or check style of the to-do lists among `ids`, and the check style of the
+ * text boxes and sticky notes among them. True when any changed.
+ */
 export function styleTodos(draft: Draft, ids: Iterable<string>, style: TodoStyle): boolean {
   const color = typeof style.color === 'string' && style.color ? style.color : undefined;
   const checkStyle =
     style.checkStyle === 'bullet' || style.checkStyle === 'box' ? style.checkStyle : undefined;
+  const highlight =
+    style.highlight === null || (typeof style.highlight === 'string' && HEX.test(style.highlight))
+      ? style.highlight
+      : undefined;
   let changed = false;
   for (const id of ids) {
+    const block = draft.element(id);
+    // A text box's or note's checklist takes the check style too (the panel's Check style).
+    if ((block?.type === 'text' || block?.type === 'note') && checkStyle) {
+      if ((block.checkStyle ?? 'bullet') === checkStyle) continue;
+      draft.updateElement(id, (el) => {
+        if (el.type === 'text' || el.type === 'note') el.checkStyle = checkStyle;
+      });
+      changed = true;
+      continue;
+    }
     changed =
       editTodo(draft, id, (el) => {
-        const before = `${el.color} ${el.checkStyle ?? 'bullet'}`;
+        const look = () => `${el.color} ${el.checkStyle ?? 'bullet'} ${el.style.highlight ?? ''}`;
+        const before = look();
         if (color) el.color = color;
         if (checkStyle) el.checkStyle = checkStyle;
-        return `${el.color} ${el.checkStyle ?? 'bullet'}` !== before;
+        if (highlight === null) delete el.style.highlight;
+        else if (highlight) el.style = { ...el.style, highlight };
+        return look() !== before;
       }) || changed;
   }
   return changed;

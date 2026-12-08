@@ -14,6 +14,7 @@ import {
   setColumnWidth,
   setHeader,
 } from './commands';
+import { styleTables, type TableStyleChange } from './style';
 
 /** Table commands on the editor. Each returns whether the table changed. */
 export interface TableCommands {
@@ -42,6 +43,11 @@ export interface TableCommands {
   setTableHeader(id: string, change: HeaderChange): boolean;
   /** Sets the plain text of the cell at `row`, `col` (row 0 is the header row when it is on). */
   setTableCell(id: string, row: number, col: number, text: string): boolean;
+  /**
+   * Restyles tables `ids`: `color` for the grid and the text together, `strokeStyle` for neat or
+   * hand-drawn lines. One undo step. Returns the ids that changed.
+   */
+  setTableStyle(change: TableStyleChange, ids: Iterable<string>): string[];
 }
 
 /**
@@ -74,5 +80,17 @@ export function createTableCommands(
     setTableHeader: (id, change) => run(id, (draft) => setHeader(draft, id, change ?? {})),
     setTableCell: (id, row, col, text) =>
       run(id, (draft) => setCell(draft, id, { row, col }, text)),
+    setTableStyle(change, ids) {
+      const targets = [...(ids ?? [])];
+      for (const id of targets) settle(id);
+      let changed: string[] = [];
+      store.change(
+        (draft) => {
+          changed = styleTables(draft, targets, change ?? {});
+        },
+        { origin: 'api' },
+      );
+      return changed;
+    },
   };
 }

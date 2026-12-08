@@ -23,6 +23,8 @@ export interface TextStyleChange {
   fontSize?: number;
   /** Ink: hex, or 'auto' (dark on paper, light on a dark canvas). */
   color?: string;
+  /** Alignment of text boxes', sticky notes' and tables' text (to-do lists stay left-aligned). */
+  align?: 'left' | 'center' | 'right';
 }
 
 /** What `setNoteStyle` changes. */
@@ -36,6 +38,8 @@ export interface NoteStyleChange {
 /** The block types `setTextStyle` changes. */
 const TEXT_BLOCKS: ReadonlySet<string> = new Set(['text', 'note', 'todo', 'table']);
 
+const ALIGNS: ReadonlySet<string> = new Set(['left', 'center', 'right']);
+
 const name = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 /** The valid fields of `change`. */
@@ -47,11 +51,13 @@ export function textStyleChange(change: TextStyleChange): TextStyleChange {
     out.fontSize = Math.min(400, Math.max(6, size));
   }
   if (name(change.color)) out.color = change.color;
+  if (ALIGNS.has(change.align as string)) out.align = change.align as TextStyleChange['align'];
   return out;
 }
 
 /**
- * Sets the font, size or ink of the text boxes, sticky notes, to-do lists and tables among `ids`.
+ * Sets the font, size, ink or alignment of the text boxes, sticky notes, to-do lists and tables
+ * among `ids`.
  * Locked blocks take it too: locking holds a block's place, not its look. Returns the ids
  * changed.
  */
@@ -66,9 +72,13 @@ export function styleTextBlocks(
   for (const id of new Set(ids)) {
     const before = draft.element(id);
     if (!before || !TEXT_BLOCKS.has(before.type)) continue;
+    // A to-do list's lines are always left-aligned (todo/editing.ts).
+    const { align: _align, ...unaligned } = style;
+    const own = before.type === 'todo' ? unaligned : style;
+    if (Object.keys(own).length === 0) continue;
     draft.updateElement(id, (el) => {
       if (el.type === 'text' || el.type === 'note' || el.type === 'todo' || el.type === 'table') {
-        el.style = { ...el.style, ...style };
+        el.style = { ...el.style, ...own };
       }
     });
     if (draft.element(id) !== before) changed.push(id);

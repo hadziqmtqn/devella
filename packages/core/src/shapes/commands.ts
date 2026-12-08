@@ -28,6 +28,10 @@ export interface ShapeStyle {
   font?: string;
   /** Label size, px. */
   fontSize?: number;
+  /** Label alignment. */
+  align?: 'left' | 'center' | 'right';
+  /** Label handwriting: natural (true) or uniform letters. */
+  natural?: boolean;
 }
 
 /** What `updateShapes` changes: a style, and the kind (the label and the rest are kept). */
@@ -73,6 +77,8 @@ export function newSeed(): number {
   return Math.floor(Math.random() * 1e9);
 }
 
+type TextAlign = TextStyle['align'];
+const ALIGNS = new Set(['left', 'center', 'right']);
 const FILL_STYLES = new Set(['solid', 'hachure', 'cross', 'dots']);
 const DASHES = new Set(['solid', 'dashed', 'dotted']);
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -100,6 +106,9 @@ export function shapeDefaults(base: ShapeDefaults, style: ShapeStyle): ShapeDefa
   if (finite(style.wobble)) next.wobble = Math.min(3, Math.max(0, style.wobble));
   if (color(style.font)) next.label.font = style.font;
   if (finite(style.fontSize) && style.fontSize > 0) next.label.fontSize = style.fontSize;
+  if (ALIGNS.has(style.align as string)) next.label.align = style.align as TextAlign;
+  if (style.natural === true) next.label.natural = true;
+  else if (style.natural === false) delete next.label.natural;
   return next;
 }
 
@@ -207,6 +216,9 @@ function applyChanges(el: ShapeElement, c: ShapeChanges): void {
   if (finite(c.wobble)) el.wobble = Math.min(3, Math.max(0, c.wobble));
   if (el.label && color(c.font)) el.label.style.font = c.font;
   if (el.label && finite(c.fontSize) && c.fontSize > 0) el.label.style.fontSize = c.fontSize;
+  if (el.label && ALIGNS.has(c.align as string)) el.label.style.align = c.align as TextAlign;
+  if (el.label && c.natural === true) el.label.style.natural = true;
+  else if (el.label && c.natural === false) delete el.label.style.natural;
   // A new kind or size of type can need more room for the same words.
   if (el.label && (c.shape || c.font || c.fontSize)) fitLabel(el);
 }
