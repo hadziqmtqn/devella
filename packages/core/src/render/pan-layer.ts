@@ -10,9 +10,11 @@
 // of the margin ahead of the pan (a "lane"). The nodes in the canvas stay what they are throughout:
 // WebKit ties a trackpad gesture to the node under the pointer (#113).
 //
-// Measured with the #65 prototype in software WebKit: a lane of two screens ahead and a quarter
-// screen behind and to the sides cut the median pan frame by about a quarter; larger boxes cost
-// more on every repaint, unbounded layers repainted in bands while moving.
+// How much to paint is a trade in software WebKit (the CI runners), which paints all of the layer
+// at once: each repaint costs in proportion to its area, in one frame. Measured there (#65 runs
+// 48024005364, 48026556376) with half a screen all round while still and a lane of two screens
+// ahead: the median pan frame came down to the blank-page control, but each repaint took 110-200
+// ms. A smaller box repaints more often and each time for less; the median stays about the same.
 
 import type { Document } from '../model';
 import type { Frozen } from '../store';
@@ -30,15 +32,15 @@ export interface Margins {
 
 const NONE: Margins = { left: 0, right: 0, top: 0, bottom: 0 };
 
-/** The margins painted while the view is still: half a screen all round. */
+/** The margins painted while the view is still: a quarter screen all round. */
 export function restMargins(size: { width: number; height: number }): Margins {
-  const [x, y] = [Math.round(size.width / 2), Math.round(size.height / 2)];
+  const [x, y] = [Math.round(size.width / 4), Math.round(size.height / 4)];
   return { left: x, right: x, top: y, bottom: y };
 }
 
 /**
- * The margins painted for a pan moving the content by (`vx`, `vy`) px a frame: two screens ahead
- * on the axis it moves along, a quarter screen behind and on an axis it does not move along.
+ * The margins painted for a pan moving the content by (`vx`, `vy`) px a frame: a screen ahead on
+ * the axis it moves along, an eighth of a screen behind and on an axis it does not move along.
  */
 export function laneMargins(
   size: { width: number; height: number },
@@ -46,10 +48,10 @@ export function laneMargins(
   vy: number,
 ): Margins {
   const axis = (v: number, other: number, screen: number): [number, number] => {
-    const quarter = Math.round(screen / 4);
-    if (v === 0 || Math.abs(v) < Math.abs(other) / 2) return [quarter, quarter];
+    const eighth = Math.round(screen / 8);
+    if (v === 0 || Math.abs(v) < Math.abs(other) / 2) return [eighth, eighth];
     // Content moving right brings in what is left of the screen.
-    return v > 0 ? [screen * 2, quarter] : [quarter, screen * 2];
+    return v > 0 ? [screen, eighth] : [eighth, screen];
   };
   const [left, right] = axis(vx, vy, Math.round(size.width));
   const [top, bottom] = axis(vy, vx, Math.round(size.height));
