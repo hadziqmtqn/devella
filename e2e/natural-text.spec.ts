@@ -145,7 +145,7 @@ test('the node under the pointer and the letters stay as they are while the view
   expect(await check()).toEqual(still);
 });
 
-test('a zoom sweep adds, removes or edits nothing in the scene', async ({ page }) => {
+test('a zoom sweep and a pan change nothing but the world transform', async ({ page }) => {
   const mutations = await canvas(page).evaluate(async (el: DevellaCanvas) => {
     const editor = el.editor as NonNullable<DevellaCanvas['editor']>;
     // A grid on the desk, a hand-drawn box (its detail changes below 45%) and a selection.
@@ -183,19 +183,57 @@ test('a zoom sweep adds, removes or edits nothing in the scene', async ({ page }
     await frame();
     const root = el.shadowRoot as ShadowRoot;
     const svg = root.querySelector('svg.devella-canvas') as SVGSVGElement;
-    const world = svg.querySelector('[data-layer="world"]') as Element;
-    const scene = [...world.querySelectorAll('[data-layer="sheets"], [data-layer="loose"]')];
+    const world = root.querySelector('[data-layer="world"]') as Element;
+    // The pages, loose blocks and the desk's pattern (#118) stay as drawn; the overlay (selection
+    // handles, sized for the zoom) is the only part of the world that may change.
+    const still = [
+      ...world.querySelectorAll(
+        '[data-layer="desk-lines"], [data-layer="sheets"], [data-layer="loose"]',
+      ),
+    ];
+    const culled = [...world.querySelectorAll('[data-layer="sheets"], [data-layer="loose"]')];
+    const deskLines = world.querySelector('[data-layer="desk-lines"]') as Element;
+    const extended = new Set<string>();
+    // Frames a pan moved the painted canvas on the compositor (#65).
+    let moved = 0;
     const found: string[] = [];
+    // A long pan puts blocks into the DOM and takes them out as they near and leave the screen
+    // (culling, #8); nothing else changes.
+    let culling = false;
+    const name = (n: Node) =>
+      n.nodeType === 1
+        ? `${(n as Element).tagName}${[...(n as Element).attributes].map((a) => `[${a.name}=${a.value.slice(0, 20)}]`).join('')}`
+        : n.nodeName;
     const observer = new MutationObserver((records) => {
       for (const r of records) {
-        if (r.type === 'attributes' && r.target === world) continue;
-        const inScene = scene.some((layer) => layer.contains(r.target));
-        // Desk lines and selection handles are respaced in their own nodes; nothing else changes.
-        if (r.type === 'childList' || inScene) {
-          const name = (n: Node) =>
-            n.nodeType === 1
-              ? `${(n as Element).tagName}${[...(n as Element).attributes].map((a) => `[${a.name}=${a.value.slice(0, 20)}]`).join('')}`
-              : n.nodeName;
+        if (r.type === 'attributes' && r.target === world && r.attributeName === 'transform') {
+          continue;
+        }
+        // The canvas is the compositor layer (#65): a pan moves it with a CSS transform, and its
+        // clip says how much of what it painted around the screen to keep.
+        if (r.type === 'attributes' && r.target === svg && r.attributeName === 'style') {
+          const rest = (style: string | null) =>
+            (style ?? '')
+              .split(';')
+              .map((rule) => rule.trim())
+              .filter((rule) => rule && !/^(transform|clip-path):/.test(rule))
+              .sort()
+              .join(';');
+          if (rest(r.oldValue) === rest(svg.getAttribute('style'))) {
+            if (/translate\(/.test(svg.style.transform)) moved += 1;
+            continue;
+          }
+        }
+        if (culling && r.type === 'childList' && culled.includes(r.target as Element)) continue;
+        // Past two screens, a pan that paints the canvas again anyway (past the compositor
+        // layer's margin) extends the desk's pattern in its own nodes, spaced as it is.
+        if (culling && r.type === 'attributes' && deskLines.contains(r.target)) {
+          extended.add(r.attributeName ?? '');
+          continue;
+        }
+        const inWorld = world.contains(r.target);
+        const inStill = still.some((layer) => layer.contains(r.target));
+        if (r.type === 'childList' || !inWorld || inStill) {
           found.push(
             `${r.type} ${r.attributeName ?? ''} on ${name(r.target)} +${[...r.addedNodes].map(name)} -${[...r.removedNodes].map(name)}`,
           );
@@ -206,6 +244,7 @@ test('a zoom sweep adds, removes or edits nothing in the scene', async ({ page }
       subtree: true,
       childList: true,
       attributes: true,
+      attributeOldValue: true,
       characterData: true,
     });
     for (let i = 0; i <= 60; i++) {
@@ -214,11 +253,31 @@ test('a zoom sweep adds, removes or edits nothing in the scene', async ({ page }
       editor.setViewport({ x: 150 - 150 * zoom, y: 150 - 150 * zoom, zoom });
       await frame();
     }
+    // The zoom settles: the next gesture is a pan, which the compositor moves.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await frame();
+    // Pans without settling in between: a short one, inside the area culling keeps in the DOM,
+    // then one of three screens there and back.
+    const { width } = svg.getBoundingClientRect();
+    for (const [screens, allowCulling] of [
+      [0.2, false],
+      [3, true],
+    ] as const) {
+      culling = allowCulling;
+      for (let i = 0; i <= 60; i++) {
+        const t = i <= 30 ? i / 30 : (60 - i) / 30;
+        editor.setViewport({ x: -screens * width * t, y: 20 * Math.sin(i / 5), zoom: 1 });
+        await frame();
+      }
+    }
     await new Promise((resolve) => setTimeout(resolve, 0));
     observer.disconnect();
-    return found;
+    return { found, extended: [...extended].sort(), moved };
   });
-  expect(mutations).toEqual([]);
+  expect(mutations.found).toEqual([]);
+  expect(mutations.moved).toBeGreaterThan(20);
+  // Only where the desk's colour and lines reach, if anything.
+  expect(mutations.extended.filter((name) => !['d', 'x', 'y'].includes(name))).toEqual([]);
 });
 
 test('zoomed out past 45%, the letters stand upright once settled, in the same nodes', async ({

@@ -52,6 +52,61 @@ test('the wheel pans: vertically, and sideways with Shift', async ({ page }) => 
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test('a pan moves the painted canvas, and input lands where the canvas shows it', async ({
+  page,
+}) => {
+  const world = svg(page).locator('[data-layer="world"]');
+  await expect(world).toHaveAttribute('transform', 'translate(0 0) scale(1)');
+  const at = { x: 300, y: 200 };
+  const point = await canvasPoint(page, at.x, at.y);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(0, 120);
+  // The compositor moves what was painted (#65); the world keeps the transform it was painted with.
+  await expect
+    .poll(() => svg(page).evaluate((el) => (el as SVGSVGElement).style.transform))
+    .toBe('translate(0px, -120px)');
+  await expect(world).toHaveAttribute('transform', 'translate(0 0) scale(1)');
+
+  // A right-click before the pan settles reports the point where the canvas shows it: the pointer
+  // is measured from where the canvas stands, not where it moved.
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    const w = window as unknown as { menuAt: unknown };
+    el.editor?.on('contextmenu', (event) => {
+      w.menuAt = { screen: event.screen, world: event.world };
+    });
+  });
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { menuAt: unknown }).menuAt))
+    .toEqual({ screen: at, world: { x: at.x, y: at.y + 120 } });
+  await page.keyboard.press('Escape');
+
+  // Ctrl + wheel in the same gesture: the zoom keeps the world point under the pointer.
+  const before = await viewport(page);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -40);
+  await page.keyboard.up('Control');
+  const after = await viewport(page);
+  expect(after.zoom).toBeGreaterThan(1);
+  const worldAt = (v: typeof before) => ({
+    x: (at.x - (v.x ?? 0)) / (v.zoom ?? 1),
+    y: (at.y - (v.y ?? 0)) / (v.zoom ?? 1),
+  });
+  expect(worldAt(after).x).toBeCloseTo(worldAt(before).x, 3);
+  expect(worldAt(after).y).toBeCloseTo(worldAt(before).y, 3);
+  // A zoom draws the world at its scale every frame: nothing is moved on the compositor.
+  await expect
+    .poll(() => svg(page).evaluate((el) => (el as SVGSVGElement).style.transform))
+    .toBe('');
+
+  // Once the view settles, the world is painted for where it stopped.
+  const settled = await viewport(page);
+  await expect(world).toHaveAttribute(
+    'transform',
+    `translate(${Math.round((settled.x ?? 0) * 100) / 100} ${Math.round((settled.y ?? 0) * 100) / 100}) scale(${settled.zoom})`,
+  );
+});
+
 test('Ctrl + wheel zooms around the pointer and updates the zoom label', async ({ page }) => {
   await expect(zoomLabel(page)).toHaveText('100%');
   const at = { x: 300, y: 200 };

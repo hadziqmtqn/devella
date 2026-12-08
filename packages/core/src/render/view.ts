@@ -7,12 +7,13 @@ import type { Frozen } from '../store';
 import { textLayoutGeneration } from '../text/layout';
 import { domArea } from './area';
 import { arrange, onlyViewport } from './arrange';
-import { Desk } from './desk';
+import { Desk } from './desk-view';
 import { type Detail, detailFor } from './detail';
 import { inputsOf, same } from './inputs';
 import { LooseLayer } from './loose';
 import { markEditing, markFaded, markRead } from './marks';
 import { ViewportMotion } from './motion';
+import { PanLayer } from './pan-layer';
 import {
   type RenderContext,
   renderElement,
@@ -21,8 +22,9 @@ import {
   sceneOrder,
 } from './scene';
 import { SpatialIndex } from './spatial';
-import { h, num, toDom } from './svg';
+import { num, toDom } from './svg';
 import { lettersUpright, setUpright } from './upright';
+import { mountWorld } from './world';
 
 interface Drawn<T> {
   /** What the node was drawn from. Same objects, same drawing: the store never edits in place. */
@@ -91,6 +93,10 @@ export class SceneView {
   // The loose layer's ink and palette, following the canvas colour or the theme.
   readonly #loose: LooseLayer;
   readonly #motion: ViewportMotion | null;
+  // Pans move the painted canvas on the compositor (pan-layer.ts); only with `settled`, which
+  // tells when to paint it again for where the view stopped.
+  readonly #layer: PanLayer | null;
+  #transform = '';
 
   /**
    * `settled`: called when the view stops panning or zooming, to draw again: a change of detail
@@ -98,6 +104,7 @@ export class SceneView {
    */
   constructor(svg: SVGSVGElement, ctx: RenderContext, settled?: () => void) {
     this.#motion = settled ? new ViewportMotion(svg.ownerDocument.defaultView, settled) : null;
+    this.#layer = settled ? new PanLayer(svg) : null;
     this.#doc = svg.ownerDocument;
     this.#svg = svg;
     // Lines attached to blocks look their blocks up as drawn now.
@@ -108,25 +115,13 @@ export class SceneView {
         origin: (parentId) => (parentId === null ? undefined : this.#origins.get(parentId)),
       },
     };
-    this.#desk = new Desk(svg, ctx);
-    const layer = (name: string) => h('g', { 'data-layer': name });
-    this.world = toDom(
-      h('g', { 'data-layer': 'world' }, [
-        layer('sheets'),
-        layer('loose'),
-        // What is being drawn, so the rest is not redrawn every frame.
-        layer('active'),
-        // Selection outlines, handles and guides.
-        layer('overlay'),
-      ]),
-      this.#doc,
-    ) as SVGGElement;
-    svg.appendChild(this.world);
-    const [sheets, loose, active, overlay] = Array.from(this.world.childNodes) as SVGElement[];
-    this.#sheetLayer = sheets as SVGElement;
-    this.#looseLayer = loose as SVGElement;
-    this.active = active as SVGGElement;
-    this.overlay = overlay as SVGGElement;
+    const layers = mountWorld(svg);
+    this.world = layers.world;
+    this.#desk = new Desk(svg, layers.deskLines, ctx);
+    this.#sheetLayer = layers.sheets;
+    this.#looseLayer = layers.loose;
+    this.active = layers.active;
+    this.overlay = layers.overlay;
     // A theme switch can turn a canvas without a colour dark: its loose elements are redrawn.
     this.#loose = new LooseLayer(svg, this.#looseLayer, () => this.#draw(Infinity));
   }
@@ -163,15 +158,26 @@ export class SceneView {
     for (const [sheetId, drawn] of this.#sheets) markRead(drawn.node, sheetId === id);
   }
 
-  setViewport({ x, y, zoom }: Frozen<Document['viewport']>): void {
-    this.world.setAttribute('transform', `translate(${num(x)} ${num(y)}) scale(${zoom})`);
-    this.#desk.setViewport({ x, y, zoom });
+  /**
+   * Shows `viewport`. `moving`: a pan or zoom gesture is under way and nothing else changed, so a
+   * pan may move the painted canvas instead of the world group, and the desk stays as drawn.
+   */
+  setViewport(viewport: Frozen<Document['viewport']>, moving = false): void {
+    const shown = this.#layer?.show(viewport, moving) ?? { painted: viewport, repaint: true };
+    const { x, y, zoom } = shown.painted;
+    const transform = `translate(${num(x)} ${num(y)}) scale(${zoom})`;
+    if (transform !== this.#transform) {
+      this.#transform = transform;
+      this.world.setAttribute('transform', transform);
+    }
+    this.#desk.setViewport(viewport, !moving ? 'still' : shown.repaint ? 'repainting' : 'moving');
   }
 
   /** The canvas size in CSS px; the next `update` uses it. Null turns culling off. */
   setSize(size: { width: number; height: number } | null): void {
     this.#size = size && { width: Math.max(0, size.width), height: Math.max(0, size.height) };
     this.#desk.setSize(this.#size);
+    this.#layer?.setSize(this.#size);
     this.#resized = true;
   }
 
@@ -203,7 +209,7 @@ export class SceneView {
         this.#draw(FILL_PER_FRAME);
       }
     }
-    this.setViewport(doc.viewport);
+    this.setViewport(doc.viewport, !!this.#motion?.moving && !edited && !resized);
   }
 
   /**
@@ -251,6 +257,7 @@ export class SceneView {
     this.#motion?.destroy();
     this.#loose.destroy();
     this.#desk.destroy();
+    this.#layer?.destroy();
     this.world.remove();
     this.#sheets.clear();
     this.#elements.clear();

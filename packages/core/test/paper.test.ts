@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   createDocumentStore,
   type Document,
@@ -176,41 +176,81 @@ describe('the canvas background', () => {
     expect(pattern()?.getAttribute('width')).toBe('240');
   });
 
-  test('on a screen of known size the desk is lines that panning moves', () => {
-    const { store, desk, pattern, draw, view } = mount(doc([]));
+  test('on a screen of known size the pattern is world-space lines in the world group', () => {
+    const { svg, store, desk, pattern, draw, view } = mount(doc([]));
     view.setSize({ width: 300, height: 200 });
     draw();
     expect(pattern()).toBeUndefined();
-    const lines = () => desk().children.find((el) => el.getAttribute('class') === 'desk-lines');
-    const group = lines();
-    // Grid: 120 px tiles, lines from one tile before the screen to one past it: 600 × 480.
-    expect(group?.getAttribute('transform')).toBe('translate(-120 -120)');
-    const [minor, major] = group?.children.map((el) => el.getAttribute('d') ?? '') ?? [];
-    expect(major?.startsWith('M0.5 0V480M120.5 0V480')).toBe(true);
-    expect(minor?.startsWith('M24.5 0V480M48.5 0V480')).toBe(true);
-    expect(group?.children[0]?.getAttribute('style')).toBe('stroke:var(--devella-desk-minor)');
+    // The colour stays behind the world; the lines are the world's first layer.
+    expect(desk().children.map((el) => el.getAttribute('class'))).toEqual(['desk']);
+    const world = svg.find('data-layer', 'world')[0] as FakeElement;
+    const group = world.children[0];
+    expect(group?.getAttribute('data-layer')).toBe('desk-lines');
+    // The colour first, under the lines: it shows past the canvas while a pan moves it.
+    const [colour, minor, major] = group?.children ?? [];
+    expect(colour?.getAttribute('class')).toBe('desk-area');
+    expect(colour?.getAttribute('x')).toBe('-1200');
+    // The screen plus four screens each side: x -1200..1500, y -800..1000; a line every 24.
+    expect(major?.getAttribute('d')?.startsWith('M-1200 -800V1000M-1080 -800V1000')).toBe(true);
+    expect(minor?.getAttribute('d')?.startsWith('M-1176 -800V1000M-1152 -800V1000')).toBe(true);
+    expect(minor?.getAttribute('vector-effect')).toBe('non-scaling-stroke');
+    expect(minor?.getAttribute('shape-rendering')).toBe('crispEdges');
+    expect(minor?.getAttribute('style')).toBe('stroke:var(--devella-desk-minor)');
 
-    store.setViewport({ x: 250, y: -10, zoom: 1 });
+    // Panning and zooming within the area and the spacing step change nothing.
+    const d = major?.getAttribute('d');
+    store.setViewport({ x: 250, y: -10, zoom: 1.5 });
     draw();
-    expect(lines()).toBe(group);
-    expect(group?.getAttribute('transform')).toBe('translate(-110 -10)');
+    expect(world.children[0]).toBe(group);
+    expect(major?.getAttribute('d')).toBe(d);
 
-    // A new size or spacing redraws the lines in the same nodes.
-    const node = desk();
-    view.setSize({ width: 900, height: 200 });
+    // A new spacing step respaces the lines in the same nodes.
+    store.setViewport({ x: 0, y: 0, zoom: 0.3 });
     draw();
-    expect(desk()).toBe(node);
-    expect(lines()).toBe(group);
-    expect(lines()?.children[1]?.getAttribute('d')?.includes('V480M0 0.5H1200')).toBe(true);
-    store.setViewport({ x: 250, y: -10, zoom: 1.7 });
-    draw();
-    expect(desk()).toBe(node);
-    expect(lines()).toBe(group);
-    expect(group?.getAttribute('transform')).not.toBe('translate(-110 -10)');
+    expect(group?.children[2]).toBe(major);
+    // 24 x 0.3 = 7.2 px is too dense: every 36 px on screen, 120 in the world.
+    expect(major?.getAttribute('d')).toContain('M0 -2666.67V3333.33M600 -2666.67V3333.33');
     // Another template is another drawing.
-    store.change((draft) => draft.set('canvas', { color: null, template: 'lined' }));
+    store.change((draft) => draft.set('canvas', { color: null, template: 'dot' }));
     draw();
-    expect(desk()).not.toBe(node);
+    expect(group?.children.map((el) => el.tagName)).toEqual(['rect', 'pattern', 'rect']);
+    expect(group?.children[1]?.getAttribute('width')).toBe('120');
+  });
+
+  test('while the view moves the desk stays as drawn, and is respaced once it settles', () => {
+    vi.useFakeTimers();
+    try {
+      const dom = new FakeDocument();
+      const svg = dom.createElementNS('', 'svg');
+      let settled = 0;
+      const view = new SceneView(svg as unknown as SVGSVGElement, ctx, () => {
+        settled += 1;
+      });
+      const store = createDocumentStore(doc([]));
+      view.setSize({ width: 300, height: 200 });
+      view.update(store.document);
+      const world = svg.find('data-layer', 'world')[0] as FakeElement;
+      const major = world.children[0]?.children[2];
+      const d = major?.getAttribute('d');
+      // A pinch out past the spacing step and a long pan, one gesture.
+      for (const [x, zoom] of [
+        [-100, 0.8],
+        [-400, 0.5],
+        [-2000, 0.3],
+      ] as const) {
+        store.setViewport({ x, y: 0, zoom });
+        view.update(store.document);
+        expect(major?.getAttribute('d')).toBe(d);
+      }
+      vi.advanceTimersByTime(300);
+      expect(settled).toBe(1);
+      view.update(store.document);
+      expect(world.children[0]?.children[2]).toBe(major);
+      expect(major?.getAttribute('d')).not.toBe(d);
+      expect(major?.getAttribute('d')).toContain('M6600 -2666.67V3333.33');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('a canvas change redraws the desk', () => {

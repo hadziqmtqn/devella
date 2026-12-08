@@ -6,6 +6,7 @@ import type { ClipboardEventHandlers } from '../clipboard/events';
 import { screenToWorld } from '../input/viewport';
 import type { Document } from '../model';
 import type { Point } from '../model/geometry';
+import { canvasRect } from '../render/canvas';
 import type { Frozen } from '../store';
 import { imageFormat } from './processor';
 
@@ -45,7 +46,7 @@ export function bindImageDrop(host: DropHost): () => void {
     event.preventDefault();
     const files = imageFiles(event.dataTransfer);
     if (files.length === 0) return;
-    const rect = svg.getBoundingClientRect();
+    const rect = canvasRect(svg);
     const screen = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     host.insert(files, screenToWorld(host.document().viewport, screen));
   };

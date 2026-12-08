@@ -11,6 +11,7 @@
 import { toneOfColor } from '../color';
 import type { Translate } from '../i18n';
 import type { Element } from '../model';
+import { canvasRect } from '../render/canvas';
 import { INK } from '../render/text';
 import type { TextFormat, TextFormatState } from '../richtext/format';
 import { LINK_INK } from '../richtext/highlights';
@@ -130,7 +131,10 @@ export class TextEditing {
     const found = session?.target.rich ? this.#rich.selection() : null;
     if (!session || !found) return null;
     const { rect, ...rest } = found;
-    const origin = this.#host.svg.getBoundingClientRect?.();
+    const origin =
+      typeof this.#host.svg.getBoundingClientRect === 'function'
+        ? canvasRect(this.#host.svg)
+        : null;
     const box =
       rect && origin
         ? {

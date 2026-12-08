@@ -80,7 +80,11 @@ test('it blocks no canvas input outside its own box', async ({ page }) => {
   const hits = await canvas(page).evaluate(
     (el, b) => {
       const root = el.shadowRoot as ShadowRoot;
-      const at = (x: number, y: number) => root.elementFromPoint(x, y)?.tagName.toLowerCase();
+      // The canvas, or the desk drawn in it (#118).
+      const at = (x: number, y: number) => {
+        const hit = root.elementFromPoint(x, y);
+        return hit?.closest('svg.devella-canvas') ? 'canvas' : hit?.tagName.toLowerCase();
+      };
       return [
         at(b.x - 4, b.y + b.height / 2),
         at(b.x + b.width / 2, b.y - 4),
@@ -89,7 +93,7 @@ test('it blocks no canvas input outside its own box', async ({ page }) => {
     },
     { x: box.x, y: box.y, width: box.width, height: box.height },
   );
-  expect(hits).toEqual(['svg', 'svg', 'svg']);
+  expect(hits).toEqual(['canvas', 'canvas', 'canvas']);
 });
 
 test('it stays put while the canvas pans and zooms', async ({ page }) => {

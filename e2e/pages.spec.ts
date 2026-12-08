@@ -95,8 +95,9 @@ test('notebook layout stacks the pages', async ({ page }) => {
 test('canvas background: lines, dots, colour, and back to the theme colour', async ({ page }) => {
   const desk = svg(page).locator('[data-layer="desk"]');
   await expect(desk).toHaveAttribute('data-template', 'grid');
-  // On screen, grid lines are paths that panning moves, not a <pattern>.
-  await expect(desk.locator('.desk-lines path')).toHaveCount(2);
+  // On screen, grid lines are world-space paths in the world group (#118), not a <pattern>.
+  const lines = svg(page).locator('[data-layer="world"] > [data-layer="desk-lines"]');
+  await expect(lines.locator('path')).toHaveCount(2);
   await expect(desk.locator('pattern')).toHaveCount(0);
   const themeFill = await desk.locator('rect.desk').evaluate((r) => getComputedStyle(r).fill);
   expect(themeFill).toBe('rgb(239, 238, 245)');
@@ -106,15 +107,23 @@ test('canvas background: lines, dots, colour, and back to the theme colour', asy
   );
   await expect(desk).toHaveAttribute('data-template', 'dot');
   await expect(desk.locator('rect.desk')).toHaveAttribute('fill', '#2a2738');
-  // Dots stay a pattern (see desk.ts); panning moves only the pattern.
-  await expect(desk.locator('pattern circle')).toHaveAttribute('fill', 'rgba(255, 255, 255, 0.18)');
-  const pattern = await desk.locator('pattern').elementHandle();
+  // Dots are a world-space pattern; a pan only moves the world group.
+  await expect(lines.locator('pattern circle')).toHaveAttribute(
+    'fill',
+    'rgba(255, 255, 255, 0.18)',
+  );
+  const pattern = await lines.locator('pattern').elementHandle();
+  const before = await pattern?.evaluate((p) => p.outerHTML);
   await canvas(page).evaluate((el: DevellaCanvas) => {
     const doc = structuredClone(el.document);
     if (doc) el.document = { ...doc, viewport: { x: 30, y: 7, zoom: 1 } };
   });
-  await expect(desk.locator('pattern')).toHaveAttribute('patternTransform', 'translate(18 19)');
+  await expect(svg(page).locator('[data-layer="world"]')).toHaveAttribute(
+    'transform',
+    'translate(30 7) scale(1)',
+  );
   expect(await pattern?.evaluate((p) => p.isConnected)).toBe(true);
+  expect(await pattern?.evaluate((p) => p.outerHTML)).toBe(before);
 
   await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setCanvas({ color: null }));
   await expect(desk.locator('rect.desk')).not.toHaveAttribute('fill', /.*/);

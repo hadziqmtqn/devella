@@ -89,10 +89,10 @@ async function pan(
   page: Page,
   doc: unknown,
   zoom: number,
-  { count = FRAMES, ms = PAN_MS } = {},
+  { count = FRAMES, ms = PAN_MS, zoomTo = 0 } = {},
 ): Promise<Stats> {
   return page.locator('devella-canvas').evaluate(
-    async (el: DevellaCanvas, { doc, zoom, count, ms }) => {
+    async (el: DevellaCanvas, { doc, zoom, count, ms, zoomTo }) => {
       el.document = { ...doc, viewport: { x: 0, y: 0, zoom } };
       const svg = el.shadowRoot?.querySelector('svg');
       if (!svg) throw new Error('no canvas');
@@ -110,15 +110,20 @@ async function pan(
       // wheel events a frame.
       const page = (doc.sheets[0] as { height: number } | undefined) ?? { height: 8000 };
       const step = Math.max(4, (page.height * zoom - box.height) / (count / 2) / 2);
+      // With `zoomTo`: Ctrl + wheel from `zoom` to `zoomTo` and back instead, around the middle
+      // (the editor zooms by e^(-deltaY / 100) a wheel event).
+      const zoomStep = zoomTo > 0 ? (100 * Math.log(zoom / zoomTo)) / (count / 2) / 2 : 0;
       const deadline = performance.now() + ms;
       for (let i = 0; i < count && performance.now() < deadline; i++) {
         w.__script = [];
         const start = performance.now();
         for (let k = 0; k < 2; k++) {
+          const out = i < count / 2;
           svg.dispatchEvent(
             new WheelEvent('wheel', {
-              deltaX: Math.sin(i / 20) * 12,
-              deltaY: i < count / 2 ? step : -step,
+              deltaX: zoomStep ? 0 : Math.sin(i / 20) * 12,
+              deltaY: zoomStep ? (out ? zoomStep : -zoomStep) : out ? step : -step,
+              ctrlKey: zoomStep !== 0,
               clientX: box.left + box.width / 2,
               clientY: box.top + box.height / 2,
               bubbles: true,
@@ -140,7 +145,7 @@ async function pan(
         drawn: svg.querySelectorAll('[data-id]').length,
       };
     },
-    { doc: doc as ReturnType<typeof bigDocument>, zoom, count, ms },
+    { doc: doc as ReturnType<typeof bigDocument>, zoom, count, ms, zoomTo },
   );
 }
 
@@ -195,6 +200,40 @@ for (const zoom of [1, 0.4]) {
     );
   });
 }
+
+// A Ctrl + wheel zoom over the same page, 100% to 40% and back. A zoom draws the world at the new
+// scale every frame, so it stays sharp throughout (#65 pans through the compositor, zooms do not).
+// That repaints everything on screen each frame: on the CI runners Chromium misses a frame every
+// so often doing it (P95 33 ms against a 17 ms control, run 48021957805, before #65 too), so slow
+// frames may take twice the control's plus 8 ms.
+test('zooming 2,000 elements stays smooth', async ({ page, browserName }, info) => {
+  const software = softwareWebKit(browserName);
+  const full = bigDocument(2000);
+  const empty = { ...full, elements: [] };
+  const options = { zoomTo: 0.4 };
+  const before = summary(await pan(page, empty, 1, options));
+  const stats = await pan(page, full, 1, options);
+  const after = summary(await pan(page, empty, 1, options));
+  const control = {
+    frameP50: (before.frameP50 + after.frameP50) / 2,
+    frameP95: (before.frameP95 + after.frameP95) / 2,
+  };
+  const report = { zoom: 'sweep', ...summary(stats), control };
+  await info.attach('zoom-stats', {
+    body: JSON.stringify(report, null, 2),
+    contentType: 'application/json',
+  });
+  console.log(`[${info.project.name}] zoom ${JSON.stringify(report)}`);
+
+  expect(report.scriptP50).toBeLessThan(4);
+  expect(report.scriptP95).toBeLessThan(10);
+  expect(report.frameP50).toBeLessThanOrEqual(
+    frameBound(software, control.frameP50, 1.2, 4, SOFTWARE_P50),
+  );
+  expect(report.frameP95).toBeLessThanOrEqual(
+    frameBound(software, control.frameP95, 2, 8, SOFTWARE_P95),
+  );
+});
 
 // What the canvas background and page paper cost while panning an empty canvas, against a blank
 // desk and blank paper.
