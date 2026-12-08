@@ -554,8 +554,7 @@ describe('page and canvas menus', () => {
   test('Paper: the notebook templates and the texture, current ones ticked, one undo step each', () => {
     const { editor, p1 } = withPages();
     const paper = () => editor.getDocument().sheets.find((s) => s.id === p1)?.paper;
-    const submenu = () =>
-      find(menuFor(editor, { kind: 'page', sheet: p1 }), 'paper').submenu ?? [];
+    const submenu = () => find(menuFor(editor, { kind: 'page', sheet: p1 }), 'paper').submenu ?? [];
     // Three groups: templates, colours, texture.
     const groups = outline(submenu()).split(' | ');
     expect(groups).toHaveLength(3);
