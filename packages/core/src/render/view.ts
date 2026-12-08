@@ -22,8 +22,9 @@ import {
   sceneOrder,
 } from './scene';
 import { SpatialIndex } from './spatial';
-import { h, num, toDom } from './svg';
+import { num, toDom } from './svg';
 import { lettersUpright, setUpright } from './upright';
+import { mountWorld } from './world';
 
 interface Drawn<T> {
   /** What the node was drawn from. Same objects, same drawing: the store never edits in place. */
@@ -114,29 +115,13 @@ export class SceneView {
         origin: (parentId) => (parentId === null ? undefined : this.#origins.get(parentId)),
       },
     };
-    const layer = (name: string) => h('g', { 'data-layer': name });
-    this.world = toDom(
-      h('g', { 'data-layer': 'world' }, [
-        // The desk's Grid, Lined or Dotted pattern, in world space (desk-lines.ts).
-        layer('desk-lines'),
-        layer('sheets'),
-        layer('loose'),
-        // What is being drawn, so the rest is not redrawn every frame.
-        layer('active'),
-        // Selection outlines, handles and guides.
-        layer('overlay'),
-      ]),
-      this.#doc,
-    ) as SVGGElement;
-    svg.appendChild(this.world);
-    const [deskLines, sheets, loose, active, overlay] = Array.from(
-      this.world.childNodes,
-    ) as SVGElement[];
-    this.#desk = new Desk(svg, deskLines as SVGElement, ctx);
-    this.#sheetLayer = sheets as SVGElement;
-    this.#looseLayer = loose as SVGElement;
-    this.active = active as SVGGElement;
-    this.overlay = overlay as SVGGElement;
+    const layers = mountWorld(svg);
+    this.world = layers.world;
+    this.#desk = new Desk(svg, layers.deskLines, ctx);
+    this.#sheetLayer = layers.sheets;
+    this.#looseLayer = layers.loose;
+    this.active = layers.active;
+    this.overlay = layers.overlay;
     // A theme switch can turn a canvas without a colour dark: its loose elements are redrawn.
     this.#loose = new LooseLayer(svg, this.#looseLayer, () => this.#draw(Infinity));
   }
