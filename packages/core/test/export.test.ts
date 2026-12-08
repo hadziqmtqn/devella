@@ -202,6 +202,18 @@ describe('export SVG', () => {
     expect(svg).toContain('fill="#ecebf6"');
   });
 
+  test('a canvas export takes its tone from the desk, even with dark paper in its corner', () => {
+    // Unlike the screen (#119), export picks the tone from the background it exports: the desk
+    // for the canvas scope, whatever page ends up under the corner.
+    const d = doc([sheet('p', 'P', 0, 0, '#1b1926')], [], {
+      canvas: { color: '#fffdf9', template: 'grid' },
+    });
+    const [svg] = svgOf(d, { scope: 'canvas' });
+    const watermark = svg?.slice(svg.indexOf('data-layer="watermark"')) ?? '';
+    expect(watermark).toContain('fill="#2b2840"');
+    expect(watermark).not.toContain('fill="#ecebf6"');
+  });
+
   test('selection backgrounds: transparent, paper colour, paper pattern', () => {
     const d = three();
     const [frame] = resolveScope(d, { scope: 'selection', ids: ['a'] });

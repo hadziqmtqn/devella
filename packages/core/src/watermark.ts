@@ -8,6 +8,7 @@ import { type Tone, toneOfColor } from './color';
 import { createTranslator, type Translate } from './i18n';
 import type { Document } from './model';
 import type { Box } from './model/geometry';
+import { surfaceToneAt } from './render/surface';
 import { h, num, type SvgNode } from './render/svg';
 import { backgroundTone, watchTheme } from './render/theme';
 import type { Frozen } from './store';
@@ -127,16 +128,32 @@ a:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1
 @media (forced-colors: active) { a { color: LinkText; opacity: 1; } }
 `;
 
+interface ScreenSize {
+  width: number;
+  height: number;
+}
+
 export interface MountedWatermark {
-  /** Follows the document's canvas colour. Cheap to call on every draw. */
-  update(doc: Frozen<Document>): void;
+  /**
+   * Follows what is under the watermark: the topmost page's paper (or cover) at its spot on a
+   * canvas of `size`, else the desk; while reading, page `readingId`'s paper. Cheap to call on
+   * every frame: it works the tone out only when something it depends on changed, and writes
+   * `data-tone` only when the tone changes.
+   */
+  update(doc: Frozen<Document>, size?: ScreenSize | null, readingId?: string | null): void;
   destroy(): void;
 }
 
+// Where the tone is read: about the middle of the watermark ("made with Devella" is about
+// 110 × 22 px), in px in from the canvas's right and bottom edges.
+const SAMPLE_RIGHT = MARGIN + 55;
+const SAMPLE_BOTTOM = MARGIN + 11;
+
 /**
  * Puts the watermark over `canvas`, in `container`. Called by `createEditor`, so every adapter
- * gets it. Its tone follows the document's canvas colour; with no colour set (the canvas follows
- * the theme), it follows the background behind the canvas.
+ * gets it. Its tone follows what is under it: a page's paper or cover, else the desk. The desk's
+ * tone is the document's canvas colour or, with no colour set (the canvas follows the theme), the
+ * background behind the canvas.
  */
 export function mountWatermark(
   container: HTMLElement,
@@ -169,7 +186,6 @@ export function mountWatermark(
   shadow.append(style, link);
   container.append(host);
 
-  let canvasColor: string | null | undefined;
   let tone: Tone | null = null;
   const setTone = (next: Tone) => {
     if (next === tone) return;
@@ -178,13 +194,47 @@ export function mountWatermark(
     // Mirrored for hosts and tests to read; styling uses the link's copy, out of their reach.
     host.setAttribute('data-tone', next);
   };
-  const refresh = () => {
+
+  // The desk's tone is read again only when the canvas colour or the theme changes: the theme's
+  // background is a computed style, too dear to read on every frame of a pan.
+  let canvasColor: string | null | undefined;
+  let deskTone: Tone = 'light';
+  const readDesk = () => {
     const fromDoc = canvasColor ? toneOfColor(canvasColor) : null;
-    setTone(fromDoc ?? (win ? backgroundTone(canvas, win) : 'light'));
+    deskTone = fromDoc ?? (win ? backgroundTone(canvas, win) : 'light');
+  };
+
+  // What the tone was last worked out from. A document's parts are replaced, never changed in
+  // place, so comparing them by identity says whether anything under the watermark may have moved.
+  let shown: Frozen<Document> | null = null;
+  let size: ScreenSize | null = null;
+  let readingId: string | null = null;
+  let seen: readonly unknown[] = [];
+  const refresh = (force = false) => {
+    const key = [
+      shown?.sheets,
+      shown?.layout,
+      shown?.viewport,
+      size?.width,
+      size?.height,
+      readingId,
+      deskTone,
+    ];
+    if (!force && key.every((part, i) => part === seen[i])) return;
+    seen = key;
+    if (!shown || !size) {
+      setTone(deskTone);
+      return;
+    }
+    const screen = { x: size.width - SAMPLE_RIGHT, y: size.height - SAMPLE_BOTTOM };
+    setTone(surfaceToneAt(shown, { viewport: shown.viewport, screen, deskTone, readingId }));
   };
 
   // A theme switch can change the background behind a canvas that follows the theme.
-  const unwatch = watchTheme(canvas, refresh);
+  const unwatch = watchTheme(canvas, () => {
+    readDesk();
+    refresh(true);
+  });
 
   // Put it back if something takes it out while the editor is still mounted.
   const Observer = win?.MutationObserver;
@@ -198,9 +248,14 @@ export function mountWatermark(
   observer?.observe(container, { childList: true });
 
   return {
-    update(document) {
-      if (document.canvas.color === canvasColor) return;
-      canvasColor = document.canvas.color;
+    update(document, canvasSize = null, reading = null) {
+      if (document.canvas.color !== canvasColor) {
+        canvasColor = document.canvas.color;
+        readDesk();
+      }
+      shown = document;
+      size = canvasSize;
+      readingId = reading;
       refresh();
     },
     destroy() {
