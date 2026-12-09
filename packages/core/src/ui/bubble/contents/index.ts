@@ -110,9 +110,10 @@ function multiGroup(context: BubbleContext): BarEntry[] {
 export function bubbleEntries(context: BubbleContext, more: () => void): BarEntry[] {
   const { editor, t, elements, ids } = context;
   const kind = sharedKind(elements);
-  const tail: BarEntry[] = [];
+  // Delete and ⋯ each stand apart (the prototype's), so delete isn't hit by accident.
+  const remove: BarEntry[] = [];
   if (elements.some((el) => !el.locked)) {
-    tail.push({
+    remove.push({
       kind: 'button',
       id: 'delete',
       label: t('menu.delete'),
@@ -121,6 +122,10 @@ export function bubbleEntries(context: BubbleContext, more: () => void): BarEntr
       run: () => editor.deleteElements(ids),
     });
   }
-  tail.push(action('more', t('bubble.more'), { icon: 'more' }, more));
-  return joinGroups([...(kind ? kindGroups(context, kind) : []), multiGroup(context), tail]);
+  const others = [
+    multiGroup(context),
+    remove,
+    [action('more', t('bubble.more'), { icon: 'more' }, more)],
+  ];
+  return joinGroups([...(kind ? kindGroups(context, kind) : []), ...others]);
 }

@@ -171,7 +171,9 @@ export class SettingsPanel {
       },
       target,
     );
-    this.#view.render(targetTitle(t, target), this.state.pinned, sections);
+    // What the panel is about: a new one starts at the top, the same one keeps its scroll.
+    const subject = [target.kind, key[2], key[3], key[4]].join('|');
+    this.#view.render(targetTitle(t, target), this.state.pinned, sections, subject);
   }
 
   destroy(): void {

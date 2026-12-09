@@ -173,6 +173,60 @@ describe('selection rows, in the prototype order', () => {
     expect(el?.type === 'shape' && el.label?.style.align).toBe('center');
   });
 
+  test('a shape without words shows the style its label will get, and keeps a change for it', () => {
+    let redraws = 0;
+    const editor = editorWith([rect('r', 0, 0)]);
+    editor.setSelection(['r']);
+    const target = panelTarget({
+      doc: editor.getDocument(),
+      selection: ['r'],
+      tool: 'select',
+      place: null,
+      pinned: false,
+    });
+    if (!target) throw new Error('no target');
+    const context = { editor, t, mac: false, chooseTheme: () => {}, changed: () => redraws++ };
+    const sections = panelSections(context, target);
+    const label = editor.getToolOptions('rect').label;
+    const pressed = (id: string) =>
+      rowOf(sections, id)
+        .entries.filter((e) => e.kind === 'button' && e.pressed)
+        .map((e) => e.id);
+    expect(pressed('font')).toEqual([`font-${label.font}`]);
+    expect(pressed('handwriting')).toEqual([`handwriting-${label.natural === true}`]);
+    expect(pressed('align-text')).toEqual([`align-text-${label.align}`]);
+    const size = entry(sections, 'size');
+    expect(size.kind === 'size' && size.value).toBe(label.fontSize);
+    // No label to change yet: the tool keeps it for the label, and the panel draws again.
+    button(sections, 'font-Caveat').run();
+    expect(editor.getToolOptions('rect').label.font).toBe('Caveat');
+    expect(redraws).toBe(1);
+    const again = panelSections(context, target);
+    const caveat = entry(again, 'font-Caveat');
+    expect(caveat.kind === 'button' && caveat.pressed).toBe(true);
+    button(again, 'handwriting-true').run();
+    expect(editor.getToolOptions('rect').label.natural).toBe(true);
+  });
+
+  test('the font row is one line of “Aa” samples, each named by its font', () => {
+    const { sections } = selected([textBox('t', 0, 0, 'hi')], ['t']);
+    const row = rowOf(sections, 'font');
+    expect(row.segmented).toBe(true);
+    expect(row.label).toBe('Handwriting font');
+    expect(row.entries.map((e) => e.label)).toEqual([
+      'Patrick Hand',
+      'Caveat',
+      'Gochi Hand',
+      'Kalam',
+      'Pacifico',
+    ]);
+    expect(row.entries.every((e) => e.kind === 'button' && 'font' in e.face)).toBe(true);
+    expect(button(sections, 'font-Patrick Hand').face).toEqual({
+      text: 'Aa',
+      font: 'Patrick Hand',
+    });
+  });
+
   test('a line: no writing rows; its line shape with the curve hint', () => {
     const { sections } = selected([line('l', 0, 0, 100, 0)], ['l']);
     expect(ids(sections, 'block')).toEqual([
@@ -365,6 +419,10 @@ describe('places', () => {
     expect(rows.at(-1)).toBe('page-hint');
     const sizes = sections.flatMap((s) => s.rows).flatMap((r) => r.entries);
     expect(sizes.some((e) => /^A4 · 210 × 297 mm$/.test(e.label))).toBe(true);
+    // Many choices sit four to a line; every other segmented row keeps one line.
+    expect(rowOf(sections, 'paper-template').grid).toBe(true);
+    expect(rowOf(sections, 'paper-size').grid).toBe(true);
+    expect(rowOf(sections, 'paper-texture').grid).toBeUndefined();
   });
 });
 
@@ -381,6 +439,10 @@ describe('button names', () => {
       'aria-label': 'Natural',
       'aria-description': 'Letters tilt like real handwriting',
     });
+  });
+
+  test('a sample in a font is named by its label, the font', () => {
+    expect(named('Caveat', { text: 'Aa', font: 'Caveat' })['aria-label']).toBe('Caveat');
   });
 
   test('otherwise, and with an icon, the label is the name', () => {

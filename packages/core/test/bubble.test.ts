@@ -100,6 +100,7 @@ describe('which bubble a selection gets (the spec table)', () => {
       'list',
       '|',
       'delete',
+      '|',
       'more',
     ]);
   });
@@ -119,6 +120,7 @@ describe('which bubble a selection gets (the spec table)', () => {
       'list',
       '|',
       'delete',
+      '|',
       'more',
     ]);
   });
@@ -135,6 +137,7 @@ describe('which bubble a selection gets (the spec table)', () => {
       'fill-style',
       '|',
       'delete',
+      '|',
       'more',
     ]);
     expect(ids([rect('r', 0, 0)], ['r'])).not.toContain('fill-style');
@@ -151,6 +154,7 @@ describe('which bubble a selection gets (the spec table)', () => {
       'label',
       '|',
       'delete',
+      '|',
       'more',
     ]);
   });
@@ -161,6 +165,7 @@ describe('which bubble a selection gets (the spec table)', () => {
       'add-task',
       '|',
       'delete',
+      '|',
       'more',
     ]);
     expect(ids([table('b', 0, 0)], ['b'])).toEqual([
@@ -170,18 +175,20 @@ describe('which bubble a selection gets (the spec table)', () => {
       'header-color',
       '|',
       'delete',
+      '|',
       'more',
     ]);
   });
 
   test('pen strokes: colour and thickness; tape: colour, pattern, cover', () => {
-    expect(ids([pen('p')], ['p'])).toEqual(['ink', 'thickness', '|', 'delete', 'more']);
+    expect(ids([pen('p')], ['p'])).toEqual(['ink', 'thickness', '|', 'delete', '|', 'more']);
     expect(ids([tape('w')], ['w'])).toEqual([
       'tape-color',
       'pattern',
       'cover',
       '|',
       'delete',
+      '|',
       'more',
     ]);
   });
@@ -192,6 +199,7 @@ describe('which bubble a selection gets (the spec table)', () => {
       'group',
       '|',
       'delete',
+      '|',
       'more',
     ]);
     const grouped = [

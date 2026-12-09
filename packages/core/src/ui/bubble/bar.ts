@@ -57,8 +57,9 @@ export function faceElement(doc: Document, face: Face): Element {
  */
 export function nameButton(b: Element, label: string, face: Face): void {
   b.setAttribute('data-tip', label);
-  // With an icon, the label tells apart faces that share their words (15° left and right).
-  const text = 'text' in face && !('icon' in face) ? face.text : undefined;
+  // With an icon, the label tells apart faces that share their words (15° left and right); a
+  // sample in a font ("Aa") is named by its label, the font's name.
+  const text = 'text' in face && !('icon' in face) && !('font' in face) ? face.text : undefined;
   if (text && !label.toLowerCase().includes(text.toLowerCase())) {
     b.setAttribute('aria-label', text);
     b.setAttribute('aria-description', label);

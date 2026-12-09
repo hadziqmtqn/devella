@@ -79,8 +79,12 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   slider.setAttribute('data-id', 'size-slider');
   slider.setAttribute('aria-label', labels.slider);
 
+  // The track left of the thumb is filled (WebKit and Blink have no part for it): --p.
   const showSlider = (v: number) => {
-    slider.value = String(sliderFontPx(v));
+    const at = sliderFontPx(v);
+    slider.value = String(at);
+    const share = (at - FONT_PX_MIN) / (FONT_PX_SLIDER_MAX - FONT_PX_MIN);
+    slider.style.setProperty('--p', `${(share * 100).toFixed(1)}%`);
   };
   showSlider(value ?? FALLBACK);
 
@@ -150,24 +154,53 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   return box;
 }
 
-/** The control's look: the field, the slider in the selection blue, and the two steps. */
+/**
+ * The control's look (the prototype's `.szc`): a filled px field, a slider that takes the width
+ * left (a thin track, filled in the tint up to a round white thumb), and − and + joined in one filled group with a line between them. The bubble's sub-bubble
+ * gives it 250 px; in the settings panel it fits the row.
+ */
 export const PX_STEPPER_STYLE = `
-.devella-px { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.devella-px { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.devella-bar-sub .devella-px { min-width: 250px; }
 .devella-px-field {
-  width: 56px; height: 28px; box-sizing: border-box; padding: 0 6px; border-radius: 7px;
-  border: 0.5px solid var(--dv-field-line); background: var(--dv-field); color: inherit;
-  font: 500 13px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  flex: none; width: 52px; height: 30px; box-sizing: border-box; padding: 0 4px; margin: 0;
+  border: 0; border-radius: 9px; background: var(--dv-fill); color: inherit;
+  font: 500 14px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   text-align: center; -moz-appearance: textfield; appearance: textfield;
 }
+.devella-px-field::placeholder { color: var(--dv-label-2); }
 .devella-px-field::-webkit-inner-spin-button, .devella-px-field::-webkit-outer-spin-button {
   -webkit-appearance: none; margin: 0;
 }
 .devella-px-field:focus { outline: 2px solid var(--dv-sel); outline-offset: 0; }
 .devella-px-slider {
-  flex: 1 1 auto; width: 120px; min-width: 80px; height: 20px; margin: 0; background: transparent;
-  accent-color: var(--dv-sel); cursor: default;
+  flex: 1 1 0; width: 0; min-width: 60px; height: 30px; margin: 0; padding: 0;
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: default;
+}
+.devella-px-slider::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--dv-tint) var(--p, 0%), var(--dv-fill) var(--p, 0%));
+}
+.devella-px-slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--dv-fill); }
+.devella-px-slider::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--dv-tint); }
+.devella-px-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 24px; height: 24px; margin-top: -10px; border: 0;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+.devella-px-slider::-moz-range-thumb {
+  width: 24px; height: 24px; border: 0; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 .devella-px-slider:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: 2px; }
-.devella-px-steps { display: inline-flex; gap: 2px; }
-.devella-px-step { font-size: 16px; font-weight: 500; }
+.devella-px-steps {
+  flex: none; display: inline-flex; border-radius: 9px; background: var(--dv-fill);
+  overflow: hidden;
+}
+.devella-px-steps .devella-px-step {
+  width: 30px; min-width: 30px; height: 30px; padding: 0; border-radius: 0;
+  font-size: 17px; font-weight: 400; line-height: 1;
+}
+.devella-px-steps .devella-px-step + .devella-px-step { border-left: 0.5px solid var(--dv-sep); }
+.devella-px-steps .devella-px-step:hover { background: var(--dv-fill); }
 `;

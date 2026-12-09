@@ -30,7 +30,7 @@ export function panelSections(context: SectionContext, target: PanelTarget): Pan
   switch (target.kind) {
     case 'selection':
       return styleSections(
-        selectionScope({ editor, t, ids: target.ids, elements: target.elements }),
+        selectionScope({ editor, t, ids: target.ids, elements: target.elements, changed }),
         extras,
       );
     case 'tool':

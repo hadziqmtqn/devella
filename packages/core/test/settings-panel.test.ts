@@ -4,7 +4,7 @@ import { NAV_SHORTCUTS, navAction } from '../src/shortcuts/navigation';
 import { PanelState, PIN_KEY, type PinStorage } from '../src/ui/settings-panel/state';
 import { panelShown, panelTarget, targetTitle } from '../src/ui/settings-panel/target';
 import { type FakeElement, fakeContainer } from './fake-dom';
-import { rect, textBox } from './fixtures';
+import { line, rect, textBox } from './fixtures';
 
 const t = createTranslator();
 
@@ -133,16 +133,26 @@ describe('panel target', () => {
     expect(panelShown(null, { open: true, pinned: true })).toBe(false);
   });
 
-  test('titles', () => {
-    const els = [textBox('t', 0, 0, 'x'), rect('r', 0, 0)];
+  test('titles: the prototype’s names of kinds and tools', () => {
+    const els = [
+      textBox('t', 0, 0, 'x'),
+      rect('r', 0, 0),
+      { ...line('l', 0, 0, 90, 0), shape: 'arrow' as const },
+    ];
     const d = docWith(els, [page]);
-    const one = panelTarget({ ...input, doc: d, selection: ['r'] });
-    const two = panelTarget({ ...input, doc: d, selection: ['t', 'r'] });
-    if (!one || !two) throw new Error('no target');
-    expect(targetTitle(t, one)).toBe('Rectangle');
-    expect(targetTitle(t, two)).toBe('2 elements selected');
+    const title = (selection: string[]) => {
+      const target = panelTarget({ ...input, doc: d, selection });
+      if (!target) throw new Error('no target');
+      return targetTitle(t, target);
+    };
+    expect(title(['r'])).toBe('Shape');
+    expect(title(['l'])).toBe('Line');
+    expect(title(['t'])).toBe('Text');
+    expect(title(['t', 'r'])).toBe('2 elements selected');
     expect(targetTitle(t, { kind: 'canvas' })).toBe('Canvas');
-    expect(targetTitle(t, { kind: 'tool', tool: 'ellipse' })).toBe('Ellipse');
+    expect(targetTitle(t, { kind: 'tool', tool: 'ellipse' })).toBe('New ellipse');
+    expect(targetTitle(t, { kind: 'tool', tool: 'text' })).toBe('New text');
+    expect(targetTitle(t, { kind: 'tool', tool: 'pen' })).toBe('Pen');
     expect(targetTitle(t, { kind: 'page', sheet: page })).toBe('Page 1');
   });
 });

@@ -69,14 +69,15 @@ export const BAR_STYLE = `
   display: block; width: 17px; height: 17px; border-radius: 50%; box-sizing: border-box;
   box-shadow: inset 0 0 0 0.5px var(--dv-dot-ring);
 }
-.devella-bb-chip .devella-dot { width: 15px; height: 15px; }
+.devella-bb-chip .devella-dot { width: 17px; height: 17px; }
 .devella-bb[aria-pressed='true'] .devella-dot {
   box-shadow: inset 0 0 0 0.5px var(--dv-dot-ring), 0 0 0 2px var(--dv-surface-solid),
     0 0 0 3.5px var(--dv-sel);
 }
 .devella-dot-auto { background: linear-gradient(135deg, #f7f7fa 50%, #2b2840 50%); }
 .devella-dot-none {
-  background: linear-gradient(135deg, #fff 44%, #ff3b30 44%, #ff3b30 56%, #fff 56%);
+  background: var(--dv-surface-solid)
+    linear-gradient(135deg, transparent 44%, #ff3b30 44%, #ff3b30 56%, transparent 56%);
 }
 .devella-dot-pick {
   background: conic-gradient(#ff5f6d, #ffc371, #f9f871, #5de0a5, #4fa3ff, #b57bff, #ff5f6d);

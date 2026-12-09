@@ -14,11 +14,15 @@ export type RowEntry = BarButton | BarPicker | BarField | BarSize;
 
 export interface PanelRow {
   id: string;
-  /** Shown above the row; none for a row that continues the one before (bold, underline). */
+  /** Shown above the row; none for the footer or a row that continues the one before. */
   label?: string;
+  /** The second line of the row before (vertical alignment under horizontal), 6 px under it. */
+  continues?: boolean;
   entries: readonly RowEntry[];
-  /** Short choices that share the row's width evenly (a segmented control). */
+  /** Short choices that share the row's width evenly, on one line (a segmented control). */
   segmented?: boolean;
+  /** A segmented control of many choices, four to a line (paper templates and sizes). */
+  grid?: boolean;
   /** A line of help instead of controls (the prototype's hints). */
   hint?: string;
 }
