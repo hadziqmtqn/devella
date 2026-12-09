@@ -7,12 +7,12 @@ import type { ListStyle } from '../../../richtext/format';
 import { pageLinkSuggestions } from '../../../richtext/links';
 import { TEXT_SHORTCUTS } from '../../../shortcuts/text';
 import type { Frozen } from '../../../store';
-import { type BubbleContext, fontChip, fontSizeChip } from '../../bubble/contents/chips';
+import { type BubbleContext, fontNames, fontSizeChip } from '../../bubble/contents/chips';
 import type { BarField, Face } from '../../bubble/model';
 import type { Shortcut } from '../../context-menu/model';
 import { formatShortcut } from '../../context-menu/shortcuts';
 import type { PropScope } from '../../props/scope';
-import { chipRow, type PanelRow, sizeRow } from '../model';
+import { type PanelRow, sizeRow } from '../model';
 import { button, choiceRow, propRow } from './common';
 
 /** What text rows need besides the scope. */
@@ -58,12 +58,20 @@ const chips = (scope: PropScope): BubbleContext => ({
   elements: scope.elements,
 });
 
-/** Handwriting font, Text size, Handwriting feel and Alignment. */
+/**
+ * Handwriting font (one segmented row of "Aa", each in its font, named by the font), Text size,
+ * Handwriting feel and Alignment.
+ */
 export function writingRows(scope: PropScope): PanelRow[] {
   const { t, has } = scope;
   if (!writes(scope)) return [];
+  const fonts = fontNames().map((name) => ({
+    value: name,
+    label: name,
+    face: { text: t('panel.fontSample'), font: name },
+  }));
   const rows: PanelRow[] = [
-    chipRow(fontChip(chips(scope), scope.value('font'), (font) => scope.set('font', font))),
+    propRow(scope, 'font', 'font', t('bubble.font'), fonts),
     sizeRow(
       fontSizeChip(chips(scope), scope.value('fontSize'), (size, gesture) =>
         scope.set('fontSize', size, gesture),

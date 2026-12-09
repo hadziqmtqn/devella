@@ -118,7 +118,7 @@ test('opens from ⋯ only, changes Handwriting feel, and closes when the selecti
 
   // It follows the selection while open.
   await click(page, 280, 550);
-  await expect(panel(page).getByRole('heading')).toHaveText('Rectangle');
+  await expect(panel(page).getByRole('heading')).toHaveText('Shape');
   await inPanel(page, 'Dashed').click();
   expect((await element(page, 's1')).strokeDash).toBe('dashed');
 
@@ -179,7 +179,7 @@ test('the strip’s ⋯ opens it for the tool', async ({ page }) => {
   await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setTool('ellipse'));
   await expect(strip(page)).toBeVisible();
   await strip(page).getByRole('button', { name: 'More settings' }).click();
-  await expect(panel(page).getByRole('heading')).toHaveText('Ellipse');
+  await expect(panel(page).getByRole('heading')).toHaveText('New ellipse');
   await inPanel(page, 'Blue').click();
   const stroke = await canvas(page).evaluate(
     (el: DevellaCanvas) => el.editor?.getToolOptions('ellipse').stroke,
@@ -206,7 +206,7 @@ test('pinned it stays for every selection and after a reload, until unpinned', a
   await empty(page);
   await expect(panel(page).getByRole('heading')).toHaveText('Canvas');
   await click(page, 280, 550);
-  await expect(panel(page).getByRole('heading')).toHaveText('Rectangle');
+  await expect(panel(page).getByRole('heading')).toHaveText('Shape');
 
   await page.reload();
   await expect(svg(page)).toBeVisible();

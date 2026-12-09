@@ -1,7 +1,7 @@
 // Draws the settings panel: a head with the title, the pin and the close button, then its sections
 // (model.ts), each row a label over its buttons. Presses don't take focus from the canvas (except
 // the colour picker and text fields, which need it), so keys still reach the editor. Drawing again
-// keeps the scroll position and the focused button.
+// keeps the focused button, and the scroll position while the panel is about the same blocks.
 
 import { faceElement, nameButton, pickerElement } from '../bubble/bar';
 import { bubbleIcon } from '../bubble/icons';
@@ -39,7 +39,9 @@ export class PanelView {
   /** A size slider is being dragged. */
   #live = false;
   /** What to draw once the drag ends. */
-  #pending: [string, boolean, readonly PanelSection[]] | null = null;
+  #pending: [string, boolean, readonly PanelSection[], string] | null = null;
+  /** What the rows drawn last are about (the selection, tool or page). */
+  #subject = '';
 
   constructor(doc: Document, options: PanelViewOptions) {
     this.#doc = doc;
@@ -52,7 +54,7 @@ export class PanelView {
     head.className = 'devella-sp-head';
     this.#title = doc.createElement('h2');
     this.#title.className = 'devella-sp-title';
-    this.#pin = this.#headButton('pin', bubbleIcon(doc, 'pin'));
+    this.#pin = this.#headButton('pin', bubbleIcon(doc, 'keep'));
     this.#pin.addEventListener('click', () => options.pin(!this.#pinned));
     const close = this.#headButton('close', icon(doc, 'close'));
     close.setAttribute('aria-label', options.labels.close);
@@ -74,10 +76,14 @@ export class PanelView {
     this.element = el;
   }
 
-  /** Shows `sections` under `title`; while a size slider is dragged, once the drag ends. */
-  render(title: string, pinned: boolean, sections: readonly PanelSection[]): void {
+  /**
+   * Shows `sections` under `title`; while a size slider is dragged, once the drag ends. Rows about
+   * another `subject` (another selection, tool or page) start scrolled to the top, or a long
+   * panel's scroll would hide the first rows of a short one.
+   */
+  render(title: string, pinned: boolean, sections: readonly PanelSection[], subject = ''): void {
     if (this.#live) {
-      this.#pending = [title, pinned, sections];
+      this.#pending = [title, pinned, sections, subject];
       return;
     }
     this.#pending = null;
@@ -90,7 +96,8 @@ export class PanelView {
     const focused = this.#doc.activeElement;
     const focusId =
       focused && this.element.contains?.(focused) ? focused.getAttribute('data-id') : null;
-    const scroll = this.#body.scrollTop;
+    const scroll = subject === this.#subject ? this.#body.scrollTop : 0;
+    this.#subject = subject;
     this.#body.replaceChildren(...sections.map((s) => this.#section(s)));
     this.#body.scrollTop = scroll;
     if (focusId) {
@@ -133,10 +140,11 @@ export class PanelView {
       return hint;
     }
     const el = doc.createElement('div');
-    el.className = row.label ? 'devella-sp-row' : 'devella-sp-row devella-sp-row-more';
+    el.className = row.continues ? 'devella-sp-row devella-sp-row-more' : 'devella-sp-row';
     el.setAttribute('data-row', row.id);
     const items = doc.createElement('div');
     items.className = row.segmented ? 'devella-sp-items devella-sp-seg' : 'devella-sp-items';
+    if (row.grid) items.className += ' devella-sp-grid';
     items.setAttribute('role', 'group');
     if (row.label) {
       const label = doc.createElement('div');

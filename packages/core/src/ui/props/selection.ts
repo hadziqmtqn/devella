@@ -5,17 +5,23 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
-import type { Element } from '../../model';
+import type { Element, TextStyle } from '../../model';
+import { isBoxShapeKind } from '../../shapes/geometry';
 import type { Frozen } from '../../store';
 import { shared } from '../context-menu/items/common';
 import { type BlockType, blockType, type Prop, type PropScope, type PropValues } from './scope';
 
 let changes = 0;
 
-type Read = (el: Frozen<Element>) => unknown;
+/** The label style a shape without words gets when it is given some (its tool's defaults). */
+type LabelDefaults = (el: Frozen<Element>) => TextStyle | undefined;
 
-const style = (el: Frozen<Element>) =>
-  el.type === 'shape' ? el.label?.style : 'style' in el ? el.style : undefined;
+type Read = (el: Frozen<Element>, labels: LabelDefaults) => unknown;
+
+// A shape without a label shows the style its label will have; setting one keeps it for that
+// label (`updateShapes` keeps the style for new shapes), as the prototype's defaults do.
+const style = (el: Frozen<Element>, labels: LabelDefaults) =>
+  el.type === 'shape' ? (el.label?.style ?? labels(el)) : 'style' in el ? el.style : undefined;
 
 // Each property's value on one block, or undefined for blocks that don't have it.
 const READ: { [P in Prop]?: Read } = {
@@ -44,13 +50,14 @@ const READ: { [P in Prop]?: Read } = {
   tapePattern: (el) => (el.type === 'tape' ? el.pattern : undefined),
   tapeSize: (el) => (el.type === 'tape' ? el.size : undefined),
   tapeCover: (el) => (el.type === 'tape' ? el.cover === true : undefined),
-  font: (el) => (blockType(el) === 'line' ? undefined : style(el)?.font),
-  fontSize: (el) => (blockType(el) === 'line' ? undefined : style(el)?.fontSize),
-  natural: (el) => {
-    const s = blockType(el) === 'line' ? undefined : style(el);
+  font: (el, labels) => (blockType(el) === 'line' ? undefined : style(el, labels)?.font),
+  fontSize: (el, labels) => (blockType(el) === 'line' ? undefined : style(el, labels)?.fontSize),
+  natural: (el, labels) => {
+    const s = blockType(el) === 'line' ? undefined : style(el, labels);
     return s ? s.natural === true : undefined;
   },
-  align: (el) => (el.type === 'todo' || blockType(el) === 'line' ? undefined : style(el)?.align),
+  align: (el, labels) =>
+    el.type === 'todo' || blockType(el) === 'line' ? undefined : style(el, labels)?.align,
   checkStyle: (el) =>
     el.type === 'todo' || el.type === 'text' || el.type === 'note'
       ? (el.checkStyle ?? 'bullet')
@@ -64,15 +71,27 @@ const READ: { [P in Prop]?: Read } = {
   lineKind: (el) => (blockType(el) === 'line' && el.type === 'shape' ? el.shape : undefined),
 };
 
-/** The scope of selected blocks `ids`. */
+const LABEL_PROPS: ReadonlySet<Prop> = new Set(['font', 'fontSize', 'align', 'natural']);
+
+/**
+ * The scope of selected blocks `ids`. `changed` draws again after a change the document doesn't
+ * show: the label style of a shape that has no words yet, kept for when it gets some.
+ */
 export function selectionScope(context: {
   editor: Editor;
   t: Translate;
   ids: readonly string[];
   elements: readonly Frozen<Element>[];
+  changed?: () => void;
 }): PropScope {
-  const { editor, elements } = context;
+  const { editor, elements, changed } = context;
+  const bare = elements.some((el) => blockType(el) === 'box' && el.type === 'shape' && !el.label);
   const types = new Set(elements.map(blockType));
+  const labels: LabelDefaults = (el) =>
+    blockType(el) === 'box' && el.type === 'shape' && isBoxShapeKind(el.shape)
+      ? editor.getToolOptions(el.shape).label
+      : undefined;
+  const readAll = (read: Read) => elements.map((el) => read(el, labels));
   const idsOf = (...kinds: BlockType[]) =>
     elements.filter((el) => kinds.includes(blockType(el))).map((el) => el.id);
   const rich = () => idsOf('text', 'note');
@@ -82,12 +101,12 @@ export function selectionScope(context: {
       const format = ids.length > 0 ? editor.getTextFormat(ids) : null;
       const values: unknown[] = [];
       if (format) values.push(prop === 'list' ? (format.list ?? undefined) : format.highlight);
-      if (prop === 'textMark') values.push(...elements.map(READ.textMark as Read));
+      if (prop === 'textMark') values.push(...readAll(READ.textMark as Read));
       const known = values.filter((v) => v !== undefined);
       return (known.length > 0 ? shared(known) : undefined) as PropValues[P] | undefined;
     }
     const read = READ[prop];
-    const values = read ? elements.map(read).filter((v) => v !== undefined) : [];
+    const values = read ? readAll(read).filter((v) => v !== undefined) : [];
     return (values.length > 0 ? shared(values) : undefined) as PropValues[P] | undefined;
   };
   return {
@@ -97,8 +116,10 @@ export function selectionScope(context: {
     types,
     has: (type) => types.has(type),
     value,
-    set: (prop, v, gesture) =>
-      setProp(editor, idsOf, prop, v as never, gesture ?? `panel-change-${++changes}`),
+    set: (prop, v, gesture) => {
+      setProp(editor, idsOf, prop, v as never, gesture ?? `panel-change-${++changes}`);
+      if (bare && LABEL_PROPS.has(prop)) changed?.();
+    },
   };
 }
 
@@ -188,7 +209,9 @@ function setProp<P extends Prop>(
       some(idsOf('box'), (ids) => editor.updateShapes({ align: v }, ids, g));
       return;
     case 'natural':
-      editor.setHandwriting(v, idsOf('text', 'note', 'todo', 'table', 'box'));
+      some(idsOf('text', 'note', 'todo', 'table'), (ids) => editor.setHandwriting(v, ids));
+      // Shapes through their own command, which also keeps it for a label still to come.
+      some(idsOf('box'), (ids) => editor.updateShapes({ natural: v }, ids, g));
       return;
     case 'textMark':
       some(idsOf('text', 'note'), (ids) => editor.formatText({ highlight: v }, ids));

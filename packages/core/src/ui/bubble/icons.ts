@@ -12,6 +12,7 @@ export type BubbleIconName =
   | 'link'
   | 'list'
   | 'pin'
+  | 'keep'
   | 'tape'
   | 'label'
   | 'add-row'
@@ -72,6 +73,8 @@ const ICONS: Readonly<Record<BubbleIconName, readonly IconShape[]>> = {
     ['circle', 12, 8, 3.6],
     ['path', 'M12 11.6v8.4'],
   ],
+  /** A thumbtack: keep the settings panel open (the prototype's pin). */
+  keep: [['path', 'M9.5 4h5l-.8 5.2 3.3 3.3v1.5H7v-1.5l3.3-3.3zM12 14v6']],
   tape: [
     ['path', 'M5 8.5l13.5-2.8 1 4.8L6 13.3z'],
     ['path', 'M8.5 7.8l1 4.7M12.5 7l1 4.7M16.2 6.2l1 4.7'],

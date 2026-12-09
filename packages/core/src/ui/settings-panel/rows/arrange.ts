@@ -43,7 +43,7 @@ export function arrangeRows(scope: PropScope, mac: boolean): PanelRow[] {
         segmented: true,
         entries: align(EDGES.slice(0, 3)),
       },
-      { id: 'align-y', segmented: true, entries: align(EDGES.slice(3)) },
+      { id: 'align-y', segmented: true, continues: true, entries: align(EDGES.slice(3)) },
     );
   }
   if (count > 2) {

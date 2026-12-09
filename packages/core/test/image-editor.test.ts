@@ -121,7 +121,7 @@ describe('the built-in UI for pictures', () => {
   test('the bubble has Caption and Replace for one picture', async () => {
     const { editor, ids: selection, elements } = await selected();
     const entries = bubbleEntries({ editor, t, ids: selection, elements }, () => {});
-    expect(ids(entries)).toBe('caption replace | delete more');
+    expect(ids(entries)).toBe('caption replace | delete | more');
     expect(ids(joinGroups([]))).toBe('');
   });
 

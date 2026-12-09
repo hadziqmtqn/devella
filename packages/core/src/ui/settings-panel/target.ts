@@ -55,22 +55,27 @@ export function panelShown(
   return state.pinned || state.open || target.kind === 'page' || target.kind === 'canvas';
 }
 
+/** A tool's defaults are those of the next block it makes: "New text", but "Pen". */
 const TOOL_TITLES: Readonly<Record<StyleTool, string>> = {
-  text: 'toolbar.tool.text',
-  note: 'toolbar.tool.note',
-  todo: 'toolbar.insert.todo',
-  table: 'toolbar.insert.table',
+  text: 'panel.tool.text',
+  note: 'panel.tool.note',
+  todo: 'panel.tool.todo',
+  table: 'panel.tool.table',
   pen: 'toolbar.tool.pen',
   highlighter: 'toolbar.tool.highlighter',
   washi: 'toolbar.insert.washi',
-  rect: 'toolbar.tool.rect',
-  ellipse: 'toolbar.tool.ellipse',
-  diamond: 'toolbar.tool.diamond',
-  line: 'toolbar.tool.line',
-  arrow: 'toolbar.tool.arrow',
+  rect: 'panel.tool.rect',
+  ellipse: 'panel.tool.ellipse',
+  diamond: 'panel.tool.diamond',
+  line: 'panel.tool.line',
+  arrow: 'panel.tool.arrow',
 };
 
-/** The panel's title: the kind of block, "3 elements selected", the tool, the page's name. */
+/**
+ * The panel's title: the kind of block ("Shape" for any rectangle, ellipse or diamond, "Line" for
+ * lines and arrows, as the Shape and Line type rows tell them apart), "3 elements selected", the
+ * tool, the page's name.
+ */
 export function targetTitle(t: Translate, target: PanelTarget): string {
   switch (target.kind) {
     case 'canvas':
@@ -93,8 +98,11 @@ export function targetTitle(t: Translate, target: PanelTarget): string {
 }
 
 function kindName(t: Translate, el: Frozen<Element>): string {
-  if (el.type === 'shape') return t(`menu.kind.${el.shape}`);
   switch (bubbleKind(el)) {
+    case 'shape':
+      return t('panel.kind.shape');
+    case 'line':
+      return t('menu.kind.line');
     case 'text':
       return t('menu.kind.text');
     case 'note':
@@ -106,7 +114,7 @@ function kindName(t: Translate, el: Frozen<Element>): string {
     case 'stroke':
       return t('panel.kind.stroke');
     case 'highlight':
-      return t('panel.kind.highlight');
+      return t('toolbar.tool.highlighter');
     case 'tape':
       return t('toolbar.insert.washi');
     case 'image':

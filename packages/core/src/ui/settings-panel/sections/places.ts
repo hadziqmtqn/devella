@@ -65,13 +65,16 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
   const rows: PanelRow[] = isCover(sheet)
     ? coverRows(editor, t, sheet)
     : [
-        textChoices<PaperTemplate>(
-          'paper-template',
-          t('panel.paperTemplate'),
-          pageTemplateChoices(t).map((c) => [c.value, c.label] as const),
-          template,
-          (value) => paper({ template: value }),
-        ),
+        {
+          ...textChoices<PaperTemplate>(
+            'paper-template',
+            t('panel.paperTemplate'),
+            pageTemplateChoices(t).map((c) => [c.value, c.label] as const),
+            template,
+            (value) => paper({ template: value }),
+          ),
+          grid: true,
+        },
         swatches(
           'paper-color',
           t('panel.paperColor'),
@@ -92,21 +95,24 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
       sheet.paper.texture === 'grain' ? 'grain' : 'smooth',
       (value) => paper({ texture: value === 'grain' ? 'grain' : null }),
     ),
-    choiceRow<PaperSizeName>(
-      'paper-size',
-      t('panel.paperSize'),
-      sizes.map((name) => {
-        const [width, height] = PAPER_SIZES_MM[name];
-        const full = t(`pages.paper.${name}`);
-        return {
-          value: name,
-          label: t('panel.paperSizeTip', { name: full, width, height }),
-          face: { text: SHORT[name] ? t(SHORT[name]) : full },
-        };
-      }),
-      size === 'custom' ? undefined : (size as PaperSizeName),
-      (value) => editor.setSheetSize(sheet.id, { size: value }),
-    ),
+    {
+      ...choiceRow<PaperSizeName>(
+        'paper-size',
+        t('panel.paperSize'),
+        sizes.map((name) => {
+          const [width, height] = PAPER_SIZES_MM[name];
+          const full = t(`pages.paper.${name}`);
+          return {
+            value: name,
+            label: t('panel.paperSizeTip', { name: full, width, height }),
+            face: { text: SHORT[name] ? t(SHORT[name]) : full },
+          };
+        }),
+        size === 'custom' ? undefined : (size as PaperSizeName),
+        (value) => editor.setSheetSize(sheet.id, { size: value }),
+      ),
+      grid: true,
+    },
   );
   if (size !== 'square') {
     rows.push(

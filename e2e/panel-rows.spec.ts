@@ -255,7 +255,7 @@ test('a tool: the sticky note keeps a pin and its colour for the next note', asy
   await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setTool('note'));
   await expect(strip(page)).toBeVisible();
   await strip(page).getByRole('button', { name: 'More settings' }).click();
-  await expect(panel(page).getByRole('heading')).toHaveText('Sticky note');
+  await expect(panel(page).getByRole('heading')).toHaveText('New sticky note');
   await expect(row(page, 'footer')).toHaveCount(0);
   await inRow(page, 'attached', 'A push pin at the top').click();
   await row(page, 'note-color').getByRole('button').nth(1).click();
