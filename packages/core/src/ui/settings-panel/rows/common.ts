@@ -4,6 +4,7 @@
 
 import { colorName } from '../../bubble/contents/chips';
 import type { BarButton, BarPicker, Face } from '../../bubble/model';
+import type { ShownFill } from '../../props/fill-shown';
 import type { Prop, PropScope, PropValues } from '../../props/scope';
 import type { PanelRow, RowEntry } from '../model';
 
@@ -64,7 +65,8 @@ const same = (a: string | null | undefined, b: string | null | undefined) =>
 
 /**
  * Swatches for colour `prop` of `scope`; with `custom`, the colour picker after them, showing the
- * colour in use when it is none of the swatches.
+ * colour in use when it is none of the swatches. `shown` is how a colour is drawn (a fill's dark
+ * tone on a dark desk), which the swatches show.
  */
 export function colorRow<P extends Prop>(
   scope: PropScope,
@@ -73,14 +75,21 @@ export function colorRow<P extends Prop>(
   label: string,
   colors: readonly (string | null)[],
   custom = false,
+  shown: ShownFill = (color) => color,
 ): PanelRow {
   const { t } = scope;
   const current = scope.value(prop) as string | null | undefined;
   const set = (color: string | null) => scope.set(prop, color as PropValues[P]);
   const entries: RowEntry[] = colors.map((color) =>
-    button(`${id}-${color ?? 'none'}`, colorName(t, color), { color }, () => set(color), {
-      pressed: current !== undefined && same(color, current),
-    }),
+    button(
+      `${id}-${color ?? 'none'}`,
+      colorName(t, color),
+      { color: shown(color) },
+      () => set(color),
+      {
+        pressed: current !== undefined && same(color, current),
+      },
+    ),
   );
   if (custom) {
     const own =

@@ -13,7 +13,7 @@ export const SHADE_MIN_SIDE = 36;
 /** Stroke width of the shading, px. */
 export const SHADE_WIDTH = 1;
 /** Opacity of the shading strokes. */
-export const SHADE_OPACITY = 0.6;
+export const SHADE_OPACITY = 0.3;
 
 /**
  * The shading strokes of a box, in its own frame: parallel strokes at about −50°, 4.6–6.4 px

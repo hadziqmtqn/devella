@@ -1,7 +1,8 @@
 // Opening toolbar menus on hover: resting a mouse on Pen▾, Shape▾ or Insert+ opens its menu,
 // and it closes again once the mouse has left both the button and the menu. A short delay before
-// opening keeps a mouse sweeping across the toolbar from flashing menus open; a short grace
-// period before closing leaves time to cross the gap into the menu. Only a mouse hovers: touch
+// opening keeps a mouse sweeping across the toolbar from flashing menus open (moving from one
+// hover-opened menu's button to another's switches at once); a short grace period before closing
+// leaves time to cross the gap into the menu. Only a mouse hovers: touch
 // and pen keep tap-to-open. A menu opened by a click or from the keyboard is left alone. A press
 // on the button is the user acting on it (a group's click picks its tool), so it cancels a hover
 // that hasn't opened yet; the button opens on hover again once the mouse has left it.
@@ -9,7 +10,7 @@
 /** How long the mouse rests on a button before its menu opens, ms. */
 export const HOVER_OPEN_MS = 120;
 /** How long a hover-opened menu stays after the mouse leaves it and its button, ms. */
-export const HOVER_CLOSE_MS = 300;
+export const HOVER_CLOSE_MS = 260;
 
 /** One button whose menu opens on hover. */
 export interface HoverTarget {
@@ -40,9 +41,13 @@ export class HoverMenus {
       this.#cancelClose();
       if (this.#current === target && target.isHoverOpen()) return;
       this.#cancelOpen();
-      this.#openTimer = setTimeout(() => {
-        if (!pressed) this.#open(target);
-      }, HOVER_OPEN_MS);
+      const switching = this.#current?.isHoverOpen() ?? false;
+      this.#openTimer = setTimeout(
+        () => {
+          if (!pressed) this.#open(target);
+        },
+        switching ? 0 : HOVER_OPEN_MS,
+      );
     };
     const down = (event: PointerEvent) => {
       if (!isMouse(event)) return;

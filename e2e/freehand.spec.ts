@@ -185,7 +185,7 @@ test('the eraser takes whole strokes it passes over, leaves blocks, and undoes i
 
   // Pen▾'s menu holds the eraser.
   const pen = slot(page, 'pen');
-  await pen.click(); // the pen is picked already: this click opens the menu
+  await pen.hover(); // resting the mouse opens the menu
   await expect(menu(page)).toBeVisible();
   await menu(page).getByRole('menuitemradio', { name: 'Eraser' }).click();
   expect(await tool(page)).toBe('eraser');

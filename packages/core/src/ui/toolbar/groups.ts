@@ -35,3 +35,19 @@ export class GroupMemory {
     return undefined;
   }
 }
+
+/** How a group button was clicked: with a pointer of `pointerType`, or from the keyboard. */
+export type GroupPress = { keyboard: true } | { keyboard: false; pointerType: string };
+
+/**
+ * What a click on a group button does (the prototype's): a mouse or pen picks the tool it shows,
+ * a touch tap opens or closes the menu (touch has no hover to open it), and Enter picks the tool
+ * or, while it is on, opens the menu. A tool not built yet opens the menu.
+ */
+export function groupClick(
+  press: GroupPress,
+  tool: { ready: boolean; active: boolean },
+): 'pick' | 'menu' {
+  if (!press.keyboard) return press.pointerType === 'touch' || !tool.ready ? 'menu' : 'pick';
+  return tool.active || !tool.ready ? 'menu' : 'pick';
+}

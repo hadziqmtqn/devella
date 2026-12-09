@@ -1,5 +1,6 @@
 // The bubble for shapes, lines, to-do lists and tables (spec table):
-// - shape: rectangle, ellipse or diamond; stroke colour; fill; fill style (when filled);
+// - shape: rectangle, ellipse or diamond; stroke colour; fill (shown as the canvas draws it);
+//   fill style (when filled);
 // - line and arrow: line or arrow; line shape; colour; a single line's label, and its size;
 // - to-do: card colour; add task;
 // - table: add row and column (one table); header row colour.
@@ -11,6 +12,7 @@ import type { BoxShapeKind, FillStyle } from '../../../shapes/paths';
 import type { Frozen } from '../../../store';
 import { NOTE_COLORS } from '../../../text/blocks';
 import { TODO_COLORS } from '../../../todo/commands';
+import { shownFill } from '../../props/fill-shown';
 import type { BubbleIconName } from '../icons';
 import type { BarEntry } from '../model';
 import {
@@ -47,8 +49,14 @@ export function shapeGroups(context: BubbleContext, shapes: readonly Shape[]): B
       shared(shapes.map((el) => el.stroke)),
       (stroke) => stroke && editor.updateShapes({ stroke }, ids),
     ),
-    colorChip(context, 'fill', t('bubble.fill'), FILL_SWATCHES, fill, (f) =>
-      editor.updateShapes({ fill: f }, ids),
+    colorChip(
+      context,
+      'fill',
+      t('bubble.fill'),
+      FILL_SWATCHES,
+      fill,
+      (f) => editor.updateShapes({ fill: f }, ids),
+      shownFill(editor, shapes),
     ),
   ];
   if (shapes.every((el) => el.fill !== null)) {

@@ -17,8 +17,7 @@ const stroke = (page: Page, tool: string) =>
 
 async function pickFromShapeMenu(page: Page, name: string) {
   const shape = bar(page).locator('[data-slot="shape"]');
-  await shape.click();
-  await shape.click(); // the second click opens the menu
+  await shape.hover(); // resting the mouse opens the menu
   await expect(menu(page)).toBeVisible();
   await menu(page).getByRole('menuitemradio', { name }).click();
 }
@@ -95,4 +94,25 @@ test('with the find bar open, the strip sits under it', async ({ page }) => {
       return (s?.y ?? 0) >= (f?.y ?? 0) + (f?.height ?? 0);
     })
     .toBe(true);
+});
+
+test('the strip steps aside while the Shape or Insert menu is open, and comes back', async ({
+  page,
+}) => {
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setTool('pen'));
+  await expect(strip(page)).toBeVisible();
+  const insert = bar(page).locator('[data-slot="insert"]');
+  await insert.click();
+  await expect(menu(page)).toBeVisible();
+  await expect(strip(page)).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0);
+  await expect(strip(page)).toBeVisible();
+  // The shape picker, opened by resting the mouse.
+  await bar(page).locator('[data-slot="shape"]').hover();
+  await expect(menu(page)).toBeVisible();
+  await expect(strip(page)).toBeHidden();
+  await page.mouse.move(700, 600, { steps: 4 });
+  await expect(menu(page)).toHaveCount(0);
+  await expect(strip(page)).toBeVisible();
 });

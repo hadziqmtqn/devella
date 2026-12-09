@@ -152,6 +152,8 @@ export class SettingsPanel {
       target.kind === 'page' ? target.sheet.id : '',
       this.state.pinned,
       editor.getTheme(),
+      // Background swatches show dark tones on a dark desk, so the system's mode counts too.
+      editor.getResolvedTheme(),
     ];
     const same = this.#drawn?.length === key.length && key.every((k, i) => k === this.#drawn?.[i]);
     el.hidden = false;

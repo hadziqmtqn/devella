@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { createEditor, englishMessages } from '../src';
 import { keyForTool, TOOL_SHORTCUTS, toolForKey } from '../src/shortcuts/tools';
-import { GroupMemory } from '../src/ui/toolbar/groups';
+import { GroupMemory, groupClick } from '../src/ui/toolbar/groups';
 import { groupTools, SLOTS } from '../src/ui/toolbar/model';
 import { isGrouped, TOOLBAR_STEPS, toolbarSize } from '../src/ui/toolbar/responsive';
 import { type FakeElement, fakeContainer } from './fake-dom';
@@ -58,6 +58,33 @@ describe('GroupMemory', () => {
   });
 });
 
+describe('groupClick', () => {
+  const on = { ready: true, active: true };
+  const off = { ready: true, active: false };
+  const soon = { ready: false, active: false };
+  const mouse = { keyboard: false, pointerType: 'mouse' } as const;
+  const touch = { keyboard: false, pointerType: 'touch' } as const;
+  const keyboard = { keyboard: true } as const;
+
+  test('a mouse or pen click picks the tool shown, even while it is on', () => {
+    expect(groupClick(mouse, off)).toBe('pick');
+    expect(groupClick(mouse, on)).toBe('pick');
+    expect(groupClick({ keyboard: false, pointerType: 'pen' }, on)).toBe('pick');
+  });
+
+  test('a touch tap opens or closes the menu', () => {
+    expect(groupClick(touch, off)).toBe('menu');
+    expect(groupClick(touch, on)).toBe('menu');
+  });
+
+  test('Enter picks the tool, or opens the menu while it is on; a tool not built opens it', () => {
+    expect(groupClick(keyboard, off)).toBe('pick');
+    expect(groupClick(keyboard, on)).toBe('menu');
+    expect(groupClick(keyboard, soon)).toBe('menu');
+    expect(groupClick(mouse, soon)).toBe('menu');
+  });
+});
+
 describe('toolbar model', () => {
   test('8 buttons at full size, with separators between the groups', () => {
     const full = SLOTS.filter((s) => s !== 'separator' && !(s.kind === 'group' && s.grouped));
@@ -111,7 +138,7 @@ describe('the built-in toolbar', () => {
     expect(slot('text').getAttribute('aria-pressed')).toBe('false');
   });
 
-  test('a group button shows its last tool; a click picks it, a click while on opens a menu', () => {
+  test('a group button shows its last tool; a mouse click picks it, a tap opens its menu', () => {
     const { editor, root, slot, click } = mount();
     const shape = slot('shape');
     expect(shape.getAttribute('data-tool')).toBe('rect');
@@ -126,6 +153,17 @@ describe('the built-in toolbar', () => {
     expect(editor.getTool()).toBe('diamond');
     const menuOf = () => root.descendants().find((el) => el.getAttribute('role') === 'menu');
     expect(menuOf()).toBeUndefined();
+    // A second mouse click picks it again; the mouse opens the menu by hovering.
+    click(shape);
+    expect(editor.getTool()).toBe('diamond');
+    expect(menuOf()).toBeUndefined();
+    // Enter while it is on opens the menu, and again closes it.
+    click(shape, 0);
+    expect(menuOf()).toBeDefined();
+    click(shape, 0);
+    expect(menuOf()).toBeUndefined();
+    // A touch tap opens it.
+    shape.dispatch({ type: 'pointerdown', pointerType: 'touch', preventDefault() {} });
     click(shape);
     const menu = menuOf() as FakeElement;
     expect(shape.getAttribute('aria-expanded')).toBe('true');

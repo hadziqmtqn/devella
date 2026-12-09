@@ -157,3 +157,66 @@ describe('derived tones on a dark canvas', () => {
     expect(DARK_CANVAS.fill('#a5d8ff')).toBe(first);
   });
 });
+
+// The prototype's own output (its `hatchColor`, `meshBase`, `tonedFill` and the shading's dark
+// tone) for each Background swatch, so the canvas tones the palette as the prototype does (#144).
+describe('the Background swatches as the prototype tones them', () => {
+  const PROTOTYPE: Record<string, Record<string, string>> = {
+    '#fde4ec': {
+      line: '#f684a8',
+      base: '#fde7ee',
+      dFill: '#441d29',
+      dBase: '#341921',
+      dLine: '#822b47',
+      dShade: '#73263f',
+    },
+    '#d5f1e7': {
+      line: '#95e4c8',
+      base: '#ecf9f4',
+      dFill: '#1d4436',
+      dBase: '#19342a',
+      dLine: '#2b8263',
+      dShade: '#267357',
+    },
+    '#dcecfb': {
+      line: '#88bef1',
+      base: '#e8f3fc',
+      dFill: '#1d3144',
+      dBase: '#192734',
+      dLine: '#2b5882',
+      dShade: '#264e73',
+    },
+    '#fff2b8': {
+      line: '#ffda33',
+      base: '#fffae5',
+      dFill: '#443d1d',
+      dBase: '#342f19',
+      dLine: '#82722b',
+      dShade: '#736526',
+    },
+    '#ffe0cc': {
+      line: '#ffae7a',
+      base: '#ffefe5',
+      dFill: '#442c1d',
+      dBase: '#342319',
+      dLine: '#824d2b',
+      dShade: '#734426',
+    },
+  };
+
+  test.each(Object.keys(PROTOTYPE))('%s on a light desk and on paper', (color) => {
+    const want = PROTOTYPE[color] as Record<string, string>;
+    expect(AS_CHOSEN.fill(color)).toBe(color);
+    expect(AS_CHOSEN.patternBase(color)).toBe(want.base);
+    expect(AS_CHOSEN.patternLine(color)).toBe(want.line);
+    expect(AS_CHOSEN.shadeLine(color)).toBe(want.line);
+  });
+
+  test.each(Object.keys(PROTOTYPE))('%s on a dark desk', (color) => {
+    const want = PROTOTYPE[color] as Record<string, string>;
+    expect(DARK_CANVAS.fill(color)).toBe(want.dFill);
+    expect(DARK_CANVAS.patternBase(color)).toBe(want.dBase);
+    expect(DARK_CANVAS.patternLine(color)).toBe(want.dLine);
+    expect(DARK_CANVAS.shadeLine(color)).toBe(want.dShade);
+  });
+});

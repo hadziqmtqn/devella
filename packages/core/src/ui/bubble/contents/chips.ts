@@ -10,6 +10,7 @@ import type { Frozen } from '../../../store';
 import { TEXT_SIZES } from '../../../text/style';
 import { shared } from '../../context-menu/items/common';
 import { FONT_PX_MAX, FONT_PX_MIN } from '../../controls/font-px';
+import type { ShownFill } from '../../props/fill-shown';
 import type { BarButton, BarChip, BarChoice, BarSize, Face } from '../model';
 
 /** What the bubble is built from: the editor, and the selected elements and their ids. */
@@ -33,7 +34,10 @@ export function colorName(t: Translate, color: string | null): string {
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? null)?.toLowerCase() === (b ?? null)?.toLowerCase();
 
-/** A chip showing the colour in use that opens a row of `colors`. */
+/**
+ * A chip showing the colour in use that opens a row of `colors`; `shown` is how a colour is drawn
+ * (a fill's dark tone on a dark desk), which the dots show.
+ */
 export function colorChip(
   context: BubbleContext,
   id: string,
@@ -41,17 +45,18 @@ export function colorChip(
   colors: readonly (string | null)[],
   current: string | null | undefined,
   apply: (color: string | null) => void,
+  shown: ShownFill = (color) => color,
 ): BarChip {
   const { t } = context;
   return {
     kind: 'chip',
     id,
     label,
-    face: { color: current === undefined ? 'auto' : current },
+    face: { color: current === undefined ? 'auto' : shown(current) },
     choices: colors.map((color) => ({
       id: `${id}-${color ?? 'none'}`,
       label: colorName(t, color),
-      face: { color },
+      face: { color: shown(color) },
       checked: current !== undefined && same(color, current),
       run: () => apply(color),
     })),

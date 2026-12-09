@@ -2,15 +2,16 @@
 // editor's tool. It uses only the public editor API: `setTool`, `getTool`, `hasTool`, `focus`
 // and the `toolchange` event. Tools this build does not have yet are shown disabled.
 //
-// A group button (Pen▾, Shape▾) shows its last tool: a click picks that tool, and a click while
-// it is on opens the menu of the group's tools (one tap for the usual tool; the spec's reason
-// for groups). Down or Up arrow opens the menu from the keyboard. Insert+ always opens its menu.
-// Resting the mouse on a group or Insert+ opens its menu too (hover.ts); a click on the button
-// then keeps that menu open instead of closing it.
+// A group button (Pen▾, Shape▾) shows its last tool. A mouse click picks that tool (and closes a
+// menu the hover opened); the mouse reaches the group's other tools by resting on the button
+// (hover.ts). Touch has no hover, so a tap opens and closes the menu of the group's tools. From
+// the keyboard, Enter picks the tool, or opens the menu while it is on; Down or Up arrow opens the
+// menu. Insert+ always opens its menu; a click on it while its menu is hover-opened keeps the
+// menu open.
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
-import { GroupMemory } from './groups';
+import { GroupMemory, type GroupPress, groupClick } from './groups';
 import { HoverMenus } from './hover';
 import { icon } from './icons';
 import { ToolMenu, type ToolMenuItem } from './menu';
@@ -156,15 +157,21 @@ class Toolbar {
     if (SLOTS.some((s) => s !== 'separator' && s.kind === 'group' && s.replaces === slot.id)) {
       button.setAttribute('data-replaced', '');
     }
+    // The kind of pointer that pressed the button last (a click event does not say everywhere).
+    let pointer = 'mouse';
+    button.addEventListener('pointerdown', (event: PointerEvent) => {
+      pointer = event.pointerType;
+    });
     button.addEventListener('click', (event: MouseEvent) => {
       const spec = this.#shown(slot);
-      // Its tool is on already (or not built yet): open the menu of the group's tools.
-      if (this.#editor.getTool() === spec.tool || !this.#editor.hasTool(spec.tool)) {
-        if (this.#pin(slot.id)) return;
-        this.#toggle(slot.id, button, event.detail === 0);
-      } else {
-        this.#pick(spec, event);
-      }
+      const keyboard = event.detail === 0;
+      const press: GroupPress = keyboard ? { keyboard } : { keyboard, pointerType: pointer };
+      const tool = {
+        ready: this.#editor.hasTool(spec.tool),
+        active: this.#editor.getTool() === spec.tool,
+      };
+      if (groupClick(press, tool) === 'pick') this.#pick(spec, event);
+      else this.#toggle(slot.id, button, keyboard);
     });
     this.#groups.set(slot.id, { slot, button });
     this.#watchHover(slot.id, button);
