@@ -311,37 +311,40 @@ test.describe('hover timing', () => {
   test('the Shape menu opens after 120 ms of rest and closes 260 ms after the mouse leaves', async ({
     page,
   }) => {
-    // Watch the menu come and go in the page, timed with the page's clock.
+    // The pointer entering and leaving the button, and the menu coming and going, all timed in
+    // the page by its own clock (a round trip to the test can take 100 ms on a slow runner).
+    type Times = { enter?: number; leave?: number; open?: number; close?: number };
     await canvas(page).evaluate((el) => {
-      const w = window as unknown as { menuTimes: { open?: number; close?: number } };
-      w.menuTimes = {};
+      const w = window as unknown as { menuTimes: Times };
+      const times: Times = {};
+      w.menuTimes = times;
       const root = el.shadowRoot ?? el;
+      const button = root.querySelector('[data-slot="shape"]') as HTMLElement;
+      button.addEventListener('pointerenter', () => {
+        times.enter ??= performance.now();
+      });
+      button.addEventListener('pointerleave', () => {
+        if (times.open !== undefined) times.leave ??= performance.now();
+      });
       new MutationObserver(() => {
         const shown = root.querySelector('.devella-tool-menu') !== null;
-        if (shown && w.menuTimes.open === undefined) w.menuTimes.open = performance.now();
-        if (!shown && w.menuTimes.open !== undefined && w.menuTimes.close === undefined) {
-          w.menuTimes.close = performance.now();
-        }
+        if (shown) times.open ??= performance.now();
+        if (!shown && times.open !== undefined) times.close ??= performance.now();
       }).observe(root, { childList: true, subtree: true });
     });
-    const now = () => page.evaluate(() => performance.now());
-    const times = () =>
-      page.evaluate(
-        () => (window as unknown as { menuTimes: { open?: number; close?: number } }).menuTimes,
-      );
+    const times = () => page.evaluate(() => (window as unknown as { menuTimes: Times }).menuTimes);
     const b = (await slot(page, 'shape').boundingBox()) as Box;
-    const entered = await now();
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await expect(menu(page)).toBeVisible();
-    const opened = (await times()).open as number;
-    expect(opened - entered).toBeGreaterThanOrEqual(100);
-    await page.mouse.move(700, 600);
-    const left = await now();
+    // Straight down, away from the button and the menu under it.
+    await page.mouse.move(b.x - 200, b.y + b.height / 2);
     await expect(menu(page)).toHaveCount(0);
-    const closed = (await times()).close as number;
-    // 260 ms (the prototype's), not 300; a frame or two of slack on slow runners.
-    expect(closed - left).toBeGreaterThanOrEqual(230);
-    expect(closed - left).toBeLessThan(300 + 150);
+    const t = await times();
+    expect((t.open as number) - (t.enter as number)).toBeGreaterThanOrEqual(110);
+    // 260 ms (the prototype's), not 300; some slack for a slow runner's timers.
+    const closing = (t.close as number) - (t.leave as number);
+    expect(closing).toBeGreaterThanOrEqual(250);
+    expect(closing).toBeLessThan(300);
   });
 
   test('a mouse click on Pen or Shape picks its last tool and closes the hover-opened menu', async ({
