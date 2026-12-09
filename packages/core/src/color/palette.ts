@@ -3,12 +3,12 @@
 // same hue (spec, "Bentuk dan warna"), so pastel fills don't glare on a dark desk:
 //
 // - solid fills (shapes, sticky notes, to-do cards, table headers) become a dark tone, lightness 19%;
-// - a pattern fill's base becomes 15% and its lines 34%;
+// - a pattern fill's base becomes 15% and its lines 34%; a solid fill's loose shading 30%;
 // - borders, lines and text darker than luminance 0.25 are lightened to lightness 72%, so a bright
 //   red border stands on a deep red fill.
 //
 // Saturation is kept within a band per rule (as the prototype's `shownFill`, `meshBase`,
-// `hatchPath` and `brighten`), so a dark tone stays a colour and a lightened ink stays readable.
+// `hatchPath`, `shadePath` and `brighten`), so a dark tone stays a colour and a lightened ink stays readable.
 
 import { luminance, tone } from './parse';
 
@@ -51,6 +51,8 @@ export interface Palette {
   patternBase(color: string): string;
   /** The lines or dots of a pattern fill of `color`. */
   patternLine(color: string): string;
+  /** The loose shading strokes over a hand-drawn solid fill of `color`. */
+  shadeLine(color: string): string;
   /** A border, line or text colour. */
   ink(color: string): string;
 }
@@ -71,16 +73,20 @@ function remembered(rule: (color: string) => string): (color: string) => string 
 
 const same = (color: string) => color;
 
+// A deeper shade of a fill, soft like it yet still visible (yellows go deeper still): the
+// prototype's `hatchColor`.
+const deeper = remembered((color) =>
+  tone(color, (l, h) => Math.min(l, h > 35 && h < 75 ? 0.6 : 0.74), 0.6, 1),
+);
+
 /** Colours as chosen: on paper, and loose on a light canvas. */
 export const AS_CHOSEN: Palette = Object.freeze({
   dark: false,
   fill: same,
   // A softer version of the fill, so the lines on top read as a net.
   patternBase: remembered((color) => tone(color, (l) => Math.max(l, 0.95), 0, 1)),
-  // A deeper shade of the fill, soft like it yet still visible (yellows go deeper still).
-  patternLine: remembered((color) =>
-    tone(color, (l, h) => Math.min(l, h > 35 && h < 75 ? 0.6 : 0.74), 0.6, 1),
-  ),
+  patternLine: deeper,
+  shadeLine: deeper,
   ink: same,
 });
 
@@ -90,6 +96,7 @@ export const DARK_CANVAS: Palette = Object.freeze({
   fill: remembered((color) => tone(color, () => 0.19, 0.22, 0.4)),
   patternBase: remembered((color) => tone(color, () => 0.15, 0.2, 0.35)),
   patternLine: remembered((color) => tone(color, () => 0.34, 0.3, 0.5)),
+  shadeLine: remembered((color) => tone(color, () => 0.3, 0.3, 0.5)),
   ink: remembered((color) =>
     (luminance(color) ?? 1) < INK_DARK_BELOW
       ? tone(color, (l) => Math.max(l, 0.72), 0.45, 1)

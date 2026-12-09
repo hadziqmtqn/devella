@@ -6,6 +6,7 @@ import { FILL_SWATCHES, INK_SWATCHES, TAPE_SWATCHES } from '../../../color';
 import { HIGHLIGHTS } from '../../../richtext/highlights';
 import { NOTE_COLORS } from '../../../text/blocks';
 import { TODO_COLORS } from '../../../todo/commands';
+import { shownFill } from '../../props/fill-shown';
 import type { PropScope } from '../../props/scope';
 import type { PanelRow } from '../model';
 import { colorRow } from './common';
@@ -25,9 +26,11 @@ export function inkRow(scope: PropScope): PanelRow | null {
   return colorRow(scope, 'ink', 'ink', label, INK_SWATCHES, true);
 }
 
+/** Background, its swatches as the canvas draws the selected shapes (dark tones on a dark desk). */
 export function backgroundRow(scope: PropScope): PanelRow | null {
   if (!scope.has('box')) return null;
-  return colorRow(scope, 'fill', 'fill', scope.t('bubble.fill'), FILL_SWATCHES, true);
+  const shown = scope.kind === 'selection' ? shownFill(scope.editor, scope.elements) : undefined;
+  return colorRow(scope, 'fill', 'fill', scope.t('bubble.fill'), FILL_SWATCHES, true, shown);
 }
 
 export function noteColorRow(scope: PropScope): PanelRow | null {

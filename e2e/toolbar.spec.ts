@@ -61,7 +61,7 @@ for (const s of SIZES) {
       await expect(slot(page, 'lasso')).toHaveAttribute('aria-pressed', 'true');
     });
 
-    test('the shape group remembers its last tool; a second click opens its menu', async ({
+    test('the shape group remembers its last tool; a click picks it, resting opens its menu', async ({
       page,
     }) => {
       const shape = slot(page, 'shape');
@@ -69,7 +69,13 @@ for (const s of SIZES) {
       await shape.click();
       expect(await tool(page)).toBe('rect');
       await expect(menu(page)).toHaveCount(0);
+      // A second mouse click picks it again (the prototype's): no menu.
       await shape.click();
+      expect(await tool(page)).toBe('rect');
+      await expect(menu(page)).toHaveCount(0);
+      // The mouse opens the menu by resting on the button, once it has come back to it.
+      await page.mouse.move(5, 5);
+      await shape.hover();
       await expect(menu(page)).toBeVisible();
       await expect(shape).toHaveAttribute('aria-expanded', 'true');
       const m = (await menu(page).boundingBox()) as Box;
@@ -296,6 +302,88 @@ test.describe('hover', () => {
     await page.mouse.move(700, 600, { steps: 4 });
     await page.waitForTimeout(600);
     await expect(menu(page)).toBeVisible();
+  });
+});
+
+test.describe('hover timing', () => {
+  test.beforeEach(({ page }) => open(page, 1440, 900));
+
+  test('the Shape menu opens after 120 ms of rest and closes 260 ms after the mouse leaves', async ({
+    page,
+  }) => {
+    // The pointer entering and leaving the button, and the menu coming and going, all timed in
+    // the page by its own clock (a round trip to the test can take 100 ms on a slow runner).
+    type Times = { enter?: number; leave?: number; open?: number; close?: number };
+    await canvas(page).evaluate((el) => {
+      const w = window as unknown as { menuTimes: Times };
+      const times: Times = {};
+      w.menuTimes = times;
+      const root = el.shadowRoot ?? el;
+      const button = root.querySelector('[data-slot="shape"]') as HTMLElement;
+      button.addEventListener('pointerenter', () => {
+        times.enter ??= performance.now();
+      });
+      button.addEventListener('pointerleave', () => {
+        if (times.open !== undefined) times.leave ??= performance.now();
+      });
+      new MutationObserver(() => {
+        const shown = root.querySelector('.devella-tool-menu') !== null;
+        if (shown) times.open ??= performance.now();
+        if (!shown && times.open !== undefined) times.close ??= performance.now();
+      }).observe(root, { childList: true, subtree: true });
+    });
+    const times = () => page.evaluate(() => (window as unknown as { menuTimes: Times }).menuTimes);
+    const b = (await slot(page, 'shape').boundingBox()) as Box;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(menu(page)).toBeVisible();
+    // Straight down, away from the button and the menu under it.
+    await page.mouse.move(b.x - 200, b.y + b.height / 2);
+    await expect(menu(page)).toHaveCount(0);
+    const t = await times();
+    expect((t.open as number) - (t.enter as number)).toBeGreaterThanOrEqual(110);
+    // 260 ms (the prototype's), not 300; some slack for a slow runner's timers.
+    const closing = (t.close as number) - (t.leave as number);
+    expect(closing).toBeGreaterThanOrEqual(250);
+    expect(closing).toBeLessThan(300);
+  });
+
+  test('a mouse click on Pen or Shape picks its last tool and closes the hover-opened menu', async ({
+    page,
+  }) => {
+    await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setTool('ellipse'));
+    await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setTool('select'));
+    const shape = slot(page, 'shape');
+    await shape.hover();
+    await expect(menu(page)).toBeVisible();
+    await shape.click();
+    expect(await tool(page)).toBe('ellipse');
+    await expect(menu(page)).toHaveCount(0);
+    // While on, another click keeps it and opens nothing.
+    await shape.click();
+    expect(await tool(page)).toBe('ellipse');
+    await expect(menu(page)).toHaveCount(0);
+    const pen = slot(page, 'pen');
+    await pen.click();
+    expect(await tool(page)).toBe('pen');
+    await expect(menu(page)).toHaveCount(0);
+  });
+});
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true });
+  test.beforeEach(({ page }) => open(page, 1440, 900));
+
+  test('a tap on Shape opens and closes its menu; a tap in the menu picks', async ({ page }) => {
+    const shape = slot(page, 'shape');
+    await shape.tap();
+    await expect(menu(page)).toBeVisible();
+    await expect(shape).toHaveAttribute('aria-expanded', 'true');
+    await shape.tap();
+    await expect(menu(page)).toHaveCount(0);
+    await shape.tap();
+    await menu(page).getByRole('menuitemradio', { name: 'Diamond' }).tap();
+    expect(await tool(page)).toBe('diamond');
+    await expect(menu(page)).toHaveCount(0);
   });
 });
 

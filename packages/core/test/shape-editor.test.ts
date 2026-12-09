@@ -167,6 +167,16 @@ describe('the shape tools', () => {
     expect(added()).toMatchObject({ x: 200, y: 300, width: 100, height: 100 });
   });
 
+  test('a new shape has no fill: an outline only (#144)', () => {
+    const { editor, drag, added } = mount();
+    expect(editor.getToolOptions('rect').fill).toBeNull();
+    for (const kind of ['rect', 'ellipse', 'diamond'] as const) {
+      editor.setTool(kind);
+      drag([100, 100], [220, 180]);
+      expect(added()).toMatchObject({ shape: kind, fill: null });
+    }
+  });
+
   test('a click makes a shape of the default size, centred on the click', () => {
     const { editor, click, added } = mount();
     editor.setTool('diamond');

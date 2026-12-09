@@ -375,7 +375,7 @@ describe('a tool’s defaults', () => {
           'ink',
           'fill',
           'edges',
-          'fill-style',
+          // No Fill style: new shapes have no fill (#144).
           'font',
           'size',
           'handwriting',

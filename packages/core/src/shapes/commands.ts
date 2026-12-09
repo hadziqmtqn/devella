@@ -52,10 +52,13 @@ export interface ShapeDefaults {
   label: TextStyle;
 }
 
-/** The prototype's defaults: automatic ink, a light red background, round edges, hand-drawn. */
+/**
+ * The prototype's defaults: automatic ink, no fill (outline only), round edges, hand-drawn.
+ * Shapes made before keep the fill they were saved with.
+ */
 export const DEFAULT_SHAPE: Readonly<ShapeDefaults> = Object.freeze({
   stroke: 'auto',
-  fill: '#fde4ec',
+  fill: null,
   fillStyle: 'solid',
   edges: 'round',
   strokeStyle: 'hand',

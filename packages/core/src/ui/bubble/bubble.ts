@@ -32,6 +32,8 @@ export class Bubble {
   readonly #offs: (() => void)[] = [];
   /** The selection the bar was built for: its document and ids. */
   #doc: unknown = null;
+  /** The theme it was built in: fill swatches show dark tones on a dark desk. */
+  #theme: string | null = null;
   #ids: readonly string[] = [];
   #elements: readonly Frozen<Element>[] = [];
   #size: { width: number; height: number } | null = null;
@@ -54,6 +56,7 @@ export class Bubble {
       editor.on('selectionchange', update),
       editor.on('activity', update),
       editor.on('toolchange', update),
+      editor.on('themechange', update),
       state.on(update),
       state.onLink(() => {
         if (!this.#bar.element.hidden) this.#bar.openRow('link');
@@ -122,20 +125,24 @@ export class Bubble {
     this.#bar.element.hidden = true;
   }
 
-  // The bar is built again only when the document or the selection changed and with them one of
-  // the selected blocks; a pan changes neither.
+  // The bar is built again only when the theme changed (fill swatches follow the desk's tone), or
+  // the document or the selection and with them one of the selected blocks; a pan changes none.
   #refresh(ids: readonly string[]): void {
     const { editor, t, state } = this.#host;
     const doc = editor.getDocument();
     const sameIds =
       ids === this.#ids ||
       (ids.length === this.#ids.length && ids.every((id, i) => id === this.#ids[i]));
-    if (doc === this.#doc && sameIds) return;
+    const theme = editor.getResolvedTheme();
+    const sameTheme = theme === this.#theme;
+    if (doc === this.#doc && sameIds && sameTheme) return;
     this.#doc = doc;
+    this.#theme = theme;
     const wanted = new Set(ids);
     const elements = doc.elements.filter((el) => wanted.has(el.id));
     if (
       sameIds &&
+      sameTheme &&
       elements.length === this.#elements.length &&
       elements.every((el, i) => el === this.#elements[i])
     ) {

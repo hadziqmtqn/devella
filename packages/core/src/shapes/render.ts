@@ -48,13 +48,13 @@ function renderBoxShape(el: BoxShape, palette: Palette, detail: Detail | undefin
       nodes.push(h('path', { 'data-fill': 'solid', d: paths.fill, fill: palette.fill(el.fill) }));
       const shade = low ? '' : shadePaths(geometry);
       if (shade) {
-        // In the pattern lines' tone: a deeper shade of the fill, or its dark tone on a dark canvas.
+        // A deeper shade of the fill, or a dark tone of it on a dark canvas.
         nodes.push(
           h('path', {
             'data-shade': '',
             d: shade,
             fill: 'none',
-            stroke: palette.patternLine(el.fill),
+            stroke: palette.shadeLine(el.fill),
             'stroke-width': SHADE_WIDTH,
             'stroke-linecap': 'round',
             'stroke-opacity': SHADE_OPACITY,

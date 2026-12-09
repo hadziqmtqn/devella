@@ -179,6 +179,25 @@ describe('export SVG', () => {
     expect(DESK_STYLE).toContain('.devella-canvas{text-rendering:geometricPrecision}');
   });
 
+  test("a hand-drawn solid fill's shading is drawn at 30% opacity, on paper and on a dark desk", () => {
+    const shaded: Element = {
+      ...rect('s', 20, 20, 160, 100),
+      fill: '#fde4ec',
+      fillStyle: 'solid',
+      strokeStyle: 'hand',
+      wobble: 1,
+      seed: 7,
+    };
+    const onPage = doc([sheet('p1', 'Page 1', 0, 0)], [on('p1', shaded)]);
+    const onDesk = doc([], [on(null, shaded)], { canvas: { color: '#1b1926', template: 'grid' } });
+    const [page] = svgOf(onPage, { scope: 'page', sheet: 'p1' });
+    const [desk] = svgOf(onDesk, { scope: 'canvas' });
+    for (const svg of [page, desk]) {
+      const shade = /<path data-shade=""[^>]*>/.exec(svg ?? '')?.[0];
+      expect(shade).toContain('stroke-opacity="0.3"');
+    }
+  });
+
   test('every scope carries the watermark, last and at the bottom-right', () => {
     const d = three();
     const svgs = svgOf(

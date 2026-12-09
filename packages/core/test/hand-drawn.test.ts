@@ -175,15 +175,16 @@ describe('shading', () => {
     expect(shadePaths({ ...g, seed: 43 })).not.toBe(d);
   });
 
-  test('drawn over solid fills only, in the pattern-line tone (its dark tone on a dark canvas)', () => {
+  test('drawn over solid fills only, at 30%, a deeper shade of the fill (a dark tone on a dark canvas)', () => {
     const el = shape({ width: 120, height: 80 });
     const [shade] = tags(svgOf(el), 'data-shade');
-    expect(shade).toContain(`stroke="${AS_CHOSEN.patternLine('#fde4ec')}"`);
-    expect(shade).toContain('stroke-opacity="0.6"');
+    expect(shade).toContain(`stroke="${AS_CHOSEN.shadeLine('#fde4ec')}"`);
+    expect(AS_CHOSEN.shadeLine('#fde4ec')).toBe(AS_CHOSEN.patternLine('#fde4ec'));
+    expect(shade).toContain('stroke-opacity="0.3"');
     expect(shade).toContain('stroke-width="1"');
     expect(shade).toContain('fill="none"');
     const dark = toSvgString(renderShape(el, undefined, DARK_CANVAS) ?? '');
-    expect(tags(dark, 'data-shade')[0]).toContain(`stroke="${DARK_CANVAS.patternLine('#fde4ec')}"`);
+    expect(tags(dark, 'data-shade')[0]).toContain(`stroke="${DARK_CANVAS.shadeLine('#fde4ec')}"`);
     expect(svgOf({ ...el, fillStyle: 'hachure' })).not.toContain('data-shade');
     expect(svgOf({ ...el, fill: null })).not.toContain('data-shade');
     expect(svgOf({ ...el, width: 35 })).not.toContain('data-shade');
