@@ -48,7 +48,7 @@ describe('recent custom colours', () => {
   test('newest first, once each, at most three, never a swatch of the list', () => {
     expect(MAX_RECENT).toBe(3);
     let list: string[] = [];
-    for (const c of ['#111111', '#222222', '#111111', '#E5484D', '#333333', '#444444']) {
+    for (const c of ['#111111', '#222222', '#111111', '#f0666b', '#333333', '#444444']) {
       list = withRecent(list, c, INK_SWATCHES);
     }
     expect(list).toEqual(['#444444', '#333333', '#111111']);
@@ -103,9 +103,9 @@ describe('what each tool strip holds', () => {
     expect(idsOf(text.entries())).toEqual(['font', 'size', 'ink', '|', 'more']);
     const ink = find(text.entries(), 'ink');
     if (ink.kind !== 'chip') throw new Error('ink is a chip');
-    ink.choices.find((c) => c.id === 'ink-#e5484d')?.run();
+    ink.choices.find((c) => c.id === 'ink-#f0666b')?.run();
     expect((text.editor.getToolOptions('text') as { style: { color: string } }).style.color).toBe(
-      '#e5484d',
+      '#f0666b',
     );
     expect(text.changes()).toBe(1);
     expect(idsOf(make('note').entries())).toEqual([
@@ -175,15 +175,15 @@ describe('what each tool strip holds', () => {
 
   test('a tap sets what the pen draws with next, through the public API', () => {
     const { editor, entries, changes } = make('pen');
-    const red = find(entries(), 'color-#e5484d');
+    const red = find(entries(), 'color-#f0666b');
     if (red.kind !== 'button') throw new Error('not a button');
     red.run();
     const thick = find(entries(), 'size-XL');
     if (thick.kind !== 'button') throw new Error('not a button');
     thick.run();
-    expect(editor.getDrawingDefaults('pen')).toEqual({ color: '#e5484d', size: 10 });
+    expect(editor.getDrawingDefaults('pen')).toEqual({ color: '#f0666b', size: 10 });
     expect(changes()).toBe(2);
-    expect(find(entries(), 'color-#e5484d')).toMatchObject({ pressed: true });
+    expect(find(entries(), 'color-#f0666b')).toMatchObject({ pressed: true });
   });
 
   test('a picked colour is set and joins the recent colours of its tool only', () => {
@@ -216,11 +216,11 @@ describe('what each tool strip holds', () => {
   test('shapes: outline colours kept as the tool option; no thickness', () => {
     const { editor, entries } = make('ellipse');
     expect(idsOf(entries())).not.toContain('size-M');
-    const blue = find(entries(), 'color-#3b7fc4');
+    const blue = find(entries(), 'color-#5a9de6');
     if (blue.kind !== 'button') throw new Error('not a button');
     blue.run();
-    expect(editor.getToolOptions('ellipse').stroke).toBe('#3b7fc4');
-    expect(editor.getToolOptions('rect').stroke).toBe('#3b7fc4');
+    expect(editor.getToolOptions('ellipse').stroke).toBe('#5a9de6');
+    expect(editor.getToolOptions('rect').stroke).toBe('#5a9de6');
   });
 });
 
@@ -248,7 +248,7 @@ describe('the strip in the built-in UI', () => {
     expect(el?.hidden).toBe(true);
     editor.setTool('ellipse');
     expect(el?.hidden).toBe(false);
-    expect(el?.find('data-id', 'color-#e5484d')).toHaveLength(1);
+    expect(el?.find('data-id', 'color-#f0666b')).toHaveLength(1);
     editor.setTool('select');
     expect(el?.hidden).toBe(true);
   });

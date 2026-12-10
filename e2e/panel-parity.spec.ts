@@ -96,7 +96,7 @@ const ELEMENTS = [
     tool: 'pen',
     x: 200,
     y: 640,
-    color: '#e5484d',
+    color: '#f0666b',
     size: 6,
     points: [
       [0, 0, 0.5],
@@ -346,7 +346,7 @@ test('table, line, pen, highlighter and washi tape', async ({ page }) => {
   await open(page, ['p1']);
   await expect(title(page)).toHaveText('Pen stroke');
   expect(await rows(page)).toEqual(['ink', 'thickness', 'footer']);
-  expect(await pressed(page)).toMatchObject({ ink: ['ink-#e5484d'], thickness: ['size-L'] });
+  expect(await pressed(page)).toMatchObject({ ink: ['ink-#f0666b'], thickness: ['size-L'] });
 
   await open(page, ['h1']);
   await expect(title(page)).toHaveText('Highlighter');

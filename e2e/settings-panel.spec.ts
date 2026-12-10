@@ -184,7 +184,7 @@ test('the strip’s ⋯ opens it for the tool', async ({ page }) => {
   const stroke = await canvas(page).evaluate(
     (el: DevellaCanvas) => el.editor?.getToolOptions('ellipse').stroke,
   );
-  expect(stroke).toBe('#3b7fc4');
+  expect(stroke).toBe('#5a9de6');
   await expect(inPanel(page, 'Blue')).toHaveAttribute('aria-pressed', 'true');
   // The strip stays clear of it.
   const a = await strip(page).boundingBox();

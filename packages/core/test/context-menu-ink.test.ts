@@ -105,6 +105,7 @@ describe('ink menu', () => {
       'Blue',
       'Amber',
       'Orange',
+      'Purple',
     ]);
     expect(colors.filter(isItem).every((e) => e.check === 'radio')).toBe(true);
     const sizes = find(entries, 'ink-size').submenu ?? [];
@@ -126,9 +127,9 @@ describe('ink menu', () => {
   });
 
   test('ticks the colour and thickness the strokes share, nothing when they differ', () => {
-    const editor = mount([pen('a', { color: '#E5484D' }), pen('b', { size: PEN_SIZES.L })]);
+    const editor = mount([pen('a', { color: '#F0666B' }), pen('b', { size: PEN_SIZES.L })]);
     let entries = menuFor(editor, ['a']);
-    expect(checked(find(entries, 'ink-color').submenu)).toEqual(['ink-color-#e5484d']);
+    expect(checked(find(entries, 'ink-color').submenu)).toEqual(['ink-color-#f0666b']);
     expect(checked(find(entries, 'ink-size').submenu)).toEqual(['ink-size-M']);
     entries = menuFor(editor, ['a', 'b']);
     expect(checked(find(entries, 'ink-color').submenu)).toEqual([]);
@@ -148,9 +149,9 @@ describe('ink menu', () => {
   test('a choice is one undo step and keeps the points', () => {
     const editor = mount([pen('a'), pen('b')]);
     const before = element<StrokeElement>(editor, 'a').points;
-    run(menuFor(editor, ['a', 'b']), 'ink-color-#3b7fc4');
-    expect(element<StrokeElement>(editor, 'a').color).toBe('#3b7fc4');
-    expect(element<StrokeElement>(editor, 'b').color).toBe('#3b7fc4');
+    run(menuFor(editor, ['a', 'b']), 'ink-color-#5a9de6');
+    expect(element<StrokeElement>(editor, 'a').color).toBe('#5a9de6');
+    expect(element<StrokeElement>(editor, 'b').color).toBe('#5a9de6');
     expect(element<StrokeElement>(editor, 'a').points).toEqual(before);
     run(menuFor(editor, ['a', 'b']), 'ink-size-XL');
     expect(element<StrokeElement>(editor, 'b').size).toBe(PEN_SIZES.XL);
@@ -158,7 +159,7 @@ describe('ink menu', () => {
     expect(editor.undo()).toBe(true);
     expect(element<StrokeElement>(editor, 'a').size).toBe(PEN_SIZES.M);
     expect(element<StrokeElement>(editor, 'b').size).toBe(PEN_SIZES.M);
-    expect(element<StrokeElement>(editor, 'b').color).toBe('#3b7fc4');
+    expect(element<StrokeElement>(editor, 'b').color).toBe('#5a9de6');
     expect(editor.undo()).toBe(true);
     expect(element<StrokeElement>(editor, 'a').color).toBe('auto');
     expect(element<StrokeElement>(editor, 'b').color).toBe('auto');
@@ -171,9 +172,9 @@ describe('ink menu', () => {
     expect(find(entries, 'ink-size').disabled).toBe(true);
     entries = menuFor(editor, ['a', 'b']);
     expect(find(entries, 'ink-color').disabled).toBe(false);
-    run(entries, 'ink-color-#2f8a72');
+    run(entries, 'ink-color-#4cb48f');
     expect(element<StrokeElement>(editor, 'a').color).toBe('auto');
-    expect(element<StrokeElement>(editor, 'b').color).toBe('#2f8a72');
+    expect(element<StrokeElement>(editor, 'b').color).toBe('#4cb48f');
   });
 });
 
