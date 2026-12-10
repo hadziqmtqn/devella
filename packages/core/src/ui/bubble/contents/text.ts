@@ -12,7 +12,7 @@ import type { BarEntry } from '../model';
 import {
   type BubbleContext,
   choiceChip,
-  colorChip,
+  favoriteColorChip,
   fontChip,
   fontSizeChip,
   shared,
@@ -39,7 +39,7 @@ export function textGroups(context: BubbleContext, blocks: readonly TextBlock[])
   if (notes.length > 0) {
     const pinned = notes.every((el) => el.pinned === true);
     groups.push([
-      colorChip(
+      favoriteColorChip(
         context,
         'note-color',
         t('bubble.noteColor'),
@@ -55,7 +55,7 @@ export function textGroups(context: BubbleContext, blocks: readonly TextBlock[])
   } else {
     groups.push([
       ...style,
-      colorChip(
+      favoriteColorChip(
         context,
         'ink',
         t('bubble.ink'),

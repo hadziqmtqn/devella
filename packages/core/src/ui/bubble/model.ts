@@ -51,6 +51,37 @@ export interface BarChip {
   choices: readonly BarChoice[];
   /** One choice per row with a check on the one in use (the font menu), not a row of buttons. */
   list?: boolean;
+  /** A colour chip's favourites row under its choices (prototype `.eb-favs`). */
+  favorites?: FavoriteRow;
+}
+
+/**
+ * The favourite colours under a colour chip's presets: one list shared by every palette and kept
+ * in the document, "+" to save a new one from the colour picker, and Edit / Done to remove some.
+ */
+export interface FavoriteRow {
+  /** The favourites as choices; picking one applies it. */
+  choices: readonly BarChoice[];
+  /** Their colours, `#rrggbb`, in the same order. */
+  colors: readonly string[];
+  /** What the colour picker starts at: the colour in use, when it is a hex. */
+  value: string;
+  labels: FavoriteLabels;
+  /** Saves `color` as a favourite and applies it. True when it was not a favourite yet. */
+  save(color: string): boolean;
+  /** Removes a favourite. */
+  remove(color: string): void;
+}
+
+export interface FavoriteLabels {
+  title: string;
+  add: string;
+  edit: string;
+  done: string;
+  /** The remove badge's name for each favourite, in `choices` order. */
+  remove: readonly string[];
+  saved: string;
+  already: string;
 }
 
 /**

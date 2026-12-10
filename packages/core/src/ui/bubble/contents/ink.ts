@@ -7,7 +7,14 @@ import type { HighlightElement, StrokeElement, TapeElement } from '../../../mode
 import { HIGHLIGHTS } from '../../../richtext/highlights';
 import type { Frozen } from '../../../store';
 import type { BarEntry } from '../model';
-import { type BubbleContext, choiceChip, colorChip, shared, sizeChip, toggle } from './chips';
+import {
+  type BubbleContext,
+  choiceChip,
+  favoriteColorChip,
+  shared,
+  sizeChip,
+  toggle,
+} from './chips';
 
 type Inked = Frozen<StrokeElement> | Frozen<HighlightElement> | Frozen<TapeElement>;
 
@@ -17,7 +24,7 @@ export function strokeGroups(context: BubbleContext, els: readonly Inked[]): Bar
   const marker = els[0]?.type === 'highlight';
   return [
     [
-      colorChip(
+      favoriteColorChip(
         context,
         'ink',
         t(marker ? 'bubble.markerColor' : 'bubble.ink'),
@@ -46,7 +53,7 @@ export function tapeGroups(
   const cover = tapes.every((el) => el.cover === true);
   return [
     [
-      colorChip(
+      favoriteColorChip(
         context,
         'tape-color',
         t('bubble.tapeColor'),

@@ -10,6 +10,7 @@ import type { ContextMenuEvent } from './context/target';
 import type { DrawingCommands } from './drawing/api';
 import type { DrawingChange, DrawingSettings } from './drawing/settings';
 import type { ExportCommands } from './export/api';
+import type { FavoriteColorCommands } from './favorites';
 import type { FindCommands } from './find/api';
 import type { FontSource } from './fonts';
 import type { GroupCommands } from './groups/api';
@@ -109,7 +110,8 @@ export interface Editor
     FindCommands,
     ExportCommands,
     ThemeCommands,
-    ReadingCommands {
+    ReadingCommands,
+    FavoriteColorCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */
   load(document: unknown): void;
   /** The current document, frozen. Save it as JSON. */

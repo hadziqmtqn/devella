@@ -252,6 +252,7 @@ const documentCheck = object<Document>({
   sheets: array(sheet),
   elements: array(element),
   assets: record(asset),
+  favColors: optional(array(string)),
 });
 
 /** Checks that `value` is a valid schema-2 document. Throws a DocumentError listing every problem. */
