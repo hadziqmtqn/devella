@@ -12,6 +12,7 @@ import type { UiLayout } from '../layout';
 import { SETTINGS_EVENT, type SettingsRequest } from '../state';
 import type { PreferenceStorage } from '../storage';
 import { chooseTheme } from '../theme';
+import { PaletteMemory } from './palette/memory';
 import { panelSections } from './sections';
 import { PanelState } from './state';
 import { panelShown, panelTarget, targetTitle } from './target';
@@ -25,6 +26,8 @@ export interface PanelHost {
   readonly mac?: boolean;
   /** Link: opens the link box of the bubble over the selection. */
   readonly openLink?: () => void;
+  /** Shows a short message ("Saved to favorites"). */
+  readonly notify?: (text: string) => void;
 }
 
 /** Presses there leave a page or the canvas shown: the panel, the context menu, a rename field. */
@@ -35,6 +38,7 @@ export class SettingsPanel {
   readonly #host: PanelHost;
   readonly #view: PanelView;
   readonly #storage: PreferenceStorage | null;
+  readonly #palette: PaletteMemory;
   readonly #offs: (() => void)[] = [];
   /** What the panel was drawn for; null forces a redraw. */
   #drawn: unknown[] | null = null;
@@ -50,6 +54,7 @@ export class SettingsPanel {
     this.#host = host;
     const { editor, t } = host;
     this.#storage = storage;
+    this.#palette = new PaletteMemory(storage);
     this.state = new PanelState(storage);
     this.#view = new PanelView(root.ownerDocument, {
       labels: {
@@ -170,6 +175,8 @@ export class SettingsPanel {
           this.#drawn = null;
           this.update();
         },
+        memory: this.#palette,
+        notify: (text) => this.#host.notify?.(text),
       },
       target,
     );

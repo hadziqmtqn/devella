@@ -6,6 +6,7 @@ import { MARKER_SIZES, PEN_SIZES, TAPE_PATTERNS, TAPE_SIZES } from '../../../dra
 import { canRotate, rotationOf } from '../../../model/geometry';
 import type { Prop, PropScope, PropValues } from '../../props/scope';
 import { hintRow, type PanelRow } from '../model';
+import type { PaletteContext } from '../palette/row';
 import { tapeColorRow } from './colors';
 import { button, choiceRow, propRow } from './common';
 
@@ -45,7 +46,7 @@ export function rotationRow(scope: PropScope): PanelRow | null {
 }
 
 /** Recall cover first, then colour, pattern and width (the prototype's order). */
-export function tapeRows(scope: PropScope): PanelRow[] {
+export function tapeRows(scope: PropScope, palette: PaletteContext): PanelRow[] {
   const { t } = scope;
   if (!scope.has('tape')) return [];
   const cover =
@@ -63,7 +64,7 @@ export function tapeRows(scope: PropScope): PanelRow[] {
       cover,
       (value) => scope.set('tapeCover', value),
     ),
-    tapeColorRow(scope),
+    tapeColorRow(scope, palette),
     propRow(
       scope,
       'tapePattern',

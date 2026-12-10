@@ -25,6 +25,39 @@ export interface PanelRow {
   grid?: boolean;
   /** A line of help instead of controls (the prototype's hints). */
   hint?: string;
+  /** A colour row: folds to one line, unfolds with its favourites footer (palette/). */
+  palette?: PanelPalette;
+}
+
+/** What a colour row adds to its swatches (`entries`). */
+export interface PanelPalette {
+  /** Unfolded: every colour, wrapped, and the footer. */
+  open: boolean;
+  /** Some colours hide while folded. */
+  more: boolean;
+  toggle(): void;
+  /** The favourites among `entries`: entry id → colour. */
+  favorites: ReadonlyMap<string, string>;
+  /** Edit mode: pressing a favourite removes it. */
+  editing: boolean;
+  setEditing(on: boolean): void;
+  /** What the colour picker starts at. */
+  value: string;
+  /** Saves `color` as a favourite and applies it. */
+  save(color: string): void;
+  remove(color: string): void;
+  labels: PaletteLabels;
+}
+
+export interface PaletteLabels {
+  more: string;
+  fewer: string;
+  title: string;
+  add: string;
+  edit: string;
+  done: string;
+  /** "Remove {color} from favorites" per favourite entry id. */
+  remove: ReadonlyMap<string, string>;
 }
 
 export interface PanelSection {

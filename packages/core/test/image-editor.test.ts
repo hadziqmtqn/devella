@@ -15,6 +15,7 @@ import { type BarEntry, joinGroups } from '../src/ui/bubble/model';
 import { imageSections } from '../src/ui/context-menu/items/image';
 import { insertHere } from '../src/ui/context-menu/items/insert';
 import { isItem, type MenuContext, type MenuItem } from '../src/ui/context-menu/model';
+import { PaletteMemory } from '../src/ui/settings-panel/palette/memory';
 import { imageRows } from '../src/ui/settings-panel/sections/image';
 import { fakeContainer } from './fake-dom';
 import { fakeProcessor, picture, SVG_ICON, svgFile } from './image-helpers';
@@ -127,7 +128,9 @@ describe('the built-in UI for pictures', () => {
 
   test('the panel has Caption, Picture (Original shape, Replace…), and Tint only for one-colour SVG', async () => {
     const { editor, ids: selection, elements } = await selected();
-    const rows = imageRows({ editor, t, ids: selection, elements });
+    const memory = new PaletteMemory(null);
+    const palette = { editor, t, memory, notify: () => {}, changed: () => {} };
+    const rows = imageRows({ editor, t, ids: selection, elements }, palette);
     expect(rows.map((r) => r.id)).toEqual(['caption', 'picture']);
     expect(rows[1]?.entries.map((e) => e.id)).toEqual(['original-shape', 'replace']);
   });

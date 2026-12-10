@@ -9,6 +9,7 @@ import type { ImageElement } from '../../../model';
 import type { Frozen } from '../../../store';
 import type { PropScope } from '../../props/scope';
 import { type PanelRow, type PanelSection, section } from '../model';
+import type { PaletteContext } from '../palette/row';
 import { arrangeRows, footerRow } from '../rows/arrange';
 import { rotationRow, tableRows, tapeRows, tasksRow, thicknessRows } from '../rows/blocks';
 import {
@@ -40,26 +41,30 @@ import {
 import { imageRows } from './image';
 
 /** The sections for `scope`: its style, then (for a selection) arranging and the footer. */
-export function styleSections(scope: PropScope, extras: TextExtras): PanelSection[] {
+export function styleSections(
+  scope: PropScope,
+  extras: TextExtras,
+  palette: PaletteContext,
+): PanelSection[] {
   const style: (PanelRow | null)[] = [
     shapeKindRow(scope),
-    inkRow(scope),
-    backgroundRow(scope),
+    inkRow(scope, palette),
+    backgroundRow(scope, palette),
     edgesRow(scope),
     fillStyleRow(scope),
     attachedRow(scope),
-    noteColorRow(scope),
-    cardColorRow(scope),
-    headerColorRow(scope),
+    noteColorRow(scope, palette),
+    cardColorRow(scope, palette),
+    headerColorRow(scope, palette),
     rotationRow(scope),
-    ...pictureRows(scope),
-    ...tapeRows(scope),
-    markerColorRow(scope),
+    ...pictureRows(scope, palette),
+    ...tapeRows(scope, palette),
+    markerColorRow(scope, palette),
     ...writingRows(scope),
     formatRow(scope, extras),
     listRow(scope, extras),
     checkStyleRow(scope),
-    textHighlightRow(scope),
+    textHighlightRow(scope, palette),
     tasksRow(scope),
     ...tableRows(scope),
     lineTypeRow(scope),
@@ -76,9 +81,9 @@ export function styleSections(scope: PropScope, extras: TextExtras): PanelSectio
 }
 
 // Caption, Tint and Picture, for selected pictures.
-function pictureRows(scope: PropScope): PanelRow[] {
+function pictureRows(scope: PropScope, palette: PaletteContext): PanelRow[] {
   if (scope.kind !== 'selection' || !scope.has('image')) return [];
   const pictures = scope.elements.filter((el): el is Frozen<ImageElement> => el.type === 'image');
   const ids = pictures.map((el) => el.id);
-  return imageRows({ editor: scope.editor, t: scope.t, ids, elements: pictures });
+  return imageRows({ editor: scope.editor, t: scope.t, ids, elements: pictures }, palette);
 }

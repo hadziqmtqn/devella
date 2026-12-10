@@ -1,12 +1,11 @@
-// Building blocks of the panel's rows: a segmented row of choices, a row of colour swatches with
-// the browser's colour picker as the last one (the prototype's `customSwatch`), and a button.
-// Pure: builds data.
+// Building blocks of the panel's rows: a segmented row of choices, a colour row (palette/), and a
+// button. Pure: builds data.
 
-import { colorName } from '../../bubble/contents/chips';
-import type { BarButton, BarPicker, Face } from '../../bubble/model';
+import type { BarButton, Face } from '../../bubble/model';
 import type { ShownFill } from '../../props/fill-shown';
 import type { Prop, PropScope, PropValues } from '../../props/scope';
-import type { PanelRow, RowEntry } from '../model';
+import type { PanelRow } from '../model';
+import { type PaletteContext, paletteRow } from '../palette/row';
 
 /** One choice of a segmented row. */
 export interface Choice<T> {
@@ -57,52 +56,25 @@ export function propRow<P extends Prop>(
   return choiceRow(id, label, options, scope.value(prop), (v) => scope.set(prop, v));
 }
 
-/** The picker's colour when the one in use is not a hex colour (the prototype's). */
-const PICKER_DEFAULT = '#9b7bff';
-const HEX = /^#[0-9a-f]{6}$/i;
-const same = (a: string | null | undefined, b: string | null | undefined) =>
-  (a ?? null)?.toLowerCase() === (b ?? null)?.toLowerCase();
-
 /**
- * Swatches for colour `prop` of `scope`; with `custom`, the colour picker after them, showing the
- * colour in use when it is none of the swatches. `shown` is how a colour is drawn (a fill's dark
- * tone on a dark desk), which the swatches show.
+ * The palette row (palette/row.ts) for colour `prop` of `scope`. `shown` is how a colour is drawn
+ * (a fill's dark tone on a dark desk), which the swatches show.
  */
 export function colorRow<P extends Prop>(
   scope: PropScope,
+  palette: PaletteContext,
   prop: P,
   id: string,
   label: string,
   colors: readonly (string | null)[],
-  custom = false,
-  shown: ShownFill = (color) => color,
+  shown?: ShownFill,
 ): PanelRow {
-  const { t } = scope;
-  const current = scope.value(prop) as string | null | undefined;
-  const set = (color: string | null) => scope.set(prop, color as PropValues[P]);
-  const entries: RowEntry[] = colors.map((color) =>
-    button(
-      `${id}-${color ?? 'none'}`,
-      colorName(t, color),
-      { color: shown(color) },
-      () => set(color),
-      {
-        pressed: current !== undefined && same(color, current),
-      },
-    ),
-  );
-  if (custom) {
-    const own =
-      typeof current === 'string' && HEX.test(current) && !colors.some((c) => same(c, current));
-    const picker: BarPicker = {
-      kind: 'picker',
-      id: `${id}-custom`,
-      label: t('strip.custom'),
-      value: own ? current.toLowerCase() : PICKER_DEFAULT,
-      pressed: own,
-      pick: (color) => set(color),
-    };
-    entries.push(picker);
-  }
-  return { id, label, entries };
+  return paletteRow(palette, {
+    id,
+    label,
+    colors,
+    current: scope.value(prop) as string | null | undefined,
+    apply: (color) => scope.set(prop, color as PropValues[P]),
+    ...(shown ? { shown } : {}),
+  });
 }
