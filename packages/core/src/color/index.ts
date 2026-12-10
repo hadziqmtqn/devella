@@ -1,4 +1,11 @@
 export {
+  FAVORITES_MAX,
+  favoriteColor,
+  normalizeFavorites,
+  withFavorite,
+  withoutFavorite,
+} from './favorites';
+export {
   AS_CHOSEN,
   canvasTone,
   DARK_BELOW,

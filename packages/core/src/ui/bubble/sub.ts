@@ -7,6 +7,7 @@
 
 import type { Box } from '../../model/geometry';
 import { pxStepper } from '../controls/px-stepper';
+import { favoriteRowElement } from './favorites';
 import { drawField } from './field';
 import type { BarChip, BarChoice, BarField, BarSize, Face } from './model';
 import { placeSub } from './place';
@@ -23,7 +24,12 @@ export interface SubActions {
   done(): void;
   /** A size slider drag started (true) or ended (false). */
   live(dragging: boolean): void;
+  /** Shows a short message ("Saved to favorites"). */
+  notify?(text: string): void;
 }
+
+/** How long a newly saved favourite shows its check, ms (the prototype's). */
+const FLASH_MS = 1800;
 
 let subs = 0;
 
@@ -38,6 +44,13 @@ export class SubBubble {
   #list = false;
   #size: { width: number; height: number } | null = null;
   #at = '';
+  /** What it shows, to draw it again when only its own state changed. */
+  #shown: { entry: SubEntry; actions: SubActions } | null = null;
+  /** The chip whose favourites are in Edit mode (remove badges), if any. */
+  #editing: string | null = null;
+  /** The favourite just saved, and in which chip: it shows a check for a moment. */
+  #flash: { chip: string; color: string } | null = null;
+  #flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(doc: Document) {
     this.#doc = doc;
@@ -63,6 +76,8 @@ export class SubBubble {
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', entry.label);
     el.setAttribute('data-for', entry.id);
+    if (this.#editing !== entry.id) this.#editing = null;
+    this.#shown = { entry, actions };
     if (entry.kind === 'size') {
       // − and + keep it open: the bar draws it again with it still open.
       const { labels, value, apply } = entry;
@@ -81,7 +96,7 @@ export class SubBubble {
       this.#input = field.input;
       el.replaceChildren(field.element);
     } else {
-      el.replaceChildren(this.#choicesFor(entry, actions));
+      el.replaceChildren(this.#choicesFor(entry, actions), ...this.#favoritesFor(entry, actions));
     }
     el.hidden = false;
   }
@@ -96,6 +111,52 @@ export class SubBubble {
     this.#choices = [];
     this.#size = null;
     this.#at = '';
+    this.#shown = null;
+    this.#editing = null;
+  }
+
+  #redraw(): void {
+    const shown = this.#shown;
+    if (!shown || this.element.hidden) return;
+    this.#size = null;
+    this.#at = '';
+    this.draw(shown.entry, shown.actions);
+  }
+
+  // The favourites row under a colour chip's presets; its swatches join the arrow keys' choices.
+  #favoritesFor(chip: BarChip, actions: SubActions): HTMLElement[] {
+    const row = chip.favorites;
+    if (!row) return [];
+    if (row.choices.length === 0 && this.#editing === chip.id) this.#editing = null;
+    const editing = this.#editing === chip.id;
+    const flash = this.#flash?.chip === chip.id ? this.#flash.color : null;
+    const drawn = favoriteRowElement(this.#doc, row, {
+      editing,
+      flash,
+      face: actions.face,
+      pick: (choice) => actions.pick(choice),
+      remove: (color) => row.remove(color),
+      toggleEdit: () => {
+        this.#editing = editing ? null : chip.id;
+        this.#redraw();
+        (this.element.querySelector?.('.devella-fav-edit') as HTMLElement | null)?.focus();
+      },
+      save: (color) => {
+        const added = row.save(color);
+        this.#editing = null;
+        actions.notify?.(added ? row.labels.saved : row.labels.already);
+        this.#flash = { chip: chip.id, color: color.toLowerCase() };
+        clearTimeout(this.#flashTimer);
+        this.#flashTimer = setTimeout(() => {
+          this.#flash = null;
+          this.#redraw();
+        }, FLASH_MS);
+        this.#redraw();
+      },
+    });
+    for (const b of drawn.swatches) b.tabIndex = -1;
+    this.#choices.push(...drawn.swatches);
+    return [drawn.element];
   }
 
   /**

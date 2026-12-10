@@ -16,6 +16,11 @@ export interface Document {
   elements: Element[];
   /** Asset metadata keyed by asset id. The files live in the asset store, not in this JSON. */
   assets: Record<string, Asset>;
+  /**
+   * Favourite colours the user saved, shared by every palette: `#rrggbb` in lower case, the newest
+   * last, at most 24. Optional: documents without favourites leave it out.
+   */
+  favColors?: string[];
 }
 
 export type CanvasTemplate = 'blank' | 'lined' | 'grid' | 'dot';

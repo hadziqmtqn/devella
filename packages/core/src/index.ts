@@ -7,6 +7,7 @@ export type { ContextMenuEvent, ContextSource, ContextTarget } from './context/t
 export * from './drawing';
 export { createEditor } from './editor';
 export * from './export';
+export * from './favorites';
 export * from './find';
 export {
   BUNDLED_FONTS,

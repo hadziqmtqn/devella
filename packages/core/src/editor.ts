@@ -11,6 +11,7 @@ import { ContextRequests } from './context/requests';
 import { createDrawingCommands } from './drawing/api';
 import { EditorEvents, type EditorEventType } from './events';
 import { editorExportCommands } from './export/api';
+import { createFavoriteColorCommands } from './favorites';
 import { Finder } from './find/api';
 import { FindHighlights } from './find/overlay';
 import { onFontsLoaded, registerFonts } from './fonts';
@@ -296,6 +297,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
 
   const editor: Editor = {
     ...createPageCommands(store, t),
+    ...createFavoriteColorCommands(store),
     // Typing in a table ends before its rows or columns change.
     ...createTableCommands(store, (id) => {
       if (editing.editing === id) editing.commit();

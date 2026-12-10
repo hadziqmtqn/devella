@@ -2,7 +2,7 @@ import type { Asset, Document, Element, Sheet } from '../model';
 import { deepFreeze, type Frozen } from './freeze';
 
 /** Document fields a change can replace as a whole. The viewport is not one: see `setViewport`. */
-export type DocumentField = 'title' | 'layout' | 'canvas';
+export type DocumentField = 'title' | 'layout' | 'canvas' | 'favColors';
 
 /**
  * The document while a change is being made. Reads see the edits made so far in the same change.

@@ -1,6 +1,6 @@
 // What the parts of the built-in UI tell each other: whether a toolbar menu is open (the bubble
 // and the strip hide meanwhile and come back as soon as it closes), the ⋯ button's request for
-// the full settings panel, and the panel's request for the link box.
+// the full settings panel, the panel's request for the link box, and short messages (ui/toast/).
 
 import type { ExportScope } from '../export/scope';
 
@@ -34,6 +34,7 @@ export class UiState {
   readonly #container: HTMLElement;
   readonly #listeners = new Set<() => void>();
   readonly #linkListeners = new Set<() => void>();
+  readonly #notifyListeners = new Set<(text: string) => void>();
   #menuOpen = false;
 
   constructor(container: HTMLElement) {
@@ -86,8 +87,20 @@ export class UiState {
     return () => this.#linkListeners.delete(listener);
   }
 
+  /** Shows a short message (ui/toast/), such as "Saved to favorites". */
+  notify(text: string): void {
+    for (const listener of [...this.#notifyListeners]) listener(text);
+  }
+
+  /** Calls `listener` with each message asked for. */
+  onNotify(listener: (text: string) => void): () => void {
+    this.#notifyListeners.add(listener);
+    return () => this.#notifyListeners.delete(listener);
+  }
+
   clear(): void {
     this.#listeners.clear();
     this.#linkListeners.clear();
+    this.#notifyListeners.clear();
   }
 }

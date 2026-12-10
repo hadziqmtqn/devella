@@ -35,6 +35,8 @@ export class Bubble {
   /** The theme it was built in: fill swatches show dark tones on a dark desk. */
   #theme: string | null = null;
   #ids: readonly string[] = [];
+  /** The favourite colours it was built with: colour chips list them. */
+  #favorites: unknown = null;
   #elements: readonly Frozen<Element>[] = [];
   #size: { width: number; height: number } | null = null;
 
@@ -48,6 +50,7 @@ export class Bubble {
       drawn: () => {
         this.#size = null;
       },
+      notify: (text) => state.notify(text),
     });
     root.append(this.#bar.element);
     const update = () => this.update();
@@ -125,8 +128,9 @@ export class Bubble {
     this.#bar.element.hidden = true;
   }
 
-  // The bar is built again only when the theme changed (fill swatches follow the desk's tone), or
-  // the document or the selection and with them one of the selected blocks; a pan changes none.
+  // The bar is built again only when the theme changed (fill swatches follow the desk's tone), the
+  // favourite colours changed, or the document or the selection and with them one of the selected
+  // blocks; a pan changes none.
   #refresh(ids: readonly string[]): void {
     const { editor, t, state } = this.#host;
     const doc = editor.getDocument();
@@ -140,9 +144,13 @@ export class Bubble {
     this.#theme = theme;
     const wanted = new Set(ids);
     const elements = doc.elements.filter((el) => wanted.has(el.id));
+    const favorites = doc.favColors;
+    const sameFavorites = favorites === this.#favorites;
+    this.#favorites = favorites;
     if (
       sameIds &&
       sameTheme &&
+      sameFavorites &&
       elements.length === this.#elements.length &&
       elements.every((el, i) => el === this.#elements[i])
     ) {

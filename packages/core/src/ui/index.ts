@@ -19,6 +19,7 @@ import { type ExportRequest, UiState } from './state';
 import { browserStorage } from './storage';
 import { mountStrip } from './strip';
 import { mountTheme, THEME_STYLE } from './theme';
+import { mountToast, TOAST_STYLE } from './toast';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 import { mountZoom, ZOOM_STYLE } from './zoom';
 
@@ -118,6 +119,7 @@ export function mountUi(
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
     (bubble || settings ? PX_STEPPER_STYLE : '') +
+    (bubble || settings ? TOAST_STYLE : '') +
     (settings ? SETTINGS_STYLE : '') +
     (exporting ? EXPORT_STYLE : '');
   root.append(style);
@@ -142,6 +144,7 @@ export function mountUi(
   }
   if (pages) cleanups.push(mountPagesPanel(root, container, editor, t));
   if (find) cleanups.push(mountFindBar(root, container, editor, t));
+  if (bubble || settings) cleanups.push(mountToast(root, state));
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, floating));

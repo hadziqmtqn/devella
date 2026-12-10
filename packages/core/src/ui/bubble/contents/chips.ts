@@ -11,7 +11,7 @@ import { TEXT_SIZES } from '../../../text/style';
 import { shared } from '../../context-menu/items/common';
 import { FONT_PX_MAX, FONT_PX_MIN } from '../../controls/font-px';
 import type { ShownFill } from '../../props/fill-shown';
-import type { BarButton, BarChip, BarChoice, BarSize, Face } from '../model';
+import type { BarButton, BarChip, BarChoice, BarSize, Face, FavoriteRow } from '../model';
 
 /** What the bubble is built from: the editor, and the selected elements and their ids. */
 export interface BubbleContext {
@@ -60,6 +60,65 @@ export function colorChip(
       checked: current !== undefined && same(color, current),
       run: () => apply(color),
     })),
+  };
+}
+
+/** What the colour picker starts at when the colour in use is not a hex (the prototype's). */
+const PICKER_START = '#9b7bff';
+
+/**
+ * `colorChip` with the favourite colours under its presets: picking one applies it, "+" saves a
+ * new one from the colour picker and applies it, Edit / Done removes some.
+ */
+export function favoriteColorChip(
+  context: BubbleContext,
+  id: string,
+  label: string,
+  colors: readonly (string | null)[],
+  current: string | null | undefined,
+  apply: (color: string | null) => void,
+  shown: ShownFill = (color) => color,
+): BarChip {
+  const chip = colorChip(context, id, label, colors, current, apply, shown);
+  return { ...chip, favorites: favoriteRow(context, id, current, apply, shown) };
+}
+
+function favoriteRow(
+  context: BubbleContext,
+  id: string,
+  current: string | null | undefined,
+  apply: (color: string | null) => void,
+  shown: ShownFill,
+): FavoriteRow {
+  const { editor, t } = context;
+  const colors = editor.getFavoriteColors();
+  return {
+    choices: colors.map((color) => ({
+      id: `${id}-fav-${color}`,
+      label: colorName(t, color),
+      face: { color: shown(color) },
+      checked: current !== undefined && same(color, current),
+      run: () => apply(color),
+    })),
+    colors,
+    value: current && /^#[0-9a-f]{6}$/i.test(current) ? current.toLowerCase() : PICKER_START,
+    labels: {
+      title: t('favorites.title'),
+      add: t('favorites.add'),
+      edit: t('favorites.edit'),
+      done: t('favorites.done'),
+      remove: colors.map((color) => t('favorites.remove', { color: colorName(t, color) })),
+      saved: t('favorites.saved'),
+      already: t('favorites.already'),
+    },
+    save(color) {
+      const { added, color: saved } = editor.addFavoriteColor(color);
+      if (saved) apply(saved);
+      return added;
+    },
+    remove: (color) => {
+      editor.removeFavoriteColor(color);
+    },
   };
 }
 

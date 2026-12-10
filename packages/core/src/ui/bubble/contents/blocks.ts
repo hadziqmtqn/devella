@@ -19,7 +19,7 @@ import {
   action,
   type BubbleContext,
   choiceChip,
-  colorChip,
+  favoriteColorChip,
   fontSizeChip,
   shared,
   toggle,
@@ -41,7 +41,7 @@ export function shapeGroups(context: BubbleContext, shapes: readonly Shape[]): B
     ),
   );
   const colors: BarEntry[] = [
-    colorChip(
+    favoriteColorChip(
       context,
       'stroke',
       t('bubble.stroke'),
@@ -49,7 +49,7 @@ export function shapeGroups(context: BubbleContext, shapes: readonly Shape[]): B
       shared(shapes.map((el) => el.stroke)),
       (stroke) => stroke && editor.updateShapes({ stroke }, ids),
     ),
-    colorChip(
+    favoriteColorChip(
       context,
       'fill',
       t('bubble.fill'),
@@ -96,7 +96,7 @@ export function lineGroups(context: BubbleContext, lines: readonly Shape[]): Bar
     shared(lines.map((el) => el.route ?? 'straight')),
     (value) => editor.updateLines({ route: value }, ids),
   );
-  const color = colorChip(
+  const color = favoriteColorChip(
     context,
     'stroke',
     t('bubble.stroke'),
@@ -131,7 +131,7 @@ export function todoGroups(
 ): BarEntry[][] {
   const { editor, t, ids } = context;
   const group: BarEntry[] = [
-    colorChip(
+    favoriteColorChip(
       context,
       'card-color',
       t('bubble.cardColor'),
@@ -159,7 +159,7 @@ export function tableGroups(
   const { editor, t } = context;
   const only = tables.length === 1 ? tables[0] : undefined;
   if (!only) return [];
-  const header = colorChip(
+  const header = favoriteColorChip(
     context,
     'header-color',
     t('bubble.headerColor'),

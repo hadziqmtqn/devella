@@ -16,6 +16,8 @@ export interface QuickBarOptions {
   escape(): void;
   /** The bar was drawn again, so its size may have changed. */
   drawn(): void;
+  /** Shows a short message ("Saved to favorites"). Without it, none shows. */
+  notify?(text: string): void;
 }
 
 /** What a button shows (model.ts `Face`); the settings panel draws its buttons with it too. */
@@ -95,6 +97,7 @@ export class QuickBar {
   readonly #main: HTMLElement;
   readonly #sub: SubBubble;
   readonly #drawn: () => void;
+  readonly #notify: ((text: string) => void) | undefined;
   #entries: readonly BarEntry[] = [];
   #open: string | null = null;
   /** The chips and fields of the main row, by id. */
@@ -114,6 +117,7 @@ export class QuickBar {
   constructor(doc: Document, options: QuickBarOptions) {
     this.#doc = doc;
     this.#drawn = options.drawn;
+    this.#notify = options.notify;
     const el = doc.createElement('div');
     el.className = `devella-bar ${options.className}`;
     el.setAttribute('role', 'toolbar');
@@ -259,6 +263,7 @@ export class QuickBar {
         this.#live = dragging;
         if (!dragging && this.#stale) this.#render();
       },
+      notify: (text) => this.#notify?.(text),
     });
     this.#placeSub();
   }
