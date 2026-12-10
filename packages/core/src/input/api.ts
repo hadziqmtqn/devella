@@ -3,7 +3,7 @@
 
 import type { Document } from '../model';
 import { type Box, unionBox, worldBox } from '../model/geometry';
-import { sheetBox, sheetOrigins } from '../pages';
+import { nearestSheet, sheetBox, sheetOrigins } from '../pages';
 import { elementsById, originOf } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
 import {
@@ -47,6 +47,11 @@ export interface ViewCommands {
    * elements. UI that sits next to the selection (the quick-settings bubble) places itself by it.
    */
   getScreenBounds(ids: Iterable<string>): Box | null;
+  /**
+   * The page nearest the middle of the screen (0 away when the middle is on it), whatever is
+   * selected: the one the page indicator counts. Null without pages or before the canvas is laid out.
+   */
+  getCurrentSheet(): string | null;
 }
 
 export interface ViewHost {
@@ -93,6 +98,14 @@ export function createViewCommands(host: ViewHost): ViewCommands {
       if (!size || !sheet) return false;
       store.setViewport(fitViewport(sheetBox(doc, sheet), size.width, size.height));
       return true;
+    },
+    getCurrentSheet() {
+      const size = host.size();
+      const doc = store.document;
+      if (!size || !(size.width > 0)) return null;
+      const { x, y, zoom } = doc.viewport;
+      const middle = { x: (size.width / 2 - x) / zoom, y: (size.height / 2 - y) / zoom };
+      return nearestSheet(doc, middle)?.id ?? null;
     },
     getScreenBounds(ids) {
       const doc = store.document;

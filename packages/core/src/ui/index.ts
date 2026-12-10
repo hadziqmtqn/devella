@@ -12,6 +12,7 @@ import { EXPORT_STYLE, mountExportDialog } from './export-dialog';
 import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
+import { mountPageIndicator, PAGE_INDICATOR_STYLE } from './page-indicator';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
@@ -47,7 +48,10 @@ export interface UiOptions {
    * browser's own menu opens on the canvas.
    */
   contextMenu?: boolean;
-  /** The Pages panel (page thumbnails and the outline) and its button, top-left. */
+  /**
+   * The Pages panel (page thumbnails and the outline) and its button, top-left, and the page
+   * indicator ("2 / 5") above the zoom bar that opens it.
+   */
   pages?: boolean;
   /** The find bar, Ctrl/Cmd + F. Without it the browser's own find keeps the key. */
   find?: boolean;
@@ -115,7 +119,7 @@ export function mountUi(
     (reading ? READING_STYLE : '') +
     (menu ? MENU_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
-    (pages ? PAGES_STYLE : '') +
+    (pages ? PAGES_STYLE + PAGE_INDICATOR_STYLE : '') +
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
     (bubble || settings ? PX_STEPPER_STYLE : '') +
@@ -142,7 +146,12 @@ export function mountUi(
       mountTooltips(root),
     );
   }
-  if (pages) cleanups.push(mountPagesPanel(root, container, editor, t));
+  if (pages) {
+    cleanups.push(
+      mountPagesPanel(root, container, editor, t, (listener) => state.onTogglePages(listener)),
+      mountPageIndicator(root, editor, t, () => state.togglePages()),
+    );
+  }
   if (find) cleanups.push(mountFindBar(root, container, editor, t));
   if (bubble || settings) cleanups.push(mountToast(root, state));
   const floating = { editor, t, layout, state };

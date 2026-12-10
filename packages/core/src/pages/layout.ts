@@ -88,3 +88,26 @@ export function mostVisibleSheet(
   }
   return best;
 }
+
+/**
+ * The page nearest `point` (world): distance 0 inside one, else to its nearest edge; the first in
+ * page order on a tie. Undefined without pages.
+ */
+export function nearestSheet(
+  doc: Frozen<Document>,
+  point: { x: number; y: number },
+): Frozen<Sheet> | undefined {
+  let best: Frozen<Sheet> | undefined;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const sheet of pageOrder(doc)) {
+    const b = sheetBox(doc, sheet);
+    const dx = Math.max(b.x - point.x, 0, point.x - (b.x + b.width));
+    const dy = Math.max(b.y - point.y, 0, point.y - (b.y + b.height));
+    const distance = Math.hypot(dx, dy);
+    if (distance < bestDistance) {
+      best = sheet;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}

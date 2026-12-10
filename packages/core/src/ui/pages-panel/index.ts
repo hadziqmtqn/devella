@@ -27,6 +27,8 @@ export function mountPagesPanel(
   container: HTMLElement,
   editor: Editor,
   t: Translate,
+  /** Another control (the page indicator) asking it to open or close. */
+  onToggle?: (listener: () => void) => () => void,
 ): () => void {
   const doc = root.ownerDocument;
   panels += 1;
@@ -134,6 +136,7 @@ export function mountPagesPanel(
   };
 
   toggle.addEventListener('click', () => setOpen(!open));
+  const offToggle = onToggle?.(() => setOpen(!open));
   tabs.addEventListener('click', (event) => {
     const name = (event.target as Element | null)?.closest?.('[role="tab"]');
     if (name) showTab(name.getAttribute('data-tab') as Tab);
@@ -167,7 +170,7 @@ export function mountPagesPanel(
   });
   // A press elsewhere in the editor closes it; one in the settings panel, the context menu or a
   // rename field doesn't (the spec: the style panel, and menus and dialogs opened from it).
-  const KEEP = ['devella-settings', 'devella-ctx', 'devella-rename'];
+  const KEEP = ['devella-settings', 'devella-ctx', 'devella-rename', 'devella-page-ind'];
   const outside = (event: PointerEvent) => {
     if (!open) return;
     const path = event.composedPath?.() ?? [];
@@ -179,6 +182,7 @@ export function mountPagesPanel(
   const offChange = editor.on('change', render);
 
   return () => {
+    offToggle?.();
     offChange();
     container.removeEventListener('pointerdown', outside as EventListener, true);
     thumbnails.stop();

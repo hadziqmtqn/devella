@@ -27,7 +27,7 @@ import { createLineCommands } from './lines/api';
 import { lineDefaults } from './lines/commands';
 import { syncLines } from './lines/sync';
 import { createEmptyDocument, loadDocument, measureBlock, newId } from './model';
-import { createPageCommands, sheetOrigins } from './pages';
+import { createPageCommands, OpeningView, sheetOrigins } from './pages';
 import { mountReading } from './reading';
 import { canvasSize, mountCanvas, watchSize } from './render/canvas';
 import { FrameLoop } from './render/frames';
@@ -108,6 +108,13 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   );
   let size = canvasSize(svg);
   view.setSize(size);
+  // A document nobody has looked at opens on its first page (pages/opening.ts).
+  const opening = new OpeningView(store.document.viewport);
+  const open = () => {
+    const viewport = opening.sized(store.document, size);
+    if (viewport) store.setViewport(viewport);
+  };
+  open();
   view.update(store.document);
   const selection = new Selection();
   const overlay = new OverlayView(view.overlay, t);
@@ -159,6 +166,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     input.moved();
     size = canvasSize(svg);
     view.setSize(size);
+    open();
     reading.mode.resized();
     redraw(true);
   });
@@ -356,6 +364,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       images: pictures.exportSources,
     }),
     load(document) {
+      opening.cancel();
       editing.commit();
       store.load(read(document));
     },
