@@ -1,8 +1,8 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createEditor, englishMessages } from '../src';
 import { keyForTool, TOOL_SHORTCUTS, toolForKey } from '../src/shortcuts/tools';
 import { GroupMemory, groupClick } from '../src/ui/toolbar/groups';
-import { groupTools, SLOTS } from '../src/ui/toolbar/model';
+import { groupTools, SLOTS, withoutHistory } from '../src/ui/toolbar/model';
 import { isGrouped, TOOLBAR_STEPS, toolbarSize } from '../src/ui/toolbar/responsive';
 import { type FakeElement, fakeContainer } from './fake-dom';
 
@@ -86,10 +86,16 @@ describe('groupClick', () => {
 });
 
 describe('toolbar model', () => {
-  test('8 buttons at full size, with separators between the groups', () => {
-    const full = SLOTS.filter((s) => s !== 'separator' && !(s.kind === 'group' && s.grouped));
+  test('8 tool buttons at full size, with separators between the groups, then Undo and Redo', () => {
+    const full = SLOTS.filter(
+      (s) => s !== 'separator' && s.kind !== 'history' && !(s.kind === 'group' && s.grouped),
+    );
     expect(full).toHaveLength(8);
-    expect(SLOTS.filter((s) => s === 'separator')).toHaveLength(3);
+    expect(SLOTS.filter((s) => s === 'separator')).toHaveLength(4);
+    expect(SLOTS.at(-1)).toEqual({ kind: 'history', id: 'history' });
+    const without = withoutHistory(SLOTS);
+    expect(without.filter((s) => s === 'separator')).toHaveLength(3);
+    expect(without.some((s) => s !== 'separator' && s.kind === 'history')).toBe(false);
   });
 
   test('every label is in en.json', () => {
@@ -214,6 +220,53 @@ describe('the built-in toolbar', () => {
     expect(editor.getTool()).toBe('select');
     click(item('table'));
     expect(editor.getTool()).toBe('table');
+  });
+
+  test('Undo and Redo: dimmed with nothing to do; a press undoes or redoes (#149)', () => {
+    vi.useFakeTimers();
+    try {
+      const { editor, slot, click } = mount();
+      const undo = slot('undo');
+      const redo = slot('redo');
+      expect(undo.getAttribute('aria-label')).toBe('Undo');
+      expect(undo.getAttribute('aria-disabled')).toBe('true');
+      expect(redo.getAttribute('aria-disabled')).toBe('true');
+      editor.addSheet();
+      vi.advanceTimersByTime(16);
+      expect(undo.getAttribute('aria-disabled')).toBeNull();
+      click(undo);
+      vi.advanceTimersByTime(16);
+      expect(editor.getDocument().sheets).toHaveLength(0);
+      expect(undo.getAttribute('aria-disabled')).toBe('true');
+      expect(redo.getAttribute('aria-disabled')).toBeNull();
+      click(redo);
+      expect(editor.getDocument().sheets).toHaveLength(1);
+      // A dimmed button does nothing.
+      vi.advanceTimersByTime(16);
+      click(redo);
+      expect(editor.getDocument().sheets).toHaveLength(1);
+      editor.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('Undo and Redo can be left out with ui.history', () => {
+    const { slot } = mount({ ui: { history: false } });
+    expect(slot('undo')).toBeUndefined();
+  });
+
+  test('the pen and highlighter show the colour they draw with next', () => {
+    const { editor, slot } = mount();
+    const pen = slot('pen');
+    expect(pen.getAttribute('data-swatch')).toBe('');
+    expect(pen.style['--devella-swatch']).toBe('var(--dv-label)');
+    editor.setDrawingDefaults('highlighter', { color: '#ffd84d' });
+    editor.setTool('highlighter');
+    expect(slot('highlighter').style['--devella-swatch']).toBe('#ffd84d');
+    editor.setTool('eraser');
+    expect(slot('pen').getAttribute('data-swatch')).toBeNull();
+    editor.destroy();
   });
 
   test('can be hidden alone, and with all UI', () => {

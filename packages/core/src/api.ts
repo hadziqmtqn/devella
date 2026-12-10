@@ -118,6 +118,10 @@ export interface Editor
   getDocument(): Frozen<Document>;
   undo(): boolean;
   redo(): boolean;
+  /** Whether `undo` has something to undo. */
+  canUndo(): boolean;
+  /** Whether `redo` has something to redo. */
+  canRedo(): boolean;
   /**
    * Picks a tool: `select`, `lasso` (draw a loop: ink and lines about 60% inside it and blocks
    * whose centre is inside are selected; drag inside the selection to move it), `text` (a click or drag on the canvas makes a text box), `note` (a

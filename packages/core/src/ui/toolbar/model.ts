@@ -1,7 +1,7 @@
 // What the toolbar holds, from the spec (Antarmuka editor): Select, Lasso │ Text, Note, Pen▾ (pen,
 // eraser), Highlighter │ Shape▾ (rectangle, ellipse, diamond, line, arrow) │ Insert+ (to-do,
-// table, image, stickers, washi tape). At the "grouped" size the highlighter joins the pen's
-// button. Pure data: the DOM is built in toolbar.ts.
+// table, image, stickers, washi tape) │ Undo, Redo. At the "grouped" size the highlighter joins
+// the pen's button. Pure data: the DOM is built in toolbar.ts.
 
 import { keyForTool } from '../../shortcuts/tools';
 import type { IconName } from './icons';
@@ -59,7 +59,13 @@ export interface InsertSlot {
   items: readonly InsertItem[];
 }
 
-export type Slot = ToolSlot | GroupSlot | InsertSlot | 'separator';
+/** Undo and Redo (history.ts). */
+export interface HistorySlot {
+  kind: 'history';
+  id: 'history';
+}
+
+export type Slot = ToolSlot | GroupSlot | InsertSlot | HistorySlot | 'separator';
 
 /** One Insert menu item: a tool to pick. Tools this build does not have yet are disabled. */
 export interface InsertItem {
@@ -117,7 +123,22 @@ export const SLOTS: readonly Slot[] = [
       key: keyForTool(id),
     })),
   },
+  'separator',
+  { kind: 'history', id: 'history' },
 ];
+
+/** The slots without Undo and Redo, and the line before them. */
+export function withoutHistory(slots: readonly Slot[]): Slot[] {
+  return slots.filter(
+    (slot, i) =>
+      !(slot !== 'separator' && slot.kind === 'history') &&
+      !(
+        slot === 'separator' &&
+        slots[i + 1] !== 'separator' &&
+        (slots[i + 1] as HistorySlot | undefined)?.kind === 'history'
+      ),
+  );
+}
 
 /** Group id → its tools, for `GroupMemory`. */
 export function groupTools(slots: readonly Slot[] = SLOTS): Record<string, readonly string[]> {
