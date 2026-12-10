@@ -282,7 +282,7 @@ test('pen stroke: Color › Blue, ticked next time; undo puts it back', async ({
   await item(page, 'Blue', 'menuitemradio').click();
   await expect(menus(page)).toHaveCount(0);
   const after = (await byId(page, 's')) as El & { color: string; points: number[][] };
-  expect(after.color).toBe('#3b7fc4');
+  expect(after.color).toBe('#5a9de6');
   expect(after.points).toEqual(points);
 
   await rightClick(page, 160, 120);

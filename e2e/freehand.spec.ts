@@ -147,8 +147,8 @@ test('the strip colour and size are what the pen draws with', async ({ page }) =
   await strip(page).getByRole('button', { name: 'Red', exact: true }).click();
   await strip(page).getByRole('button', { name: /XL/ }).click();
   await scribble(page, [60, 600]);
-  expect((await ink(page))[0]).toMatchObject({ color: '#e5484d', size: 10 });
-  await expect(svg(page).locator('[data-ink="pen"]')).toHaveAttribute('fill', '#e5484d');
+  expect((await ink(page))[0]).toMatchObject({ color: '#f0666b', size: 10 });
+  await expect(svg(page).locator('[data-ink="pen"]')).toHaveAttribute('fill', '#f0666b');
 });
 
 test('the highlighter is see-through, under the text it covers; Shift draws straight', async ({

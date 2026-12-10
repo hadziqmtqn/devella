@@ -47,11 +47,11 @@ test('the strip appears under the toolbar right after a tool is picked from a me
 test('every colour is one tap; the tool keeps it for what it draws next', async ({ page }) => {
   await pickFromShapeMenu(page, 'Ellipse');
   await expect(swatch(page, 'Automatic')).toHaveAttribute('aria-pressed', 'true');
-  for (const color of ['Red', 'Green', 'Blue', 'Amber', 'Orange']) {
+  for (const color of ['Red', 'Green', 'Blue', 'Amber', 'Orange', 'Purple']) {
     await expect(swatch(page, color)).toBeVisible();
   }
   await swatch(page, 'Blue').click();
-  expect(await stroke(page, 'ellipse')).toBe('#3b7fc4');
+  expect(await stroke(page, 'ellipse')).toBe('#5a9de6');
   await expect(swatch(page, 'Blue')).toHaveAttribute('aria-pressed', 'true');
   // It stays while drawing; the new shape has the colour.
   const box = await svg(page).boundingBox();
@@ -64,7 +64,7 @@ test('every colour is one tap; the tool keeps it for what it draws next', async 
   const made = await canvas(page).evaluate((el: DevellaCanvas) =>
     el.getDocument()?.elements.at(-1),
   );
-  expect(made).toMatchObject({ shape: 'ellipse', stroke: '#3b7fc4' });
+  expect(made).toMatchObject({ shape: 'ellipse', stroke: '#5a9de6' });
 });
 
 test('a picked colour joins the recent colours, kept after a reload', async ({ page }) => {
