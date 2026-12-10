@@ -9,6 +9,7 @@ import type { BarField } from '../bubble/model';
 import { pxStepper } from '../controls/px-stepper';
 import { icon } from '../toolbar/icons';
 import type { PanelRow, PanelSection, RowEntry } from './model';
+import { drawPalette } from './palette/view';
 
 /** Row labels made so far, for unique ids across editors on the page. */
 let labels = 0;
@@ -154,6 +155,13 @@ export class PanelView {
       label.textContent = row.label;
       items.setAttribute('aria-labelledby', label.id);
       el.append(label);
+    }
+    if (row.palette) {
+      const buttons = row.entries.filter((e) => e.kind === 'button');
+      const foot = drawPalette(doc, items, buttons, row.palette, (e) => this.#entry(e));
+      el.append(items);
+      if (foot) el.append(foot);
+      return el;
     }
     items.append(...row.entries.map((entry) => this.#entry(entry)));
     el.append(items);

@@ -318,6 +318,8 @@
   "panel.checkStyle.bulletTip": "Round checks",
   "panel.close": "Close the panel",
   "panel.color": "Color",
+  "panel.colors.fewer": "Show fewer colors",
+  "panel.colors.more": "Show all colors",
   "panel.cover.off": "Off",
   "panel.cover.offTip": "See-through tape",
   "panel.cover.on": "Cover",

@@ -154,7 +154,8 @@ export function mountUi(
   if (settings) {
     // Link opens the link box of the bubble over the selection (or of the format bubble).
     const openLink = bubble || formatBubble ? () => state.requestLink() : undefined;
-    const host = { editor, t, layout, mac, ...(openLink ? { openLink } : {}) };
+    const notify = (text: string) => state.notify(text);
+    const host = { editor, t, layout, mac, notify, ...(openLink ? { openLink } : {}) };
     cleanups.push(mountSettingsPanel(root, container, host, storage));
   }
   if (exporting) cleanups.push(mountExportDialog(root, container, editor, t));

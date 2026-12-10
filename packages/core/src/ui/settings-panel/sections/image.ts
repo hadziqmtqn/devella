@@ -5,15 +5,17 @@
 import { INK_SWATCHES } from '../../../color';
 import type { ImageElement } from '../../../model';
 import type { Frozen } from '../../../store';
-import { colorChip, shared } from '../../bubble/contents/chips';
+import { shared } from '../../bubble/contents/chips';
 import type { BarButton } from '../../bubble/model';
-import { chipRow, type PanelRow, textChoices } from '../model';
+import { type PanelRow, textChoices } from '../model';
+import { type PaletteContext, paletteRow } from '../palette/row';
 import type { SectionContext } from '.';
 
 type Context = Pick<SectionContext, 'editor' | 't'> & { readonly ids: readonly string[] };
 
 export function imageRows(
   context: Context & { readonly elements: readonly Frozen<ImageElement>[] },
+  palette: PaletteContext,
 ): PanelRow[] {
   const { editor, t, ids, elements } = context;
   const only = elements.length === 1 ? elements[0] : undefined;
@@ -37,22 +39,16 @@ export function imageRows(
     elements.every((el) => assets[el.assetId]?.kind === 'svg' && assets[el.assetId]?.monochrome)
   ) {
     const inks = INK_SWATCHES.filter((color) => color !== 'auto');
-    const chip = colorChip(
-      { ...context, elements },
-      'tint',
-      t('image.tint'),
-      [null, ...inks],
-      shared(elements.map((el) => el.tint ?? null)),
-      (color) => editor.setImageTint(color, ids),
-    );
     // Null here is the picture's own colours, not "no colour".
     const original = t('image.tint.original');
     rows.push(
-      chipRow({
-        ...chip,
-        choices: chip.choices.map((c) =>
-          'color' in c.face && c.face.color === null ? { ...c, label: original } : c,
-        ),
+      paletteRow(palette, {
+        id: 'tint',
+        label: t('image.tint'),
+        colors: [null, ...inks],
+        current: shared(elements.map((el) => el.tint ?? null)),
+        apply: (color) => editor.setImageTint(color, ids),
+        name: (color) => (color === null ? original : undefined),
       }),
     );
   }

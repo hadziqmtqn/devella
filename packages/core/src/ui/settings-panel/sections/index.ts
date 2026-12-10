@@ -7,6 +7,8 @@ import type { ThemeSetting } from '../../../theme';
 import { selectionScope } from '../../props/selection';
 import { toolScope } from '../../props/tool';
 import type { PanelSection } from '../model';
+import type { PaletteMemory } from '../palette/memory';
+import type { PaletteContext } from '../palette/row';
 import type { PanelTarget } from '../target';
 import { styleSections } from './blocks';
 import { canvasSections, pageSections } from './places';
@@ -22,22 +24,28 @@ export interface SectionContext {
   chooseTheme(theme: ThemeSetting): void;
   /** A setting that is not in the document changed (a tool's): build the panel again. */
   changed(): void;
+  /** What colour rows remember in the browser. */
+  readonly memory: PaletteMemory;
+  /** Shows a short message ("Saved to favorites"). */
+  notify(text: string): void;
 }
 
 export function panelSections(context: SectionContext, target: PanelTarget): PanelSection[] {
-  const { editor, t, changed, mac, openLink } = context;
+  const { editor, t, changed, mac, openLink, memory, notify } = context;
   const extras = openLink ? { mac, openLink } : { mac };
+  const palette: PaletteContext = { editor, t, memory, notify, changed };
   switch (target.kind) {
     case 'selection':
       return styleSections(
         selectionScope({ editor, t, ids: target.ids, elements: target.elements, changed }),
         extras,
+        palette,
       );
     case 'tool':
-      return styleSections(toolScope({ editor, t, tool: target.tool, changed }), extras);
+      return styleSections(toolScope({ editor, t, tool: target.tool, changed }), extras, palette);
     case 'page':
-      return pageSections(editor, t, target.sheet);
+      return pageSections(editor, t, target.sheet, palette);
     case 'canvas':
-      return canvasSections(editor, t, editor.getDocument(), context.chooseTheme);
+      return canvasSections(editor, t, editor.getDocument(), context.chooseTheme, palette);
   }
 }

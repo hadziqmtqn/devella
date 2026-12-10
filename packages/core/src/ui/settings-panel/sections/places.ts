@@ -19,7 +19,6 @@ import {
 import type { Frozen } from '../../../store';
 import type { ThemeSetting } from '../../../theme';
 import { colorName as swatchName } from '../../bubble/contents/chips';
-import type { BarButton } from '../../bubble/model';
 import {
   colorChoices,
   coverColorChoices,
@@ -29,6 +28,7 @@ import {
   templateChoices,
 } from '../../context-menu/items/paper';
 import { hintRow, type PanelRow, type PanelSection, section, textChoices } from '../model';
+import { type PaletteContext, paletteRow } from '../palette/row';
 import { choiceRow } from '../rows/common';
 
 // The paper sizes' short names where they differ from the full one (the prototype's).
@@ -37,33 +37,40 @@ const SHORT: Partial<Record<PaperSizeName, string>> = {
   square: 'panel.paperShort.square',
 };
 
+// A palette row of named colours; null is Automatic (the canvas's).
 function swatches(
+  palette: PaletteContext,
   id: string,
   label: string,
   options: readonly { value: string | null; label: string }[],
   current: string | null,
   apply: (color: string | null) => void,
 ): PanelRow {
-  const same = (a: string | null) => (a ?? '').toLowerCase() === (current ?? '').toLowerCase();
-  const entries: BarButton[] = options.map((o) => ({
-    kind: 'button',
-    id: `${id}-${o.value ?? 'default'}`,
-    label: o.label,
-    face: { color: o.value ?? 'auto' },
-    pressed: same(o.value),
-    run: () => apply(o.value),
-  }));
-  return { id, label, entries };
+  const names = new Map(options.map((o) => [o.value?.toLowerCase() ?? null, o.label]));
+  return paletteRow(palette, {
+    id,
+    label,
+    colors: options.map((o) => o.value),
+    current,
+    apply,
+    shown: (color) => color ?? 'auto',
+    name: (color) => names.get(color?.toLowerCase() ?? null),
+  });
 }
 
-export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>): PanelSection[] {
+export function pageSections(
+  editor: Editor,
+  t: Translate,
+  sheet: Frozen<Sheet>,
+  palette: PaletteContext,
+): PanelSection[] {
   const template = sheet.paper.template;
   const paper = (change: Parameters<Editor['setSheetPaper']>[1]) =>
     editor.setSheetPaper(sheet.id, change);
   const { size, orientation } = sheetSize(sheet);
   const sizes = Object.keys(PAPER_SIZES_MM) as PaperSizeName[];
   const rows: PanelRow[] = isCover(sheet)
-    ? coverRows(editor, t, sheet)
+    ? coverRows(editor, t, sheet, palette)
     : [
         {
           ...textChoices<PaperTemplate>(
@@ -76,6 +83,7 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
           grid: true,
         },
         swatches(
+          palette,
           'paper-color',
           t('panel.paperColor'),
           colorChoices(t, PAPER_COLORS),
@@ -134,9 +142,15 @@ export function pageSections(editor: Editor, t: Translate, sheet: Frozen<Sheet>)
 }
 
 // A cover's colour and pattern, in place of the paper's template and colour.
-function coverRows(editor: Editor, t: Translate, sheet: Frozen<Sheet>): PanelRow[] {
+function coverRows(
+  editor: Editor,
+  t: Translate,
+  sheet: Frozen<Sheet>,
+  palette: PaletteContext,
+): PanelRow[] {
   return [
     swatches(
+      palette,
       'cover-color',
       t('panel.coverColor'),
       coverColorChoices(t),
@@ -158,6 +172,7 @@ export function canvasSections(
   t: Translate,
   doc: Frozen<Document>,
   chooseTheme: (theme: ThemeSetting) => void,
+  palette: PaletteContext,
 ): PanelSection[] {
   return section('canvas', [
     textChoices<CanvasTemplate>(
@@ -168,6 +183,7 @@ export function canvasSections(
       (template) => editor.setCanvas({ template }),
     ),
     swatches(
+      palette,
       'canvas-color',
       t('panel.canvasColor'),
       [{ value: null, label: swatchName(t, 'auto') }, ...colorChoices(t, CANVAS_COLORS)],

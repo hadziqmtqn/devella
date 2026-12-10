@@ -9,12 +9,16 @@ import {
   type TapeElement,
 } from '../src';
 import { nameButton } from '../src/ui/bubble/bar';
-import type { BarButton, BarPicker, Face } from '../src/ui/bubble/model';
+import type { BarButton, Face } from '../src/ui/bubble/model';
 import type { PanelRow, PanelSection } from '../src/ui/settings-panel/model';
+import { PaletteMemory } from '../src/ui/settings-panel/palette/memory';
 import { panelSections } from '../src/ui/settings-panel/sections';
 import { panelTarget } from '../src/ui/settings-panel/target';
 import { fakeContainer } from './fake-dom';
 import { line, marker, note, pen, rect, style, table, textBox, todo } from './fixtures';
+
+/** Colour rows' memory without a browser, and no messages. */
+const palette = () => ({ memory: new PaletteMemory(null), notify: () => {} });
 
 const t = createTranslator();
 
@@ -80,7 +84,10 @@ function sectionsOf(
     pinned: false,
   });
   if (!target) throw new Error('no target');
-  return panelSections({ editor, t, mac: false, chooseTheme: () => {}, changed: () => {} }, target);
+  return panelSections(
+    { editor, t, mac: false, chooseTheme: () => {}, changed: () => {}, ...palette() },
+    target,
+  );
 }
 
 function selected(elements: Element[], ids: string[], sheets: Sheet[] = []) {
@@ -94,7 +101,7 @@ function withTool(tool: string) {
   const editor = editorWith([]);
   if (tool === 'washi') {
     const sections = panelSections(
-      { editor, t, mac: false, chooseTheme: () => {}, changed: () => {} },
+      { editor, t, mac: false, chooseTheme: () => {}, changed: () => {}, ...palette() },
       { kind: 'tool', tool: 'washi' },
     );
     return { editor, sections };
@@ -115,7 +122,6 @@ const entry = (sections: PanelSection[], id: string) => {
   throw new Error(`no entry ${id}`);
 };
 const button = (sections: PanelSection[], id: string) => entry(sections, id) as BarButton;
-const picker = (sections: PanelSection[], id: string) => entry(sections, id) as BarPicker;
 
 const ids = (sections: PanelSection[], name: string) =>
   sections.find((s) => s.id === name)?.rows.map((r) => r.id) ?? [];
@@ -136,7 +142,7 @@ describe('selection rows, in the prototype order', () => {
       'highlight',
     ]);
     expect(rowOf(sections, 'ink').label).toBe('Ink color');
-    expect(picker(sections, 'ink-custom').kind).toBe('picker');
+    expect(rowOf(sections, 'ink').palette?.open).toBe(false);
     expect(ids(sections, 'arrange')).toEqual([]);
     expect(ids(sections, 'footer')).toEqual(['footer']);
   });
@@ -185,7 +191,14 @@ describe('selection rows, in the prototype order', () => {
       pinned: false,
     });
     if (!target) throw new Error('no target');
-    const context = { editor, t, mac: false, chooseTheme: () => {}, changed: () => redraws++ };
+    const context = {
+      editor,
+      t,
+      mac: false,
+      chooseTheme: () => {},
+      changed: () => redraws++,
+      ...palette(),
+    };
     const sections = panelSections(context, target);
     const label = editor.getToolOptions('rect').label;
     const pressed = (id: string) =>

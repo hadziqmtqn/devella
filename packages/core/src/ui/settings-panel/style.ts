@@ -66,6 +66,29 @@ export const SETTINGS_STYLE = `
 .devella-sp-field { width: 100%; }
 .devella-sp-hint { margin: -8px 0 0; color: var(--dv-label-2); font-weight: 400; line-height: 1.4; }
 .devella-sp-items + .devella-sp-items { margin-top: 6px; }
+.devella-sp-swrow { flex-wrap: nowrap; }
+.devella-sp-swrow-open { flex-wrap: wrap; }
+.devella-sp-swrow .devella-sp-fav { position: relative; }
+.devella-sp-swrow .devella-fav-badge { top: -3px; right: -3px; width: 13px; height: 13px; }
+.devella-sp-swtoggle {
+  flex: none; width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0;
+  border-radius: 50%; display: grid; place-items: center; background: transparent;
+  color: var(--dv-label-2); cursor: default;
+}
+.devella-sp-swtoggle:hover { background: var(--dv-surface-hover); color: var(--dv-label); }
+.devella-sp-swtoggle:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: 1px; }
+.devella-sp-swtoggle svg { width: 16px; height: 16px; transition: transform 0.18s; }
+.devella-sp-swtoggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.devella-sp-swfoot {
+  display: flex; align-items: center; gap: 8px; margin-top: 9px; padding-top: 9px;
+  border-top: 0.5px solid var(--dv-line);
+}
+.devella-sp-swfoot .devella-fav-add { width: 24px; min-width: 24px; height: 24px; padding: 0; }
+.devella-sp-swfoot .devella-dot-add { width: 24px; height: 24px; }
+.devella-sp-swfoot-text { color: var(--dv-label-2); font-weight: 500; }
+.devella-sp-swfoot .devella-fav-edit { font-size: 12px; }
 @media (max-width: 640px) { .devella-settings { width: 220px; } }
-@media (prefers-reduced-motion: reduce) { .devella-settings { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .devella-settings, .devella-sp-swtoggle svg { animation: none; transition: none; }
+}
 `;

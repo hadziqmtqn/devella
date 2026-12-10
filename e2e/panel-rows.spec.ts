@@ -160,8 +160,14 @@ test('text: alignment, bold and a custom ink', async ({ page }) => {
   await expect(inRow(page, 'align-text', 'Align center')).toHaveAttribute('aria-pressed', 'true');
   await row(page, 'format').getByRole('button', { name: /^Bold/ }).click();
   await expect.poll(async () => (await element(page, 't1')).text).toContain('**');
+  // A custom ink comes from "+" under the unfolded row, which saves it as a favourite too.
+  await row(page, 'ink').getByRole('button', { name: 'Show all colors' }).click();
   await row(page, 'ink').locator('input[type="color"]').fill('#123456');
   await expect.poll(async () => (await element(page, 't1')).style.color).toBe('#123456');
+  await expect(row(page, 'ink').locator('[data-id="ink-#123456"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('shape: edges, sloppiness and the label’s handwriting feel', async ({ page }) => {
