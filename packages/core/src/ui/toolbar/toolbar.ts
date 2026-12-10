@@ -12,6 +12,7 @@
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { GroupMemory, type GroupPress, groupClick } from './groups';
+import { type HistoryButtons, historyButtons } from './history';
 import { HoverMenus } from './hover';
 import { icon } from './icons';
 import { ToolMenu, type ToolMenuItem } from './menu';
@@ -22,8 +23,10 @@ import {
   SLOTS,
   type Slot,
   type ToolSpec,
+  withoutHistory,
 } from './model';
 import { isGrouped, type ToolbarSize, watchSize } from './responsive';
+import { showToolSwatch } from './swatch';
 
 /**
  * Puts the toolbar in `root` (the built-in UI's layer). `menu` hears when one of its menus opens
@@ -34,9 +37,17 @@ export function mountToolbar(
   editor: Editor,
   t: Translate,
   menu?: (open: boolean) => void,
+  options: ToolbarOptions = {},
 ): () => void {
-  const toolbar = new Toolbar(root, editor, t, menu);
+  const toolbar = new Toolbar(root, editor, t, menu, options);
   return () => toolbar.destroy();
+}
+
+export interface ToolbarOptions {
+  /** Shortcuts in tooltips are written the Mac way. */
+  mac?: boolean;
+  /** Undo and Redo at its end. Default true. */
+  history?: boolean;
 }
 
 // `setTool`'s overloads take each tool's own options; the toolbar passes none.
@@ -58,9 +69,18 @@ class Toolbar {
   readonly #hover = new HoverMenus();
   #stop: HTMLButtonElement | null = null;
   readonly #menuOpen: (open: boolean) => void;
+  readonly #options: ToolbarOptions;
+  #history: HistoryButtons | null = null;
 
-  constructor(root: HTMLElement, editor: Editor, t: Translate, menu?: (open: boolean) => void) {
+  constructor(
+    root: HTMLElement,
+    editor: Editor,
+    t: Translate,
+    menu?: (open: boolean) => void,
+    options: ToolbarOptions = {},
+  ) {
     this.#root = root;
+    this.#options = options;
     this.#menuOpen = menu ?? (() => {});
     this.#editor = editor;
     this.#t = t;
@@ -69,7 +89,8 @@ class Toolbar {
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', t('toolbar.label'));
     this.#bar = bar;
-    for (const slot of SLOTS) bar.append(this.#slot(slot));
+    const slots = options.history === false ? withoutHistory(SLOTS) : SLOTS;
+    for (const slot of slots) bar.append(this.#slot(slot));
     root.append(bar);
 
     const onKey = (event: KeyboardEvent) => this.#key(event);
@@ -83,6 +104,18 @@ class Toolbar {
       }),
     );
     this.#memory.use(editor.getTool());
+    // The pen and highlighter colours, and what undo and redo can do, change with what is drawn,
+    // the theme, and the strip, bubble and panel (presses in the UI); none of these is per frame.
+    const sync = () => this.#sync();
+    const ui = () => queueMicrotask(sync);
+    root.addEventListener('click', ui);
+    root.addEventListener('change', ui);
+    this.#offs.push(
+      editor.on('draw', sync),
+      editor.on('themechange', sync),
+      () => root.removeEventListener('click', ui),
+      () => root.removeEventListener('change', ui),
+    );
     this.#offs.push(watchSize(root, (size) => this.#resize(size)));
     this.#refresh();
   }
@@ -112,7 +145,22 @@ class Toolbar {
       return button;
     }
     if (slot.kind === 'group') return this.#group(slot);
+    if (slot.kind === 'history') {
+      const mac = this.#options.mac === true;
+      this.#history = historyButtons(doc, this.#editor, this.#t, mac, (id) => this.#button(id));
+      const box = doc.createElement('span');
+      box.className = 'devella-toolbar-history';
+      box.append(...this.#history.buttons);
+      return box;
+    }
     return this.#insert(slot);
+  }
+
+  #sync(): void {
+    this.#history?.update();
+    for (const button of [...this.#tools, ...[...this.#groups.values()].map((g) => g.button)]) {
+      showToolSwatch(this.#editor, button);
+    }
   }
 
   #button(slot: string): HTMLButtonElement {
@@ -337,6 +385,7 @@ class Toolbar {
       }
       button.setAttribute('aria-pressed', String(slot.tools.some((s) => s.tool === tool)));
     }
+    this.#sync();
     this.#rove();
   }
 

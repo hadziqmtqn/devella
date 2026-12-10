@@ -19,9 +19,10 @@ const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 const SIZES = [
-  { width: 1440, height: 900, size: 'full', at: 'top', buttons: 8 },
-  { width: 820, height: 1180, size: 'grouped', at: 'top', buttons: 7 },
-  { width: 390, height: 844, size: 'bottom', at: 'bottom', buttons: 7 },
+  // The tool buttons, then Undo and Redo (#149).
+  { width: 1440, height: 900, size: 'full', at: 'top', buttons: 10 },
+  { width: 820, height: 1180, size: 'grouped', at: 'top', buttons: 9 },
+  { width: 390, height: 844, size: 'bottom', at: 'bottom', buttons: 9 },
 ] as const;
 
 for (const s of SIZES) {
@@ -37,8 +38,10 @@ for (const s of SIZES) {
       const box = (await bar(page).boundingBox()) as Box;
       if (s.at === 'top') expect(box.y).toBeLessThan(20);
       else expect(box.y + box.height).toBeGreaterThan(s.height - 120);
-      // Every button fits on screen; the page never scrolls sideways.
+      // Every button can be brought on screen (the bottom bar scrolls sideways when it does not
+      // fit); the page itself never scrolls sideways.
       for (const b of await shown.all()) {
+        await b.scrollIntoViewIfNeeded();
         const r = (await b.boundingBox()) as Box;
         expect(r.x).toBeGreaterThanOrEqual(0);
         expect(r.x + r.width).toBeLessThanOrEqual(s.width);
@@ -177,6 +180,9 @@ test.describe('keyboard', () => {
     await page.keyboard.press('ArrowRight');
     await expect(slot(page, 'lasso')).toBeFocused();
     await page.keyboard.press('End');
+    await expect(slot(page, 'redo')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
     await expect(slot(page, 'insert')).toBeFocused();
     await page.keyboard.press('ArrowLeft');
     await expect(slot(page, 'shape')).toBeFocused();
@@ -405,5 +411,52 @@ test.describe('hover after a click', () => {
     await page.mouse.move(700, 600);
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await expect(menu(page)).toBeVisible();
+  });
+});
+
+test.describe('Undo, Redo and the colour bar (#149)', () => {
+  test.beforeEach(({ page }) => open(page, 1440, 900));
+
+  test('Undo and Redo after Insert, dimmed until there is something to do', async ({ page }) => {
+    const undo = bar(page).getByRole('button', { name: 'Undo' });
+    const redo = bar(page).getByRole('button', { name: 'Redo' });
+    await expect(undo).toHaveAttribute('aria-disabled', 'true');
+    await expect(redo).toHaveAttribute('aria-disabled', 'true');
+    const order = await bar(page)
+      .locator('[data-slot]')
+      .evaluateAll((els) =>
+        els
+          .filter((el) => (el as HTMLElement).offsetParent)
+          .map((el) => el.getAttribute('data-slot')),
+      );
+    expect(order.slice(-3)).toEqual(['insert', 'undo', 'redo']);
+
+    const sheets = () =>
+      canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getDocument().sheets.length);
+    const before = await sheets();
+    await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.addSheet());
+    await expect(undo).not.toHaveAttribute('aria-disabled');
+    await undo.click();
+    expect(await sheets()).toBe(before);
+    await expect(redo).not.toHaveAttribute('aria-disabled');
+    await redo.click();
+    expect(await sheets()).toBe((before ?? 0) + 1);
+    await expect(redo).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('the pen shows its next colour under the icon', async ({ page }) => {
+    const pen = slot(page, 'pen');
+    const bar14 = () =>
+      pen.evaluate((el) => {
+        const after = getComputedStyle(el, '::after');
+        return { w: after.width, h: after.height, bg: after.backgroundColor };
+      });
+    expect((await bar14()).w).toBe('14px');
+    expect((await bar14()).h).toBe('3px');
+    await canvas(page).evaluate((el: DevellaCanvas) =>
+      el.editor?.setDrawingDefaults('pen', { color: '#4cb48f' }),
+    );
+    await page.mouse.click(5, 5); // any press in the UI refreshes it
+    await expect.poll(async () => (await bar14()).bg).toBe('rgb(76, 180, 143)');
   });
 });

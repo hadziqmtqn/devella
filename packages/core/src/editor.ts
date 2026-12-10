@@ -364,6 +364,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     undo: () => store.undo(),
     redo: () => store.redo(),
+    canUndo: () => store.canUndo,
+    canRedo: () => store.canRedo,
     focus() {
       svg.focus?.({ preventScroll: true });
     },

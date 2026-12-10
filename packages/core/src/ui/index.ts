@@ -34,6 +34,8 @@ export {
 export interface UiOptions {
   /** The tool toolbar, top centre (bottom on narrow screens). */
   tools?: boolean;
+  /** Undo and Redo at the end of the toolbar. */
+  history?: boolean;
   /** The zoom bar, bottom-left. */
   zoom?: boolean;
   /**
@@ -123,6 +125,8 @@ export function mountUi(
     (settings ? SETTINGS_STYLE : '') +
     (exporting ? EXPORT_STYLE : '');
   root.append(style);
+  const nav = doc.defaultView?.navigator;
+  const mac = isApple(nav?.platform || nav?.userAgent);
   const layout = new UiLayout(root);
   const state = new UiState(container);
   const storage = browserStorage(root);
@@ -138,7 +142,10 @@ export function mountUi(
   if (reading) cleanups.push(mountReading(root, editor, t, zoom?.bar ?? null));
   if (tools) {
     cleanups.push(
-      mountToolbar(root, editor, t, (open) => state.setMenuOpen(open)),
+      mountToolbar(root, editor, t, (open) => state.setMenuOpen(open), {
+        mac,
+        history: options.history !== false,
+      }),
       mountTooltips(root),
     );
   }
@@ -148,8 +155,6 @@ export function mountUi(
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, floating));
-  const nav = doc.defaultView?.navigator;
-  const mac = isApple(nav?.platform || nav?.userAgent);
   if (formatBubble) cleanups.push(mountFormatBubble(root, { ...floating, mac }));
   if (settings) {
     // Link opens the link box of the bubble over the selection (or of the format bubble).

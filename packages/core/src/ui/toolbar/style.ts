@@ -41,9 +41,15 @@ export const TOOLBAR_STYLE = `
 }
 .devella-tool svg { width: 22px; height: 22px; }
 .devella-tool-caret {
-  position: absolute; right: 5px; bottom: 5px; width: 0; height: 0; pointer-events: none;
-  border-left: 4px solid transparent; border-bottom: 4px solid currentColor; opacity: 0.5;
+  position: absolute; right: 4px; bottom: 4px; width: 0; height: 0; pointer-events: none;
+  border-left: 6px solid transparent; border-bottom: 6px solid currentColor; opacity: 0.7;
 }
+.devella-tool[data-swatch]::after {
+  content: ''; position: absolute; left: 50%; bottom: 4px; width: 14px; height: 3px;
+  border-radius: 2px; transform: translateX(-50%); background: var(--devella-swatch);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.22); pointer-events: none;
+}
+.devella-toolbar-history { display: contents; }
 .devella-toolbar-sep {
   flex: none; width: 1px; height: 22px; margin: 0 5px; background: var(--dv-sep);
 }

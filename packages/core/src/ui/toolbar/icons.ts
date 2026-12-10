@@ -41,7 +41,9 @@ export type IconName =
   | 'up'
   | 'down'
   | 'close'
-  | 'export';
+  | 'export'
+  | 'undo'
+  | 'redo';
 
 const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   select: [['path', 'M6.3 4.2 18 11l-5 1.5-2.5 5.1z']],
@@ -137,6 +139,14 @@ const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   export: [
     ['path', 'M12 14.5V4.5M8 8.5l4-4 4 4'],
     ['path', 'M5 13.5v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4'],
+  ],
+  undo: [
+    ['path', 'M9 14 4 9l5-5'],
+    ['path', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'],
+  ],
+  redo: [
+    ['path', 'M15 14l5-5-5-5'],
+    ['path', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'],
   ],
 };
 
