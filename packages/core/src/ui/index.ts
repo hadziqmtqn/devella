@@ -22,6 +22,7 @@ import { mountStrip } from './strip';
 import { mountTheme, THEME_STYLE } from './theme';
 import { mountToast, TOAST_STYLE } from './toast';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
+import { TOUCH_STYLE } from './touch';
 import { mountZoom, ZOOM_STYLE } from './zoom';
 
 export {
@@ -127,7 +128,8 @@ export function mountUi(
     (bubble || settings ? PX_STEPPER_STYLE : '') +
     (bubble || settings ? TOAST_STYLE : '') +
     (settings ? SETTINGS_STYLE : '') +
-    (exporting ? EXPORT_STYLE : '');
+    (exporting ? EXPORT_STYLE : '') +
+    TOUCH_STYLE;
   root.append(style);
   const nav = doc.defaultView?.navigator;
   const mac = isApple(nav?.platform || nav?.userAgent);
