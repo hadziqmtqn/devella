@@ -35,6 +35,7 @@ export class UiState {
   readonly #listeners = new Set<() => void>();
   readonly #linkListeners = new Set<() => void>();
   readonly #notifyListeners = new Set<(text: string) => void>();
+  readonly #pagesListeners = new Set<() => void>();
   #menuOpen = false;
 
   constructor(container: HTMLElement) {
@@ -98,9 +99,21 @@ export class UiState {
     return () => this.#notifyListeners.delete(listener);
   }
 
+  /** The page indicator: asks the Pages panel to open or close. */
+  togglePages(): void {
+    for (const listener of [...this.#pagesListeners]) listener();
+  }
+
+  /** Calls `listener` when the Pages panel is asked to open or close. */
+  onTogglePages(listener: () => void): () => void {
+    this.#pagesListeners.add(listener);
+    return () => this.#pagesListeners.delete(listener);
+  }
+
   clear(): void {
     this.#listeners.clear();
     this.#linkListeners.clear();
     this.#notifyListeners.clear();
+    this.#pagesListeners.clear();
   }
 }

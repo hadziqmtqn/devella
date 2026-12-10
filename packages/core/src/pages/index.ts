@@ -20,11 +20,13 @@ export {
   FREE_LAYOUT_GAP,
   type LayoutMode,
   mostVisibleSheet,
+  nearestSheet,
   pageOrder,
   type SheetOrigin,
   sheetBox,
   sheetOrigins,
 } from './layout';
+export { isUnviewed, OpeningView, openingView, openingViewport } from './opening';
 export {
   CANVAS_COLORS,
   COVER_COLORS,
