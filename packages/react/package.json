@@ -2,7 +2,7 @@
   "name": "@devella/react",
   "version": "0.0.0",
   "description": "React component for the Devella editor.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hadziqmtqn/devella.git",

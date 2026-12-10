@@ -66,6 +66,6 @@ These come from the design and are checked in review. [CLAUDE.md](CLAUDE.md) has
 
 ## License
 
-Devella is licensed under the [GNU AGPLv3](LICENSE) with an attribution term under section 7(b), described in [NOTICE](NOTICE): the Devella watermark and its link stay visible on the canvas and in exports. By contributing, you agree that your contribution is licensed the same way. Do not edit `LICENSE` or `NOTICE`, and do not remove or restyle the watermark.
+Devella is licensed under the [MIT License](LICENSE). [NOTICE](NOTICE) lists third-party components. By contributing, you agree that your contribution is licensed the same way. Do not edit `LICENSE` or `NOTICE`, and do not remove or restyle the watermark.
 
-Each published package declares `"license": "AGPL-3.0-only"` and ships `LICENSE` and `NOTICE`, which its `prepack` script copies from the repository root.
+Each published package declares `"license": "MIT"` and ships `LICENSE` and `NOTICE`, which its `prepack` script copies from the repository root.

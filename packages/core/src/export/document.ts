@@ -1,7 +1,7 @@
 // One export frame as a standalone SVG document, without a DOM: the same renderers as the canvas
 // (scene.ts) at full detail, the canvas background where the scope takes it in, and the Devella
-// watermark at the bottom-right of every frame, last, on top of everything. NOTICE (AGPLv3
-// section 7(b)) requires it in every export: there is no option that leaves it out.
+// watermark at the bottom-right of every frame, last, on top of everything. The product keeps it
+// in every export: there is no option that leaves it out.
 
 import { canvasTone, type Tone, toneOfColor } from '../color';
 import { createTranslator, type Translate } from '../i18n';

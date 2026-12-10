@@ -2,7 +2,7 @@
   "name": "@devella/web",
   "version": "0.0.0",
   "description": "The <devella-canvas> custom element for Devella.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hadziqmtqn/devella.git",

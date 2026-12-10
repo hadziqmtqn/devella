@@ -2,7 +2,7 @@
 
 The five handwriting fonts Devella ships with, so it never loads fonts from the internet. Each is
 licensed under the SIL Open Font License 1.1; its `OFL.txt` holds the copyright line and the
-licence. They are not covered by Devella's AGPL licence.
+licence. They are not covered by Devella's MIT licence.
 
 | Family | File | Weights | Bytes |
 | --- | --- | --- | --- |
