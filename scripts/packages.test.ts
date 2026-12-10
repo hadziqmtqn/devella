@@ -19,8 +19,8 @@ const all = [
 const published = all.filter(([, pkg]) => pkg.private !== true);
 
 describe('package manifests', () => {
-  test.each(all)('%s is licensed AGPL-3.0-only', (_, pkg) => {
-    expect(pkg.license).toBe('AGPL-3.0-only');
+  test.each(all)('%s is licensed MIT', (_, pkg) => {
+    expect(pkg.license).toBe('MIT');
   });
 
   test.each(published)('%s ships LICENSE and NOTICE', (_, pkg) => {

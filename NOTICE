@@ -1,28 +1,12 @@
 Devella
-Copyright (C) 2026 hadziqmtqn and Devella contributors
+Copyright (c) 2026 hadziqmtqn and Devella contributors
 
-This program is free software: you can redistribute it and/or modify it
-under the terms of the GNU Affero General Public License version 3, as
-published by the Free Software Foundation, together with the additional
-terms below. See the LICENSE file for the full license text.
-
-Additional terms under section 7(b) of the GNU AGPLv3
-----------------------------------------------------
-
-1. Attribution. Every copy of this program, and every modified version
-   of it, that displays a canvas to users must keep the "Devella"
-   watermark and its link visible on that canvas, in the same corner and
-   at a legible size, and must not remove or obscure it through options,
-   styles or code. Exported images and PDFs keep the watermark in the
-   same way.
-
-2. This term is a requirement to preserve a reasonable legal notice and
-   author attribution, as allowed by section 7(b). It does not restrict
-   any other freedom granted by the AGPLv3.
+Devella is released under the MIT License. See the LICENSE file for the
+full license text.
 
 "Devella" and the Devella logo are names of this project. Permission to
-use them beyond the attribution above (for example, to name a fork or a
-product) is not granted by this license.
+use them (for example, to name a fork or a product) is not granted by
+the license.
 
 Third-party components
 ----------------------

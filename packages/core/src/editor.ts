@@ -112,7 +112,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const overlay = new OverlayView(view.overlay, t);
   const findHighlights = new FindHighlights(view.world, view.overlay);
   let toolOverlay: ToolOverlay = {};
-  // Always on: the NOTICE attribution term. No option, style or API removes it.
+  // Always on (product rule): no option, style or API removes it.
   const watermark = mountWatermark(container, svg, t);
   watermark.update(store.document, size);
 

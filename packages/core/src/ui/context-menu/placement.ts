@@ -54,7 +54,7 @@ export function placeSubmenu(
  * Moves a menu placed at `rect` off the `keepOut` boxes (all in canvas coordinates): above a box
  * or left of it, whichever moves it less and keeps it inside the canvas's margin. The watermark is drawn over
  * everything and is a link, so a menu under it would lose clicks to it, and covering it is not
- * allowed (NOTICE).
+ * allowed.
  */
 export function keepClear(rect: Rect, keepOut: readonly Rect[]): { x: number; y: number } {
   let { x, y } = rect;

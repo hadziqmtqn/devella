@@ -1,7 +1,7 @@
 // The Devella watermark: "made with Devella", bottom-right, linking to the project.
 //
-// NOTICE (AGPLv3 section 7(b)) requires it on every canvas and in every export, in the same
-// corner, at a legible size. So no editor option, style or API turns it off: the editor mounts it
+// A product rule keeps it on every canvas and in every export, in the same corner, at a
+// legible size. So no editor option, style or API turns it off: the editor mounts it
 // unconditionally, and its own styles live in a closed shadow root where host CSS cannot reach.
 
 import { type Tone, toneOfColor } from './color';

@@ -4,7 +4,7 @@ Guidance for Claude Code (and human contributors) working in this repository.
 
 ## What Devella is
 
-An aesthetic notes canvas: typed handwriting fonts first, freehand pen optional. Excalidraw-like infinite canvas with notebook pages (Goodnotes is the reference for the notebook feel). Ships as a framework-free core, a web component, a React wrapper and, later, an Obsidian plugin. License: AGPLv3 with a §7(b) attribution term (see `NOTICE`).
+An aesthetic notes canvas: typed handwriting fonts first, freehand pen optional. Excalidraw-like infinite canvas with notebook pages (Goodnotes is the reference for the notebook feel). Ships as a framework-free core, a web component, a React wrapper and, later, an Obsidian plugin. License: MIT (see `LICENSE`; third-party notices in `NOTICE`).
 
 ## Specification and tasks
 
@@ -71,4 +71,4 @@ Per engine: Blink and Gecko last 2 versions, WebKit Safari / iPadOS 16.4+. CI ru
 - Write tests with the change: unit tests for model, commands and migrations; a Playwright spec for anything a user does with the mouse or keyboard.
 - Performance budgets are part of done: pan and zoom stay smooth with 2,000 elements; a 500-point stroke draws without visible lag.
 - UI strings in US English, wording follows the prototype. Code comments in English.
-- Do not edit `LICENSE` or `NOTICE`, and do not remove or restyle the watermark.
+- Do not edit `LICENSE` or `NOTICE` without the maintainer's decision, and do not remove or restyle the watermark.
