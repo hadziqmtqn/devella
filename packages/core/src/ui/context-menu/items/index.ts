@@ -12,6 +12,7 @@ import { selectionSections } from './selection';
 import { shapeSections } from './shapes';
 import { stickerSections } from './sticker';
 import { tableSections } from './table';
+import { tapeSections } from './tape';
 import { textSections } from './text';
 import { todoSections } from './todo';
 
@@ -20,6 +21,7 @@ export const BUILT_IN_SECTIONS: readonly MenuSection[] = [
   ...shapeSections,
   ...todoSections,
   ...inkSections,
+  ...tapeSections,
   ...tableSections,
   ...imageSections,
   ...selectionSections,
