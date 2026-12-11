@@ -1,11 +1,13 @@
 // The actions bar's look, from the prototype: a 46 px floating bar at the top-right with text
 // buttons on a soft fill, Export in the tint colour, and the More button; the More menu drops
-// under it. The Keyboard shortcuts dialog is a modal card in two columns where there is room.
+// under it. Its inner padding and button height match the toolbar's (4 px, 38 px buttons; 44 px
+// on touch screens), where the prototype has 32 px text buttons and 6 px on the right. The
+// Keyboard shortcuts dialog is a modal card in two columns where there is room.
 
 export const ACTIONS_STYLE = `
 .devella-actions {
   position: absolute; top: 12px; right: 12px; height: 46px; box-sizing: border-box;
-  display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 4px;
+  display: flex; align-items: center; gap: 4px; padding: 4px;
   border-radius: 14px; background: var(--dv-surface); color: var(--dv-label);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   font: 13px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -21,7 +23,7 @@ export const ACTIONS_STYLE = `
   stroke-linecap: round; stroke-linejoin: round; pointer-events: none; flex: none;
 }
 .devella-action, .devella-actions .devella-export-button {
-  height: 32px; border-radius: 9px; padding: 0 12px 0 9px; display: inline-flex;
+  height: 38px; border-radius: 10px; padding: 0 12px 0 9px; display: inline-flex;
   align-items: center; gap: 6px; white-space: nowrap; font-weight: 500;
   background: var(--dv-fill); color: var(--dv-label);
 }

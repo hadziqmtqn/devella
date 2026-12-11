@@ -6,8 +6,11 @@
 
 export type ToolbarSize = 'full' | 'compact' | 'grouped' | 'bottom';
 
-/** Narrowest editor width, px, for each size. Below `grouped` the toolbar is at the bottom. */
-export const TOOLBAR_STEPS = { full: 1100, compact: 900, grouped: 600 } as const;
+/**
+ * Narrowest editor width, px, for each size. Below `grouped` the toolbar is at the bottom: under
+ * 700 px it no longer fits between the brand bar's wordmark and the actions bar (top-bars.ts).
+ */
+export const TOOLBAR_STEPS = { full: 1100, compact: 900, grouped: 700 } as const;
 
 /** The toolbar's size in an editor `width` px wide. */
 export function toolbarSize(width: number): ToolbarSize {

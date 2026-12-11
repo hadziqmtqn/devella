@@ -1,6 +1,7 @@
 // The brand bar's look, from the prototype: a 46 px floating bar at the top-left with the Pages
 // button 4 px from its edge, the wordmark in Caveat (a bundled font) in the tint colour, and the
-// title in the UI font, cut with an ellipsis.
+// title in the UI font, cut with an ellipsis. Sizes: full; `mark` (no title); `mini` (the Pages
+// button only).
 
 export const BRAND_STYLE = `
 .devella-brand {
@@ -32,11 +33,11 @@ export const BRAND_STYLE = `
   margin: 0 -6px; padding: 3px 6px; border-radius: 6px; border: 0;
   background: var(--dv-surface-solid); outline: 2px solid var(--dv-sel);
 }
-.devella-brand[data-size='mini'] .devella-brand-field { display: none; }
+.devella-brand:not([data-size='full']) .devella-brand-field,
+.devella-brand:not([data-size='full']) .devella-brand-title { display: none; }
 .devella-brand[data-size='mini'] { padding: 0 4px; }
 .devella-brand[data-size='mini'] > .devella-pages-toggle { margin-right: 0; }
-.devella-brand[data-size='mini'] .devella-brand-mark,
-.devella-brand[data-size='mini'] .devella-brand-title { display: none; }
+.devella-brand[data-size='mini'] .devella-brand-mark { display: none; }
 @media (pointer: coarse) {
   .devella-brand { height: 54px; }
   .devella-brand > .devella-pages-toggle { width: 44px; height: 44px; }

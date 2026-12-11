@@ -1,5 +1,5 @@
 // The brand bar top-left (#166): the Pages button, the Devella wordmark and the document's title;
-// it shrinks to the Pages button where the toolbar needs the room.
+// the title gives way where the toolbar needs the room, the wordmark stays (#175).
 
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
@@ -36,19 +36,28 @@ test('the Pages button, the wordmark and the title, which follows the document',
   expect(p && b && p.y >= b.y + b.height).toBe(true);
 });
 
-test('a long title never reaches the toolbar; a narrow editor shows only the button', async ({
+test('a long title never reaches the toolbar; a narrow editor keeps the wordmark', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1110, height: 800 });
   await page.goto('/');
   await setTitle(page, 'A very long notebook title for the whole semester');
-  await expect(bar(page).locator('.devella-brand-mark')).toBeHidden();
+  const mark = bar(page).locator('.devella-brand-mark');
+  const title = bar(page).locator('.devella-brand-title');
+  // As in the prototype, the toolbar moves off the centre to make room for the title.
+  await expect(title).toBeVisible();
+  const clear = async () => {
+    const [b, t] = [await bar(page).boundingBox(), await toolbar(page).boundingBox()];
+    return Boolean(b && t && b.x + b.width + 10 <= t.x + 0.5);
+  };
+  await expect.poll(clear).toBe(true);
   await page.setViewportSize({ width: 1600, height: 800 });
-  await expect(bar(page).locator('.devella-brand-mark')).toBeVisible();
-  const [b, t] = [await bar(page).boundingBox(), await toolbar(page).boundingBox()];
-  expect(b && t && b.x + b.width + 10 <= t.x).toBe(true);
+  await expect(title).toBeVisible();
+  await expect.poll(clear).toBe(true);
+  // Below the full width only the title gives way.
   await page.setViewportSize({ width: 800, height: 800 });
-  await expect(bar(page).locator('.devella-brand-mark')).toBeHidden();
+  await expect(title).toBeHidden();
+  await expect(mark).toBeVisible();
   await expect(bar(page).getByRole('button', { name: 'Pages' })).toBeVisible();
 });
 
