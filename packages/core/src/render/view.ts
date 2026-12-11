@@ -11,7 +11,7 @@ import { Desk } from './desk-view';
 import { type Detail, detailFor } from './detail';
 import { inputsOf, same } from './inputs';
 import { LooseLayer } from './loose';
-import { markEditing, markFaded, markRead } from './marks';
+import { markEditing, markFaded, markPeeked, markRead } from './marks';
 import { ViewportMotion } from './motion';
 import { PanLayer } from './pan-layer';
 import {
@@ -88,6 +88,7 @@ export class SceneView {
   #editing: string | null = null;
   #editingPart: string | null = null;
   #faded = new Set<string>();
+  #peeked = new Set<string>();
   // Reading mode's page: the canvas shows only it (see DESK_STYLE); null when not reading.
   #reading: string | null = null;
   // The loose layer's ink and palette, following the canvas colour or the theme.
@@ -144,6 +145,16 @@ export class SceneView {
     }
     for (const id of next) markFaded(this.#elements.get(id)?.node, true);
     this.#faded = next;
+  }
+
+  /** Shows the recall covers `ids` peeked open (tape/peek.ts), and the rest closed. */
+  setPeeked(ids: Iterable<string>): void {
+    const next = new Set(ids);
+    for (const id of this.#peeked) {
+      if (!next.has(id)) markPeeked(this.#elements.get(id)?.node, false);
+    }
+    for (const id of next) markPeeked(this.#elements.get(id)?.node, true);
+    this.#peeked = next;
   }
 
   /**
@@ -385,6 +396,7 @@ export class SceneView {
     const node = toDom(renderElement(el, this.#ctx, palette), this.#doc);
     if (el.id === this.#editing) markEditing(node, this.#editingPart);
     if (this.#faded.has(el.id)) markFaded(node, true);
+    if (this.#peeked.has(el.id)) markPeeked(node, true);
     drawn?.node.replaceWith(node);
     this.#elements.set(el.id, { inputs, node, data: { upright } });
     return node;

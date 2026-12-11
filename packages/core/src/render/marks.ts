@@ -13,6 +13,16 @@ export function markFaded(node: SVGElement | undefined, on: boolean): void {
   else node.removeAttribute('opacity');
 }
 
+/**
+ * Marks a recall cover's node as peeked open (`on`): the stylesheet shows a faint body and rim
+ * only (tape/render.ts), or clears the mark.
+ */
+export function markPeeked(node: SVGElement | undefined, on: boolean): void {
+  if (!node || node.hasAttribute('data-peek') === on) return;
+  if (on) node.setAttribute('data-peek', '');
+  else node.removeAttribute('data-peek');
+}
+
 /** Marks a sheet's node as the page reading mode shows (`read`), or clears the mark. */
 export function markRead(node: SVGElement, read: boolean): void {
   if (node.hasAttribute('data-read') === read) return;

@@ -11,8 +11,10 @@ import { renderCover } from '../notebook/cover';
 import { renderGrain } from '../notebook/grain';
 import { type SheetOrigin, sheetOrigins } from '../pages';
 import { renderShape } from '../shapes/render';
+import { renderSticker } from '../stickers/render';
 import type { Frozen } from '../store';
 import { renderTable } from '../table/render';
+import { renderTape } from '../tape/render';
 import { renderTodo } from '../todo/render';
 import type { Detail } from './detail';
 import { paperLines } from './paper';
@@ -58,6 +60,8 @@ export const elementRenderers: { [K in ElementType]?: Renderer<Extract<Element, 
   stroke: renderStroke,
   highlight: renderHighlight,
   image: renderImage,
+  tape: renderTape,
+  sticker: renderSticker,
 };
 
 /**

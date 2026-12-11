@@ -51,6 +51,8 @@ export interface MenuHost {
   settings?(from: 'page' | 'canvas', sheet?: string): void;
   /** Opens the export dialog on a scope; absent without the dialog. */
   exportDialog?(request: ExportRequest): void;
+  /** Keeps blocks `ids` as one of the user's own stickers; absent without a sticker shelf. */
+  saveSticker?(ids: readonly string[]): void;
 }
 
 export class ContextMenu {
@@ -134,6 +136,7 @@ export class ContextMenu {
       rename: (id) => this.#host.rename(id, event.screen),
       ...(this.#host.settings ? { settings: this.#host.settings } : {}),
       ...(this.#host.exportDialog ? { exportDialog: this.#host.exportDialog } : {}),
+      ...(this.#host.saveSticker ? { saveSticker: this.#host.saveSticker } : {}),
     };
   }
 

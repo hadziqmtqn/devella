@@ -3,7 +3,7 @@
 // next time. Each feature merges its own options (text/tool.ts, shapes/commands.ts, table/tool.ts,
 // todo/tool.ts, drawing/settings.ts), ignoring values of the wrong type, so a bad option can't make
 // a document that fails to load. After placing a block, a tool goes back to `select`; the pen,
-// highlighter and eraser stay picked, ready for the next stroke.
+// highlighter, eraser and washi tape stay picked, ready for the next stroke.
 
 import type { Connector } from './connect/api';
 import { connectCursor, connectPress } from './connect/gesture';
@@ -18,6 +18,7 @@ import { LassoTool } from './lasso/tool';
 import { DEFAULT_LINE, type LineDefaults, type LineKind, lineDefaults } from './lines/commands';
 import { lineHandleDrag } from './lines/gestures';
 import { LineTool, type LineToolOptions } from './lines/tool';
+import type { Element } from './model';
 import type { Box, Point } from './model/geometry';
 import type { SpatialIndex } from './render/spatial';
 import type { SceneView } from './render/view';
@@ -30,10 +31,11 @@ import { DEFAULT_SHAPE, type ShapeDefaults, shapeDefaults } from './shapes/comma
 import { BOX_SHAPES, isBoxShapeKind } from './shapes/geometry';
 import type { BoxShapeKind } from './shapes/paths';
 import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
-import type { DocumentStore } from './store';
+import type { DocumentStore, Frozen } from './store';
 import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
 import { columnDrag, columnUnder } from './table/gestures';
 import { TableTool, type TableToolOptions, tableDefaults } from './table/tool';
+import { TapeTool } from './tape/tool';
 import { DEFAULT_NOTE, DEFAULT_TEXT, type NoteDefaults, type TextDefaults } from './text/commands';
 import { editKey } from './text/editing';
 import {
@@ -59,7 +61,8 @@ export type ToolId =
   | 'table'
   | 'todo'
   | InkToolId
-  | 'eraser';
+  | 'eraser'
+  | 'washi';
 
 /** The tools that draw freehand ink. Their options are the drawing settings (colour, size). */
 export type InkToolId = 'pen' | 'highlighter';
@@ -90,6 +93,7 @@ const TOOLS: readonly unknown[] = [
   'pen',
   'highlighter',
   'eraser',
+  'washi',
 ];
 const LINES: readonly LineKind[] = ['line', 'arrow'];
 
@@ -113,7 +117,7 @@ export class ToolDefaults {
 
   /** What `tool` places next, frozen; null for `select` and the eraser. */
   get(tool: ToolId): unknown {
-    if (tool === 'pen' || tool === 'highlighter') return this.drawing.get(tool);
+    if (tool === 'pen' || tool === 'highlighter' || tool === 'washi') return this.drawing.get(tool);
     let found: object | null = null;
     if (tool === 'text') found = this.text;
     else if (tool === 'note') found = this.note;
@@ -135,7 +139,9 @@ export class ToolDefaults {
       this.line = lineDefaults(this.line, options as LineToolOptions);
     }
     if (tool === 'table') this.table = tableDefaults(this.table, options as TableToolOptions);
-    if (tool === 'pen' || tool === 'highlighter') this.drawing.set(tool, options as DrawingChange);
+    if (tool === 'pen' || tool === 'highlighter' || tool === 'washi') {
+      this.drawing.set(tool, options as DrawingChange);
+    }
   }
 }
 
@@ -168,6 +174,8 @@ export interface ToolboxHost {
   show(state: ToolOverlay): void;
   /** The scene: a stroke being drawn shows in its active layer, ink to erase fades in it. */
   readonly view: SceneView;
+  /** Opens or closes recall cover `el`; false when it is not one (tape/peek.ts). */
+  peek(el: Frozen<Element> | null): boolean;
 }
 
 /** The tools of one editor, registered with its input, and the one picked. */
@@ -246,7 +254,10 @@ export class Toolbox {
       index,
       visibleWorld: () => host.visibleWorld(),
       show,
-      doubleClick: (pointer, el) => typing.doubleClick(pointer, el),
+      // A recall cover peeks open or closes; on a block, typing starts.
+      doubleClick: (pointer, el) => {
+        if (!host.peek(el)) typing.doubleClick(pointer, el);
+      },
       // A selected shape's or note's + button: a click or drag adds a connected block. A
       // selected table's column border: drag it to change the column's width.
       press: (pointer) => connectPress(connectHost, pointer) ?? columnDrag(tableHost, pointer),
@@ -348,5 +359,6 @@ function inkTools(host: ToolboxHost, drawing: DrawingDefaults, live: LiveInk): T
     new InkTool('pen', { store, live, index, settings: settings('pen') }),
     new InkTool('highlighter', { store, live, index, settings: settings('highlighter') }),
     new EraserTool({ store, index, fade: (ids) => view.setFaded(ids) }),
+    new TapeTool({ store, settings: () => drawing.get('washi') }),
   ];
 }

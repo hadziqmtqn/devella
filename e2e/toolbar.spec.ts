@@ -106,15 +106,13 @@ for (const s of SIZES) {
         /Stickers/,
         /Washi tape.*W/,
       ]);
-      // Image opens the file picker (images.spec.ts); stickers come later.
-      await expect(menu(page).getByRole('menuitem', { name: /^Image/ })).not.toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
-      await expect(menu(page).getByRole('menuitem', { name: /^Stickers/ })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      // Image opens the file picker (images.spec.ts), Stickers the sticker picker (tape.spec.ts).
+      for (const name of [/^Image/, /^Stickers/, /^Washi tape/]) {
+        await expect(menu(page).getByRole('menuitem', { name })).not.toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+      }
       await menu(page).getByRole('menuitem', { name: 'To-do list' }).click();
       expect(await tool(page)).toBe('todo');
       await expect(menu(page)).toHaveCount(0);
@@ -163,10 +161,12 @@ test.describe('keyboard', () => {
       await page.keyboard.press(key);
       expect(await tool(page)).toBe(name);
     }
-    for (const key of ['i', 'w']) {
-      await page.keyboard.press(key);
-      expect(await tool(page)).toBe('select');
-    }
+    // I needs a place to keep pictures; W picks washi tape (#35).
+    await page.keyboard.press('i');
+    expect(await tool(page)).toBe('select');
+    await page.keyboard.press('w');
+    expect(await tool(page)).toBe('washi');
+    await page.keyboard.press('v');
     // A key's tool shows in its group.
     await page.keyboard.press('d');
     await expect(slot(page, 'shape')).toHaveAttribute('data-tool', 'diamond');

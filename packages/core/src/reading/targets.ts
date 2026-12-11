@@ -1,5 +1,5 @@
-// What a single click does in reading mode: a link follows, a checkbox ticks, and later a
-// recall-cover tape peeks (#35). Each kind is a `ReadingTarget` added to one list; a press asks
+// What a single click does in reading mode: a link follows, a checkbox ticks, a recall-cover
+// tape peeks (tape/peek.ts). Each kind is a `ReadingTarget` added to one list; a press asks
 // the blocks under it, topmost first, and the first that answers takes the click. Only blocks on
 // the page being read count: the rest of the scene is hidden.
 

@@ -51,6 +51,8 @@ export interface MenuContext {
   settings?(from: 'page' | 'canvas', sheet?: string): void;
   /** Opens the export dialog on a scope; absent without the dialog. */
   exportDialog?(request: ExportRequest): void;
+  /** Keeps blocks `ids` as one of the user's own stickers; absent without a sticker shelf. */
+  saveSticker?(ids: readonly string[]): void;
 }
 
 /** Whether `entry` is an item (not a separator). */

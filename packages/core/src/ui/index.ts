@@ -17,6 +17,8 @@ import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
 import { type ExportRequest, UiState } from './state';
+import { mountStickerPicker, STICKER_PICKER_STYLE } from './stickers/picker';
+import { StickerShelf } from './stickers/shelf';
 import { browserStorage } from './storage';
 import { mountStrip } from './strip';
 import { mountTheme, THEME_STYLE } from './theme';
@@ -126,7 +128,8 @@ export function mountUi(
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
     (bubble || settings ? PX_STEPPER_STYLE : '') +
-    (bubble || settings ? TOAST_STYLE : '') +
+    (bubble || settings || menu ? TOAST_STYLE : '') +
+    (tools ? STICKER_PICKER_STYLE : '') +
     (settings ? SETTINGS_STYLE : '') +
     (exporting ? EXPORT_STYLE : '') +
     TOUCH_STYLE;
@@ -146,11 +149,16 @@ export function mountUi(
   const zoom = options.zoom === false ? null : mountZoom(root, editor, t);
   if (zoom) cleanups.push(zoom.destroy);
   if (reading) cleanups.push(mountReading(root, editor, t, zoom?.bar ?? null));
+  // The user's own stickers, kept in this browser; placed from the sticker picker.
+  const shelf = new StickerShelf(storage);
+  const picker = tools ? mountStickerPicker(root, editor, t, shelf) : null;
+  if (picker) cleanups.push(picker.destroy);
   if (tools) {
     cleanups.push(
       mountToolbar(root, editor, t, (open) => state.setMenuOpen(open), {
         mac,
         history: options.history !== false,
+        ...(picker ? { stickers: (anchor: HTMLElement) => picker.toggle(anchor) } : {}),
       }),
       mountTooltips(root),
     );
@@ -162,7 +170,7 @@ export function mountUi(
     );
   }
   if (find) cleanups.push(mountFindBar(root, container, editor, t));
-  if (bubble || settings) cleanups.push(mountToast(root, state));
+  if (bubble || settings || menu) cleanups.push(mountToast(root, state));
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, floating));
@@ -190,6 +198,7 @@ export function mountUi(
         () => watermarkBoxes(container, root),
         openSettings,
         openExport,
+        shelf.available ? (ids) => saveSticker(editor, t, shelf, state, ids) : undefined,
       ),
     );
   }
@@ -201,6 +210,19 @@ export function mountUi(
       root.remove();
     },
   };
+}
+
+// Save as sticker: the blocks go on the shelf, and a message says whether the browser kept them.
+function saveSticker(
+  editor: Editor,
+  t: Translate,
+  shelf: StickerShelf,
+  state: UiState,
+  ids: readonly string[],
+): void {
+  const data = editor.saveSticker(ids);
+  if (data === null) return;
+  state.notify(t(shelf.add(data) ? 'sticker.saved' : 'sticker.notKept'));
 }
 
 // The watermark is mounted by the editor over the canvas, bottom-right, above everything, and its
