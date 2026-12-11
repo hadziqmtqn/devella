@@ -11,7 +11,8 @@ export const DRAG_THRESHOLD = 3;
 export interface LabelActions {
   /** Selects page `sheet` (and shows its settings). */
   select(sheet: string): void;
-  rename(label: HTMLElement, sheet: string): void;
+  /** `keyboard`: started with F2, so focus goes back to the name afterwards. */
+  rename(label: HTMLElement, sheet: string, keyboard: boolean): void;
 }
 
 let drags = 0;
@@ -36,7 +37,9 @@ export function bindLabel(
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     event.stopPropagation();
-    label.focus?.({ preventScroll: true });
+    // No focus ring from the mouse: the editor keeps the focus (so Ctrl/Cmd + Z undoes the move);
+    // the keyboard reaches the name with Tab.
+    editor.focus();
     actions.select(sheet);
     const page = editor.getDocument().sheets.find((s) => s.id === sheet);
     if (!page) return;
@@ -74,7 +77,7 @@ export function bindLabel(
   const onDouble = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    actions.rename(label, sheet);
+    actions.rename(label, sheet, false);
   };
   const onKey = (event: KeyboardEvent) => {
     if (event.isComposing) return;
@@ -85,7 +88,7 @@ export function bindLabel(
     } else if (event.key === 'F2') {
       event.preventDefault();
       event.stopPropagation();
-      actions.rename(label, sheet);
+      actions.rename(label, sheet, true);
     }
   };
   // A right click selects the page rather than showing the browser's menu over the canvas.

@@ -54,6 +54,8 @@ test('the names sit above each page; a press selects the page and opens its sett
   expect(Math.abs((box?.x ?? 0) - 146)).toBeLessThan(2);
   await name.click();
   await expect(name).toHaveAttribute('aria-pressed', 'true');
+  // A mouse press draws no focus ring around the name.
+  await expect(name).toHaveCSS('outline-style', 'none');
   await expect(canvas(page).locator('.devella-page-outline')).toBeVisible();
   const panel = canvas(page).locator('.devella-settings');
   await expect(panel).toContainText('Paper template');
@@ -81,6 +83,10 @@ test('dragging a name moves the page; one undo puts it back', async ({ page }) =
 });
 
 test('double-click renames; Esc keeps the name', async ({ page }) => {
+  // From the keyboard the name takes focus and shows its ring.
+  await label(page, 'Habits').focus();
+  await page.keyboard.press('Enter');
+  await expect(label(page, 'Habits')).toHaveAttribute('aria-pressed', 'true');
   await label(page, 'Habits').dblclick();
   const field = canvas(page).getByRole('textbox', { name: 'Page name' });
   await expect(field).toBeFocused();

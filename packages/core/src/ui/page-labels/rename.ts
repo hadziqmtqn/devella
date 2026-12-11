@@ -10,6 +10,8 @@ export function renamePage(
   sheet: string,
   editor: Editor,
   t: Translate,
+  /** Started from the keyboard (F2): focus goes back to the name; else to the editor. */
+  keyboard: boolean,
   done: () => void,
 ): void {
   const doc = label.ownerDocument;
@@ -31,7 +33,8 @@ export function renamePage(
     if (save) editor.renameSheet(sheet, field.value);
     field.remove();
     label.hidden = false;
-    label.focus?.();
+    if (keyboard) label.focus?.();
+    else editor.focus();
     done();
   };
   field.addEventListener('keydown', (event: KeyboardEvent) => {

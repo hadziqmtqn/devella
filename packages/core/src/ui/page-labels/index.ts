@@ -49,10 +49,10 @@ export function mountPageLabels(
       if (editor.getSelection().length > 0) editor.setSelection([]);
       hooks.select(sheet);
     },
-    rename: (label: HTMLElement, sheet: string) => {
+    rename: (label: HTMLElement, sheet: string, keyboard: boolean) => {
       if (renaming) return;
       renaming = true;
-      renamePage(label, sheet, editor, t, () => {
+      renamePage(label, sheet, editor, t, keyboard, () => {
         renaming = false;
       });
     },
