@@ -111,6 +111,24 @@ export function renameSheet(draft: Draft, id: string, name: string): boolean {
   });
 }
 
+/**
+ * Moves page `id` so its top-left corner is at `to` (free layout; the blocks on it move with it,
+ * as they are placed relative to it). False in notebook layout, which places pages itself, or
+ * when the page is already there.
+ */
+export function moveSheet(draft: Draft, id: string, to: { x: number; y: number }): boolean {
+  const sheet = draft.sheet(id);
+  if (!sheet || draft.document.layout.mode !== 'free') return false;
+  if (!Number.isFinite(to.x) || !Number.isFinite(to.y)) return false;
+  const x = Math.round(to.x * 100) / 100;
+  const y = Math.round(to.y * 100) / 100;
+  if (sheet.x === x && sheet.y === y) return false;
+  return draft.updateSheet(id, (edit) => {
+    edit.x = x;
+    edit.y = y;
+  });
+}
+
 /** Removes a page and everything on it. */
 export function removeSheet(draft: Draft, id: string): boolean {
   if (!draft.sheet(id)) return false;
