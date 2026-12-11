@@ -1,7 +1,7 @@
 // What the drawing tools (pen, highlighter, washi tape) put down next: colour, thickness and, for
 // tape, pattern and recall cover. The tool strip shows and keeps them; the pen and highlighter
-// (ink/draw-tool.ts) draw with them, and washi tape (#35) will. Pure: values of the wrong type are
-// ignored.
+// (ink/draw-tool.ts) and washi tape (tape/tool.ts) draw with them. Pure: values of the wrong type
+// are ignored.
 
 import type { TapeElement } from '../model/types';
 import { HIGHLIGHT_YELLOW } from '../richtext/highlights';

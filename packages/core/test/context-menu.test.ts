@@ -164,7 +164,7 @@ describe('MenuRegistry', () => {
     const r = new MenuRegistry();
     addBuiltInSections(r);
     r.add({
-      id: 'save-sticker',
+      id: 'later-item',
       target: 'selection',
       band: BANDS.selection.edit,
       order: 30,

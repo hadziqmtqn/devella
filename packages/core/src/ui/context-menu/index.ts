@@ -26,6 +26,7 @@ export function mountContextMenu(
   keepOut?: () => Rect[],
   settings?: (from: 'page' | 'canvas', sheet?: string) => void,
   exportDialog?: (request: ExportRequest) => void,
+  saveSticker?: (ids: readonly string[]) => void,
 ): () => void {
   const registry = new MenuRegistry();
   addBuiltInSections(registry);
@@ -41,6 +42,7 @@ export function mountContextMenu(
     keepOut,
     ...(settings ? { settings } : {}),
     ...(exportDialog ? { exportDialog } : {}),
+    ...(saveSticker ? { saveSticker } : {}),
     rename: (id, at) => {
       closeRename?.();
       closeRename = openRename(root, editor, t, id, at, () => {

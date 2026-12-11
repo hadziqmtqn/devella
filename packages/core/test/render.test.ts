@@ -94,10 +94,16 @@ describe('the scene', () => {
   test('types without a renderer get a placeholder; blocks turn, lines do not', () => {
     const turned = { ...rect('r', 0, 0, 100, 60), rotation: 30 };
     const turnedLine = { ...line('l', 0, 0, 50, 50), rotation: 30 };
-    const turnedSticker = { ...turned, id: 's', type: 'sticker', name: 'star' } as Element;
-    const d = createDocumentStore(doc([], [turned, turnedLine, turnedSticker])).document;
+    // A sticker this build has no art for.
+    const unknown = { ...turned, id: 's', type: 'sticker', name: 'unicorn' } as Element;
+    const star = { ...turned, id: 'st', type: 'sticker', name: 'star' } as Element;
+    const d = createDocumentStore(doc([], [turned, turnedLine, unknown, star])).document;
     const svg = toSvgString(renderScene(d, ctx));
     expect(svg).toContain('<g transform="rotate(30 50 30)"><rect data-placeholder="sticker"');
+    // A built-in sticker's art, stretched to its box and turned around its centre.
+    expect(svg).toContain(
+      '<g data-sticker="star" transform="rotate(30 50 30) translate(0 0) scale(1 0.6)">',
+    );
     // A drawn shape turns inside its own frame.
     expect(svg).toContain('<g data-shape="rect" transform="translate(0 0) rotate(30 50 30)">');
     // A line is drawn from end to end and never turns.

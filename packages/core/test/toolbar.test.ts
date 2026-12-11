@@ -202,7 +202,7 @@ describe('the built-in toolbar', () => {
     expect(editor.getTool()).toBe('highlighter');
   });
 
-  test('the Insert menu picks the to-do and table tools; the rest are disabled', () => {
+  test('the Insert menu picks the to-do, table and washi tools; Stickers opens the picker', () => {
     const { editor, root, slot, click } = mount();
     click(slot('insert'));
     const menu = root.descendants().find((el) => el.getAttribute('role') === 'menu') as FakeElement;
@@ -216,8 +216,9 @@ describe('the built-in toolbar', () => {
       'W',
     ]);
     expect(item('image').getAttribute('aria-disabled')).toBe('true');
+    expect(item('sticker').getAttribute('aria-disabled')).toBeNull();
     click(item('washi'));
-    expect(editor.getTool()).toBe('select');
+    expect(editor.getTool()).toBe('washi');
     click(item('table'));
     expect(editor.getTool()).toBe('table');
   });
@@ -280,7 +281,7 @@ describe('the built-in toolbar', () => {
 });
 
 describe('tool keys', () => {
-  test('C and G pick the to-do and table tools; H, P and E pick the ink tools; keys for tools not built yet do nothing', () => {
+  test('C and G pick the to-do and table tools; H, P, E and W the ink and tape tools; I needs pictures', () => {
     const { container, root } = fakeContainer();
     const editor = createEditor(container, { toolbar: false });
     const key = (k: string) =>
@@ -303,10 +304,10 @@ describe('tool keys', () => {
     expect(editor.getTool()).toBe('todo');
     key('g');
     expect(editor.getTool()).toBe('table');
-    for (const k of ['i', 'w']) {
-      expect(key(k).defaultPrevented).toBe(false);
-      expect(editor.getTool()).toBe('table');
-    }
+    expect(key('i').defaultPrevented).toBe(false);
+    expect(editor.getTool()).toBe('table');
+    key('w');
+    expect(editor.getTool()).toBe('washi');
     key('s');
     expect(editor.getTool()).toBe('lasso');
     key('h');

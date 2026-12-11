@@ -48,6 +48,8 @@ export interface ToolbarOptions {
   mac?: boolean;
   /** Undo and Redo at its end. Default true. */
   history?: boolean;
+  /** Opens the sticker picker by the Insert button; without it, Stickers is disabled. */
+  stickers?: (anchor: HTMLElement) => void;
 }
 
 // `setTool`'s overloads take each tool's own options; the toolbar passes none.
@@ -70,6 +72,8 @@ class Toolbar {
   #stop: HTMLButtonElement | null = null;
   readonly #menuOpen: (open: boolean) => void;
   readonly #options: ToolbarOptions;
+  // The Insert button: the sticker picker opens by it.
+  #insertButton: HTMLElement | null = null;
   #history: HistoryButtons | null = null;
 
   constructor(
@@ -235,6 +239,7 @@ class Toolbar {
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-expanded', 'false');
     button.append(icon(this.#root.ownerDocument, 'insert'));
+    this.#insertButton = button;
     button.addEventListener('click', (event: MouseEvent) => {
       if (this.#pin(slot.id)) return;
       this.#toggle(slot.id, button, event.detail === 0);
@@ -343,8 +348,15 @@ class Toolbar {
     }
     const slot = SLOTS.find((s): s is InsertSlot => s !== 'separator' && s.kind === 'insert');
     if (!slot || slot.id !== id) return null;
-    // Image opens the file picker: pictures are inserted, not drawn with a tool.
-    const ready = (id: string) => (id === 'image' ? editor.canInsertImages() : editor.hasTool(id));
+    // Image opens the file picker and Stickers the sticker picker: they are inserted, not drawn
+    // with a tool.
+    const stickers = this.#options.stickers;
+    const ready = (id: string) =>
+      id === 'image'
+        ? editor.canInsertImages()
+        : id === 'sticker'
+          ? stickers !== undefined
+          : editor.hasTool(id);
     return slot.items.map((item) => ({
       id: item.id,
       label: t(item.label),
@@ -354,6 +366,10 @@ class Toolbar {
       note: soon,
       run: () => {
         if (!ready(item.id)) return;
+        if (item.id === 'sticker') {
+          if (this.#insertButton) stickers?.(this.#insertButton);
+          return;
+        }
         if (item.id === 'image') editor.pickImages();
         else pickTool(editor, item.id);
         editor.focus();

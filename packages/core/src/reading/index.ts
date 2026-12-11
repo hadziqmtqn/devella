@@ -41,7 +41,7 @@ export interface ReadingParts {
 
 export interface MountedReading {
   readonly mode: ReadingMode;
-  /** Where kinds of click targets are added (#35 adds recall-cover tape here). */
+  /** Where kinds of click targets are added (the editor adds recall-cover tape here). */
   readonly targets: ReadingTargets;
   destroy(): void;
 }

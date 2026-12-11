@@ -35,6 +35,7 @@ import type { ShapeCommands } from './shapes/api';
 import type { ShapeDefaults } from './shapes/commands';
 import type { BoxShapeKind } from './shapes/paths';
 import type { ShapeToolOptions } from './shapes/tool';
+import type { StickerCommands } from './stickers/api';
 import type { ChangeOrigin, Frozen } from './store';
 import type { TableCommands } from './table/api';
 import type { TableToolOptions } from './table/tool';
@@ -104,6 +105,7 @@ export interface Editor
     TextCommands,
     RichTextCommands,
     InsertCommands,
+    StickerCommands,
     ImageCommands,
     DrawingCommands,
     ViewCommands,
@@ -131,10 +133,11 @@ export interface Editor
    * Alt draws without attaching; a click makes a 160 px line), `table` (a 3 × 3 table; typing starts in its
    * first cell), `todo` (a to-do list; typing starts in its first item), `pen` and `highlighter`
    * (drag to draw freehand; each stroke is one undo step; Shift draws a straight highlighter line)
-   * or `eraser` (drag over pen strokes, highlighter strokes and washi tape to erase them whole).
-   * Options set what new blocks look like and are kept for the next time; for the pen and
-   * highlighter they are `getDrawingDefaults`' colour and size. After placing a block the editor
-   * goes back to `select`; the pen, highlighter and eraser stay picked.
+   * `eraser` (drag over pen strokes, highlighter strokes and washi tape to erase them whole) or
+   * `washi` (drag to lay a strip of tape, Shift in 15° steps; a click lays a short 140 px piece).
+   * Options set what new blocks look like and are kept for the next time; for the pen,
+   * highlighter and washi tape they are `getDrawingDefaults`' settings. After placing a block the
+   * editor goes back to `select`; the pen, highlighter, eraser and washi tape stay picked.
    */
   setTool(tool: 'select' | 'lasso'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
@@ -143,7 +146,7 @@ export interface Editor
   setTool(tool: LineKind, options?: LineToolOptions): void;
   setTool(tool: 'table', options?: TableToolOptions): void;
   setTool(tool: 'todo', options?: TodoToolOptions): void;
-  setTool(tool: InkToolId, options?: DrawingChange): void;
+  setTool(tool: InkToolId | 'washi', options?: DrawingChange): void;
   setTool(tool: 'eraser'): void;
   getTool(): ToolId;
   /**
@@ -152,7 +155,7 @@ export interface Editor
    */
   getToolOptions(tool: BoxShapeKind): Readonly<ShapeDefaults>;
   getToolOptions(tool: LineKind): Readonly<LineDefaults>;
-  getToolOptions(tool: InkToolId): Readonly<DrawingSettings>;
+  getToolOptions(tool: InkToolId | 'washi'): Readonly<DrawingSettings>;
   getToolOptions(tool: ToolId): unknown;
   /**
    * Whether this build has `tool`. The built-in toolbar shows tools later versions add (lasso) and

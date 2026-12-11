@@ -65,6 +65,8 @@ export const DESK_STYLE: string =
   '.devella-canvas[data-reading] [data-layer=loose],' +
   '.devella-canvas[data-reading] [data-layer=active],' +
   '.devella-canvas[data-reading] [data-layer=overlay]{display:none}' +
+  // A recall cover peeked open (tape/peek.ts): a faint body and its rim, nothing else.
+  '[data-peek] [data-tape-body]{fill-opacity:.16}[data-peek] [data-tape-deco]{display:none}' +
   // Picture files dragged over the canvas (image/drop.ts).
   '.devella-canvas[data-dropping]{outline:3px dashed #007aff;outline-offset:-10px}' +
   `@media (prefers-color-scheme:dark){.devella-canvas:not([data-theme=light]){${vars(DESK_THEME.dark)}}}` +

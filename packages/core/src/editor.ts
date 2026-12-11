@@ -27,6 +27,7 @@ import { createLineCommands } from './lines/api';
 import { lineDefaults } from './lines/commands';
 import { syncLines } from './lines/sync';
 import { createEmptyDocument, loadDocument, measureBlock, newId } from './model';
+import { centerOf } from './model/geometry';
 import { createPageCommands, OpeningView, sheetOrigins } from './pages';
 import { mountReading } from './reading';
 import { canvasSize, mountCanvas, watchSize } from './render/canvas';
@@ -40,9 +41,11 @@ import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection } from './selection/selection';
 import { createShapeCommands } from './shapes/api';
 import { shapeDefaults } from './shapes/commands';
+import { createStickerCommands } from './stickers/api';
 import { createDocumentStore } from './store';
 import { SettledChanges } from './store/settled';
 import { createTableCommands } from './table/api';
+import { CoverPeek, isCover } from './tape/peek';
 import { createTextCommands } from './text/api';
 import { TextEditing } from './text/editing';
 import { resetTextLayouts, useCanvasMeasurer } from './text/layout';
@@ -236,6 +239,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     edit: (id, key) => typing.edit(id, key),
   });
 
+  const peek = new CoverPeek(view);
   const tools = new Toolbox({
     store,
     selection,
@@ -249,6 +253,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     visibleWorld: () => size && visibleWorld(store.document.viewport, size.width, size.height),
     show,
     view,
+    peek: (el) => peek.toggle(el),
   });
   selection.on(() => redraw(false));
 
@@ -270,6 +275,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     commit: () => editing.commit(),
     selectTool: () => tools.pick('select'),
   });
+  // In reading mode a single click peeks under a recall cover, before what is under it is asked.
+  reading.targets.add(
+    (el) => (isCover(el) ? { cursor: 'pointer', run: () => peek.toggle(el) } : null),
+    true,
+  );
 
   const elements = new Elements({ store, selection });
   const clipboard = new Clipboard({
@@ -299,6 +309,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     selection.prune(store.document);
     finder.changed();
     reading.mode.changed();
+    peek.prune(store.document);
     redraw(true);
     changes.changed(origin);
   });
@@ -347,6 +358,16 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       todos,
       defaults: () => tools.defaults,
       commit: () => editing.commit(),
+    }),
+    ...createStickerCommands({
+      store,
+      selection,
+      center: () => {
+        const box = size && visibleWorld(store.document.viewport, size.width, size.height);
+        return box ? centerOf(box) : { x: 0, y: 0 };
+      },
+      commit: () => editing.commit(),
+      selectTool: () => tools.pick('select'),
     }),
     ...createViewCommands({ store, size: () => size }),
     ...createDrawingCommands({
