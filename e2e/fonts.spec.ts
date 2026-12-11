@@ -2,13 +2,15 @@ import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
 
-const FAMILIES = ['Patrick Hand', 'Caveat', 'Gochi Hand', 'Kalam', 'Pacifico'];
+const FAMILIES = ['Patrick Hand', 'Caveat', 'Gochi Hand', 'Kalam', 'Playpen Sans', 'Pacifico'];
 const FILES = [
   'patrick-hand-latin-400-normal.woff2',
   'caveat-latin-wght-normal.woff2',
   'gochi-hand-latin-400-normal.woff2',
   'kalam-latin-400-normal.woff2',
   'kalam-latin-700-normal.woff2',
+  'playpen-sans-latin-400-normal.woff2',
+  'playpen-sans-latin-600-normal.woff2',
   'pacifico-latin-400-normal.woff2',
 ];
 // Every bundled weight, as `document.fonts.load()` and `check()` take it.
@@ -20,6 +22,8 @@ const FACES = [
   '16px "Gochi Hand"',
   '16px Kalam',
   'bold 16px Kalam',
+  '16px "Playpen Sans"',
+  '600 16px "Playpen Sans"',
   '16px Pacifico',
 ];
 
@@ -43,7 +47,7 @@ const pageFaces = (page: Page) =>
     [...document.fonts].map((face) => `${face.family.replace(/^"|"$/g, '')} ${face.status}`),
   );
 
-test('the five fonts load from the page itself, with Google Fonts blocked', async ({
+test('the six fonts load from the page itself, with Google Fonts blocked', async ({
   page,
   baseURL,
   browserName,
@@ -72,7 +76,7 @@ test('the five fonts load from the page itself, with Google Fonts blocked', asyn
   // Fonts load when text first uses them: the watermark's Caveat at once, unused fonts not yet.
   await expect.poll(() => pageFaces(page)).toContain('Caveat loaded');
   expect(network.fonts().map(fileName)).toContain('caveat-latin-wght-normal.woff2');
-  expect(network.fonts().filter((url) => /gochi|kalam|pacifico/.test(url))).toEqual([]);
+  expect(network.fonts().filter((url) => /gochi|kalam|playpen|pacifico/.test(url))).toEqual([]);
 
   const checks = await page.evaluate(async (faces) => {
     await Promise.all(faces.map((face) => document.fonts.load(face)));
@@ -87,6 +91,8 @@ test('the five fonts load from the page itself, with Google Fonts blocked', asyn
       'Gochi Hand loaded',
       'Kalam loaded',
       'Kalam loaded',
+      'Playpen Sans loaded',
+      'Playpen Sans loaded',
       'Pacifico loaded',
       'Patrick Hand loaded',
     ].sort(),

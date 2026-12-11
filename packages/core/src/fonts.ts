@@ -34,7 +34,8 @@ const bundled = (name: string, url: URL, weight: number | string): Readonly<Font
 
 /**
  * The bundled fonts, default first: Latin-subset woff2 files under the SIL Open Font License 1.1.
- * Caveat is one variable file for weights 400 to 700; Kalam has a 400 and a 700 file.
+ * Caveat is one variable file for weights 400 to 700; Kalam has a 400 and a 700 file, Playpen Sans
+ * a 400 and a 600 file (as the prototype uses it).
  */
 export const BUNDLED_FONTS: readonly Readonly<FontSource>[] = Object.freeze([
   // One literal path per file: bundlers only follow `new URL()` with a fixed string.
@@ -55,6 +56,16 @@ export const BUNDLED_FONTS: readonly Readonly<FontSource>[] = Object.freeze([
   ),
   bundled('Kalam', new URL('../fonts/kalam/kalam-latin-400-normal.woff2', import.meta.url), 400),
   bundled('Kalam', new URL('../fonts/kalam/kalam-latin-700-normal.woff2', import.meta.url), 700),
+  bundled(
+    'Playpen Sans',
+    new URL('../fonts/playpen-sans/playpen-sans-latin-400-normal.woff2', import.meta.url),
+    400,
+  ),
+  bundled(
+    'Playpen Sans',
+    new URL('../fonts/playpen-sans/playpen-sans-latin-600-normal.woff2', import.meta.url),
+    600,
+  ),
   bundled(
     'Pacifico',
     new URL('../fonts/pacifico/pacifico-latin-400-normal.woff2', import.meta.url),

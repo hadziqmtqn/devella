@@ -16,7 +16,7 @@ export interface Box {
   height: number;
 }
 
-export const FONTS = ['Patrick Hand', 'Caveat', 'Gochi Hand', 'Kalam', 'Pacifico'];
+export const FONTS = ['Patrick Hand', 'Caveat', 'Gochi Hand', 'Kalam', 'Playpen Sans', 'Pacifico'];
 
 export interface Case {
   name: string;

@@ -52,7 +52,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and the relevant `pnpm test:e2e` 
 
 ## Product decisions already made
 
-- Default font: Patrick Hand. Bundled fonts (OFL): Patrick Hand, Caveat, Gochi Hand, Kalam, Pacifico. Fonts are bundled, never loaded from the internet.
+- Default font: Patrick Hand. Bundled fonts (OFL): Patrick Hand, Caveat, Gochi Hand, Kalam, Playpen Sans, Pacifico. Fonts are bundled, never loaded from the internet.
 - Toolbar has 8 buttons: Select, Lasso │ Text, Note, Pen▾ (pen, eraser), Highlighter │ Shape▾ │ Insert+ (to-do, table, image, stickers, washi tape). Keyboard shortcuts stay as listed in the spec.
 - Selecting a block shows a quick-settings bubble next to it; the full settings panel opens from ⋯ or Ctrl/Cmd + \ and can be pinned. Drawing tools show a strip under the toolbar with one-tap colours.
 - Deleting a block also deletes lines attached to it.

@@ -231,6 +231,7 @@ describe('selection rows, in the prototype order', () => {
       'Caveat',
       'Gochi Hand',
       'Kalam',
+      'Playpen Sans',
       'Pacifico',
     ]);
     expect(row.entries.every((e) => e.kind === 'button' && 'font' in e.face)).toBe(true);

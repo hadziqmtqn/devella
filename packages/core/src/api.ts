@@ -72,7 +72,7 @@ export interface EditorOptions extends ImageOptions {
   ui?: UiOptions;
   /**
    * Fonts to add, or to use instead of a bundled font with the same name (Patrick Hand, Caveat,
-   * Gochi Hand, Kalam, Pacifico), for example `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
+   * Gochi Hand, Kalam, Playpen Sans, Pacifico), for example `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
    */
   fonts?: readonly FontSource[];
   /**

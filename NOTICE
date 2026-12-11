@@ -15,4 +15,4 @@ Third-party components
 - rbush, MIT License
 - DOMPurify (used by @devella/web), Apache License 2.0 or MPL 2.0
 - Bundled fonts from Google Fonts (Patrick Hand, Caveat, Gochi Hand,
-  Kalam, Pacifico), SIL Open Font License 1.1
+  Kalam, Playpen Sans, Pacifico), SIL Open Font License 1.1

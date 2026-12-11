@@ -12,10 +12,10 @@ import { FakeDocument, FakeEventTarget } from './fake-dom';
 
 // The files themselves are checked in scripts/fonts.test.ts, which has Node's file system.
 const fontsDir = new URL('../fonts/', import.meta.url).href;
-const FAMILIES = ['Patrick Hand', 'Caveat', 'Gochi Hand', 'Kalam', 'Pacifico'];
+const FAMILIES = ['Patrick Hand', 'Caveat', 'Gochi Hand', 'Kalam', 'Playpen Sans', 'Pacifico'];
 
 describe('bundled fonts', () => {
-  test('are the five handwriting fonts, Patrick Hand first as the default', () => {
+  test('are the six handwriting fonts, Patrick Hand first as the default', () => {
     expect(DEFAULT_FONT).toBe('Patrick Hand');
     expect([...new Set(BUNDLED_FONTS.map((font) => font.name))]).toEqual(FAMILIES);
     expect(BUNDLED_FONTS.map((font) => [font.name, font.weight])).toEqual([
@@ -24,6 +24,8 @@ describe('bundled fonts', () => {
       ['Gochi Hand', 400],
       ['Kalam', 400],
       ['Kalam', 700],
+      ['Playpen Sans', 400],
+      ['Playpen Sans', 600],
       ['Pacifico', 400],
     ]);
     expect(Object.isFrozen(BUNDLED_FONTS)).toBe(true);
@@ -57,6 +59,8 @@ describe('resolveFonts (the fonts option)', () => {
     expect(resolved.map((font) => font.name)).toEqual([
       'Patrick Hand',
       'Gochi Hand',
+      'Playpen Sans',
+      'Playpen Sans',
       'Pacifico',
       ' kalam ',
       'Caveat',
@@ -105,6 +109,8 @@ describe('registerFonts', () => {
       ['Gochi Hand', '400'],
       ['Kalam', '400'],
       ['Kalam', '700'],
+      ['Playpen Sans', '400'],
+      ['Playpen Sans', '600'],
       ['Pacifico', '400'],
     ]);
     const [patrick] = faces();
@@ -117,11 +123,11 @@ describe('registerFonts', () => {
     const { page, fonts, faces } = fontPage();
     registerFonts(page);
     registerFonts(page);
-    expect(fonts.size).toBe(6);
+    expect(fonts.size).toBe(8);
     const [first] = faces();
     if (first) fonts.delete(first);
     registerFonts(page);
-    expect(fonts.size).toBe(6);
+    expect(fonts.size).toBe(8);
     expect(fontPage().fonts.size).toBe(0);
   });
 
@@ -159,7 +165,7 @@ describe('createEditor and fonts', () => {
     expect([...new Set(faces().map((face) => face.family))]).toEqual([...FAMILIES, 'My Hand']);
     editor.destroy();
     // Kept for the next editor on the page.
-    expect(faces()).toHaveLength(7);
+    expect(faces()).toHaveLength(9);
   });
 
   test('a bad fonts entry throws before anything is mounted', () => {

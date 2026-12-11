@@ -136,7 +136,8 @@ test('the font menu is a vertical list, each name in its font, a check on the on
   await chip(page, 'Handwriting font').click();
   const list = sub(page).getByRole('listbox', { name: 'Handwriting font' });
   const options = list.getByRole('option');
-  await expect(options).toHaveCount(5);
+  await expect(options).toHaveCount(6);
+  await expect(options.nth(4)).toHaveAccessibleName('Playpen Sans');
   let last: { x: number; y: number } | null = null;
   for (const option of await options.all()) {
     const b = await box(option);
