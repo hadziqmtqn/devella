@@ -106,6 +106,17 @@ const pagesOf = (page: Page) =>
     sheets.map((s) => s.id),
   );
 
+const notFile = { name: 'notes.devella', mimeType: 'application/zip', buffer: Buffer.from('x') };
+
+const confirm = (page: Page, title: string) =>
+  canvas(page).getByRole('alertdialog', { name: title });
+
+async function pickArchive(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
+  const chooser = page.waitForEvent('filechooser');
+  await contextMenu(page, 'Open .devella file…');
+  await (await chooser).setFiles(file);
+}
+
 async function contextMenu(page: Page, item: string) {
   const box = await svg(page).boundingBox();
   if (!box) throw new Error('canvas not laid out');
@@ -152,15 +163,19 @@ test('a 10-page notebook with pictures opens in a fresh profile, every page the 
   const buffer = await readFile(await saved.path());
   await first.context.close();
 
-  // A fresh profile: nothing of the first one's IndexedDB.
+  // A fresh profile: nothing of the first one's IndexedDB. It has a page of its own, so it asks.
   const second = await open(browser);
-  const chooser = second.page.waitForEvent('filechooser');
-  await contextMenu(second.page, 'Open .devella file…');
-  await (await chooser).setFiles({
+  await canvas(second.page).evaluate((el: DevellaCanvas, doc) => {
+    el.document = { ...doc, title: 'Other', sheets: doc.sheets.slice(0, 1), elements: [] } as never;
+  }, notebook);
+  await pickArchive(second.page, {
     name: 'trip-notes.devella',
     mimeType: 'application/zip',
     buffer,
   });
+  await confirm(second.page, 'Open trip-notes.devella?')
+    .getByRole('button', { name: 'Open' })
+    .click();
   await expect(canvas(second.page).getByRole('status')).toHaveText('Opened trip-notes.devella');
   const opened = await canvas(second.page).evaluate((el: DevellaCanvas) => {
     const doc = el.editor?.getDocument();
@@ -186,16 +201,37 @@ test('a file that is not a .devella says so and changes nothing', async ({ page 
   await canvas(page).evaluate((el: DevellaCanvas, doc) => {
     el.document = doc as never;
   }, notebook);
-  const chooser = page.waitForEvent('filechooser');
-  await contextMenu(page, 'Open .devella file…');
-  await (await chooser).setFiles({
-    name: 'notes.devella',
-    mimeType: 'application/zip',
-    buffer: Buffer.from('not a zip'),
-  });
+  await pickArchive(page, notFile);
+  await confirm(page, 'Open notes.devella?').getByRole('button', { name: 'Open' }).click();
   await expect(canvas(page).getByRole('status')).toHaveText(
     'notes.devella is not a .devella file this version can open',
   );
+  expect(await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getDocument().title)).toBe(
+    'Trip notes',
+  );
+});
+
+test('opening over a document asks first; Cancel and Esc keep it', async ({ page }) => {
+  await page.goto('/');
+  await expect(svg(page)).toHaveCount(1);
+  await canvas(page).evaluate((el: DevellaCanvas, doc) => {
+    el.document = doc as never;
+  }, notebook);
+  await pickArchive(page, notFile);
+  const dialog = confirm(page, 'Open notes.devella?');
+  await expect(dialog).toContainText(
+    "It replaces the document you have open. This can't be undone.",
+  );
+  // Cancel has focus: Enter does not replace the document.
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+
+  await pickArchive(page, notFile);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(canvas(page).getByRole('status')).toHaveCount(0);
   expect(await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getDocument().title)).toBe(
     'Trip notes',
   );

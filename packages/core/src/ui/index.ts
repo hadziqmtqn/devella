@@ -3,7 +3,7 @@
 
 import type { Editor, EditorOptions } from '../api';
 import type { Translate } from '../i18n';
-import { archiveActions } from './archive';
+import { ARCHIVE_STYLE, archiveActions } from './archive';
 import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
@@ -123,7 +123,7 @@ export function mountUi(
     ZOOM_STYLE +
     READING_CHROME_STYLE +
     (reading ? READING_STYLE : '') +
-    (menu ? MENU_STYLE : '') +
+    (menu ? MENU_STYLE + ARCHIVE_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
     (pages ? PAGES_STYLE + PAGE_INDICATOR_STYLE : '') +
     (find ? FIND_STYLE : '') +
@@ -199,7 +199,7 @@ export function mountUi(
         ...(shelf.available
           ? { saveSticker: (ids: readonly string[]) => saveSticker(editor, t, shelf, state, ids) }
           : {}),
-        archive: archiveActions(container, editor, t, (text) => state.notify(text)),
+        archive: archiveActions(root, container, editor, t, (text) => state.notify(text)),
       }),
     );
   }

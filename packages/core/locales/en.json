@@ -1,4 +1,8 @@
 {
+  "archive.confirm.cancel": "Cancel",
+  "archive.confirm.open": "Open",
+  "archive.confirm.text": "It replaces the document you have open. This can't be undone.",
+  "archive.confirm.title": "Open {name}?",
   "archive.missing": {
     "one": "Opened. {count} picture was not in the file",
     "other": "Opened. {count} pictures were not in the file"
