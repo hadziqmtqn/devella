@@ -3,10 +3,12 @@
 import type { Translate } from '../i18n';
 import type { CanvasTemplate } from '../model';
 import type { DocumentStore } from '../store';
+import { type GestureOptions, gestureChange } from '../store/gesture';
 import {
   type AddSheetOptions,
   addSheet,
   duplicateSheet,
+  moveSheet,
   type PaperChange,
   removeSheet,
   renameSheet,
@@ -39,6 +41,12 @@ export interface PageCommands {
    * null when the document has a cover already. A cover stays the first page.
    */
   addCover(): string | null;
+  /**
+   * Moves page `id`, with the blocks on it, so its top-left corner is at `to` (world units). Free
+   * layout only: false in notebook layout or when it is already there. Moves of one drag passed
+   * the same `gesture` are one undo step.
+   */
+  moveSheet(id: string, to: { x: number; y: number }, options?: GestureOptions): boolean;
   /** Moves a page to `index` (0 is first) in page order. A cover stays first. */
   reorderSheet(id: string, index: number): boolean;
   setSheetSize(id: string, change: { size?: PaperSizeInput; orientation?: Orientation }): boolean;
@@ -83,6 +91,8 @@ export function createPageCommands(store: DocumentStore, t: Translate): PageComm
     },
     renameSheet: (id, name) => store.change((draft) => renameSheet(draft, id, name)),
     removeSheet: (id) => store.change((draft) => removeSheet(draft, id)),
+    moveSheet: (id, to, options) =>
+      store.change((draft) => void moveSheet(draft, id, to), gestureChange(options)),
     reorderSheet: (id, index) => store.change((draft) => reorderSheet(draft, id, index)),
     setSheetSize: (id, change) => store.change((draft) => setSheetSize(draft, id, change)),
     setSheetPaper: (id, change) => store.change((draft) => setSheetPaper(draft, id, change)),

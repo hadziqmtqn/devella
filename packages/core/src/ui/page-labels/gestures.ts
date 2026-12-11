@@ -1,0 +1,112 @@
+// What a page name does under the pointer and keys (select tool only, as the prototype): a press
+// selects the page, which opens the settings panel for it; a drag past 3 px moves the page, with
+// the blocks on it, as one undo step (free layout; notebook layout places pages itself); a double
+// click or F2 renames it; Enter or Space selects it from the keyboard.
+
+import type { Editor } from '../../api';
+
+/** Px the pointer moves before a press on a name becomes a drag. */
+export const DRAG_THRESHOLD = 3;
+
+export interface LabelActions {
+  /** Selects page `sheet` (and shows its settings). */
+  select(sheet: string): void;
+  rename(label: HTMLElement, sheet: string): void;
+}
+
+let drags = 0;
+
+/** Listens on `label`, the name of page `sheet`. Returns a function that stops. */
+export function bindLabel(
+  label: HTMLElement,
+  sheet: string,
+  editor: Editor,
+  actions: LabelActions,
+): () => void {
+  let drag: {
+    pointer: number;
+    x: number;
+    y: number;
+    from: { x: number; y: number };
+    moved: boolean;
+    gesture: string;
+  } | null = null;
+
+  const onDown = (event: PointerEvent) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    event.stopPropagation();
+    label.focus?.({ preventScroll: true });
+    actions.select(sheet);
+    const page = editor.getDocument().sheets.find((s) => s.id === sheet);
+    if (!page) return;
+    drags += 1;
+    drag = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      from: { x: page.x, y: page.y },
+      moved: false,
+      gesture: `page-move-${drags}`,
+    };
+    label.setPointerCapture?.(event.pointerId);
+  };
+  const onMove = (event: PointerEvent) => {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    if (!drag.moved) label.setAttribute('data-dragging', '');
+    drag.moved = true;
+    const zoom = editor.getViewport().zoom;
+    editor.moveSheet(
+      sheet,
+      { x: drag.from.x + dx / zoom, y: drag.from.y + dy / zoom },
+      { gesture: drag.gesture },
+    );
+  };
+  const onUp = (event: PointerEvent) => {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    drag = null;
+    label.removeAttribute('data-dragging');
+    label.releasePointerCapture?.(event.pointerId);
+  };
+  const onDouble = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    actions.rename(label, sheet);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.isComposing) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      actions.select(sheet);
+    } else if (event.key === 'F2') {
+      event.preventDefault();
+      event.stopPropagation();
+      actions.rename(label, sheet);
+    }
+  };
+  // A right click selects the page rather than showing the browser's menu over the canvas.
+  const onMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    actions.select(sheet);
+  };
+  label.addEventListener('pointerdown', onDown);
+  label.addEventListener('pointermove', onMove);
+  label.addEventListener('pointerup', onUp);
+  label.addEventListener('pointercancel', onUp);
+  label.addEventListener('dblclick', onDouble);
+  label.addEventListener('keydown', onKey);
+  label.addEventListener('contextmenu', onMenu);
+  return () => {
+    label.removeEventListener('pointerdown', onDown);
+    label.removeEventListener('pointermove', onMove);
+    label.removeEventListener('pointerup', onUp);
+    label.removeEventListener('pointercancel', onUp);
+    label.removeEventListener('dblclick', onDouble);
+    label.removeEventListener('keydown', onKey);
+    label.removeEventListener('contextmenu', onMenu);
+  };
+}

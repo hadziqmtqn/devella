@@ -16,6 +16,7 @@ import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
 import { mountPageIndicator, PAGE_INDICATOR_STYLE } from './page-indicator';
+import { mountPageLabels, PAGE_LABEL_STYLE } from './page-labels';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
@@ -138,7 +139,7 @@ export function mountUi(
     (tools ? TOOLBAR_STYLE : '') +
     (pages || brand ? BRAND_STYLE : '') +
     (pages || more || exporting ? ACTIONS_STYLE : '') +
-    (pages ? PAGES_STYLE + PAGE_INDICATOR_STYLE : '') +
+    (pages ? PAGES_STYLE + PAGE_INDICATOR_STYLE + PAGE_LABEL_STYLE : '') +
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
     (bubble || settings ? PX_STEPPER_STYLE : '') +
@@ -160,6 +161,18 @@ export function mountUi(
     hideWhileReading(root, editor),
   ];
 
+  // Page names first, so every bar and panel is drawn over them.
+  if (pages) {
+    cleanups.push(
+      mountPageLabels(root, editor, t, {
+        select: (sheet) => {
+          if (settings) state.openSettings('page', sheet);
+        },
+        shown: () => state.shownPage,
+        onShown: (listener) => state.onShownPage(listener),
+      }),
+    );
+  }
   const zoom = options.zoom === false ? null : mountZoom(root, editor, t, mac);
   if (zoom) cleanups.push(zoom.destroy);
   if (reading) cleanups.push(mountReading(root, editor, t, zoom ? zoom.placeReading : null));
@@ -215,7 +228,8 @@ export function mountUi(
     // Link opens the link box of the bubble over the selection (or of the format bubble).
     const openLink = bubble || formatBubble ? () => state.requestLink() : undefined;
     const notify = (text: string) => state.notify(text);
-    const host = { editor, t, layout, mac, notify, ...(openLink ? { openLink } : {}) };
+    const onPage = (sheet: string | null) => state.showPage(sheet);
+    const host = { editor, t, layout, mac, notify, onPage, ...(openLink ? { openLink } : {}) };
     cleanups.push(mountSettingsPanel(root, container, host, storage));
   }
   if (exporting) {

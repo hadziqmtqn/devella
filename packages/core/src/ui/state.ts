@@ -36,6 +36,8 @@ export class UiState {
   readonly #linkListeners = new Set<() => void>();
   readonly #notifyListeners = new Set<(text: string) => void>();
   readonly #pagesListeners = new Set<() => void>();
+  readonly #pageListeners = new Set<(sheet: string | null) => void>();
+  #shownPage: string | null = null;
   #menuOpen = false;
 
   constructor(container: HTMLElement) {
@@ -99,6 +101,24 @@ export class UiState {
     return () => this.#notifyListeners.delete(listener);
   }
 
+  /** The page the settings panel shows (the page name above it turns blue), or null. */
+  get shownPage(): string | null {
+    return this.#shownPage;
+  }
+
+  /** The settings panel: it now shows page `sheet` (null: no page). */
+  showPage(sheet: string | null): void {
+    if (sheet === this.#shownPage) return;
+    this.#shownPage = sheet;
+    for (const listener of [...this.#pageListeners]) listener(sheet);
+  }
+
+  /** Calls `listener` when the page the settings panel shows changes. */
+  onShownPage(listener: (sheet: string | null) => void): () => void {
+    this.#pageListeners.add(listener);
+    return () => this.#pageListeners.delete(listener);
+  }
+
   /** The page indicator: asks the Pages panel to open or close. */
   togglePages(): void {
     for (const listener of [...this.#pagesListeners]) listener();
@@ -115,5 +135,6 @@ export class UiState {
     this.#linkListeners.clear();
     this.#notifyListeners.clear();
     this.#pagesListeners.clear();
+    this.#pageListeners.clear();
   }
 }

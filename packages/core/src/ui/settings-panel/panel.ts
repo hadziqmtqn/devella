@@ -28,10 +28,18 @@ export interface PanelHost {
   readonly openLink?: () => void;
   /** Shows a short message ("Saved to favorites"). */
   readonly notify?: (text: string) => void;
+  /** The page the panel shows (a page name was pressed, or Page settings), or null for none. */
+  readonly onPage?: (sheet: string | null) => void;
 }
 
 /** Presses there leave a page or the canvas shown: the panel, the context menu, a rename field. */
-const KEEP = ['devella-settings', 'devella-ctx', 'devella-rename'];
+const KEEP = [
+  'devella-settings',
+  'devella-ctx',
+  'devella-rename',
+  'devella-page-label',
+  'devella-page-label-field',
+];
 
 export class SettingsPanel {
   readonly state: PanelState;
@@ -56,6 +64,16 @@ export class SettingsPanel {
     this.#storage = storage;
     this.#palette = new PaletteMemory(storage);
     this.state = new PanelState(storage);
+    let page: string | null = null;
+    this.#offs.push(
+      this.state.on(() => {
+        const place = this.state.place;
+        const next = place?.kind === 'page' ? place.sheet : null;
+        if (next === page) return;
+        page = next;
+        host.onPage?.(next);
+      }),
+    );
     this.#view = new PanelView(root.ownerDocument, {
       labels: {
         label: t('panel.label'),
