@@ -16,7 +16,7 @@ export const ACTIONS_STYLE = `
   -webkit-tap-highlight-color: transparent; font: inherit; color: inherit; margin: 0;
   border: 0; cursor: default;
 }
-.devella-actions svg, .devella-keys-close svg {
+.devella-actions svg, .devella-keys-close svg, .devella-keys-search svg {
   width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6;
   stroke-linecap: round; stroke-linejoin: round; pointer-events: none; flex: none;
 }
@@ -56,36 +56,61 @@ export const ACTIONS_STYLE = `
 }
 .devella-more button:hover, .devella-more button:focus { background: var(--dv-sel); color: #ffffff; outline: none; }
 .devella-keys-backdrop {
-  position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
-  padding: 16px; box-sizing: border-box; background: var(--dv-backdrop);
+  position: absolute; inset: 0; z-index: 20; display: grid; place-items: center;
+  padding: 20px; box-sizing: border-box; background: rgba(20, 18, 30, 0.32);
 }
 .devella-keys {
-  width: min(860px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box;
-  padding: 16px 22px 18px; border-radius: 18px; background: var(--dv-surface-solid);
-  color: var(--dv-label); box-shadow: var(--dv-shadow-dialog);
-  font: 13px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  position: relative; width: min(460px, 100%); max-height: calc(100% - 40px); box-sizing: border-box;
+  display: flex; flex-direction: column; overflow: hidden; padding: 20px 22px 8px; border-radius: 18px;
+  background: var(--dv-surface); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
+  -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
+  color: var(--dv-label); letter-spacing: -0.006em;
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, system-ui, sans-serif;
 }
-.devella-keys-head { display: flex; align-items: center; margin-bottom: 14px; }
-.devella-keys-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .devella-keys { background: var(--dv-surface-solid); }
+}
+.devella-keys h2 { margin: 0 40px 6px 0; font-size: 17px; font-weight: 600; }
 .devella-keys-close {
-  width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; display: grid;
-  place-items: center; background: transparent; color: var(--dv-label-2); font: inherit;
+  position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; padding: 0; border: 0;
+  border-radius: 10px; display: grid; place-items: center; background: transparent;
+  color: var(--dv-label); font: inherit; transition: background-color 0.15s ease, transform 0.12s ease;
 }
+.devella-keys-close svg { width: 21px; height: 21px; }
 .devella-keys-close:hover { background: var(--dv-fill); }
-.devella-keys-groups { columns: 2 300px; column-gap: 32px; }
-.devella-keys-group { break-inside: avoid; margin: 0 0 18px; }
+.devella-keys-close:active { transform: scale(0.92); }
+.devella-keys-search { flex: none; position: relative; margin: 6px 0 12px; }
+.devella-keys-search input {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 9px 12px 9px 34px;
+  border: 0; border-radius: 10px; background: var(--dv-fill); color: var(--dv-label); outline: none;
+}
+.devella-keys-search input::placeholder { color: var(--dv-label-2); }
+.devella-keys-search input:focus { box-shadow: 0 0 0 2px var(--dv-tint); }
+.devella-keys-search svg {
+  position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; margin-top: -8px; fill: none;
+  stroke: var(--dv-label-2); stroke-width: 2; stroke-linecap: round; pointer-events: none;
+}
+.devella-keys-groups {
+  flex: 1; min-height: 0; overflow: auto; margin: 0 -22px; padding: 0 22px;
+}
+.devella-keys-group { margin: 0 0 18px; font-size: 13px; }
+.devella-keys-group[hidden], .devella-keys-row[hidden], .devella-keys-none[hidden] { display: none; }
 .devella-keys-group h3 {
   margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--dv-label-2);
   text-transform: uppercase; letter-spacing: 0.05em;
 }
-.devella-keys-group dl {
-  display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; align-items: center;
+.devella-keys-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 7px 0;
+  border-top: 0.5px solid var(--dv-sep);
 }
-.devella-keys-group dt, .devella-keys-group dd { margin: 0; }
-.devella-keys-group kbd {
-  font: 500 12px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  padding: 5px 8px; background: var(--dv-fill); border-radius: 6px; white-space: nowrap;
+.devella-keys-row[data-first] { border-top: 0; }
+.devella-keys-row > span { flex: 1; min-width: 0; line-height: 1.35; }
+.devella-keys-row > kbd {
+  flex: none; max-width: 230px; text-align: right; white-space: normal; padding: 5px 8px;
+  border-radius: 6px; background: var(--dv-fill); color: var(--dv-label);
+  font: 500 12px/1.3 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, system-ui, sans-serif;
 }
+.devella-keys-none { margin: 28px 0; text-align: center; color: var(--dv-label-2); }
 @media (pointer: coarse) {
   .devella-actions { height: 54px; }
   .devella-action, .devella-actions .devella-export-button { height: 44px; }
@@ -94,5 +119,6 @@ export const ACTIONS_STYLE = `
   .devella-action-more { width: 44px; height: 44px; }
   .devella-more { top: 58px; }
   .devella-more button { padding: 11px 12px; }
+  .devella-keys-close { width: 44px; height: 44px; }
 }
 `;

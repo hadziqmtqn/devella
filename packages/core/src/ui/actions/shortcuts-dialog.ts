@@ -1,12 +1,23 @@
-// The Keyboard shortcuts dialog (the prototype's keys card): a modal card over a dimmed editor with
-// the groups from shortcut-list.ts in two columns where there is room. Esc, the close button or a
-// press on the backdrop closes it, and focus goes back where it was.
+// The Keyboard shortcuts dialog, as the prototype's (11 Dec): one column, at most 460 px wide, over
+// a dimmed editor. The title and a search field stay at the top and only the list scrolls. Each row
+// is the description on the left and its keys on the right, wrapping inside the chip when long.
+// The search is focused on opening and matches descriptions, keys (in words too: "cmd" finds ⌘)
+// and group names, every word; groups without a match hide, and "No shortcuts match." shows when
+// none do. Esc clears the search first, then closes; so do the close button and a press on the
+// backdrop. Focus goes back where it was.
 
 import type { Translate } from '../../i18n';
 import { icon } from '../toolbar/icons';
 import { shortcutGroups } from './shortcut-list';
 
 let dialogs = 0;
+
+/** Lowercase, with runs of spaces and "+" as one space: "ctrl+z" and "Ctrl + Z" are the same. */
+const normalize = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[\s+]+/g, ' ')
+    .trim();
 
 /** Opens the dialog in `root`. Returns a function that closes it. */
 export function openShortcutsDialog(root: HTMLElement, t: Translate, mac: boolean): () => void {
@@ -31,30 +42,67 @@ export function openShortcutsDialog(root: HTMLElement, t: Translate, mac: boolea
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
   card.setAttribute('aria-labelledby', titleId);
-  const head = make('div', 'devella-keys-head');
-  const title = make('h2', '', t('shortcuts.title'));
-  title.id = titleId;
   const close = make('button', 'devella-keys-close');
   close.type = 'button';
   close.setAttribute('aria-label', t('shortcuts.close'));
   close.append(icon(doc, 'close'));
-  head.append(title, close);
-  const groups = make('div', 'devella-keys-groups');
+  const title = make('h2', '', t('shortcuts.title'));
+  title.id = titleId;
+
+  const field = make('div', 'devella-keys-search');
+  const search = make('input', '');
+  search.type = 'search';
+  search.placeholder = t('shortcuts.search');
+  search.setAttribute('aria-label', t('shortcuts.search'));
+  search.setAttribute('autocomplete', 'off');
+  search.spellcheck = false;
+  field.append(icon(doc, 'search'), search);
+
+  const list = make('div', 'devella-keys-groups');
+  const sections: { section: HTMLElement; rows: { row: HTMLElement; text: string }[] }[] = [];
   for (const group of shortcutGroups(t, mac)) {
     const section = make('section', 'devella-keys-group');
-    const list = make('dl', '');
-    for (const row of group.rows) {
-      const term = make('dt', '');
-      term.append(make('kbd', '', row.keys));
-      list.append(term, make('dd', '', row.label));
-    }
-    section.append(make('h3', '', group.title), list);
-    groups.append(section);
+    section.append(make('h3', '', group.title));
+    const rows = group.rows.map((entry) => {
+      const row = make('div', 'devella-keys-row');
+      row.append(make('span', '', entry.label), make('kbd', '', entry.keys));
+      section.append(row);
+      return { row, text: normalize(`${entry.label} ${entry.keys} ${entry.words} ${group.title}`) };
+    });
+    sections.push({ section, rows });
+    list.append(section);
   }
-  card.append(head, groups);
+  const none = make('p', 'devella-keys-none', t('shortcuts.none'));
+  none.hidden = true;
+  list.append(none);
+
+  const filter = () => {
+    const terms = normalize(search.value ?? '')
+      .split(' ')
+      .filter(Boolean);
+    let any = false;
+    for (const { section, rows } of sections) {
+      let shown = 0;
+      for (const { row, text } of rows) {
+        const hit = terms.every((term) => text.includes(term));
+        row.hidden = !hit;
+        // The first row shown in a group has no line above it.
+        if (hit && shown === 0) row.setAttribute('data-first', '');
+        else row.removeAttribute('data-first');
+        if (hit) shown += 1;
+      }
+      section.hidden = shown === 0;
+      if (shown) any = true;
+    }
+    none.hidden = any;
+  };
+  search.addEventListener('input', filter);
+  filter();
+
+  card.append(close, title, field, list);
   backdrop.append(card);
   root.append(backdrop);
-  close.focus?.();
+  search.focus?.();
 
   let open = true;
   const done = () => {
@@ -68,11 +116,19 @@ export function openShortcutsDialog(root: HTMLElement, t: Translate, mac: boolea
     if (event.target === backdrop) done();
   });
   card.addEventListener('keydown', (event: KeyboardEvent) => {
+    // No editor keys while the dialog is open.
     event.stopPropagation();
-    if (event.key === 'Escape' || event.key === 'Tab') {
+    if (event.key === 'Escape') {
       event.preventDefault();
-      // The close button is the only control: Tab stays on it.
-      if (event.key === 'Escape') done();
+      if (search.value) {
+        search.value = '';
+        filter();
+      } else done();
+    } else if (event.key === 'Tab') {
+      // The close button and the search are the only controls: Tab goes between them.
+      event.preventDefault();
+      const active = scope.activeElement;
+      (active === search ? close : search).focus?.();
     }
   });
   return done;

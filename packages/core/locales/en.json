@@ -532,6 +532,8 @@
   "shortcuts.nav.export": "Export",
   "shortcuts.nav.find": "Find words",
   "shortcuts.nav.settings": "Open or close the settings panel",
+  "shortcuts.none": "No shortcuts match.",
+  "shortcuts.search": "Search shortcuts",
   "shortcuts.text.bold": "Bold",
   "shortcuts.text.bulleted": "Bulleted list",
   "shortcuts.text.link": "Add or edit a link",

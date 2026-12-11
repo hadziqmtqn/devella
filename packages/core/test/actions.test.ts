@@ -77,6 +77,67 @@ describe('the actions bar', () => {
     const dialog = root.descendants().find((el) => classOf(el) === 'devella-keys');
     expect(dialog?.getAttribute('role')).toBe('dialog');
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
+    // Description left, keys right.
+    const row = dialog?.descendants().find((el) => classOf(el) === 'devella-keys-row');
+    expect(row?.children.map((el) => el.tagName.toLowerCase())).toEqual(['span', 'kbd']);
+  });
+
+  test('the search filters rows and groups; Esc clears it, then closes', () => {
+    const { root, find } = mount();
+    click(root.descendants().find((el) => classOf(el) === 'devella-action-more'));
+    click(find('data-more', 'shortcuts'));
+    const dialog = root.descendants().find((el) => classOf(el) === 'devella-keys');
+    const input = dialog
+      ?.descendants()
+      .find((el) => el.tagName.toLowerCase() === 'input') as unknown as {
+      value: string;
+    } & FakeElement;
+    const shown = () =>
+      dialog
+        ?.descendants()
+        .filter(
+          (el) =>
+            classOf(el) === 'devella-keys-row' && !(el as unknown as { hidden: boolean }).hidden,
+        )
+        .map((el) => el.children[0]?.textContent);
+    const groups = () =>
+      dialog
+        ?.descendants()
+        .filter(
+          (el) =>
+            classOf(el) === 'devella-keys-group' && !(el as unknown as { hidden: boolean }).hidden,
+        )
+        .map((el) => el.children[0]?.textContent);
+    const none = dialog
+      ?.descendants()
+      .find((el) => classOf(el) === 'devella-keys-none') as unknown as {
+      hidden: boolean;
+    };
+    const type = (value: string) => {
+      input.value = value;
+      input.dispatch({ type: 'input' });
+    };
+    type('ctrl + shift z');
+    expect(shown()).toEqual(['Redo']);
+    expect(groups()).toEqual(['Editing']);
+    type('writing');
+    expect(shown()).toEqual([
+      'Bold',
+      'Underline',
+      'Add or edit a link',
+      'Bulleted list',
+      'Numbered list',
+    ]);
+    type('zzz');
+    expect(shown()).toEqual([]);
+    expect(none.hidden).toBe(false);
+    const esc = { type: 'keydown', key: 'Escape', preventDefault() {}, stopPropagation() {} };
+    dialog?.dispatch(esc);
+    expect(input.value).toBe('');
+    expect(none.hidden).toBe(true);
+    expect(root.descendants().some((el) => classOf(el) === 'devella-keys')).toBe(true);
+    dialog?.dispatch(esc);
+    expect(root.descendants().some((el) => classOf(el) === 'devella-keys')).toBe(false);
   });
 });
 
@@ -84,13 +145,19 @@ describe('the shortcut list', () => {
   test('lists the registries, written the platform way', () => {
     const groups = shortcutGroups(t, false);
     expect(groups.map((g) => g.title)).toEqual(['Tools', 'Editing', 'Canvas', 'Writing']);
-    const all = groups.flatMap((g) => g.rows);
+    const all = groups.flatMap((g) => g.rows.map(({ keys, label }) => ({ keys, label })));
     expect(all).toContainEqual({ keys: 'W', label: 'Washi tape' });
-    expect(all).toContainEqual({ keys: 'Ctrl+Shift+Z', label: 'Redo' });
-    expect(all).toContainEqual({ keys: 'Ctrl+Shift+E', label: 'Export' });
-    expect(all).toContainEqual({ keys: 'Ctrl+B', label: 'Bold' });
+    expect(all).toContainEqual({ keys: 'Ctrl + Shift + Z', label: 'Redo' });
+    expect(all).toContainEqual({ keys: 'Ctrl + Shift + E', label: 'Export' });
+    expect(all).toContainEqual({ keys: 'Ctrl + B', label: 'Bold' });
     const mac = shortcutGroups(t, true).flatMap((g) => g.rows);
-    expect(mac).toContainEqual({ keys: '⇧⌘Z', label: 'Redo' });
-    expect(mac).toContainEqual({ keys: '⌘ + scroll', label: 'Zoom in or out' });
+    const redo = mac.find((row) => row.label === 'Redo');
+    expect(redo?.keys).toBe('⌘ + ⇧ + Z');
+    // A Mac user can search by the modifiers' names.
+    expect(redo?.words).toContain('cmd');
+    expect(redo?.words).toContain('shift');
+    expect(mac).toContainEqual(
+      expect.objectContaining({ keys: '⌘ + scroll', label: 'Zoom in or out' }),
+    );
   });
 });

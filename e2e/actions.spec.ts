@@ -49,14 +49,29 @@ test('Page adds a page; Export opens the dialog', async ({ page }) => {
   await expect(canvas(page).getByRole('dialog', { name: 'Export' })).toBeVisible();
 });
 
-test('More → Keyboard shortcuts opens a dialog; Esc closes it', async ({ page }) => {
+test('More → Keyboard shortcuts: search it; Esc clears the search, then closes', async ({
+  page,
+}) => {
   await more(page).click();
   await expect(menu(page)).toBeVisible();
   await menu(page).getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
   const dialog = canvas(page).getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(dialog).toBeVisible();
+  // One column, at most 460 px wide; only the list scrolls.
+  const box = await dialog.boundingBox();
+  expect(box?.width).toBeLessThanOrEqual(460);
   await expect(dialog.getByText('Washi tape')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  const search = dialog.getByRole('searchbox', { name: 'Search shortcuts' });
+  await expect(search).toBeFocused();
+  // Typing goes to the search, not to the tools.
+  await page.keyboard.type('ctrl shift z');
+  await expect(dialog.locator('.devella-keys-row:visible')).toHaveCount(1);
+  await expect(dialog.locator('.devella-keys-row:visible span')).toHaveText('Redo');
+  await search.fill('nothing like this');
+  await expect(dialog.getByText('No shortcuts match.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(dialog.getByText('Washi tape')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
