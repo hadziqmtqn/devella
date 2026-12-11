@@ -2,7 +2,7 @@
 // view, after the last, and shows it), the Export button (the export dialog puts it here), and
 // the More (⋯) menu with Keyboard shortcuts and Clear all elements. Below the full toolbar width
 // Page and Export go to icons (and Page steps aside while the grouped toolbar needs the room); on
-// a narrow (mobile) screen only ⋯ stays, and Add page and Export move to the top of its menu.
+// a narrow (mobile) screen Page (an icon) and ⋯ stay, and Export moves to the top of ⋯'s menu.
 // Reading mode hides it with the rest of the UI. Uses only the
 // public editor API.
 
@@ -84,17 +84,6 @@ export function mountActionsBar(
     menu = new MoreMenu(
       more,
       [
-        ...(options.page
-          ? [
-              {
-                id: 'page',
-                label: t('pages.add'),
-                icon: 'page-add',
-                mobile: true,
-                run: addPage,
-              } as const,
-            ]
-          : []),
         ...(options.export
           ? [
               {
@@ -137,7 +126,7 @@ export function mountActionsBar(
 
   // Page and Export go to icons below the full width, as the toolbar's steps say. While the
   // toolbar is grouped there is no room for Page beside it: adding a page stays in the Pages
-  // panel. On a narrow screen only ⋯ stays; its menu has Add page and Export.
+  // panel. On a narrow screen Page (an icon) and ⋯ stay; ⋯'s menu has Export.
   const SIZES = { full: 'label', compact: 'icon', grouped: 'tight', mobile: 'mobile' } as const;
   offs.push(
     watchSize(container, (size) => {

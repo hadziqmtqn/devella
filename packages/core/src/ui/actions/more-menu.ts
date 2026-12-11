@@ -1,6 +1,6 @@
 // The More (⋯) menu at the end of the actions bar (the prototype's `.menu-pop`): each item an icon
-// and its label. On a narrow screen Add page and Export come first, over a rule (the actions bar
-// keeps only ⋯ there); then Keyboard shortcuts and Clear all elements. It opens under its button;
+// and its label. On a narrow screen Export comes first, over a rule (the actions bar keeps only
+// Page and ⋯ there); then Keyboard shortcuts and Clear all elements. It opens under its button;
 // arrows move between the items shown, Esc or a press outside closes it and focus goes back to the
 // button.
 
