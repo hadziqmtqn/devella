@@ -322,7 +322,7 @@
   "menu.width": "Width",
   "menu.zoom100": "Zoom 100%",
   "outline.canvas": "On the canvas",
-  "outline.empty": "No headings yet. Make a line a heading (S to XL) and it shows up here.",
+  "outline.empty": "No headings yet. Pick a heading size in the format bubble and it shows up here.",
   "page.copyName": "{name} copy",
   "page.coverName": "Cover",
   "page.name": "Page {number}",

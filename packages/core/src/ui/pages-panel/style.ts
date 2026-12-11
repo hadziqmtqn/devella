@@ -1,6 +1,6 @@
 // The Pages panel's look, from the prototype: a sidebar button in the brand bar top-left
-// (ui/brand/), and under it a 236 px
-// panel with Pages and Outline tabs, page rows with a 46 × 58 thumbnail, and an outline indented
+// (ui/brand/), and under it a 284 px panel, at most 460 px tall (prototype, 11 Dec), with Pages
+// and Outline tabs, page rows with a 46 × 58 thumbnail, and an outline indented
 // by heading level. No backdrop blur: the canvas pans under the panel (spec, Performa).
 
 export const PAGES_STYLE = `
@@ -20,7 +20,7 @@ export const PAGES_STYLE = `
 }
 .devella-pages-toggle svg { width: 22px; height: 22px; }
 .devella-pages {
-  position: absolute; left: 12px; top: 70px; width: 236px; max-height: calc(100% - 152px);
+  position: absolute; left: 12px; top: 70px; width: 284px; max-height: min(460px, calc(100% - 152px));
   box-sizing: border-box; display: flex; flex-direction: column; padding: 10px 8px 8px;
   border-radius: 16px; background: var(--dv-surface); color: var(--dv-label);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
@@ -46,7 +46,12 @@ export const PAGES_STYLE = `
 .devella-pages-head .devella-pages-action:hover { background: var(--dv-fill); }
 .devella-pages-head .devella-pages-action svg { width: 18px; height: 18px; }
 .devella-pages-head [hidden] { display: none; }
-.devella-pages-body { overflow-y: auto; min-height: 0; flex: 1; }
+.devella-pages-body {
+  overflow-y: auto; min-height: 0; flex: 1; scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+}
+.devella-pages-body::-webkit-scrollbar { width: 8px; }
+.devella-pages-body::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.45); border-radius: 4px; }
 .devella-pages-body[hidden] { display: none; }
 .devella-pages-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .devella-page {

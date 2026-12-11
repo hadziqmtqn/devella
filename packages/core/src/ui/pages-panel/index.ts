@@ -91,8 +91,15 @@ export function mountPagesPanel(
   const pagesBody = body('pages');
   const outlineBody = body('outline');
   const thumbnails = new Thumbnails(pagesBody, `${panelId}-thumb`);
-  const list = new PageList(editor, t, thumbnails, doc);
-  const outline = new OutlineList(editor, t, doc);
+  // A page shown from the panel is centred in the room right of it, not under it.
+  const showSheet = (id: string) => {
+    const at = panel.getBoundingClientRect?.();
+    const host = container.getBoundingClientRect?.();
+    const left = !panel.hidden && at && host && at.width > 0 ? at.right - host.left : 0;
+    editor.zoomToSheet(id, { clear: { left } });
+  };
+  const list = new PageList(editor, t, thumbnails, doc, showSheet);
+  const outline = new OutlineList(editor, t, doc, showSheet);
   pagesBody.append(list.element);
   outlineBody.append(outline.element);
   panel.append(head, pagesBody, outlineBody);
@@ -161,7 +168,7 @@ export function mountPagesPanel(
     const id = editor.addCover();
     render();
     if (id) {
-      editor.zoomToSheet(id);
+      showSheet(id);
       list.focus(id);
     }
   });
