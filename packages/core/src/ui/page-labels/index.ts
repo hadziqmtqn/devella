@@ -40,9 +40,16 @@ export function mountPageLabels(
   outline.className = 'devella-page-outline';
   outline.hidden = true;
   layer.append(outline);
-  root.append(layer);
+  // The clip keeps names of pages off screen from widening the editor.
+  const clip = doc.createElement('div');
+  clip.className = 'devella-page-labels-clip';
+  clip.append(layer);
+  root.append(clip);
 
-  const labels = new Map<string, { el: HTMLElement; name: string; off: () => void }>();
+  const labels = new Map<
+    string,
+    { el: HTMLElement; name: string; on: boolean | null; off: () => void }
+  >();
   let renaming = false;
   const actions = {
     select: (sheet: string) => {
@@ -58,12 +65,28 @@ export function mountPageLabels(
     },
   };
 
+  // Names and the outline are placed at `world × zoom` inside the layer, and the layer is moved by
+  // the pan: a pan frame writes one transform, and nothing at all when nothing moved.
+  let placed: { doc: unknown; zoom: number; shown: string | null } | null = null;
+  let panned = '';
+  const pan = () => {
+    const { x, y } = editor.getViewport();
+    const next = `translate(${x}px, ${y}px)`;
+    if (next === panned) return;
+    panned = next;
+    layer.style.transform = next;
+  };
   const place = () => {
     const document = editor.getDocument();
-    const { x: vx, y: vy, zoom } = editor.getViewport();
+    const { zoom } = editor.getViewport();
     const shown = hooks.shown();
+    if (placed && placed.doc === document && placed.zoom === zoom && placed.shown === shown) {
+      pan();
+      return;
+    }
+    placed = { doc: document, zoom, shown };
     const seen = new Set<string>();
-    outline.hidden = true;
+    let outlined = false;
     for (const sheet of document.sheets) {
       seen.add(sheet.id);
       let entry = labels.get(sheet.id);
@@ -73,7 +96,7 @@ export function mountPageLabels(
         el.tabIndex = 0;
         el.setAttribute('role', 'button');
         el.setAttribute('data-sheet', sheet.id);
-        entry = { el, name: '', off: bindLabel(el, sheet.id, editor, actions) };
+        entry = { el, name: '', on: null, off: bindLabel(el, sheet.id, editor, actions) };
         labels.set(sheet.id, entry);
         layer.append(el);
       }
@@ -83,25 +106,30 @@ export function mountPageLabels(
         entry.el.setAttribute('aria-label', t('pageLabel.label', { name: sheet.name }));
       }
       const box = sheetBox(document, sheet);
-      const sx = box.x * zoom + vx;
-      const sy = box.y * zoom + vy;
+      const sx = box.x * zoom;
+      const sy = box.y * zoom;
       entry.el.style.transform = `translate(${sx + LABEL_OFFSET.x}px, ${sy + LABEL_OFFSET.y}px)`;
       const on = sheet.id === shown;
-      entry.el.setAttribute('aria-pressed', String(on));
+      if (entry.on !== on) {
+        entry.on = on;
+        entry.el.setAttribute('aria-pressed', String(on));
+      }
       if (on) {
         const gap = OUTLINE_GAP + 0.75;
-        outline.hidden = false;
+        outlined = true;
         outline.style.transform = `translate(${sx - gap}px, ${sy - gap}px)`;
         outline.style.width = `${box.width * zoom + gap * 2}px`;
         outline.style.height = `${box.height * zoom + gap * 2}px`;
       }
     }
+    if (outline.hidden === outlined) outline.hidden = !outlined;
     for (const [id, entry] of labels) {
       if (seen.has(id)) continue;
       entry.off();
       entry.el.remove();
       labels.delete(id);
     }
+    pan();
   };
   // Names take presses with the select tool only; other tools draw over them.
   const tool = () => {
@@ -120,6 +148,6 @@ export function mountPageLabels(
   return () => {
     for (const off of offs) off();
     for (const entry of labels.values()) entry.off();
-    layer.remove();
+    clip.remove();
   };
 }

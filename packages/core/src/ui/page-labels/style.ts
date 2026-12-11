@@ -3,7 +3,8 @@
 // around the paper) for the page the settings panel shows.
 
 export const PAGE_LABEL_STYLE = `
-.devella-page-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.devella-page-labels-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.devella-page-labels { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .devella-page-label {
   position: absolute; left: 0; top: 0; max-width: 60vw; box-sizing: border-box;
   margin: 0; border: 0; background: transparent; padding: 4px 4px 5px; border-radius: 6px;
