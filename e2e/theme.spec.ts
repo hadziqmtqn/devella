@@ -160,7 +160,7 @@ async function checkParts(page: Page, tone: 'light' | 'dark') {
   await expect(c.locator('[data-devella-watermark]')).toHaveAttribute('data-tone', tone);
 
   await expectTone(c.locator('.devella-zoom-label'), tone, 'zoom bar');
-  await expectTone(c.locator('.devella-export-button-label'), tone, 'export button');
+  await expectTone(c.locator('.devella-action-label'), tone, 'page button');
   await expectTone(panel(page).getByRole('heading'), tone, 'settings panel title');
   await expectTone(panel(page).locator('.devella-sp-label').first(), tone, 'settings label');
   await expectTone(themeButton(page, 'System'), tone, 'segmented choice');

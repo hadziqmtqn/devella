@@ -3,6 +3,7 @@
 
 import type { Editor, EditorOptions } from '../api';
 import type { Translate } from '../i18n';
+import { ACTIONS_STYLE, mountActionsBar } from './actions';
 import { ARCHIVE_STYLE, archiveActions } from './archive';
 import { BRAND_STYLE, mountBrandBar } from './brand';
 import { BAR_STYLE, mountBubble } from './bubble';
@@ -65,6 +66,8 @@ export interface UiOptions {
    * button.
    */
   brand?: boolean;
+  /** The More (⋯) menu at the top-right: Keyboard shortcuts and Clear all elements. */
+  more?: boolean;
   /** The find bar, Ctrl/Cmd + F. Without it the browser's own find keeps the key. */
   find?: boolean;
   /** The quick-settings bubble next to the selected blocks. */
@@ -117,6 +120,7 @@ export function mountUi(
   const tools = options.tools !== false;
   const pages = options.pages !== false;
   const brand = options.brand !== false;
+  const more = options.more !== false;
   const find = options.find !== false;
   const bubble = options.bubble !== false;
   const strip = options.strip !== false;
@@ -133,6 +137,7 @@ export function mountUi(
     (menu ? MENU_STYLE + ARCHIVE_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
     (pages || brand ? BRAND_STYLE : '') +
+    (pages || more || exporting ? ACTIONS_STYLE : '') +
     (pages ? PAGES_STYLE + PAGE_INDICATOR_STYLE : '') +
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
@@ -190,8 +195,18 @@ export function mountUi(
       mountPageIndicator(root, editor, t, () => state.togglePages()),
     );
   }
+  const actions =
+    pages || more || exporting
+      ? mountActionsBar(root, container, editor, t, {
+          page: pages,
+          more,
+          mac,
+          notify: (text) => state.notify(text),
+        })
+      : null;
+  if (actions) cleanups.push(() => actions.destroy());
   if (find) cleanups.push(mountFindBar(root, container, editor, t));
-  if (bubble || settings || menu) cleanups.push(mountToast(root, state));
+  if (bubble || settings || menu || more) cleanups.push(mountToast(root, state));
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, floating));
@@ -203,7 +218,9 @@ export function mountUi(
     const host = { editor, t, layout, mac, notify, ...(openLink ? { openLink } : {}) };
     cleanups.push(mountSettingsPanel(root, container, host, storage));
   }
-  if (exporting) cleanups.push(mountExportDialog(root, container, editor, t));
+  if (exporting) {
+    cleanups.push(mountExportDialog(root, container, editor, t, actions?.place));
+  }
   if (menu) {
     const openSettings = settings
       ? (from: 'page' | 'canvas', sheet?: string) => state.openSettings(from, sheet)

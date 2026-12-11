@@ -30,6 +30,8 @@ export type IconName =
   | 'arrow'
   | 'insert'
   | 'todo'
+  | 'page-add'
+  | 'more'
   | 'table'
   | 'image'
   | 'sticker'
@@ -139,6 +141,19 @@ const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   export: [
     ['path', 'M12 14.5V4.5M8 8.5l4-4 4 4'],
     ['path', 'M5 13.5v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4'],
+  ],
+  // Add page: a sheet with a folded corner and a plus (the prototype's Page button).
+  'page-add': [
+    ['path', 'M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5z'],
+    ['path', 'M14 3.5v4h4'],
+    ['path', 'M12 11v6M9 14h6'],
+  ],
+  // More: three dots in a circle.
+  more: [
+    ['circle', 12, 12, 8.6],
+    ['dot', 8.2, 12, 1.2],
+    ['dot', 12, 12, 1.2],
+    ['dot', 15.8, 12, 1.2],
   ],
   undo: [
     ['path', 'M9 14 4 9l5-5'],
