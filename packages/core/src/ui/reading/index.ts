@@ -35,14 +35,15 @@ export function hideWhileReading(root: HTMLElement, editor: Editor): () => void 
 }
 
 /**
- * Puts the book button in `zoomBar` (or, without one, in a bar of its own in the same place) and
+ * Puts the book button in the zoom bar (or, without one, in a bar of its own in the same place) and
  * the reading bar in `root`. Returns a function that removes them.
  */
 export function mountReading(
   root: HTMLElement,
   editor: Editor,
   t: Translate,
-  zoomBar: HTMLElement | null,
+  /** Puts the book button in the zoom bar; without one it gets a bar of its own. */
+  placeInZoomBar: ((button: HTMLElement) => void) | null,
 ): () => void {
   const doc = root.ownerDocument;
   const button = (label: string, icon: keyof typeof ICONS | null, run: () => void) => {
@@ -62,7 +63,7 @@ export function mountReading(
   open.className = 'devella-read-open';
   open.setAttribute('aria-pressed', 'false');
   let own: HTMLElement | null = null;
-  if (zoomBar) zoomBar.append(open);
+  if (placeInZoomBar) placeInZoomBar(open);
   else {
     own = doc.createElement('div');
     own.className = 'devella-zoom';

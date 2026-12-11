@@ -23,6 +23,7 @@ import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
 import { visibleWorld } from './input/viewport';
+import { bindZoomKeys } from './input/zoom-keys';
 import { createInsertCommands } from './insert/api';
 import { createLineCommands } from './lines/api';
 import { lineDefaults } from './lines/commands';
@@ -424,6 +425,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection.clearListeners();
       frames.cancel();
       unbindKeys();
+      unbindZoomKeys();
       clipboardEvents.stop();
       pictures.destroy();
       ui?.destroy();
@@ -438,6 +440,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       svg.remove();
     },
   };
+  const unbindZoomKeys = bindZoomKeys(container, {
+    zoomBy: (factor) => editor.zoomBy(factor),
+    zoomTo: (zoom) => editor.zoomTo(zoom),
+  });
   const ui = options.toolbar === false ? null : mountUi(container, editor, t, options);
   return editor;
 }

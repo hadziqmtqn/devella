@@ -1,6 +1,6 @@
 // What the Keyboard shortcuts dialog lists (the prototype's KEY_GROUPS), built from the editor's
 // own shortcut registries (shortcuts/), so it never lists a key the editor does not have: the
-// tool keys, the editing and navigation shortcuts, the text format shortcuts, and the canvas
+// tool keys, the editing, zoom and navigation shortcuts, the text format shortcuts, and the canvas
 // keys and gestures the input layer handles. Keys are written the platform's way, spaced as the
 // prototype's list writes them ("⌘ + ⇧ + Z", "Ctrl + Shift + Z"). Pure.
 
@@ -10,6 +10,7 @@ import { EDIT_SHORTCUTS, type EditAction } from '../../shortcuts/editing';
 import { NAV_SHORTCUTS, type NavAction } from '../../shortcuts/navigation';
 import { TEXT_SHORTCUTS, type TextAction } from '../../shortcuts/text';
 import { TOOL_SHORTCUTS } from '../../shortcuts/tools';
+import { VIEW_SHORTCUTS, type ViewAction } from '../../shortcuts/view';
 
 export interface ShortcutRow {
   keys: string;
@@ -44,6 +45,7 @@ const EDIT_ROWS: readonly EditAction[] = [
   'edit',
 ];
 const NAV_ROWS: readonly NavAction[] = ['find', 'settings', 'export'];
+const VIEW_ROWS: readonly ViewAction[] = ['zoomIn', 'zoomOut', 'zoomReset'];
 const TEXT_ROWS: readonly TextAction[] = ['bold', 'underline', 'link', 'bulleted', 'numbered'];
 // Keys the input layer reads itself, by their label key; the key text is UI text too.
 const CANVAS_ROWS = ['pan', 'zoom', 'nudge', 'connect', 'escape', 'menu'] as const;
@@ -99,6 +101,7 @@ export function shortcutGroups(t: Translate, mac: boolean): ShortcutGroup[] {
             words: `${other} ${apple}${apple.includes('⌘') ? ' cmd command' : ''}`,
           };
         }),
+        ...VIEW_ROWS.map((action) => keyed(VIEW_SHORTCUTS[action], t(`shortcuts.nav.${action}`))),
         ...NAV_ROWS.map((action) => keyed(NAV_SHORTCUTS[action], t(`shortcuts.nav.${action}`))),
       ],
     },

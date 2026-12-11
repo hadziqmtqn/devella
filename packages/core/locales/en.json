@@ -532,6 +532,9 @@
   "shortcuts.nav.export": "Export",
   "shortcuts.nav.find": "Find words",
   "shortcuts.nav.settings": "Open or close the settings panel",
+  "shortcuts.nav.zoomIn": "Zoom in",
+  "shortcuts.nav.zoomOut": "Zoom out",
+  "shortcuts.nav.zoomReset": "Zoom to 100%",
   "shortcuts.none": "No shortcuts match.",
   "shortcuts.search": "Search shortcuts",
   "shortcuts.text.bold": "Bold",
@@ -598,6 +601,13 @@
   "toolbar.undo": "Undo",
   "watermark.linkLabel": "Made with {name} (opens in a new tab)",
   "watermark.madeWith": "made with",
+  "zoom.background": "Canvas background",
+  "zoom.backgroundAuto": "Automatic (follows theme)",
+  "zoom.backgroundColor": "Color",
+  "zoom.fit": "Show all",
+  "zoom.in": "Zoom in",
   "zoom.label": "Zoom",
-  "zoom.percent": "{percent}%"
+  "zoom.out": "Zoom out",
+  "zoom.percent": "{percent}%",
+  "zoom.reset": "Actual size"
 }

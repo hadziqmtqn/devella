@@ -160,9 +160,9 @@ export function mountUi(
     hideWhileReading(root, editor),
   ];
 
-  const zoom = options.zoom === false ? null : mountZoom(root, editor, t);
+  const zoom = options.zoom === false ? null : mountZoom(root, editor, t, mac);
   if (zoom) cleanups.push(zoom.destroy);
-  if (reading) cleanups.push(mountReading(root, editor, t, zoom?.bar ?? null));
+  if (reading) cleanups.push(mountReading(root, editor, t, zoom ? zoom.placeReading : null));
   // The user's own stickers, kept in this browser; placed from the sticker picker.
   const shelf = new StickerShelf(storage);
   const picker = tools ? mountStickerPicker(root, editor, t, shelf) : null;

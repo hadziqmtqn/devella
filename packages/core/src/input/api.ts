@@ -52,6 +52,13 @@ export interface ViewCommands {
    * selected: the one the page indicator counts. Null without pages or before the canvas is laid out.
    */
   getCurrentSheet(): string | null;
+  /**
+   * Zooms by `factor` (1.2 zooms in a step, 1 / 1.2 out) around the middle of the editor, clamped
+   * to 10–400%. The zoom bar's − and + and Ctrl/Cmd + − / + do this.
+   */
+  zoomBy(factor: number): void;
+  /** Zooms to `zoom` (1 is 100%) around the middle of the editor, clamped to 10–400%. */
+  zoomTo(zoom: number): void;
 }
 
 export interface ViewHost {
@@ -63,6 +70,16 @@ export interface ViewHost {
 /** The view commands for an editor. */
 export function createViewCommands(host: ViewHost): ViewCommands {
   const { store } = host;
+  // The point in the middle of the editor stays put.
+  const zoomAround = (target: number) => {
+    const { x, y, zoom } = store.document.viewport;
+    const next = clampZoom(target);
+    const size = host.size();
+    const mx = size ? size.width / 2 : 0;
+    const my = size ? size.height / 2 : 0;
+    const k = next / zoom;
+    store.setViewport({ x: mx - (mx - x) * k, y: my - (my - y) * k, zoom: next });
+  };
   return {
     getViewport: () => store.document.viewport,
     setViewport: ({ x, y, zoom }) => store.setViewport({ x, y, zoom: clampZoom(zoom) }),
@@ -98,6 +115,12 @@ export function createViewCommands(host: ViewHost): ViewCommands {
       if (!size || !sheet) return false;
       store.setViewport(fitViewport(sheetBox(doc, sheet), size.width, size.height));
       return true;
+    },
+    zoomBy(factor) {
+      if (factor > 0) zoomAround(store.document.viewport.zoom * factor);
+    },
+    zoomTo(zoom) {
+      if (zoom > 0) zoomAround(zoom);
     },
     getCurrentSheet() {
       const size = host.size();

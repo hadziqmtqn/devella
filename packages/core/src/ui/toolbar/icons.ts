@@ -31,6 +31,9 @@ export type IconName =
   | 'insert'
   | 'todo'
   | 'page-add'
+  | 'minus'
+  | 'fit'
+  | 'canvas'
   | 'more'
   | 'table'
   | 'image'
@@ -130,6 +133,14 @@ const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
     ['rect', 8, 8, 5, 3, 0.6],
   ],
   plus: [['path', 'M12 5.5v13M5.5 12h13']],
+  minus: [['path', 'M6 12h12']],
+  // Show all: four corners.
+  fit: [['path', 'M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15']],
+  // Canvas background: a grid in a rounded square.
+  canvas: [
+    ['rect', 4, 4, 16, 16, 3.5],
+    ['path', 'M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16'],
+  ],
   search: [
     ['circle', 10.5, 10.5, 5.5],
     ['path', 'M14.6 14.6 19 19'],
