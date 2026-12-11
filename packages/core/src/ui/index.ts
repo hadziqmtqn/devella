@@ -4,6 +4,7 @@
 import type { Editor, EditorOptions } from '../api';
 import type { Translate } from '../i18n';
 import { ARCHIVE_STYLE, archiveActions } from './archive';
+import { BRAND_STYLE, mountBrandBar } from './brand';
 import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
@@ -59,6 +60,11 @@ export interface UiOptions {
    * indicator ("2 / 5") above the zoom bar that opens it.
    */
   pages?: boolean;
+  /**
+   * The Devella wordmark and the document's title in the bar at the top-left, beside the Pages
+   * button.
+   */
+  brand?: boolean;
   /** The find bar, Ctrl/Cmd + F. Without it the browser's own find keeps the key. */
   find?: boolean;
   /** The quick-settings bubble next to the selected blocks. */
@@ -110,6 +116,7 @@ export function mountUi(
   const menu = options.contextMenu !== false;
   const tools = options.tools !== false;
   const pages = options.pages !== false;
+  const brand = options.brand !== false;
   const find = options.find !== false;
   const bubble = options.bubble !== false;
   const strip = options.strip !== false;
@@ -125,6 +132,7 @@ export function mountUi(
     (reading ? READING_STYLE : '') +
     (menu ? MENU_STYLE + ARCHIVE_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
+    (pages || brand ? BRAND_STYLE : '') +
     (pages ? PAGES_STYLE + PAGE_INDICATOR_STYLE : '') +
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
@@ -164,9 +172,21 @@ export function mountUi(
       mountTooltips(root),
     );
   }
+  const bar =
+    pages || brand
+      ? mountBrandBar(root, container, editor, t, { named: brand, pages, layout })
+      : null;
+  if (bar) cleanups.push(() => bar.destroy());
   if (pages) {
     cleanups.push(
-      mountPagesPanel(root, container, editor, t, (listener) => state.onTogglePages(listener)),
+      mountPagesPanel(
+        root,
+        container,
+        editor,
+        t,
+        (listener) => state.onTogglePages(listener),
+        bar?.element,
+      ),
       mountPageIndicator(root, editor, t, () => state.togglePages()),
     );
   }

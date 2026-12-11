@@ -19,7 +19,7 @@ type Tab = 'pages' | 'outline';
 let panels = 0;
 
 /**
- * Puts the sidebar button and the panel in `root`; a press elsewhere in `container` (the editor's)
+ * Puts the sidebar button in `bar` (the brand bar) and the panel in `root`; a press elsewhere in `container` (the editor's)
  * closes it. Returns a function that removes them.
  */
 export function mountPagesPanel(
@@ -29,6 +29,8 @@ export function mountPagesPanel(
   t: Translate,
   /** Another control (the page indicator) asking it to open or close. */
   onToggle?: (listener: () => void) => () => void,
+  /** Where its button goes: the brand bar, first. */
+  bar: HTMLElement = root,
 ): () => void {
   const doc = root.ownerDocument;
   panels += 1;
@@ -94,7 +96,8 @@ export function mountPagesPanel(
   pagesBody.append(list.element);
   outlineBody.append(outline.element);
   panel.append(head, pagesBody, outlineBody);
-  root.append(toggle, panel);
+  bar.insertBefore(toggle, bar.firstChild);
+  root.append(panel);
 
   let tab: Tab = 'pages';
   let open = false;

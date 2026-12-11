@@ -11,6 +11,7 @@
   "archive.saveFailed": "Could not save the .devella file",
   "archive.saved": "{name} saved",
   "archive.unreadable": "{name} is not a .devella file this version can open",
+  "brand.name": "Devella",
   "bubble.addColumn": "Add column",
   "bubble.addLabel": "Add label",
   "bubble.addRow": "Add row",

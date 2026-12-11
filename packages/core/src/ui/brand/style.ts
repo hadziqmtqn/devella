@@ -1,0 +1,33 @@
+// The brand bar's look, from the prototype: a 46 px floating bar at the top-left with the Pages
+// button 4 px from its edge, the wordmark in Caveat (a bundled font) in the tint colour, and the
+// title in the UI font, cut with an ellipsis.
+
+export const BRAND_STYLE = `
+.devella-brand {
+  position: absolute; top: 12px; left: 12px; height: 46px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; padding: 0 13px 0 13px;
+  border-radius: 14px; background: var(--dv-surface); color: var(--dv-label);
+  border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
+  font: 13px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  user-select: none; -webkit-user-select: none;
+}
+.devella-brand[hidden] { display: none; }
+.devella-brand:has(> .devella-pages-toggle) { padding-left: 4px; }
+.devella-brand > .devella-pages-toggle { margin-right: -7.5px; }
+.devella-brand-mark {
+  font-family: 'Caveat', cursive; font-weight: 600; font-size: 29px; line-height: 1;
+  color: var(--dv-tint); margin-top: -3px; white-space: nowrap;
+}
+.devella-brand-title {
+  font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.devella-brand-title[hidden] { display: none; }
+.devella-brand[data-size='mini'] { padding: 0 4px; }
+.devella-brand[data-size='mini'] > .devella-pages-toggle { margin-right: 0; }
+.devella-brand[data-size='mini'] .devella-brand-mark,
+.devella-brand[data-size='mini'] .devella-brand-title { display: none; }
+@media (pointer: coarse) {
+  .devella-brand { height: 54px; }
+  .devella-brand > .devella-pages-toggle { width: 44px; height: 44px; }
+}
+`;
