@@ -145,7 +145,14 @@ test('the strip colour and size are what the pen draws with', async ({ page }) =
   await slot(page, 'pen').click();
   expect(await tool(page)).toBe('pen');
   await strip(page).getByRole('button', { name: 'Red', exact: true }).click();
-  await strip(page).getByRole('button', { name: /XL/ }).click();
+  // The thickness: its number chip opens the px field.
+  await strip(page).getByRole('button', { name: 'Thickness', exact: true }).click();
+  const field = strip(page).getByRole('spinbutton', { name: 'Pen thickness in px' });
+  await field.fill('10');
+  await field.press('Enter');
+  await expect(strip(page).getByRole('button', { name: 'Thickness', exact: true })).toHaveText(
+    '10',
+  );
   await scribble(page, [60, 600]);
   expect((await ink(page))[0]).toMatchObject({ color: '#f0666b', size: 10 });
   await expect(svg(page).locator('[data-ink="pen"]')).toHaveAttribute('fill', '#f0666b');

@@ -267,7 +267,7 @@ describe('what the bubble changes: one undo step each', () => {
     return entry;
   };
 
-  test('the size chip shows the preset name when the size is one, else the px', () => {
+  test('the size chip always shows the size in px, never a preset name', () => {
     const { editor } = editorWith([
       { ...textBox('a', 0, 0, 'hi'), style: { ...textBox('a', 0, 0, 'hi').style, fontSize: 32 } },
       {
@@ -275,8 +275,11 @@ describe('what the bubble changes: one undo step each', () => {
         style: { ...textBox('b', 0, 0, 'yo').style, fontSize: 27.5 },
       },
     ]);
-    expect(sizeOf(bubbleOf(editor, ['a']))).toMatchObject({ face: { text: 'L' }, value: 32 });
-    expect(sizeOf(bubbleOf(editor, ['b']))).toMatchObject({ face: { text: '28' }, value: 27.5 });
+    expect(sizeOf(bubbleOf(editor, ['a']))).toMatchObject({ face: { text: '32' }, value: 32 });
+    expect(sizeOf(bubbleOf(editor, ['b']))).toMatchObject({
+      face: { text: '27.5' },
+      value: 27.5,
+    });
     expect(sizeOf(bubbleOf(editor, ['a', 'b']))).toMatchObject({
       face: { text: '–' },
       value: undefined,

@@ -81,7 +81,9 @@ export class SubBubble {
     if (entry.kind === 'size') {
       // − and + keep it open: the bar draws it again with it still open.
       const { labels, value, apply } = entry;
-      el.replaceChildren(pxStepper(this.#doc, { labels, value, apply, live: actions.live }));
+      el.replaceChildren(
+        pxStepper(this.#doc, { labels, value, apply, live: actions.live, range: entry.range }),
+      );
     } else if (entry.kind === 'field') {
       const field = drawField(this.#doc, entry, {
         apply: (value) => {

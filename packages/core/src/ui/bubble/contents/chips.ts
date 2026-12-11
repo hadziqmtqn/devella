@@ -3,13 +3,14 @@
 
 import type { Editor } from '../../../api';
 import { INK_NAMES } from '../../../color';
+import type { DrawingTool } from '../../../drawing/settings';
 import { BUNDLED_FONTS } from '../../../fonts';
 import type { Translate } from '../../../i18n';
 import type { Element } from '../../../model';
 import type { Frozen } from '../../../store';
-import { TEXT_SIZES } from '../../../text/style';
 import { shared } from '../../context-menu/items/common';
-import { FONT_PX_MAX, FONT_PX_MIN } from '../../controls/font-px';
+import { FONT_PX_MAX, FONT_PX_MIN, formatFontPx } from '../../controls/font-px';
+import { thicknessRange } from '../../controls/thickness-px';
 import type { ShownFill } from '../../props/fill-shown';
 import type { BarButton, BarChip, BarChoice, BarSize, Face, FavoriteRow } from '../model';
 
@@ -143,33 +144,42 @@ export function choiceChip<T>(
 }
 
 /**
- * A size chip of steps such as S, M, L, XL; `bars` shows thickness bars instead of letters and
- * names the steps "Thickness S" (the prototype's).
+ * The thickness chip of a pen or highlighter (or the width of washi tape; prototype
+ * `thickStepper`): its face is the size in px, its sub-bubble (or panel row) the px control over
+ * the tool's range. `label` names the chip; `what` names the control ("Pen thickness").
  */
-export function sizeChip(
+export function thicknessChip(
   context: BubbleContext,
-  id: string,
+  tool: DrawingTool,
   label: string,
-  steps: Readonly<Record<string, number>>,
+  what: string,
   current: number | undefined,
-  apply: (size: number) => void,
-  bars = false,
-): BarChip {
+  apply: (size: number, gesture?: string) => void,
+): BarSize {
   const { t } = context;
-  const names = Object.keys(steps);
-  const options = names.map((name, i) => ({
-    value: steps[name] as number,
-    label: t(bars ? 'bubble.thicknessStep' : 'bubble.sizeStep', { size: name }),
-    face: bars ? { bar: barHeight(i) } : { text: name },
-  }));
-  return choiceChip(id, label, options, current, apply, {
-    text: current === undefined ? '–' : String(Math.round(current)),
-  });
+  const range = thicknessRange(tool);
+  return {
+    kind: 'size',
+    id: 'thickness',
+    label,
+    face: { text: current === undefined ? '–' : range.format(current) },
+    value: current,
+    range,
+    labels: {
+      field: t('thickness.px', { what }),
+      fieldTip: t('thickness.pxTip', { what, min: range.min, max: range.max }),
+      unit: t('bubble.sizeUnit'),
+      slider: t('thickness.slider', { what }),
+      smaller: t('thickness.thinner'),
+      larger: t('thickness.thicker'),
+    },
+    apply,
+  };
 }
 
 /**
- * The text size chip (prototype `pxStepper`): its face is the preset's name (S, M, L, XL) when the
- * size is one, else the size in px; its row is the free size control.
+ * The text size chip (prototype `pxStepper`): its face is the size in px; its row is the free
+ * size control.
  */
 export function fontSizeChip(
   context: BubbleContext,
@@ -177,8 +187,7 @@ export function fontSizeChip(
   apply: (size: number, gesture?: string) => void,
 ): BarSize {
   const { t } = context;
-  const preset = Object.entries(TEXT_SIZES).find(([, px]) => px === current)?.[0];
-  const text = preset ?? (current === undefined ? '–' : String(Math.round(current)));
+  const text = current === undefined ? '–' : formatFontPx(current);
   return {
     kind: 'size',
     id: 'size',

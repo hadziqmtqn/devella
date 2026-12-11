@@ -1,11 +1,12 @@
 // Pen and highlighter strokes: Colour and Thickness. The choices are the tool strip's one-tap
-// colours and thickness steps for the tool that drew the strokes, so the section shows only when
+// colours and thickness quick choices (px) for the tool that drew the strokes, so the section shows only when
 // every selected block is a pen stroke, or every one is a highlighter stroke (the two tools have
 // different colours and sizes). A choice restyles the unlocked strokes in one undo step.
 
 import { HIGHLIGHTS } from '../../../richtext/highlights';
 import type { Frozen } from '../../../store';
 import { colorName } from '../../bubble/contents/chips';
+import { formatFontPx } from '../../controls/font-px';
 import { stripSpec } from '../../strip/model';
 import type { MenuContext, MenuItem } from '../model';
 import { BANDS, type MenuSection } from '../registry';
@@ -63,7 +64,7 @@ export const inkSections: readonly MenuSection[] = [
       const strokes = context.elements as readonly Frozen<Inked>[];
       const unlocked = strokes.filter((el) => !el.locked).map((el) => el.id);
       const disabled = unlocked.length === 0;
-      const sizes = stripSpec(tool).sizes ?? {};
+      const sizes = stripSpec(tool).sizes ?? [];
       const size = shared(strokes.map((el) => el.size));
       const color: MenuItem = {
         id: 'ink-color',
@@ -82,12 +83,9 @@ export const inkSections: readonly MenuSection[] = [
         disabled,
         submenu: choices(
           'ink-size',
-          Object.keys(sizes).map((step) => ({
-            value: step,
-            label: t('bubble.sizeStep', { size: step }),
-          })),
-          Object.keys(sizes).find((step) => sizes[step] === size),
-          (step) => editor.setDrawingStyle({ size: sizes[step] }, unlocked),
+          sizes.map((px) => ({ value: px, label: formatFontPx(px) })),
+          size,
+          (px) => editor.setDrawingStyle({ size: px }, unlocked),
         ),
       };
       return [color, thickness];

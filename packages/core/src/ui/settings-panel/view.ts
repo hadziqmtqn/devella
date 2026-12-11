@@ -172,8 +172,9 @@ export class PanelView {
     if (entry.kind === 'picker') return pickerElement(this.#doc, entry);
     if (entry.kind === 'field') return this.#field(entry);
     if (entry.kind === 'size') {
-      const { labels, value, apply } = entry;
-      return pxStepper(this.#doc, { labels, value, apply, live: (on) => this.#dragging(on) });
+      const { labels, value, apply, range } = entry;
+      const live = (on: boolean) => this.#dragging(on);
+      return pxStepper(this.#doc, { labels, value, apply, live, range });
     }
     const b = this.#doc.createElement('button');
     b.type = 'button';

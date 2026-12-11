@@ -1,4 +1,4 @@
-import { MARKER_SIZES, PEN_SIZES } from '../src/drawing/settings';
+import { THICKNESS } from '../src/drawing/settings';
 import type {
   Document,
   Element,
@@ -155,7 +155,7 @@ export function pen(id: string, extra: Partial<StrokeElement> = {}): StrokeEleme
     z: 1,
     locked: false,
     color: 'auto',
-    size: PEN_SIZES.M,
+    size: THICKNESS.pen.initial,
     points: [
       [0, 0, 0.5],
       [40, 10, 0.6],
@@ -177,7 +177,7 @@ export function marker(id: string, extra: Partial<HighlightElement> = {}): Highl
     z: 0,
     locked: false,
     color: HIGHLIGHTS.yellow,
-    size: MARKER_SIZES.M,
+    size: THICKNESS.highlighter.initial,
     opacity: 0.7,
     points: [
       [0, 0],

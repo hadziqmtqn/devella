@@ -2,6 +2,7 @@
 // choices, a colour picker, and separators. Built per selection or tool (contents/, strip/model.ts) and
 // drawn by bar.ts. Pure.
 
+import type { PxRange } from '../controls/font-px';
 import type { PxStepperLabels } from '../controls/px-stepper';
 import type { IconName } from '../toolbar/icons';
 import type { BubbleIconName } from './icons';
@@ -96,6 +97,8 @@ export interface BarSize {
   /** The size in use, px, or undefined when the blocks differ. */
   value: number | undefined;
   labels: PxStepperLabels;
+  /** The range and steps; text size when left out. */
+  range?: PxRange;
   /** Applies `size`; calls with the same `gesture` are one slider drag (one undo step). */
   apply(size: number, gesture?: string): void;
 }

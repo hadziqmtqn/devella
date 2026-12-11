@@ -167,6 +167,19 @@ const rows = (page: Page) =>
     .evaluateAll((els) => els.map((el) => el.getAttribute('data-row')));
 
 /** The ids of the pressed choices, row by row (`picked` for the custom colour in use). */
+/** The px field of each size row (text size, thickness, tape width), by row. */
+const pxFields = (page: Page) =>
+  panel(page)
+    .locator('[data-row]')
+    .evaluateAll((els) =>
+      Object.fromEntries(
+        els.flatMap((el) => {
+          const field = el.querySelector<HTMLInputElement>('.devella-px-field');
+          return field ? [[el.getAttribute('data-row'), field.value]] : [];
+        }),
+      ),
+    );
+
 const pressed = (page: Page) =>
   panel(page)
     .locator('[data-row]')
@@ -346,15 +359,16 @@ test('table, line, pen, highlighter and washi tape', async ({ page }) => {
   await open(page, ['p1']);
   await expect(title(page)).toHaveText('Pen stroke');
   expect(await rows(page)).toEqual(['ink', 'thickness', 'footer']);
-  expect(await pressed(page)).toMatchObject({ ink: ['ink-#f0666b'], thickness: ['size-L'] });
+  expect(await pressed(page)).toMatchObject({ ink: ['ink-#f0666b'] });
+  expect(await pxFields(page)).toEqual({ thickness: '6' });
 
   await open(page, ['h1']);
   await expect(title(page)).toHaveText('Highlighter');
   expect(await rows(page)).toEqual(['marker-color', 'marker-thickness', 'footer']);
   expect(await pressed(page)).toMatchObject({
     'marker-color': ['marker-color-#ffc2d4'],
-    'marker-thickness': ['size-S'],
   });
+  expect(await pxFields(page)).toEqual({ 'marker-thickness': '12' });
 
   await open(page, ['w1']);
   await expect(title(page)).toHaveText('Washi tape');
@@ -363,8 +377,8 @@ test('table, line, pen, highlighter and washi tape', async ({ page }) => {
     cover: ['cover-true'],
     'tape-color': ['tape-color-#f4b6c6'],
     pattern: ['pattern-dots'],
-    'tape-width': ['size-L'],
   });
+  expect(await pxFields(page)).toEqual({ 'tape-width': '36' });
   expect(await misfits(page)).toEqual([]);
 });
 

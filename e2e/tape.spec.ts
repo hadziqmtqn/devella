@@ -235,7 +235,7 @@ test('right-click tape: make it a cover, change its pattern and width', async ({
   await canvas(page).getByRole('menuitemradio', { name: 'Stripes' }).click();
   await page.mouse.click(middle.x, middle.y, { button: 'right' });
   await menu.getByRole('menuitem', { name: 'Width' }).click();
-  await canvas(page).getByRole('menuitemradio', { name: 'Size L' }).click();
+  await canvas(page).getByRole('menuitemradio', { name: '36', exact: true }).click();
 
   const [, tape] = await elements(page);
   expect(tape).toMatchObject({ cover: true, pattern: 'stripes', size: 36 });

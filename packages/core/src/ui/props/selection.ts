@@ -180,10 +180,10 @@ function setProp<P extends Prop>(
       editor.setDrawingStyle({ color: v }, idsOf('highlight'));
       return;
     case 'penSize':
-      editor.setDrawingStyle({ size: v }, idsOf('stroke'));
+      editor.setDrawingStyle({ size: v }, idsOf('stroke'), g);
       return;
     case 'markSize':
-      editor.setDrawingStyle({ size: v }, idsOf('highlight'));
+      editor.setDrawingStyle({ size: v }, idsOf('highlight'), g);
       return;
     case 'tapeColor':
       editor.setDrawingStyle({ color: v }, idsOf('tape'));
@@ -192,7 +192,7 @@ function setProp<P extends Prop>(
       editor.setDrawingStyle({ pattern: v }, idsOf('tape'));
       return;
     case 'tapeSize':
-      editor.setDrawingStyle({ size: v }, idsOf('tape'));
+      editor.setDrawingStyle({ size: v }, idsOf('tape'), g);
       return;
     case 'tapeCover':
       editor.setDrawingStyle({ cover: v }, idsOf('tape'));

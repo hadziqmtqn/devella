@@ -88,7 +88,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('the bubble size row', () => {
   test('the chip opens the field, slider and − / +; no S–XL buttons', async ({ page }) => {
-    await expect(chip(page)).toHaveText('M');
+    await expect(chip(page)).toHaveText('24');
     await chip(page).click();
     await expect(bubble(page).getByRole('spinbutton', { name: 'Text size in px' })).toHaveValue(
       '24',
@@ -103,15 +103,15 @@ test.describe('the bubble size row', () => {
     await field.fill('36.25');
     await field.press('Enter');
     await expect.poll(() => size(page)).toBe(36.3);
-    await expect(chip(page)).toHaveText('36');
+    await expect(chip(page)).toHaveText('36.3');
     await field.fill('500');
     await field.press('Enter');
     await expect.poll(() => size(page)).toBe(200);
     await field.fill('32');
     await field.press('Enter');
     await expect.poll(() => size(page)).toBe(32);
-    // A preset size shows its name on the chip.
-    await expect(chip(page)).toHaveText('L');
+    // The chip always shows the px, preset or not.
+    await expect(chip(page)).toHaveText('32');
   });
 
   test('a slider drag previews live and is one undo step', async ({ page }) => {

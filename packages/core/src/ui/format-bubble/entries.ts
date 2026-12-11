@@ -46,15 +46,17 @@ export function formatEntries(context: FormatContext): BarEntry[] {
   const withKey = (label: string, shortcut: Shortcut) =>
     t('format.withShortcut', { label, shortcut: formatShortcut(shortcut, mac, t) });
   const active = activeSize(state, baseSize);
-  const sizes = SIZES.map((size) =>
-    toggle(
+  // The paragraph sizes read as their px (18, 24, 32, 44), as in the prototype.
+  const sizes = SIZES.map((size) => {
+    const px = TEXT_SIZES[size];
+    return toggle(
       `size-${size}`,
-      TEXT_SIZES[size] === baseSize ? t('format.normal', { size }) : t('format.heading', { size }),
-      { text: size },
+      px === baseSize ? t('format.normal', { size: px }) : t('format.heading', { size: px }),
+      { text: String(px) },
       active === size,
       () => editor.formatText(headingToggle(size, state)),
-    ),
-  );
+    );
+  });
   const marks: BarEntry[] = [
     toggle(
       'bold',
