@@ -1,8 +1,9 @@
 // The look of the bubble and the strip, from the prototype: a 12 px rounded glass bar of 30 px
-// buttons, chips with a small caret, colour dots with a blue ring for the one in use, a red delete
-// button, and a chip's sub-bubble (`.ebsub`) with its arrow at the chip, flipped when it sits
-// above; the font list writes each name in its font with a check on the one in use. No backdrop blur: the bubble moves every frame while
-// the canvas pans (spec, Performa).
+// buttons, chips with a small caret (a colour chip is its dot alone), colour dots with a blue
+// ring for the one in use, a red delete button, and a chip's sub-bubble (`.ebsub`) with its arrow
+// at the chip, flipped when it sits above; the font list writes each name in its font with a
+// check on the one in use. No backdrop blur: the bubble moves every frame while the canvas pans
+// (spec, Performa).
 
 export const BAR_STYLE = `
 .devella-bar {
@@ -99,6 +100,7 @@ export const BAR_STYLE = `
 .devella-bb-danger:hover { background: var(--dv-danger-soft); }
 .devella-bb-swatch { min-width: 28px; padding: 0; }
 .devella-bb-swatch[aria-pressed='true'] { background: transparent; box-shadow: none; }
+.devella-bb-color { padding: 0; min-width: 30px; }
 .devella-dot {
   display: block; width: 17px; height: 17px; border-radius: 50%; box-sizing: border-box;
   box-shadow: inset 0 0 0 0.5px var(--dv-dot-ring);
