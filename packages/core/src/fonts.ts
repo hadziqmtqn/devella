@@ -96,6 +96,13 @@ export function resolveFonts(fonts: readonly FontSource[] = []): FontSource[] {
 // Quoted for CSS `url()`.
 const cssString = (value: string) => `"${value.replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
 
+/**
+ * Contextual alternates off on each face Devella adds, and embeds in an export (export/fonts.ts):
+ * the same as TEXT_LIGATURES in render/text.ts, but Canvas 2D, which measures text for layout,
+ * has no `font-variant-ligatures`, so only the face itself makes it measure letters as drawn.
+ */
+export const FONT_FEATURES = '"calt" 0';
+
 // The faces added to each page's font set, by what they load, so that editors share them.
 const added = new WeakMap<FontFaceSet, Map<string, FontFace>>();
 
@@ -128,6 +135,8 @@ export function registerFonts(
       weight: String(font.weight ?? 400),
       style: font.style ?? 'normal',
       display: 'swap',
+      // One shape per letter, measured as drawn.
+      featureSettings: FONT_FEATURES,
     };
     if (font.unicodeRange) descriptors.unicodeRange = font.unicodeRange;
     const source = `url(${cssString(String(font.url))})`;

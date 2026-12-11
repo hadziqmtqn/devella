@@ -56,6 +56,13 @@ export const AUTO_STROKE: string = `stroke:var(--devella-ink,${INK.dark})`;
  */
 export const TEXT_RENDERING = 'geometricPrecision';
 
+/**
+ * Contextual alternates off, wherever text is drawn or typed (#184): with them Playpen Sans swaps
+ * the shape of earlier letters, even in the word before, as each new letter is typed, so the
+ * text seemed to move. Letters keep one shape while typing and after.
+ */
+export const TEXT_LIGATURES = 'no-contextual';
+
 /** A `style` attribute that sets the automatic ink for everything inside. */
 export function inkStyle(color: string): string {
   return `--devella-ink:${color}`;

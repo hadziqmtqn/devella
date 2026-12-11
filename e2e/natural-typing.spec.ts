@@ -22,7 +22,7 @@ test('typing at the end of a line keeps the letters before it in place', async (
     const editor = el.editor;
     if (!editor) throw new Error('no editor');
     editor.load({ ...editor.getDocument(), elements: [], viewport: { x: 0, y: 0, zoom: 1 } });
-    editor.setTool('text');
+    editor.setTool('text', { natural: true });
   });
   await page.mouse.click(400, 300);
   await page.keyboard.type('Hello');

@@ -23,8 +23,8 @@ export interface NoteDefaults {
   pinned: boolean;
 }
 
-/** New text boxes and notes are written in natural handwriting; older blocks stay uniform. */
-const NEW_TEXT_STYLE: Readonly<TextStyle> = Object.freeze({ ...DEFAULT_TEXT_STYLE, natural: true });
+/** New text boxes and notes are written in uniform letters (prototype, 11 Dec); Natural is a choice. */
+const NEW_TEXT_STYLE: Readonly<TextStyle> = DEFAULT_TEXT_STYLE;
 
 export const DEFAULT_TEXT: Readonly<TextDefaults> = Object.freeze({ style: NEW_TEXT_STYLE });
 export const DEFAULT_NOTE: Readonly<NoteDefaults> = Object.freeze({
