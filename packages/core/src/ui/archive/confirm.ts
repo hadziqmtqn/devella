@@ -33,8 +33,8 @@ export const ARCHIVE_STYLE = `
 export function confirmOpen(root: HTMLElement, t: Translate, name: string): Promise<boolean> {
   const doc = root.ownerDocument;
   // Inside a shadow root the page's active element is the host: ask the root the UI is in.
-  const scope = root.getRootNode() as Document | ShadowRoot;
-  const before = scope.activeElement as HTMLElement | null;
+  const scope = (root.getRootNode?.() ?? doc) as Document | ShadowRoot;
+  const before = (scope.activeElement ?? null) as HTMLElement | null;
   const backdrop = doc.createElement('div');
   backdrop.className = 'devella-confirm-backdrop';
   const card = doc.createElement('div');

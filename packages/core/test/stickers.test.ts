@@ -17,6 +17,10 @@ import { STICKER_SHELF_KEY, STICKER_SHELF_MAX, StickerShelf } from '../src/ui/st
 import { type FakeElement, fakeContainer } from './fake-dom';
 import { rect } from './fixtures';
 
+// The More (⋯) menu of the actions bar is a menu too; these tests look for the toolbar's.
+const isMore = (el: FakeElement) =>
+  (el as unknown as { className?: string }).className === 'devella-more';
+
 beforeEach(() => {
   vi.useFakeTimers();
 });
@@ -151,7 +155,9 @@ describe('the sticker picker', () => {
       .descendants()
       .find((el) => el.getAttribute('data-slot') === 'insert') as FakeElement;
     click(insert);
-    const menu = root.descendants().find((el) => el.getAttribute('role') === 'menu') as FakeElement;
+    const menu = root
+      .descendants()
+      .find((el) => el.getAttribute('role') === 'menu' && !isMore(el)) as FakeElement;
     click(menu.children.find((el) => el.getAttribute('data-item') === 'sticker') as FakeElement);
     const picker = root
       .descendants()

@@ -6,6 +6,10 @@ import { groupTools, SLOTS, withoutHistory } from '../src/ui/toolbar/model';
 import { isGrouped, TOOLBAR_STEPS, toolbarSize } from '../src/ui/toolbar/responsive';
 import { type FakeElement, fakeContainer } from './fake-dom';
 
+// The More (⋯) menu of the actions bar is a menu too; these tests look for the toolbar's.
+const isMore = (el: FakeElement) =>
+  (el as unknown as { className?: string }).className === 'devella-more';
+
 describe('tool shortcuts', () => {
   test("the spec's keys and the prototype's Insert keys", () => {
     expect(TOOL_SHORTCUTS).toMatchObject({
@@ -157,7 +161,8 @@ describe('the built-in toolbar', () => {
     expect(shape.getAttribute('data-tool')).toBe('diamond');
     click(shape);
     expect(editor.getTool()).toBe('diamond');
-    const menuOf = () => root.descendants().find((el) => el.getAttribute('role') === 'menu');
+    const menuOf = () =>
+      root.descendants().find((el) => el.getAttribute('role') === 'menu' && !isMore(el));
     expect(menuOf()).toBeUndefined();
     // A second mouse click picks it again; the mouse opens the menu by hovering.
     click(shape);
@@ -205,7 +210,9 @@ describe('the built-in toolbar', () => {
   test('the Insert menu picks the to-do, table and washi tools; Stickers opens the picker', () => {
     const { editor, root, slot, click } = mount();
     click(slot('insert'));
-    const menu = root.descendants().find((el) => el.getAttribute('role') === 'menu') as FakeElement;
+    const menu = root
+      .descendants()
+      .find((el) => el.getAttribute('role') === 'menu' && !isMore(el)) as FakeElement;
     const item = (id: string) =>
       menu.children.find((el) => el.getAttribute('data-item') === id) as FakeElement;
     expect(menu.children.map((el) => el.getAttribute('aria-keyshortcuts'))).toEqual([

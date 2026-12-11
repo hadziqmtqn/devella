@@ -23,6 +23,8 @@ export function mountExportDialog(
   container: HTMLElement,
   editor: Editor,
   t: Translate,
+  /** Puts the button in the actions bar; without one it floats top-right on its own. */
+  place?: (button: HTMLElement) => void,
 ): () => void {
   const doc = root.ownerDocument;
   const dialog = new ExportDialog(root, editor, t);
@@ -38,7 +40,8 @@ export function mountExportDialog(
   label.textContent = t('export.button');
   button.append(icon(doc, 'export'), label);
   button.addEventListener('click', () => dialog.open());
-  root.append(button);
+  if (place) place(button);
+  else root.append(button);
   // The corner buttons go to icons when the editor gets narrower, as the toolbar's steps say.
   const unwatch = watchSize(container, (size) => {
     button.setAttribute('data-size', size === 'full' ? 'label' : 'icon');
