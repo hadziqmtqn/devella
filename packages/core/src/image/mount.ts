@@ -5,12 +5,13 @@
 
 import type { ClipboardEventHandlers } from '../clipboard/events';
 import { visibleWorld } from '../input/viewport';
+import type { Asset } from '../model';
 import { centerOf, type Point } from '../model/geometry';
 import type { DocumentStore } from '../store';
 import { Images } from './api';
 import { type AssetStore, memoryAssetStore } from './assets';
 import { AssetCache } from './cache';
-import { AssetCleanup } from './cleanup';
+import { AssetCleanup, type ImportLease } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
 import { exportSources } from './export';
 import { pickImageFiles } from './picker';
@@ -56,9 +57,25 @@ export interface ImageParts {
   readonly sources: ImageSources;
   /** Data URLs of pictures' files, for an export. */
   exportSources(assetIds: ReadonlySet<string>): Promise<ImageSources>;
+  /** Picture files for `.devella` files (archive/). */
+  readonly archive: ArchiveFiles;
   /** The editor's clipboard handlers, with pasted picture files imported. */
   paste(handlers: ClipboardEventHandlers): ClipboardEventHandlers;
   destroy(): void;
+}
+
+/** What `.devella` export and import need of the picture files. */
+export interface ArchiveFiles {
+  /** Asset `id`'s file, or null when this browser does not have it. */
+  file(id: string): Promise<Blob | null>;
+  /**
+   * Keeps `file` for `asset` of document `owner`, shown at once; resolves to where it is kept, or
+   * null when it is refused: an SVG without a sanitizer or that the sanitizer refuses, or a type
+   * pictures are not kept as.
+   */
+  adopt(asset: Asset, file: Blob, owner: string): Promise<Pick<Asset, 'store' | 'ref'> | null>;
+  /** Holds the cleanup off until `end`, so files just kept are not let go of before they are used. */
+  lease(): ImportLease;
 }
 
 export function mountImages(host: ImagePartsHost): ImageParts {
@@ -105,6 +122,29 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     images,
     sources: cache,
     exportSources: (ids) => exportSources(ids, (id) => cache.file(id)),
+    archive: {
+      file: (id) => cache.file(id),
+      async adopt(asset, file, owner) {
+        let kept: Blob = file;
+        // An SVG from a file is cleaned like any SVG import, or refused without a sanitizer.
+        if (asset.kind === 'svg' || /svg/i.test(asset.mime)) {
+          const sanitize = options.svgSanitizer;
+          if (!sanitize) return null;
+          try {
+            kept = new Blob([await sanitize(await file.text())], { type: 'image/svg+xml' });
+          } catch {
+            return null;
+          }
+        } else if (!/^image\/(webp|png|jpeg|gif)$/i.test(asset.mime)) {
+          return null;
+        }
+        const meta = { hash: asset.id, mime: kept.type, width: asset.width, height: asset.height };
+        const ref = await assets.put(kept, { ...meta, owner });
+        cache.keep(asset.id, kept);
+        return { store: assets.kind, ref };
+      },
+      lease: () => cleanup.lease(),
+    },
     paste: (handlers) => withImagePaste(handlers, () => images.ready, insert),
     destroy() {
       unbindDrop();

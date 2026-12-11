@@ -1,4 +1,12 @@
 {
+  "archive.missing": {
+    "one": "Opened. {count} picture was not in the file",
+    "other": "Opened. {count} pictures were not in the file"
+  },
+  "archive.opened": "Opened {name}",
+  "archive.saveFailed": "Could not save the .devella file",
+  "archive.saved": "{name} saved",
+  "archive.unreadable": "{name} is not a .devella file this version can open",
   "bubble.addColumn": "Add column",
   "bubble.addLabel": "Add label",
   "bubble.addRow": "Add row",
@@ -260,6 +268,7 @@
   "menu.movePage.last": "Move to end",
   "menu.movePage.later": "Move later",
   "menu.moveTo": "Move to",
+  "menu.openArchive": "Open .devella file…",
   "menu.pageSettings": "Page settings",
   "menu.paper": "Paper",
   "menu.paste": "Paste",
@@ -268,6 +277,7 @@
   "menu.renameLabel": "Page name",
   "menu.renamePage": "Rename…",
   "menu.replaceImage": "Replace image…",
+  "menu.saveArchive": "Save as .devella file",
   "menu.saveSticker": "Save as sticker",
   "menu.selectAll": "Select all",
   "menu.selectPage": "Select all on this page",

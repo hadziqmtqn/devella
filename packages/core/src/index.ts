@@ -1,4 +1,5 @@
 export type { Editor, EditorChangeEvent, EditorOptions } from './api';
+export * from './archive';
 export * from './arrange';
 export * from './clipboard';
 export * from './color';

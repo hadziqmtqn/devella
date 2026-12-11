@@ -3,6 +3,7 @@
 
 import type { Editor, EditorOptions } from '../api';
 import type { Translate } from '../i18n';
+import { archiveActions } from './archive';
 import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu } from './context-menu';
 import type { Rect } from './context-menu/placement';
@@ -191,15 +192,15 @@ export function mountUi(
       ? (request: ExportRequest) => state.openExport(request)
       : undefined;
     cleanups.push(
-      mountContextMenu(
-        root,
-        editor,
-        t,
-        () => watermarkBoxes(container, root),
-        openSettings,
-        openExport,
-        shelf.available ? (ids) => saveSticker(editor, t, shelf, state, ids) : undefined,
-      ),
+      mountContextMenu(root, editor, t, {
+        keepOut: () => watermarkBoxes(container, root),
+        ...(openSettings ? { settings: openSettings } : {}),
+        ...(openExport ? { exportDialog: openExport } : {}),
+        ...(shelf.available
+          ? { saveSticker: (ids: readonly string[]) => saveSticker(editor, t, shelf, state, ids) }
+          : {}),
+        archive: archiveActions(container, editor, t, (text) => state.notify(text)),
+      }),
     );
   }
 

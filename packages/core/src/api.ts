@@ -2,6 +2,7 @@
 // declares its own commands next to their code (`PageCommands` in pages.ts, `TableCommands` in
 // table/api.ts, …) and `Editor` extends them; editor.ts makes the parts and wires them together.
 
+import type { ArchiveCommands } from './archive/api';
 import type { AlignCommands } from './arrange/api';
 import type { ClipboardCommands } from './clipboard/api';
 import type { EditorClipboard } from './clipboard/host';
@@ -106,6 +107,7 @@ export interface Editor
     RichTextCommands,
     InsertCommands,
     StickerCommands,
+    ArchiveCommands,
     ImageCommands,
     DrawingCommands,
     ViewCommands,

@@ -7,6 +7,7 @@ import type { Translate } from '../../i18n';
 import type { Document, Element, Sheet } from '../../model';
 import type { Shortcut } from '../../shortcuts/editing';
 import type { Frozen } from '../../store';
+import type { ArchiveActions } from '../archive';
 import type { ExportRequest } from '../state';
 
 /** A keyboard shortcut shown next to an item (shortcuts/editing.ts). */
@@ -53,6 +54,8 @@ export interface MenuContext {
   exportDialog?(request: ExportRequest): void;
   /** Keeps blocks `ids` as one of the user's own stickers; absent without a sticker shelf. */
   saveSticker?(ids: readonly string[]): void;
+  /** Saves the document as a `.devella` file, or opens one; absent in a host without downloads. */
+  archive?: ArchiveActions;
 }
 
 /** Whether `entry` is an item (not a separator). */
