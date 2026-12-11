@@ -63,10 +63,10 @@ test('at 375 px: one row at the top; the toolbar scrolls between the corner bars
   expect(menu.y).toBeGreaterThan(t.y + t.height);
 });
 
-test('at 700 px and on a desktop the toolbar fits between the corner bars, no scrolling', async ({
+test('at 740 px and on a desktop the toolbar fits between the corner bars, no scrolling', async ({
   page,
 }) => {
-  for (const width of [700, 1280]) {
+  for (const width of [740, 1280]) {
     await open(page, width);
     await expect(toolbar(page)).not.toHaveAttribute('data-scrolls', '');
     const t = await box(page, '.devella-toolbar');
@@ -97,4 +97,28 @@ test('the More menu items have icons; Export has no ellipsis', async ({ page }) 
   // Export from the menu opens the export dialog.
   await items.nth(0).click();
   await expect(canvas(page).getByRole('dialog', { name: 'Export' })).toBeVisible();
+});
+
+test('the actions bar: labels on a desktop, icons on a tablet, Page and ⋯ on a phone (#196)', async ({
+  page,
+}) => {
+  const actions = canvas(page).locator('.devella-actions');
+  const shown = () =>
+    actions.locator(':scope > button:visible').evaluateAll((els) =>
+      els.map((el) => {
+        const label = el.querySelector('.devella-action-label, .devella-export-button-label');
+        const labelled = !!label && label.getBoundingClientRect().width > 0;
+        return `${el.getAttribute('data-action') ?? el.className.split(' ')[0]}${labelled ? '+label' : ''}`;
+      }),
+    );
+  await open(page, 1280);
+  await expect
+    .poll(shown)
+    .toEqual(['page+label', 'devella-export-button+label', 'devella-action-more']);
+  for (const width of [1000, 820, 760]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(shown).toEqual(['page', 'devella-export-button', 'devella-action-more']);
+  }
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect.poll(shown).toEqual(['page', 'devella-action-more']);
 });

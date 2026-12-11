@@ -1,5 +1,5 @@
 // The three bars across the top (#175): the same height and inner padding, the Devella wordmark
-// kept down to the narrow (mobile) size, where only the Pages button stays (#187), and no bar
+// kept down to the narrow (mobile) size (under 740 px), where only the Pages button stays (#187), and no bar
 // ever meeting another, the toolbar always in the top row.
 
 import { expect, type Page, test } from '@playwright/test';
@@ -58,7 +58,7 @@ test('the three bars share their height, inner padding and button size', async (
   }
 });
 
-test('the wordmark stays down to 700 px and no bar meets another, 360 to 1600 px', async ({
+test('the wordmark stays down to 740 px and no bar meets another, 360 to 1600 px', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 700 });
@@ -68,8 +68,8 @@ test('the wordmark stays down to 700 px and no bar meets another, 360 to 1600 px
     const { brand, toolbar, actions, mark } = await bars(page);
     if (!brand || !toolbar || !actions) return 'a bar is missing';
     const wrong: string[] = [];
-    if (!mark && width >= 700) wrong.push('no wordmark');
-    if (mark && width < 700) wrong.push('a wordmark on a narrow screen');
+    if (!mark && width >= 740) wrong.push('no wordmark');
+    if (mark && width < 740) wrong.push('a wordmark on a narrow screen');
     if (brand.right + 10 > actions.left) wrong.push('brand meets actions');
     if (toolbar.top !== 12) wrong.push('toolbar not in the top row');
     if (brand.right + 10 > toolbar.left + 0.5) wrong.push('brand meets toolbar');

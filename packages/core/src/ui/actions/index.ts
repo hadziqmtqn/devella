@@ -1,8 +1,8 @@
 // The actions bar at the top-right (the prototype's `.actions`): Page (adds a page like the one in
 // view, after the last, and shows it), the Export button (the export dialog puts it here), and
-// the More (⋯) menu with Keyboard shortcuts and Clear all elements. Below the full toolbar width
-// Page and Export go to icons (and Page steps aside while the grouped toolbar needs the room); on
-// a narrow (mobile) screen Page (an icon) and ⋯ stay, and Export moves to the top of ⋯'s menu.
+// the More (⋯) menu with Keyboard shortcuts and Clear all elements. On a desktop each shows its
+// icon and label; on a tablet (below the full toolbar width) icons only; on a narrow (mobile)
+// screen only Page (an icon) and ⋯ stay, and Export moves to the top of ⋯'s menu.
 // Reading mode hides it with the rest of the UI. Uses only the
 // public editor API.
 
@@ -124,10 +124,9 @@ export function mountActionsBar(
     bar.append(more, menu.element);
   }
 
-  // Page and Export go to icons below the full width, as the toolbar's steps say. While the
-  // toolbar is grouped there is no room for Page beside it: adding a page stays in the Pages
-  // panel. On a narrow screen Page (an icon) and ⋯ stay; ⋯'s menu has Export.
-  const SIZES = { full: 'label', compact: 'icon', grouped: 'tight', mobile: 'mobile' } as const;
+  // Labels on a desktop, icons only on a tablet, as the toolbar's steps say; on a narrow screen
+  // Page (an icon) and ⋯ stay, and ⋯'s menu has Export.
+  const SIZES = { full: 'label', compact: 'icon', grouped: 'icon', mobile: 'mobile' } as const;
   offs.push(
     watchSize(container, (size) => {
       bar.setAttribute('data-size', SIZES[size]);

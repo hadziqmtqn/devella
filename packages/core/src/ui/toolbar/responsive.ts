@@ -8,11 +8,11 @@
 export type ToolbarSize = 'full' | 'compact' | 'grouped' | 'mobile';
 
 /**
- * Narrowest editor width, px, for each size. Below `grouped` the corner bars shrink to one button
- * each: under 700 px the toolbar no longer fits between the brand bar's wordmark and the actions
- * bar (top-bars.ts).
+ * Narrowest editor width, px, for each size. Below `grouped` the corner bars shrink to one or two
+ * buttons: under 740 px the grouped toolbar no longer fits between the brand bar's wordmark and
+ * the actions bar's three icons (top-bars.ts; it needs about 730).
  */
-export const TOOLBAR_STEPS = { full: 1100, compact: 900, grouped: 700 } as const;
+export const TOOLBAR_STEPS = { full: 1100, compact: 900, grouped: 740 } as const;
 
 /** The toolbar's size in an editor `width` px wide. */
 export function toolbarSize(width: number): ToolbarSize {
