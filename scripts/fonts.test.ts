@@ -14,7 +14,14 @@ const families = readdirSync(fontsDir, { withFileTypes: true })
 
 describe('bundled font files', () => {
   test('one folder per family', () => {
-    expect(families.sort()).toEqual(['caveat', 'gochi-hand', 'kalam', 'pacifico', 'patrick-hand']);
+    expect(families.sort()).toEqual([
+      'caveat',
+      'gochi-hand',
+      'kalam',
+      'pacifico',
+      'patrick-hand',
+      'playpen-sans',
+    ]);
   });
 
   test.each(BUNDLED_FONTS.map((font) => [font.name, fileURLToPath(String(font.url))]))(
