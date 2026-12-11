@@ -3,6 +3,7 @@
 // does lives in that part's own module.
 
 import type { Editor, EditorOptions } from './api';
+import { createArchiveCommands } from './archive/api';
 import { createAlignCommands } from './arrange/api';
 import { Clipboard } from './clipboard/api';
 import { bindClipboardEvents } from './clipboard/events';
@@ -383,6 +384,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...editorExportCommands({
       ...{ store, t, svg, selection, options, size: () => size, editing },
       images: pictures.exportSources,
+    }),
+    ...createArchiveCommands({
+      document: () => store.document,
+      files: pictures.archive,
+      commit: () => editing.commit(),
+      load: (doc) => editor.load(doc),
     }),
     load(document) {
       opening.cancel();

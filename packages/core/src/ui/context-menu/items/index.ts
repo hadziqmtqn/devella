@@ -1,6 +1,7 @@
 // The built-in sections of the context menu, one module per kind of target or block.
 
 import type { MenuRegistry, MenuSection } from '../registry';
+import { archiveSections } from './archive';
 import { canvasSections } from './canvas';
 import { clipboardSections } from './clipboard';
 import { exportSections } from './export';
@@ -27,6 +28,7 @@ export const BUILT_IN_SECTIONS: readonly MenuSection[] = [
   ...pageSections,
   ...canvasSections,
   ...exportSections,
+  ...archiveSections,
 ];
 
 /** Adds the built-in sections to `registry`. */

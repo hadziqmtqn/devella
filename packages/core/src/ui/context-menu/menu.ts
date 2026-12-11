@@ -8,6 +8,7 @@ import type { Translate } from '../../i18n';
 import type { Viewport } from '../../input/viewport';
 import type { Element } from '../../model';
 import type { Frozen } from '../../store';
+import type { ArchiveActions } from '../archive';
 import type { ExportRequest } from '../state';
 import { menuKey } from './keys';
 import { isItem, type MenuContext, type MenuEntry } from './model';
@@ -53,6 +54,8 @@ export interface MenuHost {
   exportDialog?(request: ExportRequest): void;
   /** Keeps blocks `ids` as one of the user's own stickers; absent without a sticker shelf. */
   saveSticker?(ids: readonly string[]): void;
+  /** Saves the document as a `.devella` file, or opens one; absent in a host without downloads. */
+  archive?: ArchiveActions;
 }
 
 export class ContextMenu {
@@ -137,6 +140,7 @@ export class ContextMenu {
       ...(this.#host.settings ? { settings: this.#host.settings } : {}),
       ...(this.#host.exportDialog ? { exportDialog: this.#host.exportDialog } : {}),
       ...(this.#host.saveSticker ? { saveSticker: this.#host.saveSticker } : {}),
+      ...(this.#host.archive ? { archive: this.#host.archive } : {}),
     };
   }
 
