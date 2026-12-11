@@ -39,6 +39,7 @@ import { RichTextActions } from './richtext/api';
 import { withRules } from './ruled/sync';
 import { Elements } from './selection/api';
 import { bindEditorKeys } from './selection/editor-keys';
+import { elementsById } from './selection/hit';
 import { OverlayView, type ToolOverlay } from './selection/overlay';
 import { Selection } from './selection/selection';
 import { createShapeCommands } from './shapes/api';
@@ -192,6 +193,12 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redraw(false);
   };
 
+  // A text box or note just made and being typed in: the toolbar shows its tool meanwhile.
+  const placing = (id: string): 'text' | 'note' | null => {
+    if (!editing.created) return null;
+    const type = elementsById(store.document).get(id)?.type;
+    return type === 'text' || type === 'note' ? type : null;
+  };
   const editing = new TextEditing({
     store,
     t,
@@ -199,7 +206,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     svg,
     setEditing: (id, part) => {
       view.setEditing(id, part ?? null);
-      activity.set({ typing: id });
+      activity.set({ typing: id, placing: id === null ? null : placing(id) });
     },
     ended: (id, kept) => {
       if (kept) selection.set([id], store.document);

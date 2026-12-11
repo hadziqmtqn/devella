@@ -159,6 +159,11 @@ export class TextEditing {
     return this.#session?.id ?? null;
   }
 
+  /** Whether the block being typed in was just made, its typing one undo step with it. */
+  get created(): boolean {
+    return this.#session?.created === true;
+  }
+
   /**
    * Starts typing into block `id` (a text box, note, shape label or table cell), ending any other
    * edit first. Returns false when `id` has no text to type into.

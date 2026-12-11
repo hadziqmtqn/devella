@@ -1,14 +1,16 @@
 // The text and sticky note tools: a click makes a block where it lands, a drag makes one of that
-// size, and typing starts at once. A click on an existing text or note types into it instead.
+// size, and typing starts at once. A click on an existing text box, note, to-do list or table
+// types into it instead (a to-do's line, a table's cell; prototype, 11 Dec).
 
 import type { Gesture, PointerInfo, Tool } from '../input/controller';
+import type { Element } from '../model';
 import type { Box, Point } from '../model/geometry';
 import type { SpatialIndex } from '../render/spatial';
 import type { RuledSpot } from '../ruled/placement';
 import type { RulePreview } from '../ruled/preview';
 import { hitTest } from '../selection/hit';
 import type { ToolOverlay } from '../selection/overlay';
-import type { DocumentStore } from '../store';
+import type { DocumentStore, Frozen } from '../store';
 import {
   addNote,
   addTextBlock,
@@ -22,6 +24,9 @@ const DRAG_PX = 8;
 /** Screen px around the pointer that still hits a block. */
 const HIT_PX = 6;
 
+/** Blocks a click with the text or note tool types into instead of placing a new one on top. */
+const TYPED_INTO: ReadonlySet<string> = new Set(['text', 'note', 'todo', 'table']);
+
 export interface PlaceHost {
   readonly store: DocumentStore;
   /** The spatial index, in step with the current document. */
@@ -34,6 +39,8 @@ export interface PlaceHost {
   editKey(): string;
   /** Starts typing in a block; `key` is the undo key it was just made under, if it was. */
   edit(id: string, key?: string): void;
+  /** Starts typing in a block already there, where the pointer is (a to-do's line, a cell). */
+  editAt(pointer: PointerInfo, el: Frozen<Element>): void;
   /** A block was placed: the editor goes back to the select tool. */
   placed(): void;
   /**
@@ -76,8 +83,7 @@ export class PlaceTool implements Tool {
     const host = this.#host;
     const doc = host.store.document;
     const hit = hitTest(doc, host.index(), start.world, HIT_PX / doc.viewport.zoom);
-    const existing =
-      hit && !hit.locked && (hit.type === 'text' || hit.type === 'note') ? hit : null;
+    const existing = hit && !hit.locked && TYPED_INTO.has(hit.type) ? hit : null;
     let to: PointerInfo | null = null;
     const box = (p: PointerInfo): Box => ({
       x: Math.min(start.world.x, p.world.x),
@@ -97,8 +103,8 @@ export class PlaceTool implements Tool {
         this.#preview = '';
         host.show({});
         if (existing && !to) {
-          host.edit(existing.id);
           host.placed();
+          host.editAt(start, existing);
           return;
         }
         const at: Placement = { point: start.world, to: to?.world };
@@ -146,7 +152,7 @@ export interface TextToolOptions {
   color?: string;
   align?: 'left' | 'center' | 'right';
   lineHeight?: number;
-  /** Natural handwriting (true; new text boxes and notes have it) or uniform letters. */
+  /** Natural handwriting (true) or uniform letters (the default for new text boxes and notes). */
   natural?: boolean;
 }
 
