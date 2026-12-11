@@ -1,5 +1,5 @@
 // Touch targets (#152): on a touch screen (pointer: coarse) the controls grow to 44 px and their
-// bars to 54, with nothing overlapping at tablet widths, toolbar at the top and at the bottom.
+// bars to 54, with nothing overlapping at tablet widths and on a phone.
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -52,10 +52,15 @@ for (const width of [1024, 768]) {
   });
 }
 
-test('toolbar at the bottom: clear of the zoom bar and the watermark', async ({ page }) => {
+test('on a phone the toolbar stays at the top, clear of the corner bars (#187)', async ({
+  page,
+}) => {
   await open(page, 390, 844);
-  await expect(bar(page)).toHaveAttribute('data-size', 'bottom');
+  await expect(bar(page)).toHaveAttribute('data-size', 'mobile');
   const toolbar = await size(page, '.devella-toolbar');
+  expect(toolbar.y).toBeLessThan(20);
+  expect(overlaps(toolbar, await size(page, '.devella-brand'))).toBe(false);
+  expect(overlaps(toolbar, await size(page, '.devella-actions'))).toBe(false);
   const zoom = await size(page, '.devella-zoom');
   const mark = await size(page, '[data-devella-watermark]');
   expect(toolbar.height).toBe(54);

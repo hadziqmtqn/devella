@@ -1,7 +1,8 @@
 // The actions bar at the top-right (the prototype's `.actions`): Page (adds a page like the one in
 // view, after the last, and shows it), the Export button (the export dialog puts it here), and
 // the More (⋯) menu with Keyboard shortcuts and Clear all elements. Below the full toolbar width
-// Page and Export go to icons (and Page steps aside while the grouped toolbar needs the room).
+// Page and Export go to icons (and Page steps aside while the grouped toolbar needs the room); on
+// a narrow (mobile) screen only ⋯ stays, and Add page and Export move to the top of its menu.
 // Reading mode hides it with the rest of the UI. Uses only the
 // public editor API.
 
@@ -21,6 +22,8 @@ export interface ActionsOptions {
   page: boolean;
   /** The More menu (`ui.more`). */
   more: boolean;
+  /** The export dialog puts its button here (`ui.export`); on a narrow screen ⋯ has Export. */
+  export: boolean;
   /** Writes shortcuts the Mac way. */
   mac: boolean;
   /** Shows a short message (the toast). */
@@ -46,6 +49,13 @@ export function mountActionsBar(
   bar.className = 'devella-actions';
   const offs: (() => void)[] = [];
 
+  const addPage = () => {
+    const like = editor.getCurrentSheet() ?? undefined;
+    const id = editor.addSheet(like ? { like } : {});
+    editor.zoomToSheet(id);
+  };
+  // The Export button, once the export dialog has put it here.
+  let exportButton: HTMLElement | null = null;
   if (options.page) {
     const page = doc.createElement('button');
     page.type = 'button';
@@ -57,11 +67,7 @@ export function mountActionsBar(
     label.className = 'devella-action-label';
     label.textContent = t('actions.page');
     page.append(icon(doc, 'page-add'), label);
-    page.addEventListener('click', () => {
-      const like = editor.getCurrentSheet() ?? undefined;
-      const id = editor.addSheet(like ? { like } : {});
-      editor.zoomToSheet(id);
-    });
+    page.addEventListener('click', addPage);
     bar.append(page);
   }
 
@@ -78,9 +84,32 @@ export function mountActionsBar(
     menu = new MoreMenu(
       more,
       [
+        ...(options.page
+          ? [
+              {
+                id: 'page',
+                label: t('pages.add'),
+                icon: 'page-add',
+                mobile: true,
+                run: addPage,
+              } as const,
+            ]
+          : []),
+        ...(options.export
+          ? [
+              {
+                id: 'export',
+                label: t('export.button'),
+                icon: 'export',
+                mobile: true,
+                run: () => exportButton?.click(),
+              } as const,
+            ]
+          : []),
         {
           id: 'shortcuts',
           label: t('actions.shortcuts'),
+          icon: 'keyboard',
           run: () => {
             closeDialog?.();
             closeDialog = openShortcutsDialog(root, t, options.mac);
@@ -89,6 +118,7 @@ export function mountActionsBar(
         {
           id: 'clear',
           label: t('actions.clear'),
+          icon: 'trash',
           run: () => {
             const ids = editor.getDocument().elements.map((el) => el.id);
             // Locked blocks stay, as Delete leaves them.
@@ -106,14 +136,20 @@ export function mountActionsBar(
   }
 
   // Page and Export go to icons below the full width, as the toolbar's steps say. While the
-  // toolbar is grouped but still at the top, there is no room for Page beside it: adding a page
-  // stays in the Pages panel. With the toolbar at the bottom, Page is back.
-  const SIZES = { full: 'label', compact: 'icon', grouped: 'tight', bottom: 'icon' } as const;
-  offs.push(watchSize(container, (size) => bar.setAttribute('data-size', SIZES[size])));
+  // toolbar is grouped there is no room for Page beside it: adding a page stays in the Pages
+  // panel. On a narrow screen only ⋯ stays; its menu has Add page and Export.
+  const SIZES = { full: 'label', compact: 'icon', grouped: 'tight', mobile: 'mobile' } as const;
+  offs.push(
+    watchSize(container, (size) => {
+      bar.setAttribute('data-size', SIZES[size]);
+      menu?.setMobile(size === 'mobile');
+    }),
+  );
   root.append(bar);
   return {
     element: bar,
     place(button) {
+      exportButton = button;
       bar.insertBefore(button, more);
     },
     destroy() {

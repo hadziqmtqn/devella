@@ -1,14 +1,16 @@
 // The toolbar shrinks in steps as the editor gets narrower (spec, Antarmuka editor): "compact"
 // (the corner bars go to icons; the toolbar itself is unchanged), "grouped" (the highlighter
-// joins the pen's button), then "bottom" (the toolbar moves to the bottom edge and scrolls
-// sideways; its menus open upwards). The editor's own width decides, not the window's, so an
-// editor embedded in a narrow column shrinks too.
+// joins the pen's button), then "mobile": the toolbar stays in the top row, between the brand
+// bar (only its Pages button left) and the actions bar (only ⋯ left), and scrolls sideways when
+// it does not fit there (top-bars.ts; the prototype's mobile mode, 11 Dec). The editor's own
+// width decides, not the window's, so an editor embedded in a narrow column shrinks too.
 
-export type ToolbarSize = 'full' | 'compact' | 'grouped' | 'bottom';
+export type ToolbarSize = 'full' | 'compact' | 'grouped' | 'mobile';
 
 /**
- * Narrowest editor width, px, for each size. Below `grouped` the toolbar is at the bottom: under
- * 700 px it no longer fits between the brand bar's wordmark and the actions bar (top-bars.ts).
+ * Narrowest editor width, px, for each size. Below `grouped` the corner bars shrink to one button
+ * each: under 700 px the toolbar no longer fits between the brand bar's wordmark and the actions
+ * bar (top-bars.ts).
  */
 export const TOOLBAR_STEPS = { full: 1100, compact: 900, grouped: 700 } as const;
 
@@ -18,12 +20,12 @@ export function toolbarSize(width: number): ToolbarSize {
   if (width >= TOOLBAR_STEPS.full) return 'full';
   if (width >= TOOLBAR_STEPS.compact) return 'compact';
   if (width >= TOOLBAR_STEPS.grouped) return 'grouped';
-  return 'bottom';
+  return 'mobile';
 }
 
 /** Whether a toolbar of `size` folds the highlighter into the pen's button. */
 export function isGrouped(size: ToolbarSize): boolean {
-  return size === 'grouped' || size === 'bottom';
+  return size === 'grouped' || size === 'mobile';
 }
 
 /**

@@ -292,7 +292,6 @@ class Toolbar {
       label: this.#t(group?.slot.label ?? 'toolbar.insert'),
       items,
       layout: group ? 'row' : 'list',
-      up: this.#size === 'bottom',
       closed: () => {
         anchor.setAttribute('aria-expanded', 'false');
         if (this.#menu?.menu === menu) {

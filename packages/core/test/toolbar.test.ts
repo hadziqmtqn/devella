@@ -118,9 +118,9 @@ describe('toolbar model', () => {
     expect(toolbarSize(1440)).toBe('full');
     expect(toolbarSize(TOOLBAR_STEPS.full - 1)).toBe('compact');
     expect(toolbarSize(820)).toBe('grouped');
-    expect(toolbarSize(390)).toBe('bottom');
+    expect(toolbarSize(390)).toBe('mobile');
     expect(isGrouped('compact')).toBe(false);
-    expect(isGrouped('bottom')).toBe(true);
+    expect(isGrouped('mobile')).toBe(true);
   });
 });
 

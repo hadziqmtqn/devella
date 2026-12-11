@@ -15,7 +15,6 @@ import { EXPORT_STYLE, mountExportDialog } from './export-dialog';
 import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
-import { mountPageIndicator, PAGE_INDICATOR_STYLE } from './page-indicator';
 import { mountPageLabels, PAGE_LABEL_STYLE } from './page-labels';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
@@ -140,7 +139,7 @@ export function mountUi(
     (tools ? TOOLBAR_STYLE : '') +
     (pages || brand ? BRAND_STYLE : '') +
     (pages || more || exporting ? ACTIONS_STYLE : '') +
-    (pages ? PAGES_STYLE + PAGE_INDICATOR_STYLE + PAGE_LABEL_STYLE : '') +
+    (pages ? PAGES_STYLE + PAGE_LABEL_STYLE : '') +
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
     (bubble || settings ? PX_STEPPER_STYLE : '') +
@@ -211,7 +210,6 @@ export function mountUi(
         (listener) => state.onTogglePages(listener),
         bar?.element,
       ),
-      mountPageIndicator(root, editor, t, () => state.togglePages()),
     );
   }
   const actions =
@@ -219,6 +217,7 @@ export function mountUi(
       ? mountActionsBar(root, container, editor, t, {
           page: pages,
           more,
+          export: exporting,
           mac,
           notify: (text) => state.notify(text),
         })

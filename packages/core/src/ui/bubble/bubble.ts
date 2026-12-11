@@ -99,7 +99,7 @@ export class Bubble {
     this.#size ??= { width: el.offsetWidth ?? 0, height: el.offsetHeight ?? 0 };
     const host = layout.host();
     const toolbar = layout.toolbar();
-    const top = toolbar && !toolbar.bottom ? toolbar.y + toolbar.height + TOOLBAR_ROOM : TOP_ROOM;
+    const top = toolbar ? toolbar.y + toolbar.height + TOOLBAR_ROOM : TOP_ROOM;
     const at = placeBubble({
       box,
       size: this.#size,
