@@ -30,13 +30,15 @@ test('typing and drawn text turn contextual alternates off; new text is uniform'
   expect(typing).toBe('no-contextual');
 
   await page.keyboard.press('Escape');
-  const drawn = await canvas(page).evaluate((el) => {
-    const text = [...(el.shadowRoot?.querySelectorAll('svg.devella-canvas text') ?? [])].find((t) =>
-      t.textContent?.includes('little'),
-    );
-    return text ? getComputedStyle(text).fontVariantLigatures : null;
-  });
-  expect(drawn).toBe('no-contextual');
+  // The text is drawn again once typing ends, on a later frame.
+  const drawn = () =>
+    canvas(page).evaluate((el) => {
+      const text = [...(el.shadowRoot?.querySelectorAll('svg.devella-canvas text') ?? [])].find(
+        (t) => t.textContent?.includes('little'),
+      );
+      return text ? getComputedStyle(text).fontVariantLigatures : null;
+    });
+  await expect.poll(drawn).toBe('no-contextual');
 
   const style = await canvas(page).evaluate((el: DevellaCanvas) => {
     const doc = el.editor?.getDocument();
