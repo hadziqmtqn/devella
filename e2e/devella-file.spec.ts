@@ -97,6 +97,9 @@ const pagesOf = (page: Page) =>
     async (el: DevellaCanvas, ids) => {
       const editor = el.editor;
       if (!editor) throw new Error('no editor');
+      // Text is measured again once the fonts load: export after that, in both profiles.
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const out: string[] = [];
       for (const sheet of ids) {
         out.push(...(await editor.exportSvg({ scope: 'page', sheet })));
@@ -105,6 +108,17 @@ const pagesOf = (page: Page) =>
     },
     sheets.map((s) => s.id),
   );
+
+// Where two exports part, with embedded files shortened: null when they are the same.
+function firstDifference(a: string, b: string): string | null {
+  const short = (svg: string) =>
+    svg.replace(/base64,[A-Za-z0-9+/=]{40,}/g, (m) => `base64,…${m.length}`);
+  const [x, y] = [short(a), short(b)];
+  if (x === y) return null;
+  let i = 0;
+  while (x[i] === y[i]) i += 1;
+  return `at ${i}: got …${x.slice(i - 80, i + 120)}… expected …${y.slice(i - 80, i + 120)}…`;
+}
 
 const notFile = { name: 'notes.devella', mimeType: 'application/zip', buffer: Buffer.from('x') };
 
@@ -190,7 +204,7 @@ test('a 10-page notebook with pictures opens in a fresh profile, every page the 
 
   const after = await pagesOf(second.page);
   for (const [i, page] of after.entries()) {
-    expect(page, `page ${i + 1}`).toBe(before[i]);
+    expect(firstDifference(page, before[i] ?? ''), `page ${i + 1}`).toBeNull();
   }
   await second.context.close();
 });
