@@ -21,7 +21,18 @@ export const BRAND_STYLE = `
 .devella-brand-title {
   font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.devella-brand-title {
+  padding: 3px 6px; margin: 0 -6px; border-radius: 6px; cursor: default;
+}
+.devella-brand-title:hover { background: var(--dv-fill); }
+.devella-brand-title:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: 1px; }
 .devella-brand-title[hidden] { display: none; }
+.devella-brand-field {
+  font: inherit; font-weight: 600; color: inherit; width: 180px; box-sizing: border-box;
+  margin: 0 -6px; padding: 3px 6px; border-radius: 6px; border: 0;
+  background: var(--dv-surface-solid); outline: 2px solid var(--dv-sel);
+}
+.devella-brand[data-size='mini'] .devella-brand-field { display: none; }
 .devella-brand[data-size='mini'] { padding: 0 4px; }
 .devella-brand[data-size='mini'] > .devella-pages-toggle { margin-right: 0; }
 .devella-brand[data-size='mini'] .devella-brand-mark,

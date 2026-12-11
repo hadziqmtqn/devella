@@ -13,6 +13,12 @@ afterEach(() => {
 });
 
 const classOf = (el: FakeElement) => (el as unknown as { className?: string }).className ?? '';
+const key = (name: string) => ({
+  type: 'keydown',
+  key: name,
+  preventDefault() {},
+  stopPropagation() {},
+});
 const hidden = (el: FakeElement) => (el as unknown as { hidden?: boolean }).hidden === true;
 
 function mount(ui: UiOptions = {}, title = 'Trip notes') {
@@ -57,5 +63,38 @@ describe('the brand bar', () => {
       'devella-brand-title',
     ]);
     expect(mount({ brand: false, pages: false }).bar).toBeUndefined();
+  });
+
+  test('setTitle renames the document in one undo step; empty or the same changes nothing', () => {
+    const { editor } = mount();
+    expect(editor.setTitle('  Week 3  ')).toBe(true);
+    expect(editor.getDocument().title).toBe('Week 3');
+    expect(editor.setTitle('Week 3')).toBe(false);
+    expect(editor.setTitle('   ')).toBe(false);
+    expect(editor.setTitle('x'.repeat(500))).toBe(true);
+    expect(editor.getDocument().title).toHaveLength(200);
+    editor.undo();
+    expect(editor.getDocument().title).toBe('Week 3');
+  });
+
+  test('a double-click on the title opens a field; Enter keeps the name, Esc the old one', () => {
+    const { editor, bar, part } = mount();
+    const title = part('devella-brand-title') as FakeElement;
+    title.dispatch({ type: 'dblclick' });
+    const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
+    const input = field() as unknown as { value: string } & FakeElement;
+    expect(input.value).toBe('Trip notes');
+    expect(hidden(title)).toBe(true);
+    input.value = 'Road trip';
+    input.dispatch(key('Enter'));
+    expect(editor.getDocument().title).toBe('Road trip');
+    expect(field()).toBeUndefined();
+
+    title.dispatch({ type: 'dblclick' });
+    const again = field() as unknown as { value: string } & FakeElement;
+    again.value = 'Nope';
+    again.dispatch(key('Escape'));
+    expect(editor.getDocument().title).toBe('Road trip');
+    expect(hidden(title)).toBe(false);
   });
 });

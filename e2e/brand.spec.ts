@@ -51,3 +51,28 @@ test('a long title never reaches the toolbar; a narrow editor shows only the but
   await expect(bar(page).locator('.devella-brand-mark')).toBeHidden();
   await expect(bar(page).getByRole('button', { name: 'Pages' })).toBeVisible();
 });
+
+test('double-click the title to rename the document; Esc keeps the old name', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto('/');
+  await setTitle(page, 'Trip notes');
+  const title = bar(page).locator('.devella-brand-title');
+  await title.dblclick();
+  const field = bar(page).getByRole('textbox', { name: 'Document name' });
+  await expect(field).toBeFocused();
+  await field.fill('Road trip');
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Road trip');
+  const titleNow = () =>
+    canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getDocument().title);
+  expect(await titleNow()).toBe('Road trip');
+
+  await title.dblclick();
+  await field.fill('Nope');
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(title).toHaveText('Road trip');
+  // One undo step brings the old name back.
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());
+  await expect(title).toHaveText('Trip notes');
+});

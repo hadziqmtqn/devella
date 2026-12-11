@@ -1,5 +1,6 @@
 // The bar at the top-left (spec, Antarmuka editor; the prototype's `.brand`): the Pages button
-// (the Pages panel puts it here), the Devella wordmark and the document's title. Below the full
+// (the Pages panel puts it here), the Devella wordmark and the document's title, renamed with a
+// double-click (rename.ts). Below the full
 // toolbar width it shrinks to the Pages button, as the Export button shrinks to its icon, so the
 // toolbar keeps its room, and so it does where a long title would reach the toolbar; with nothing
 // left to show it hides. Reading mode hides it with the rest
@@ -9,6 +10,7 @@ import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import type { UiLayout } from '../layout';
 import { watchSize } from '../toolbar/responsive';
+import { renamableTitle } from './rename';
 
 export { BRAND_STYLE } from './style';
 
@@ -59,11 +61,10 @@ export function mountBrandBar(
       const text = editor.getDocument().title.trim();
       if (!title || title.textContent === text) return;
       title.textContent = text;
-      title.title = text;
       title.hidden = text === '';
       fit();
     };
-    offs.push(editor.on('change', show));
+    offs.push(editor.on('change', show), renamableTitle(bar, title, editor, t));
   }
   // Below the full width, or where the wordmark and title would reach the toolbar (a long title
   // on a narrow screen), only the Pages button shows; without one the bar hides.
