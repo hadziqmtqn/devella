@@ -207,4 +207,20 @@ describe('editor find commands', () => {
     expect(ed.getViewport().zoom).toBeCloseTo((600 - 2 * 48) / 1123);
     expect(ed.zoomToSheet('nope')).toBe(false);
   });
+
+  test('zoomToSheet keeps clear px at the left: the page is centred in the rest (#188)', () => {
+    const { ed } = editor(document);
+    ed.zoomToSheet('p1');
+    const plain = ed.getViewport();
+    ed.zoomToSheet('p1', { clear: { left: 300 } });
+    const beside = ed.getViewport();
+    // The page's centre moves right by half the room kept clear; never wider than the rest fits.
+    expect(beside.zoom).toBeLessThanOrEqual(plain.zoom);
+    const centre = (v: { x: number; zoom: number }) => {
+      const sheet = ed.getDocument().sheets.find((s) => s.id === 'p1');
+      return v.x + ((sheet?.x ?? 0) + (sheet?.width ?? 0) / 2) * v.zoom;
+    };
+    expect(centre(beside)).toBeCloseTo(300 + (800 - 300) / 2);
+    expect(centre(plain)).toBeCloseTo(400);
+  });
 });

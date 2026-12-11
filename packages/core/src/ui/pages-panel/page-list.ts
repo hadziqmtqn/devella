@@ -33,8 +33,18 @@ export class PageList {
   #focused: string | null = null;
   #renaming: string | null = null;
 
-  constructor(editor: Editor, t: Translate, thumbnails: Thumbnails, doc: globalThis.Document) {
+  readonly #showSheet: (id: string) => void;
+
+  /** `showSheet` brings a page into view beside the panel. */
+  constructor(
+    editor: Editor,
+    t: Translate,
+    thumbnails: Thumbnails,
+    doc: globalThis.Document,
+    showSheet: (id: string) => void,
+  ) {
     this.#editor = editor;
+    this.#showSheet = showSheet;
     this.#t = t;
     this.#thumbnails = thumbnails;
     const list = doc.createElement('ol');
@@ -154,7 +164,7 @@ export class PageList {
     for (const [rowId, row] of this.#rows) {
       row.setAttribute('aria-selected', String(rowId === id));
     }
-    this.#editor.zoomToSheet(id);
+    this.#showSheet(id);
   }
 
   #move(id: string, index: number): void {

@@ -18,8 +18,17 @@ export class OutlineList {
   readonly #t: Translate;
   #shown: unknown[] = [];
 
-  constructor(editor: Editor, t: Translate, doc: globalThis.Document) {
+  readonly #showSheet: (id: string) => void;
+
+  /** `showSheet` brings a page into view beside the panel. */
+  constructor(
+    editor: Editor,
+    t: Translate,
+    doc: globalThis.Document,
+    showSheet: (id: string) => void,
+  ) {
     this.#editor = editor;
+    this.#showSheet = showSheet;
     this.#t = t;
     const nav = doc.createElement('nav');
     nav.className = 'devella-outline';
@@ -75,7 +84,7 @@ export class OutlineList {
     const editor = this.#editor;
     const page = target.getAttribute('data-outline-page');
     if (page) {
-      editor.zoomToSheet(page);
+      this.#showSheet(page);
       return;
     }
     const id = target.getAttribute('data-outline-element');

@@ -229,8 +229,12 @@ test('reorder pages in the panel by dragging and from the keyboard; undo', async
   const zoom = await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getViewport().zoom);
   expect(zoom).toBeLessThanOrEqual(1);
   const page3 = svg(page).locator('[data-sheet="c"] rect.paper');
-  const middle = await center(svg(page));
-  await expect.poll(async () => Math.abs((await center(page3)).x - middle.x)).toBeLessThan(2);
+  // Centred in the room right of the panel, not under it (#188).
+  const canvasBox = (await svg(page).boundingBox()) as { x: number; width: number };
+  const panelBox = (await panel(page).boundingBox()) as { x: number; width: number };
+  const left = panelBox.x + panelBox.width;
+  const middle = left + (canvasBox.x + canvasBox.width - left) / 2;
+  await expect.poll(async () => Math.abs((await center(page3)).x - middle)).toBeLessThan(2);
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeHidden();
 });

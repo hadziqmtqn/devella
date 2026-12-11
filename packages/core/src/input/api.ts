@@ -37,10 +37,11 @@ export interface ViewCommands {
    */
   centerOn(ids: Iterable<string>): boolean;
   /**
-   * Pans and zooms so page `id` fills the screen, centred, at 100% at most. Returns false when
-   * there is no such page.
+   * Pans and zooms so page `id` fills the screen, centred, at 100% at most. With `clear`, that many
+   * CSS px at the left or right edge are kept clear (a panel over the canvas there): the page is
+   * centred in the rest. Returns false when there is no such page.
    */
-  zoomToSheet(id: string): boolean;
+  zoomToSheet(id: string, options?: { clear?: { left?: number; right?: number } }): boolean;
   /**
    * Where elements `ids` are drawn now, in CSS px from the canvas's top-left corner: the box
    * around their turned outlines at the current pan and zoom. Null when there are no such
@@ -108,12 +109,16 @@ export function createViewCommands(host: ViewHost): ViewCommands {
       store.setViewport(centerViewport(box, size.width, size.height, doc.viewport.zoom));
       return true;
     },
-    zoomToSheet(id) {
+    zoomToSheet(id, options) {
       const size = host.size();
       const doc = store.document;
       const sheet = doc.sheets.find((s) => s.id === id);
       if (!size || !sheet) return false;
-      store.setViewport(fitViewport(sheetBox(doc, sheet), size.width, size.height));
+      const left = Math.max(0, options?.clear?.left ?? 0);
+      const right = Math.max(0, options?.clear?.right ?? 0);
+      const width = Math.max(1, size.width - left - right);
+      const fit = fitViewport(sheetBox(doc, sheet), width, size.height);
+      store.setViewport({ ...fit, x: fit.x + left });
       return true;
     },
     zoomBy(factor) {
