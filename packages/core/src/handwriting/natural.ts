@@ -1,7 +1,10 @@
 // Natural handwriting (the spec's "Tulisan alami"): each letter leans a little, and the baseline
 // rises and falls in a slow wave with a small wobble per letter, so typed text looks less like a
 // computer font. Pure math: the same block draws the same letters on screen, in an SVG export and
-// in Node, because the variation is seeded from the block's id and its words, never random.
+// in Node, because the variation is seeded, never random. Each letter's seed is the line's (block
+// and line number) with the letter's place and code point, so typing a letter leaves the letters
+// before it as they were (#182; the prototype seeds a line from its words, so every keystroke
+// moved them all).
 
 import { seededRandom } from '../sketch/random';
 
@@ -24,12 +27,14 @@ export function hashText(text: string, seed = 0x811c9dc5): number {
   return h;
 }
 
-/**
- * The seed of line `line` (its words `text`) of block `id`, as the prototype makes it: typing in
- * one line leaves the other lines' letters as they were.
- */
-export function lineSeed(id: string, line: number, text: string): number {
-  return (((hashText(text) ^ 0x5bd1e995) >>> 0) + line * 7919 + hashText(id)) >>> 0;
+/** The seed of line `line` of block `id`: not its words, so typing never reseeds a line. */
+export function lineSeed(id: string, line: number): number {
+  return ((0x5bd1e995 + line * 7919) ^ hashText(id)) >>> 0;
+}
+
+/** The seed of the letter `code` at place `index` of a line seeded `seed`. */
+function letterSeed(seed: number, index: number, code: number): number {
+  return (Math.imul(seed ^ Math.imul(index + 1, 0x9e3779b1), 0x85ebca6b) ^ code) >>> 0;
 }
 
 /** Per letter (code point) of a line: its lean in degrees and its baseline offset in px. */
@@ -40,13 +45,12 @@ export interface NaturalLetters {
 
 /** The lean and baseline offset of each letter of `text` drawn `size` px tall, from `seed`. */
 export function naturalLetters(text: string, size: number, seed: number): NaturalLetters {
-  const rand = seededRandom(seed);
-  const jit = (amount: number) => (rand() * 2 - 1) * amount;
-  const count = Array.from(text).length;
-  const phase = rand() * Math.PI * 2;
+  const phase = seededRandom(seed)() * Math.PI * 2;
   const rotate: number[] = [];
   const offset: number[] = [];
-  for (let i = 0; i < count; i++) {
+  for (const [i, letter] of Array.from(text).entries()) {
+    const rand = seededRandom(letterSeed(seed, i, letter.codePointAt(0) ?? 0));
+    const jit = (amount: number) => (rand() * 2 - 1) * amount;
     const wave = NATURAL_WAVE * Math.sin(i * NATURAL_STEP + phase);
     offset.push(round(size * (wave + jit(NATURAL_WOBBLE))));
     rotate.push(round(jit(NATURAL_TILT)));
