@@ -1,5 +1,5 @@
 // A narrow window (#187, the prototype's mobile mode, 11 Dec): the toolbar stays in the top row
-// between the brand bar (only Pages left) and the actions bar (only ⋯ left), scrolling sideways
+// between the brand bar (only Pages left) and the actions bar (Add page as an icon and ⋯, #194), scrolling sideways
 // when its buttons do not fit; its menus open below it; the zoom bar stays bottom-left; there is
 // no page indicator at any size.
 
@@ -19,14 +19,18 @@ async function open(page: Page, width: number, height = 800) {
   await expect(toolbar(page)).toBeVisible();
 }
 
-test('at 375 px: one row at the top; the toolbar scrolls between Pages and ⋯', async ({ page }) => {
+test('at 375 px: one row at the top; the toolbar scrolls between the corner bars', async ({
+  page,
+}) => {
   await open(page, 375);
   await expect(toolbar(page)).toHaveAttribute('data-size', 'mobile');
   const brand = canvas(page).locator('.devella-brand');
   await expect(brand.locator('.devella-pages-toggle')).toBeVisible();
   await expect(brand.locator('.devella-brand-mark')).toBeHidden();
   const actions = canvas(page).locator('.devella-actions');
-  await expect(actions.locator('button:visible')).toHaveCount(1);
+  await expect(actions.locator('button:visible')).toHaveCount(2);
+  await expect(actions.locator('[data-action="page"]')).toBeVisible();
+  await expect(actions.locator('[data-action="page"] .devella-action-label')).toBeHidden();
   await expect(actions.locator('.devella-action-more')).toBeVisible();
 
   const [b, t, a] = [
@@ -88,24 +92,9 @@ test('the More menu items have icons; Export has no ellipsis', async ({ page }) 
 
   await open(page, 375);
   await canvas(page).locator('.devella-action-more').click();
-  await expect(items).toHaveText([
-    'Add page',
-    'Export',
-    'Keyboard shortcuts',
-    'Clear all elements',
-  ]);
-  // Add page from the menu adds one.
-  const sheets = () =>
-    canvas(page).evaluate(
-      (el) =>
-        (el as unknown as { editor: { getDocument(): { sheets: unknown[] } } }).editor.getDocument()
-          .sheets.length,
-    );
-  const before = await sheets();
-  await items.nth(0).click();
-  expect(await sheets()).toBe(before + 1);
+  // Add page is beside ⋯ there, not in its menu (#194).
+  await expect(items).toHaveText(['Export', 'Keyboard shortcuts', 'Clear all elements']);
   // Export from the menu opens the export dialog.
-  await canvas(page).locator('.devella-action-more').click();
-  await items.nth(1).click();
+  await items.nth(0).click();
   await expect(canvas(page).getByRole('dialog', { name: 'Export' })).toBeVisible();
 });
