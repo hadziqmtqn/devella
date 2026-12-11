@@ -1,7 +1,7 @@
 // The toolbar's look, from the prototype: a 46 px glass bar of 38 px buttons, pink for the tool
-// in use, a small corner triangle on group buttons, menus that fade in. At the "bottom" size it
-// spans the bottom edge above the zoom bar and the watermark (both stay where they are) and
-// scrolls sideways when it does not fit. No backdrop blur on the bar: it would be recomputed every
+// in use, a small corner triangle on group buttons, menus that fade in. Where it does not fit
+// between the corner bars (narrow screens, top-bars.ts) it fills the room between them and
+// scrolls sideways, its scrollbar hidden. No backdrop blur on the bar: it would be recomputed every
 // frame while the canvas pans under it (spec, Performa). Menus close when the canvas pans, so
 // they may blur.
 
@@ -15,9 +15,8 @@ export const TOOLBAR_STYLE = `
   scrollbar-width: none;
 }
 .devella-toolbar::-webkit-scrollbar { display: none; }
-.devella-toolbar[data-size='bottom'] {
-  top: auto; bottom: 60px; left: 12px; right: 12px; transform: none; max-width: none;
-  overflow-x: auto; overflow-y: hidden; justify-content: safe center;
+.devella-toolbar[data-scrolls] {
+  max-width: none; overflow-x: auto; overflow-y: hidden; justify-content: flex-start;
 }
 .devella-tool, .devella-tool-menu-item {
   -webkit-tap-highlight-color: transparent; font: inherit; color: inherit; margin: 0;

@@ -70,6 +70,31 @@ describe('the actions bar', () => {
     expect(editor.getDocument().elements.map((el) => el.id)).toEqual(['a', 'b']);
   });
 
+  test('More lists Add page and Export (narrow screens only) over a rule, each with an icon (#187)', () => {
+    const { editor, find, root } = mount();
+    const pop = root.descendants().find((el) => classOf(el) === 'devella-more');
+    const items = pop?.children ?? [];
+    expect(items.map((el) => el.getAttribute('data-more') ?? el.tagName.toLowerCase())).toEqual([
+      'page',
+      'export',
+      'hr',
+      'shortcuts',
+      'clear',
+    ]);
+    for (const item of items.filter((el) => el.getAttribute('data-more'))) {
+      expect(item.children[0]?.tagName.toLowerCase()).toBe('svg');
+    }
+    // Not laid out here: the editor counts as wide, so the narrow-screen items are hidden.
+    const hidden = (id: string) => (find('data-more', id) as unknown as { hidden: boolean }).hidden;
+    expect(hidden('page')).toBe(true);
+    expect(hidden('export')).toBe(true);
+    expect(hidden('shortcuts')).toBeFalsy();
+    // Add page from the menu adds a page, as the Page button does.
+    const before = editor.getDocument().sheets.length;
+    click(find('data-more', 'page'));
+    expect(editor.getDocument().sheets).toHaveLength(before + 1);
+  });
+
   test('More → Keyboard shortcuts opens the dialog', () => {
     const { root, find } = mount();
     click(root.descendants().find((el) => classOf(el) === 'devella-action-more'));

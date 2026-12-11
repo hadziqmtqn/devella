@@ -173,7 +173,7 @@ export function mountPagesPanel(
   });
   // A press elsewhere in the editor closes it; one in the settings panel, the context menu or a
   // rename field doesn't (the spec: the style panel, and menus and dialogs opened from it).
-  const KEEP = ['devella-settings', 'devella-ctx', 'devella-rename', 'devella-page-ind'];
+  const KEEP = ['devella-settings', 'devella-ctx', 'devella-rename'];
   const outside = (event: PointerEvent) => {
     if (!open) return;
     const path = event.composedPath?.() ?? [];

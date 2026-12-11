@@ -328,8 +328,6 @@
   "page.name": "Page {number}",
   "pageLabel.label": "{name}. Page settings",
   "pageLabel.renameLabel": "Page name",
-  "pages.indicator.label": "Current page. Open the pages list",
-  "pages.indicator.text": "{current} / {total}",
   "panel.align.bottom": "Align bottom",
   "panel.align.center": "Align horizontal centers",
   "panel.align.left": "Align left",

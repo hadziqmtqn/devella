@@ -1,12 +1,18 @@
-// The More (⋯) menu at the end of the actions bar (the prototype's `.menu-pop`): Keyboard
-// shortcuts and Clear all elements. It opens under its button; arrows move between the items,
-// Esc or a press outside closes it and focus goes back to the button.
+// The More (⋯) menu at the end of the actions bar (the prototype's `.menu-pop`): each item an icon
+// and its label. On a narrow screen Add page and Export come first, over a rule (the actions bar
+// keeps only ⋯ there); then Keyboard shortcuts and Clear all elements. It opens under its button;
+// arrows move between the items shown, Esc or a press outside closes it and focus goes back to the
+// button.
 
 import type { Translate } from '../../i18n';
+import { type IconName, icon } from '../toolbar/icons';
 
 export interface MoreItem {
   id: string;
   label: string;
+  icon: IconName;
+  /** Shown only on a narrow screen (the actions bar's `data-size='mobile'`). */
+  mobile?: boolean;
   run(): void;
 }
 
@@ -14,6 +20,8 @@ export class MoreMenu {
   readonly #button: HTMLButtonElement;
   readonly #pop: HTMLElement;
   readonly #items: HTMLButtonElement[] = [];
+  /** The items and rule shown only on a narrow screen. */
+  readonly #mobile: HTMLElement[] = [];
   readonly #win: Window | null;
   #open = false;
 
@@ -27,13 +35,23 @@ export class MoreMenu {
     pop.setAttribute('aria-label', t('actions.more'));
     pop.hidden = true;
     pop.tabIndex = -1;
-    for (const item of items) {
+    for (const [i, item] of items.entries()) {
+      // A rule after the narrow-screen items.
+      if (!item.mobile && items[i - 1]?.mobile) {
+        const rule = doc.createElement('hr');
+        rule.setAttribute('role', 'separator');
+        this.#mobile.push(rule);
+        pop.append(rule);
+      }
       const b = doc.createElement('button');
       b.type = 'button';
       b.setAttribute('role', 'menuitem');
       b.setAttribute('data-more', item.id);
       b.tabIndex = -1;
-      b.textContent = item.label;
+      if (item.mobile) this.#mobile.push(b);
+      const label = doc.createElement('span');
+      label.textContent = item.label;
+      b.append(icon(doc, item.icon), label);
       b.addEventListener('click', () => {
         this.close(false);
         item.run();
@@ -42,6 +60,7 @@ export class MoreMenu {
       pop.append(b);
     }
     this.#pop = pop;
+    this.setMobile(false);
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-expanded', 'false');
     // A click from the keyboard (Enter, Space: `detail` 0) puts focus on the first item.
@@ -52,7 +71,7 @@ export class MoreMenu {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
       event.preventDefault();
       event.stopPropagation();
-      this.open(event.key === 'ArrowUp' ? this.#items.length - 1 : 0);
+      this.open(event.key === 'ArrowUp' ? this.#shown().length - 1 : 0);
     });
     pop.addEventListener('keydown', (event: KeyboardEvent) => this.#key(event));
   }
@@ -60,6 +79,11 @@ export class MoreMenu {
   /** The popover, to place after the button. */
   get element(): HTMLElement {
     return this.#pop;
+  }
+
+  /** Shows the narrow-screen items (true) or hides them. */
+  setMobile(mobile: boolean): void {
+    for (const el of this.#mobile) el.hidden = !mobile;
   }
 
   get isOpen(): boolean {
@@ -74,7 +98,7 @@ export class MoreMenu {
       this.#button.setAttribute('aria-expanded', 'true');
       this.#win?.addEventListener('pointerdown', this.#outside, true);
     }
-    if (focus >= 0) this.#items[focus]?.focus?.();
+    if (focus >= 0) this.#shown()[focus]?.focus?.();
     else this.#pop.focus?.();
   }
 
@@ -98,12 +122,18 @@ export class MoreMenu {
     this.close(false);
   };
 
+  // The items shown now.
+  #shown(): HTMLButtonElement[] {
+    return this.#items.filter((b) => !b.hidden);
+  }
+
   #key(event: KeyboardEvent): void {
     event.stopPropagation();
     // From the menu itself (opened by mouse), Down goes to the first item.
-    const at = this.#items.indexOf(event.target as HTMLButtonElement);
-    const n = this.#items.length;
-    const go = (index: number) => this.#items[(index + n) % n]?.focus?.();
+    const items = this.#shown();
+    const at = items.indexOf(event.target as HTMLButtonElement);
+    const n = items.length;
+    const go = (index: number) => items[(index + n) % n]?.focus?.();
     if (event.key === 'ArrowDown') go(at + 1);
     else if (event.key === 'ArrowUp') go(at < 0 ? n - 1 : at - 1);
     else if (event.key === 'Home') go(0);

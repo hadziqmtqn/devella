@@ -97,9 +97,14 @@ test('a press outside closes the menu; a narrow editor shows icons', async ({ pa
   await page.setViewportSize({ width: 1000, height: 800 });
   await expect(bar(page).locator('.devella-action-label')).toBeHidden();
   await expect(bar(page).getByRole('button', { name: 'Add page' })).toBeVisible();
-  // Beside the grouped toolbar there is no room for Page; with the toolbar at the bottom, it is back.
+  // Beside the grouped toolbar there is no room for Page; on a narrow screen only ⋯ stays, and
+  // its menu has Add page and Export (#187).
   await page.setViewportSize({ width: 760, height: 800 });
   await expect(bar(page).getByRole('button', { name: 'Add page' })).toBeHidden();
   await page.setViewportSize({ width: 500, height: 800 });
-  await expect(bar(page).getByRole('button', { name: 'Add page' })).toBeVisible();
+  await expect(bar(page).getByRole('button', { name: 'Add page' })).toBeHidden();
+  await expect(bar(page).getByRole('button', { name: 'Export', exact: true })).toBeHidden();
+  await more(page).click();
+  await expect(menu(page).getByRole('menuitem', { name: 'Add page' })).toBeVisible();
+  await expect(menu(page).getByRole('menuitem', { name: 'Export', exact: true })).toBeVisible();
 });

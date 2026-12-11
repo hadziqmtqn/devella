@@ -39,6 +39,9 @@ export const ACTIONS_STYLE = `
 .devella-actions:not([data-size='label']) .devella-action-label,
 .devella-actions:not([data-size='label']) .devella-export-button-label { display: none; }
 .devella-actions[data-size='tight'] [data-action='page'] { display: none; }
+.devella-actions[data-size='mobile'] { padding: 4px; }
+.devella-actions[data-size='mobile'] [data-action='page'],
+.devella-actions[data-size='mobile'] .devella-export-button { display: none; }
 .devella-action-more {
   width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
   background: transparent; padding: 0;
@@ -55,7 +58,11 @@ export const ACTIONS_STYLE = `
 .devella-more:focus { outline: none; }
 .devella-more button {
   text-align: left; background: transparent; padding: 6px 10px; border-radius: 6px; font-size: 13px;
+  display: flex; align-items: center; gap: 10px;
 }
+.devella-more svg { width: 18px; height: 18px; stroke-width: 1.7; }
+.devella-more hr { border: 0; border-top: 0.5px solid var(--dv-line); margin: 4px 6px; }
+.devella-more [hidden] { display: none; }
 .devella-more button:hover, .devella-more button:focus { background: var(--dv-sel); color: #ffffff; outline: none; }
 .devella-keys-backdrop {
   position: absolute; inset: 0; z-index: 20; display: grid; place-items: center;

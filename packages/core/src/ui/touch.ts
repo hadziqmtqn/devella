@@ -7,14 +7,11 @@ export const TOUCH_STYLE = `
 @media (pointer: coarse) {
   .devella-toolbar { height: 54px; }
   .devella-tool { width: 44px; height: 44px; }
-  .devella-toolbar[data-size='bottom'] { bottom: 66px; }
   .devella-export-button { height: 54px; padding-left: 14px; }
   .devella-export-button[data-size='icon'] { width: 54px; padding: 0; }
   .devella-pages, .devella-find, .devella-settings { top: 78px; }
   .devella-zoom { height: 46px; }
   .devella-zoom button, .devella-read-open { width: 40px; height: 40px; }
   .devella-zoom-label { height: 40px; min-width: 54px; }
-  .devella-page-ind { height: 36px; bottom: 66px; }
-  .devella-ui:has(.devella-toolbar[data-size='bottom']) .devella-page-ind { bottom: 128px; }
 }
 `;

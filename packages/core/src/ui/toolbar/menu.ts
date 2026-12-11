@@ -34,8 +34,6 @@ export interface ToolMenuOptions {
   items: readonly ToolMenuItem[];
   /** `row` of tool buttons (a group) or `list` with labels (Insert). */
   layout: 'row' | 'list';
-  /** Above the toolbar (it is at the bottom). */
-  up: boolean;
   /** The menu closed, by picking or not. */
   closed(): void;
 }
@@ -64,7 +62,6 @@ export class ToolMenu {
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', label);
     menu.setAttribute('aria-orientation', layout === 'row' ? 'horizontal' : 'vertical');
-    if (options.up) menu.setAttribute('data-up', '');
     this.#entries = items.map((item) => ({
       id: item.id,
       label: item.label,
@@ -214,17 +211,16 @@ export class ToolMenu {
 
   // Centred on its button, a gap off the toolbar, kept inside the editor.
   #place(): void {
-    const { root, anchor, edge, up } = this.#options;
+    const { root, anchor, edge } = this.#options;
     const menu = this.element;
     const bounds = root.getBoundingClientRect?.();
     const at = anchor.getBoundingClientRect?.();
     const bar = edge.getBoundingClientRect?.();
     if (!bounds || !at || !bar) return;
     const width = menu.offsetWidth;
-    const height = menu.offsetHeight;
     const centre = at.left - bounds.left + at.width / 2;
     const x = Math.max(MARGIN, Math.min(centre - width / 2, bounds.width - MARGIN - width));
-    const y = up ? bar.top - bounds.top - GAP - height : bar.bottom - bounds.top + GAP;
+    const y = bar.bottom - bounds.top + GAP;
     menu.style.left = `${Math.round(x)}px`;
     menu.style.top = `${Math.round(Math.max(MARGIN, y))}px`;
   }

@@ -2,8 +2,9 @@
 // row; this keeps them from meeting, as the prototype's fitChrome does. The brand bar tries its
 // sizes from the widest (wordmark and title, then the wordmark alone, then the Pages button only);
 // at each, the toolbar goes in the middle of the room between the two corner bars, pushed off
-// the centre when it has to be. The first size where the toolbar fits wins. With the toolbar at
-// the bottom, the brand bar only has to keep clear of the actions bar.
+// the centre when it has to be. The first size where the toolbar fits wins. In the mobile size
+// (toolbar/responsive.ts) a toolbar that still does not fit fills the room between the corner
+// bars and scrolls sideways, as the prototype's mobile mode (11 Dec).
 
 import { onFontsLoaded } from '../fonts';
 
@@ -53,7 +54,9 @@ export function fitTopBars<Size extends string>(
 function place<Size extends string>({ root, brand, toolbar, actions }: TopBars<Size>): void {
   if (toolbar) {
     toolbar.style.left = '';
+    toolbar.style.width = '';
     toolbar.style.transform = '';
+    toolbar.removeAttribute('data-scrolls');
   }
   const sizes = brand?.sizes() ?? [];
   if (sizes.length === 0) {
@@ -70,15 +73,16 @@ function place<Size extends string>({ root, brand, toolbar, actions }: TopBars<S
   }
 }
 
-/** Whether the toolbar is shown at the top (not hidden, not moved to the bottom). */
+/** Whether the toolbar is shown. */
 function atTop(toolbar: HTMLElement | null): boolean {
-  if (!toolbar || toolbar.hidden || toolbar.getAttribute('data-size') === 'bottom') return false;
+  if (!toolbar || toolbar.hidden) return false;
   return (toolbar.getBoundingClientRect?.().width ?? 0) > 0;
 }
 
 /**
  * Puts the toolbar as near the centre as the room between the corner bars allows; false when
- * it does not fit there (it stays centred).
+ * it does not fit there (it stays centred), except in the mobile size, where it then fills the
+ * room and scrolls.
  */
 function center(
   root: HTMLElement,
@@ -93,7 +97,14 @@ function center(
   const a = shown(actions);
   const lo = b ? b.right - o.left + GAP : 0;
   const hi = a ? a.left - o.left - GAP : o.width;
-  if (hi - lo < tw) return false;
+  if (hi - lo < tw) {
+    if (toolbar.getAttribute('data-size') !== 'mobile') return false;
+    toolbar.style.left = `${Math.round(lo)}px`;
+    toolbar.style.width = `${Math.max(0, Math.round(hi - lo))}px`;
+    toolbar.style.transform = 'none';
+    toolbar.setAttribute('data-scrolls', '');
+    return true;
+  }
   const middle = o.width / 2 - tw / 2;
   const left = Math.min(Math.max(middle, lo), hi - tw);
   if (Math.abs(left - middle) >= 0.5) {

@@ -15,10 +15,7 @@ const PARTS = {
 
 export type UiPart = keyof typeof PARTS;
 
-export interface PartBox extends Box {
-  /** The toolbar sits at the bottom (narrow screens). */
-  bottom: boolean;
-}
+export type PartBox = Box;
 
 export class UiLayout {
   readonly #root: HTMLElement;
@@ -67,7 +64,6 @@ export class UiLayout {
         y: r.top - o.top,
         width: r.width,
         height: r.height,
-        bottom: el.getAttribute('data-size') === 'bottom',
       };
     }
     this.#boxes.set(part, box);

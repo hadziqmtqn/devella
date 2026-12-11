@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { createEmptyDocument, type Document, type Editor } from '../src';
-import { createTranslator } from '../src/i18n';
+import { createEmptyDocument, type Document } from '../src';
 import { nearestSheet, OpeningView, openingViewport } from '../src/pages';
-import { mountPageIndicator } from '../src/ui/page-indicator';
-import { type FakeElement, fakeContainer } from './fake-dom';
 
 const sheet = (id: string, order: number, x: number, y: number) => ({
   id,
@@ -71,60 +68,5 @@ describe('the nearest page', () => {
     expect(nearestSheet(doc, { x: 840, y: 100 })?.id).toBe('a'); // 46 from a, 60 from b
     expect(nearestSheet(doc, { x: 300, y: 1180 })?.id).toBe('c');
     expect(nearestSheet(withPages(), { x: 0, y: 0 })).toBeUndefined();
-  });
-});
-
-describe('the page indicator', () => {
-  const t = createTranslator();
-  const mount = (doc: Document, current: string | null) => {
-    const { container, root } = fakeContainer();
-    const draw = new Set<() => void>();
-    let at = current;
-    let toggled = 0;
-    const editor = {
-      getDocument: () => doc,
-      getCurrentSheet: () => at,
-      on: (_: string, listener: () => void) => {
-        draw.add(listener);
-        return () => draw.delete(listener);
-      },
-    } as unknown as Editor;
-    const off = mountPageIndicator(container, editor, t, () => {
-      toggled += 1;
-    });
-    const pill = root
-      .descendants()
-      .find(
-        (el) => (el as unknown as { className: string }).className === 'devella-page-ind',
-      ) as FakeElement & {
-      hidden: boolean;
-      title: string;
-      textContent: string;
-    };
-    const move = (id: string) => {
-      at = id;
-      for (const l of draw) l();
-    };
-    return { pill, move, off, root, toggled: () => toggled };
-  };
-
-  test('"current / total" for the page in the middle, named in its title; a press opens Pages', () => {
-    const doc = withPages(sheet('b', 1, 900, 0), sheet('a', 0, 0, 0), sheet('c', 2, 0, 1200));
-    const { pill, move, off, root, toggled } = mount(doc, 'a');
-    expect(pill.hidden).toBe(false);
-    expect(pill.textContent).toBe('1 / 3');
-    expect(pill.title).toBe('Page 1');
-    expect(pill.getAttribute('aria-label')).toBe('Current page. Open the pages list');
-    move('c');
-    expect(pill.textContent).toBe('3 / 3');
-    pill.dispatch({ type: 'click' });
-    expect(toggled()).toBe(1);
-    off();
-    expect(root.descendants()).toHaveLength(0);
-  });
-
-  test('hidden with fewer than two pages', () => {
-    expect(mount(withPages(sheet('a', 0, 0, 0)), 'a').pill.hidden).toBe(true);
-    expect(mount(withPages(), null).pill.hidden).toBe(true);
   });
 });

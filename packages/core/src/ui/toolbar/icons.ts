@@ -48,7 +48,9 @@ export type IconName =
   | 'close'
   | 'export'
   | 'undo'
-  | 'redo';
+  | 'redo'
+  | 'keyboard'
+  | 'trash';
 
 const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   select: [['path', 'M6.3 4.2 18 11l-5 1.5-2.5 5.1z']],
@@ -165,6 +167,16 @@ const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
     ['dot', 8.2, 12, 1.2],
     ['dot', 12, 12, 1.2],
     ['dot', 15.8, 12, 1.2],
+  ],
+  // The More menu's Keyboard shortcuts and Clear all elements (the prototype's, 11 Dec).
+  keyboard: [
+    ['rect', 3, 6, 18, 12, 2.5],
+    ['path', 'M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8'],
+  ],
+  trash: [
+    ['path', 'M4.5 7h15'],
+    ['path', 'M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7'],
+    ['path', 'M6.5 7l.8 11.3c.1.9.8 1.7 1.8 1.7h5.8c1 0 1.7-.8 1.8-1.7L17.5 7'],
   ],
   undo: [
     ['path', 'M9 14 4 9l5-5'],

@@ -22,7 +22,8 @@ const SIZES = [
   // The tool buttons, then Undo and Redo (#149).
   { width: 1440, height: 900, size: 'full', at: 'top', buttons: 10 },
   { width: 820, height: 1180, size: 'grouped', at: 'top', buttons: 9 },
-  { width: 390, height: 844, size: 'bottom', at: 'bottom', buttons: 9 },
+  // A narrow screen keeps it in the top row, scrolling sideways (#187).
+  { width: 390, height: 844, size: 'mobile', at: 'top', buttons: 9 },
 ] as const;
 
 for (const s of SIZES) {
@@ -36,9 +37,8 @@ for (const s of SIZES) {
       const shown = bar(page).locator('button:visible');
       await expect(shown).toHaveCount(s.buttons);
       const box = (await bar(page).boundingBox()) as Box;
-      if (s.at === 'top') expect(box.y).toBeLessThan(20);
-      else expect(box.y + box.height).toBeGreaterThan(s.height - 120);
-      // Every button can be brought on screen (the bottom bar scrolls sideways when it does not
+      expect(box.y).toBeLessThan(20);
+      // Every button can be brought on screen (a narrow toolbar scrolls sideways when it does not
       // fit); the page itself never scrolls sideways.
       for (const b of await shown.all()) {
         await b.scrollIntoViewIfNeeded();
