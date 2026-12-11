@@ -71,7 +71,7 @@ export function richTextNode(
     const natural =
       options.natural === undefined
         ? null
-        : naturalAttrs(line.text, line.size, lineSeed(options.natural, index, line.text));
+        : naturalAttrs(line.text, line.size, lineSeed(options.natural, index));
     return h(
       'tspan',
       {

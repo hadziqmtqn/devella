@@ -43,11 +43,24 @@ describe('natural handwriting', () => {
     expect(naturalAttrs('', 24, 9)).toBe(null);
   });
 
-  test('a line’s seed comes from the block id and its words', () => {
+  test('a line’s seed comes from the block id and the line, not its words', () => {
     expect(hashText('abc')).toBe(hashText('abc'));
-    expect(lineSeed('el_1', 0, 'hi')).toBe(lineSeed('el_1', 0, 'hi'));
-    expect(lineSeed('el_1', 0, 'hi')).not.toBe(lineSeed('el_2', 0, 'hi'));
-    expect(lineSeed('el_1', 0, 'hi')).not.toBe(lineSeed('el_1', 1, 'hi'));
+    expect(lineSeed('el_1', 0)).toBe(lineSeed('el_1', 0));
+    expect(lineSeed('el_1', 0)).not.toBe(lineSeed('el_2', 0));
+    expect(lineSeed('el_1', 0)).not.toBe(lineSeed('el_1', 1));
+  });
+
+  test('typing a letter leaves the letters before it as they were (#182)', () => {
+    const seed = lineSeed('el_1', 0);
+    let before = naturalLetters('', 24, seed);
+    for (const typed of ['H', 'He', 'Hel', 'Hell', 'Hello', 'Hello ', 'Hello w']) {
+      const now = naturalLetters(typed, 24, seed);
+      expect(now.rotate.slice(0, -1)).toEqual(before.rotate);
+      expect(now.offset.slice(0, -1)).toEqual(before.offset);
+      before = now;
+    }
+    // A different letter in the same place leans differently.
+    expect(naturalLetters('Hellp', 24, seed).rotate[4]).not.toBe(before.rotate[4]);
   });
 
   test('a Natural text box draws each letter turned and moved; a Uniform one does not', () => {

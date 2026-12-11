@@ -19,7 +19,7 @@ export function naturalLine(
   size: number,
 ): Record<string, string | undefined> {
   if (!natural) return {};
-  const attrs = naturalAttrs(text, size, lineSeed(natural.seed, index, text));
+  const attrs = naturalAttrs(text, size, lineSeed(natural.seed, index));
   if (!attrs) return {};
   return {
     rotate: natural.upright ? undefined : attrs.rotate,
