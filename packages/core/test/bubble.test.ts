@@ -451,14 +451,15 @@ describe('the API the bubble places and hides itself by', () => {
     const { editor } = editorWith([textBox('t', 0, 0, 'hi')]);
     const heard: EditorActivity[] = [];
     editor.on('activity', (a) => heard.push({ ...a }));
-    expect(editor.getActivity()).toEqual({ typing: null, dragging: false });
+    expect(editor.getActivity()).toEqual({ typing: null, placing: null, dragging: false });
     editor.editText('t');
     expect(editor.getActivity().typing).toBe('t');
     editor.load(docWith([]));
     expect(editor.getActivity().typing).toBeNull();
     expect(heard).toEqual([
-      { typing: 't', dragging: false },
-      { typing: null, dragging: false },
+      // A block already there: no tool shows as placing it.
+      { typing: 't', placing: null, dragging: false },
+      { typing: null, placing: null, dragging: false },
     ]);
   });
 });

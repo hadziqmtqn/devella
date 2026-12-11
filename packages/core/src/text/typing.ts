@@ -100,15 +100,9 @@ export class Typing {
    * line, a table's cell); on empty paper or canvas, in a new text box there.
    */
   doubleClick(pointer: PointerInfo, el: Frozen<Element> | null): void {
-    const { store, todos } = this.#host;
+    const { store } = this.#host;
     if (el) {
-      if (el.type === 'todo') {
-        todos.edit(el.id, todos.lineAt(el, pointer.world));
-        return;
-      }
-      const doc = store.document;
-      const cell = el.type === 'table' ? tableCellAt(el, originOf(doc, el), pointer.world) : null;
-      this.edit(el.id, undefined, cell ?? undefined);
+      this.editAt(pointer, el);
       return;
     }
     const key = editKey();
@@ -120,6 +114,15 @@ export class Typing {
       { origin: 'user', key },
     );
     this.edit(id, key);
+  }
+
+  /** Starts typing in `el` where `pointer` is: a to-do list's line, a table's cell. */
+  editAt(pointer: PointerInfo, el: Frozen<Element>): boolean {
+    const { store, todos } = this.#host;
+    if (el.type === 'todo') return todos.edit(el.id, todos.lineAt(el, pointer.world));
+    const doc = store.document;
+    const cell = el.type === 'table' ? tableCellAt(el, originOf(doc, el), pointer.world) : null;
+    return this.edit(el.id, undefined, cell ?? undefined);
   }
 
   #element(id: string): Frozen<Element> | undefined {

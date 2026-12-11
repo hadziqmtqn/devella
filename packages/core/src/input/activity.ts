@@ -6,12 +6,22 @@
 export interface EditorActivity {
   /** The id of the block being typed in, or null. */
   typing: string | null;
+  /**
+   * The tool whose block is being typed in, just made: 'text' for a text box placed by the text
+   * tool or a double-click on paper, 'note' for a note. The toolbar shows it pressed meanwhile
+   * (prototype, 11 Dec). Null otherwise, and while typing into a block that was already there.
+   */
+  placing: 'text' | 'note' | null;
   /** True while a press on the canvas is being dragged (not a pan). */
   dragging: boolean;
 }
 
 export class Activity {
-  #state: Readonly<EditorActivity> = Object.freeze({ typing: null, dragging: false });
+  #state: Readonly<EditorActivity> = Object.freeze({
+    typing: null,
+    placing: null,
+    dragging: false,
+  });
   readonly #listeners = new Set<(activity: Readonly<EditorActivity>) => void>();
 
   get state(): Readonly<EditorActivity> {
@@ -21,7 +31,13 @@ export class Activity {
   /** Changes part of the activity; listeners hear of a real change. */
   set(change: Partial<EditorActivity>): void {
     const next = { ...this.#state, ...change };
-    if (next.typing === this.#state.typing && next.dragging === this.#state.dragging) return;
+    const now = this.#state;
+    if (
+      next.typing === now.typing &&
+      next.placing === now.placing &&
+      next.dragging === now.dragging
+    )
+      return;
     this.#state = Object.freeze(next);
     for (const listener of [...this.#listeners]) listener(this.#state);
   }

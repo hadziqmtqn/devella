@@ -296,6 +296,7 @@ export class Toolbox {
           note: () => defaults.note,
           editKey,
           edit: (id, key) => typing.edit(id, key),
+          editAt: (pointer, el) => typing.editAt(pointer, el),
           placed,
           spot: (p) => textSpot(store.document, p, defaults.text.style.fontSize),
         }),

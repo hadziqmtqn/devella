@@ -117,6 +117,8 @@ class Toolbar {
     this.#offs.push(
       editor.on('draw', sync),
       editor.on('themechange', sync),
+      // A text box or note just made shows its tool pressed while it is typed in.
+      editor.on('activity', () => this.#refresh()),
       () => root.removeEventListener('click', ui),
       () => root.removeEventListener('change', ui),
     );
@@ -388,7 +390,7 @@ class Toolbar {
 
   // Which buttons are pressed and the icons group buttons show.
   #refresh(): void {
-    const tool = this.#editor.getTool();
+    const tool = this.#editor.getActivity().placing ?? this.#editor.getTool();
     for (const button of this.#tools) {
       button.setAttribute('aria-pressed', String(button.getAttribute('data-tool') === tool));
     }

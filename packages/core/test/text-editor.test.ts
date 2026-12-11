@@ -19,7 +19,7 @@ import {
   richWords,
   typeRich,
 } from './fake-dom';
-import { line, rect, style } from './fixtures';
+import { line, rect, style, table, todo } from './fixtures';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -223,6 +223,41 @@ describe('the text tool', () => {
     expect(elements()).toHaveLength(1);
     expect(words()).toBe('Hello');
     expect(area()?.hidden).toBe(false);
+  });
+
+  test('a click on a to-do list or a table types into it instead of stacking a text box (#185)', () => {
+    const { editor, key, click, elements } = mount([
+      todo('td', 100, 100, 'Plan', [['Milk', false]]),
+      table('tb', 500, 100),
+    ]);
+    key('t');
+    click(150, 150);
+    expect(elements()).toHaveLength(2);
+    expect(editor.getActivity()).toMatchObject({ typing: 'td', placing: null });
+    expect(editor.getTool()).toBe('select');
+    key('Escape');
+    key('t');
+    click(520, 110);
+    expect(elements()).toHaveLength(2);
+    expect(editor.getActivity()).toMatchObject({ typing: 'tb', placing: null });
+  });
+
+  test('while a new text box is typed, activity names the text tool; then nothing (#185)', () => {
+    const { editor, key, click, doubleClick, areaKey } = mount([hello()]);
+    key('t');
+    click(100, 200);
+    expect(editor.getTool()).toBe('select');
+    expect(editor.getActivity().placing).toBe('text');
+    areaKey('Escape');
+    expect(editor.getActivity()).toMatchObject({ typing: null, placing: null });
+    // A double-click on empty canvas makes one too.
+    doubleClick(100, 450);
+    expect(editor.getActivity().placing).toBe('text');
+    areaKey('Escape');
+    // Typing into a block already there is not placing one.
+    doubleClick(310, 310);
+    expect(editor.getActivity()).toMatchObject({ placing: null });
+    expect(editor.getActivity().typing).not.toBeNull();
   });
 
   test('typing keys never reach the canvas shortcuts; Esc is the textarea’s', () => {
