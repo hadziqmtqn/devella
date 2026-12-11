@@ -444,7 +444,13 @@ describe('washi tape', () => {
     ]);
     expect(find(menu, 'tape-color-#f4b6c6').checked).toBe(true);
     expect(find(menu, 'tape-pattern-plain').checked).toBe(true);
-    expect(find(menu, 'tape-width-M').checked).toBe(true);
+    expect(find(menu, 'tape-width-26').checked).toBe(true);
+    expect(find(menu, 'tape-width').submenu?.map((e) => (isItem(e) ? e.label : ''))).toEqual([
+      '18',
+      '26',
+      '36',
+      '48',
+    ]);
     expect(find(menu, 'tape-pattern').submenu?.map((e) => (isItem(e) ? e.label : ''))).toEqual([
       'Plain',
       'Stripes',
@@ -459,7 +465,7 @@ describe('washi tape', () => {
     run(menuFor(editor, selection(['a', 'b'])), 'tape-cover');
     expect(tapes().map((el) => el.cover)).toEqual([true, true]);
     run(menuFor(editor, selection(['a', 'b'])), 'tape-pattern-dots');
-    run(menuFor(editor, selection(['a', 'b'])), 'tape-width-L');
+    run(menuFor(editor, selection(['a', 'b'])), 'tape-width-36');
     expect(tapes().map((el) => [el.pattern, el.size])).toEqual([
       ['dots', 36],
       ['dots', 36],

@@ -116,3 +116,22 @@ test('the strip steps aside while the Shape or Insert menu is open, and comes ba
   await expect(menu(page)).toHaveCount(0);
   await expect(strip(page)).toBeVisible();
 });
+
+test('the pen strip shows its thickness as a number that opens the px slider', async ({ page }) => {
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setTool('pen'));
+  await expect(strip(page)).toBeVisible();
+  const chip = strip(page).getByRole('button', { name: 'Thickness', exact: true });
+  await expect(chip).toHaveText('3.5');
+  await chip.click();
+  const field = strip(page).getByRole('spinbutton', { name: 'Pen thickness in px' });
+  await expect(field).toHaveValue('3.5');
+  await field.fill('7.3');
+  await field.press('Enter');
+  // Rounded to the pen's half-px step, and kept for what the pen draws next.
+  const size = () =>
+    canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getDrawingDefaults('pen').size);
+  await expect.poll(size).toBe(7.5);
+  await expect(chip).toHaveText('7.5');
+  await strip(page).getByRole('button', { name: 'Thicker' }).click();
+  await expect.poll(size).toBe(8.5);
+});

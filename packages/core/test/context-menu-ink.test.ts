@@ -13,7 +13,7 @@ import {
   type Element,
 } from '../src';
 import { INK_SWATCHES } from '../src/color';
-import { MARKER_SIZES, PEN_SIZES } from '../src/drawing/settings';
+import { THICKNESS } from '../src/drawing/settings';
 import type { HighlightElement, StrokeElement } from '../src/model/types';
 import { HIGHLIGHTS } from '../src/richtext/highlights';
 import { addBuiltInSections } from '../src/ui/context-menu/items';
@@ -109,9 +109,8 @@ describe('ink menu', () => {
     ]);
     expect(colors.filter(isItem).every((e) => e.check === 'radio')).toBe(true);
     const sizes = find(entries, 'ink-size').submenu ?? [];
-    expect(sizes.filter(isItem).map((e) => e.label)).toEqual(
-      Object.keys(PEN_SIZES).map((s) => `Size ${s}`),
-    );
+    // Numbers, as in the prototype: 1, 2, 3.5, 5, 8, 12 px.
+    expect(sizes.filter(isItem).map((e) => e.label)).toEqual(['1', '2', '3.5', '5', '8', '12']);
     expect(find(entries, 'ink-color').label).toBe('Color');
     expect(find(entries, 'ink-size').label).toBe('Thickness');
   });
@@ -122,15 +121,23 @@ describe('ink menu', () => {
     const colors = (find(entries, 'ink-color').submenu ?? []).filter(isItem);
     expect(colors.map((e) => e.swatch)).toEqual(Object.values(HIGHLIGHTS));
     expect(colors.map((e) => e.label)).toEqual(['Yellow', 'Pink', 'Green', 'Purple', 'Orange']);
-    run(entries, 'ink-size-XL');
-    expect(element<HighlightElement>(editor, 'h').size).toBe(MARKER_SIZES.XL);
+    expect((find(entries, 'ink-size').submenu ?? []).filter(isItem).map((e) => e.label)).toEqual([
+      '10',
+      '14',
+      '18',
+      '26',
+      '36',
+      '48',
+    ]);
+    run(entries, 'ink-size-36');
+    expect(element<HighlightElement>(editor, 'h').size).toBe(36);
   });
 
   test('ticks the colour and thickness the strokes share, nothing when they differ', () => {
-    const editor = mount([pen('a', { color: '#F0666B' }), pen('b', { size: PEN_SIZES.L })]);
+    const editor = mount([pen('a', { color: '#F0666B' }), pen('b', { size: 6 })]);
     let entries = menuFor(editor, ['a']);
     expect(checked(find(entries, 'ink-color').submenu)).toEqual(['ink-color-#f0666b']);
-    expect(checked(find(entries, 'ink-size').submenu)).toEqual(['ink-size-M']);
+    expect(checked(find(entries, 'ink-size').submenu)).toEqual(['ink-size-3.5']);
     entries = menuFor(editor, ['a', 'b']);
     expect(checked(find(entries, 'ink-color').submenu)).toEqual([]);
     expect(checked(find(entries, 'ink-size').submenu)).toEqual([]);
@@ -153,12 +160,12 @@ describe('ink menu', () => {
     expect(element<StrokeElement>(editor, 'a').color).toBe('#5a9de6');
     expect(element<StrokeElement>(editor, 'b').color).toBe('#5a9de6');
     expect(element<StrokeElement>(editor, 'a').points).toEqual(before);
-    run(menuFor(editor, ['a', 'b']), 'ink-size-XL');
-    expect(element<StrokeElement>(editor, 'b').size).toBe(PEN_SIZES.XL);
+    run(menuFor(editor, ['a', 'b']), 'ink-size-12');
+    expect(element<StrokeElement>(editor, 'b').size).toBe(12);
     expect(element<StrokeElement>(editor, 'b').points).toEqual(before);
     expect(editor.undo()).toBe(true);
-    expect(element<StrokeElement>(editor, 'a').size).toBe(PEN_SIZES.M);
-    expect(element<StrokeElement>(editor, 'b').size).toBe(PEN_SIZES.M);
+    expect(element<StrokeElement>(editor, 'a').size).toBe(THICKNESS.pen.initial);
+    expect(element<StrokeElement>(editor, 'b').size).toBe(THICKNESS.pen.initial);
     expect(element<StrokeElement>(editor, 'b').color).toBe('#5a9de6');
     expect(editor.undo()).toBe(true);
     expect(element<StrokeElement>(editor, 'a').color).toBe('auto');

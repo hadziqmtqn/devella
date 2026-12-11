@@ -1,8 +1,9 @@
 // The bubble for what the drawing tools leave (spec table): pen and highlighter strokes, colour and
-// thickness; washi tape, colour, pattern and recall cover. The strip's lists, as chips.
+// thickness (a px slider); washi tape, colour, pattern and recall cover (no width: the
+// prototype's). The strip's lists, as chips.
 
 import { INK_SWATCHES, TAPE_SWATCHES } from '../../../color';
-import { MARKER_SIZES, PEN_SIZES, TAPE_PATTERNS } from '../../../drawing/settings';
+import { TAPE_PATTERNS } from '../../../drawing/settings';
 import type { HighlightElement, StrokeElement, TapeElement } from '../../../model';
 import { HIGHLIGHTS } from '../../../richtext/highlights';
 import type { Frozen } from '../../../store';
@@ -12,7 +13,7 @@ import {
   choiceChip,
   favoriteColorChip,
   shared,
-  sizeChip,
+  thicknessChip,
   toggle,
 } from './chips';
 
@@ -32,14 +33,13 @@ export function strokeGroups(context: BubbleContext, els: readonly Inked[]): Bar
         shared(els.map((el) => el.color)),
         (color) => color && editor.setDrawingStyle({ color }, ids),
       ),
-      sizeChip(
+      thicknessChip(
         context,
-        'thickness',
+        marker ? 'highlighter' : 'pen',
         t('bubble.thickness'),
-        marker ? MARKER_SIZES : PEN_SIZES,
+        t(marker ? 'panel.markerThickness' : 'panel.penThickness'),
         shared(els.map((el) => el.size)),
-        (size) => editor.setDrawingStyle({ size }, ids),
-        true,
+        (size, gesture) => editor.setDrawingStyle({ size }, ids, { gesture }),
       ),
     ],
   ];

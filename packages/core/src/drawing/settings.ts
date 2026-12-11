@@ -25,23 +25,29 @@ export interface DrawingSettings {
 /** What `setDrawingDefaults` changes. */
 export type DrawingChange = Partial<DrawingSettings>;
 
-/** The thickness steps the UI offers, px. */
-export const PEN_SIZES: Readonly<Record<'S' | 'M' | 'L' | 'XL', number>> = Object.freeze({
-  S: 2,
-  M: 3.5,
-  L: 6,
-  XL: 10,
-});
-export const MARKER_SIZES: Readonly<Record<'S' | 'M' | 'L' | 'XL', number>> = Object.freeze({
-  S: 12,
-  M: 18,
-  L: 26,
-  XL: 36,
-});
-export const TAPE_SIZES: Readonly<Record<'S' | 'M' | 'L', number>> = Object.freeze({
-  S: 18,
-  M: 26,
-  L: 36,
+/**
+ * The thickness (tape: width) the UI offers for a drawing tool, px (prototype `THICK`): a slider
+ * from `min` to `max` in `step`s, the default for new strokes, and the right-click menu's quick
+ * choices. The document keeps any size; old strokes keep theirs.
+ */
+export interface ThicknessRange {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly initial: number;
+  readonly quick: readonly number[];
+}
+
+export const THICKNESS: Readonly<Record<DrawingTool, ThicknessRange>> = Object.freeze({
+  pen: Object.freeze({ min: 1, max: 24, step: 0.5, initial: 3.5, quick: [1, 2, 3.5, 5, 8, 12] }),
+  highlighter: Object.freeze({
+    min: 4,
+    max: 60,
+    step: 1,
+    initial: 18,
+    quick: [10, 14, 18, 26, 36, 48],
+  }),
+  washi: Object.freeze({ min: 10, max: 60, step: 1, initial: 26, quick: [18, 26, 36, 48] }),
 });
 
 export const TAPE_PATTERNS: readonly TapePattern[] = Object.freeze([
@@ -53,11 +59,11 @@ export const TAPE_PATTERNS: readonly TapePattern[] = Object.freeze([
 
 export const DEFAULT_DRAWING: Readonly<Record<DrawingTool, Readonly<DrawingSettings>>> =
   Object.freeze({
-    pen: Object.freeze({ color: 'auto', size: PEN_SIZES.M }),
-    highlighter: Object.freeze({ color: HIGHLIGHT_YELLOW, size: MARKER_SIZES.M }),
+    pen: Object.freeze({ color: 'auto', size: THICKNESS.pen.initial }),
+    highlighter: Object.freeze({ color: HIGHLIGHT_YELLOW, size: THICKNESS.highlighter.initial }),
     washi: Object.freeze({
       color: '#f4b6c6',
-      size: TAPE_SIZES.M,
+      size: THICKNESS.washi.initial,
       pattern: 'plain' as TapePattern,
       cover: false,
     }),

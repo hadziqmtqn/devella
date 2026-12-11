@@ -11,6 +11,7 @@ import {
   type Sheet,
   type TextElement,
 } from '../src';
+import { THICKNESS } from '../src/drawing/settings';
 import { ruledSpot } from '../src/ruled/placement';
 import { keepOnRules } from '../src/ruled/sync';
 import type { Frozen } from '../src/store';
@@ -26,6 +27,7 @@ import {
   sliderFontPx,
   stepFontPx,
 } from '../src/ui/controls/font-px';
+import { clampThickness, thicknessRange } from '../src/ui/controls/thickness-px';
 import { fakeContainer } from './fake-dom';
 import { line, rect, style, textBox } from './fixtures';
 
@@ -173,5 +175,26 @@ describe('ruled text keeps its baseline', () => {
     }
     editor.undo();
     expect(text()).toEqual(before);
+  });
+});
+
+describe('thickness ranges (the pen, highlighter and tape px sliders)', () => {
+  test('each tool keeps to its range and step, − and + move by 1', () => {
+    expect(clampThickness('pen', 0)).toBe(1);
+    expect(clampThickness('pen', 30)).toBe(24);
+    expect(clampThickness('pen', 3.3)).toBe(3.5);
+    expect(clampThickness('highlighter', 2)).toBe(4);
+    expect(clampThickness('highlighter', 17.6)).toBe(18);
+    expect(clampThickness('washi', 99)).toBe(60);
+    expect(clampThickness('washi', Number.NaN)).toBe(null);
+    const pen = thicknessRange('pen');
+    expect([pen.min, pen.max, pen.sliderMax, pen.fallback]).toEqual([1, 24, 24, 3.5]);
+    expect(pen.step(3.5, 1)).toBe(4.5);
+    expect(pen.step(1, -1)).toBe(1);
+    expect(thicknessRange('highlighter').step(18, -1)).toBe(17);
+    expect(thicknessRange('washi').step(60, 1)).toBe(60);
+    expect(THICKNESS.pen.quick).toEqual([1, 2, 3.5, 5, 8, 12]);
+    expect(THICKNESS.highlighter.quick).toEqual([10, 14, 18, 26, 36, 48]);
+    expect(THICKNESS.washi.quick).toEqual([18, 26, 36, 48]);
   });
 });

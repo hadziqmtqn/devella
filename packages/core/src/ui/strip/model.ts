@@ -1,6 +1,7 @@
 // What the tool strip holds for each tool (spec, "Strip alat"): for the pen, highlighter and washi
 // tape, every colour as one tap, up to three recent custom colours, the colour picker and the
-// thickness steps (tape: also its pattern and recall cover); then ⋯. Shapes, lines and arrows get
+// thickness as a number chip that opens a px slider (tape: also its pattern and recall cover);
+// then ⋯. Shapes, lines and arrows get
 // their outline colours the same way (they have no thickness). The text, sticky note, to-do and
 // table tools get their quick settings as chips (blocks.ts). Pure: builds bar entries.
 
@@ -10,17 +11,15 @@ import {
   type DrawingChange,
   type DrawingTool,
   isDrawingTool,
-  MARKER_SIZES,
-  PEN_SIZES,
   TAPE_PATTERNS,
-  TAPE_SIZES,
+  THICKNESS,
 } from '../../drawing/settings';
 import type { Translate } from '../../i18n';
 import type { LineKind } from '../../lines/commands';
 import { HIGHLIGHTS } from '../../richtext/highlights';
 import type { BoxShapeKind } from '../../shapes/paths';
 import type { ToolId } from '../../tools';
-import { barHeight, choiceChip, colorName, toggle } from '../bubble/contents/chips';
+import { choiceChip, colorName, thicknessChip, toggle } from '../bubble/contents/chips';
 import { type BarEntry, joinGroups } from '../bubble/model';
 import { isStyleTool, type StyleTool } from '../props/scope';
 import { toolScope } from '../props/tool';
@@ -34,15 +33,26 @@ interface StripSpec {
   /** The recent colours list. */
   list: string;
   colors: readonly string[];
-  sizes?: Readonly<Record<string, number>>;
+  /** The tool's thickness quick choices (the right-click menu's), px. */
+  sizes?: readonly number[];
 }
 
 const SPECS: Readonly<Record<DrawingTool, StripSpec>> = {
-  pen: { list: 'pen', colors: INK_SWATCHES, sizes: PEN_SIZES },
-  highlighter: { list: 'highlighter', colors: Object.values(HIGHLIGHTS), sizes: MARKER_SIZES },
-  washi: { list: 'washi', colors: TAPE_SWATCHES, sizes: TAPE_SIZES },
+  pen: { list: 'pen', colors: INK_SWATCHES, sizes: THICKNESS.pen.quick },
+  highlighter: {
+    list: 'highlighter',
+    colors: Object.values(HIGHLIGHTS),
+    sizes: THICKNESS.highlighter.quick,
+  },
+  washi: { list: 'washi', colors: TAPE_SWATCHES, sizes: THICKNESS.washi.quick },
 };
 const OUTLINE: StripSpec = { list: 'stroke', colors: INK_SWATCHES };
+
+const THICKNESS_NAMES = {
+  pen: 'panel.penThickness',
+  highlighter: 'panel.markerThickness',
+  washi: 'panel.tapeWidth',
+} as const;
 
 /** Whether `tool` has a strip. */
 export function isStripTool(tool: unknown): tool is StripTool {
@@ -117,17 +127,20 @@ function colorStripGroups(
       set({ color });
     },
   });
-  const sizes = spec.sizes
-    ? Object.entries(spec.sizes).map(([name, size], i) =>
-        toggle(
-          `size-${name}`,
-          t('bubble.thicknessStep', { size: name }),
-          { bar: barHeight(i) },
-          drawing?.size === size,
-          () => set({ size }),
-        ),
-      )
-    : [];
+  // The thickness as a number chip that opens the px slider (prototype's strip).
+  const sizes: BarEntry[] =
+    drawing && isDrawingTool(tool)
+      ? [
+          thicknessChip(
+            { editor, t, ids: [], elements: [] },
+            tool,
+            t(tool === 'washi' ? 'menu.width' : 'bubble.thickness'),
+            t(THICKNESS_NAMES[tool]),
+            drawing.size,
+            (size) => set({ size }),
+          ),
+        ]
+      : [];
   const tape: BarEntry[] =
     tool === 'washi' && drawing
       ? [

@@ -5,9 +5,8 @@ export {
   type DrawingSettings,
   type DrawingTool,
   isDrawingTool,
-  MARKER_SIZES,
-  PEN_SIZES,
   TAPE_PATTERNS,
-  TAPE_SIZES,
   type TapePattern,
+  THICKNESS,
+  type ThicknessRange,
 } from './settings';

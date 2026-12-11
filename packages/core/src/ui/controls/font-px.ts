@@ -32,3 +32,36 @@ export function sliderFontPx(value: number): number {
 export function formatFontPx(value: number): string {
   return String(Math.round(value * 10) / 10);
 }
+
+/** What a px stepper (px-stepper.ts) takes: its range, steps and how it shows a value. */
+export interface PxRange {
+  /** The field's range. */
+  readonly min: number;
+  readonly max: number;
+  /** The slider's top end (larger values are typed). */
+  readonly sliderMax: number;
+  /** Where − and + and the slider start when the blocks differ. */
+  readonly fallback: number;
+  /** The slider's step. */
+  readonly sliderStep: number;
+  /** `value` kept to the range and rounded; null when it is not a number. */
+  clamp(value: number): number | null;
+  /** One press of − (-1) or + (1) from `value`. */
+  step(value: number, direction: 1 | -1): number;
+  format(value: number): string;
+  /** Starts the gesture key of a slider drag (one undo step). */
+  readonly gesture: string;
+}
+
+/** The text size's range. */
+export const FONT_PX: PxRange = Object.freeze({
+  min: FONT_PX_MIN,
+  max: FONT_PX_MAX,
+  sliderMax: FONT_PX_SLIDER_MAX,
+  fallback: 24,
+  sliderStep: 1,
+  clamp: clampFontPx,
+  step: stepFontPx,
+  format: formatFontPx,
+  gesture: 'font-px',
+});

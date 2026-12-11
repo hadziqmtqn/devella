@@ -5,10 +5,11 @@
 // width steps.
 
 import { TAPE_SWATCHES } from '../../../color';
-import { TAPE_PATTERNS, TAPE_SIZES } from '../../../drawing/settings';
+import { TAPE_PATTERNS, THICKNESS } from '../../../drawing/settings';
 import type { TapeElement } from '../../../model';
 import type { Frozen } from '../../../store';
 import { colorName } from '../../bubble/contents/chips';
+import { formatFontPx } from '../../controls/font-px';
 import type { MenuItem } from '../model';
 import { BANDS, type MenuSection } from '../registry';
 import { choices, shared } from './common';
@@ -26,7 +27,6 @@ export const tapeSections: readonly MenuSection[] = [
       const unlocked = tapes.filter((el) => !el.locked).map((el) => el.id);
       const disabled = unlocked.length === 0;
       const cover = shared(tapes.map((el) => el.cover === true));
-      const sizes = TAPE_SIZES as Readonly<Record<string, number>>;
       const size = shared(tapes.map((el) => el.size));
       const look = (value: boolean, label: string): MenuItem => ({
         id: value ? 'tape-cover' : 'tape-see-through',
@@ -74,12 +74,9 @@ export const tapeSections: readonly MenuSection[] = [
           disabled,
           submenu: choices(
             'tape-width',
-            Object.keys(sizes).map((step) => ({
-              value: step,
-              label: t('bubble.sizeStep', { size: step }),
-            })),
-            Object.keys(sizes).find((step) => sizes[step] === size),
-            (step) => editor.setDrawingStyle({ size: sizes[step] }, unlocked),
+            THICKNESS.washi.quick.map((px) => ({ value: px, label: formatFontPx(px) })),
+            size,
+            (px) => editor.setDrawingStyle({ size: px }, unlocked),
           ),
         },
       ];

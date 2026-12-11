@@ -213,9 +213,12 @@ describe('the format bubble', () => {
 
   test('labels name the block’s own size as plain text, and the shortcuts', () => {
     const { find } = setup();
-    expect(find<BarButton>('size-M').label).toBe('Normal text (M)');
+    // The sizes read as their px, as in the prototype.
+    expect(find<BarButton>('size-M').label).toBe('Normal text (24)');
+    expect(find<BarButton>('size-M').face).toEqual({ text: '24' });
     expect(find<BarButton>('size-M').pressed).toBe(true);
-    expect(find<BarButton>('size-XL').label).toBe('Heading XL');
+    expect(find<BarButton>('size-XL').label).toBe('Heading 44');
+    expect(find<BarButton>('size-XL').face).toEqual({ text: '44' });
     expect(find<BarButton>('bold').label).toBe('Bold (Ctrl+B)');
     expect(find<BarField>('link').label).toBe('Link (Ctrl+K)');
   });

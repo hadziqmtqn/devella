@@ -183,8 +183,8 @@ test.describe('each kind of block changes one setting from the bubble', () => {
     await expect
       .poll(async () => (await element(page, 't1')).style)
       .toMatchObject({ fontSize: 32 });
-    // The chip shows the new size: the preset's name when it is one.
-    await expect(button(page, 'Text size')).toHaveText('L');
+    // The chip shows the new size in px.
+    await expect(button(page, 'Text size')).toHaveText('32');
   });
 
   test('text: bold, as one undo step', async ({ page }) => {
@@ -238,11 +238,33 @@ test.describe('each kind of block changes one setting from the bubble', () => {
     expect(((await element(page, 'b1')).cells as string[][]).length).toBe(3);
   });
 
-  test('pen stroke: thickness', async ({ page }) => {
+  test('pen stroke: thickness, a px slider; one drag is one undo step', async ({ page }) => {
     await load(page, [ELEMENTS.stroke], ['p1']);
+    const size = async () => (await element(page, 'p1')).size;
+    const before = await size();
+    await expect(button(page, 'Thickness')).toHaveText(String(before));
     await button(page, 'Thickness').click();
-    await button(page, 'Thickness L').click();
-    expect((await element(page, 'p1')).size).toBe(6);
+    const field = bubble(page).getByRole('spinbutton', { name: 'Pen thickness in px' });
+    await expect(field).toHaveValue(String(before));
+    await expect(field).toHaveAttribute('max', '24');
+    // Drag the slider from its left end to its right end: 1 px … 24 px.
+    const slider = bubble(page).getByRole('slider', { name: 'Pen thickness slider' });
+    const b = await slider.boundingBox();
+    if (!b) throw new Error('no slider');
+    await page.mouse.move(b.x + 4, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
+    await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(size).toBe(24);
+    await expect(button(page, 'Thickness')).toHaveText('24');
+    // + stops at the top; − steps by 1 px.
+    await bubble(page).getByRole('button', { name: 'Thinner' }).click();
+    await expect.poll(size).toBe(23);
+    await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());
+    await expect.poll(size).toBe(24);
+    await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());
+    await expect.poll(size).toBe(before);
   });
 
   test('washi tape: pattern', async ({ page }) => {

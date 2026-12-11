@@ -1,21 +1,14 @@
-// The free text size control (prototype `pxStepper`): a px number field (8–200), a slider (8–120)
-// and − and + buttons, in one row. Reusable: the bubble shows it in its size chip's row, the
-// settings panel in its Text size row, a sub-bubble later.
+// The free px control (prototype `pxStepper`, `thickStepper`): a px number field, a slider and −
+// and + buttons, in one row. Text size by default (field 8–200, slider 8–120); a `range` makes it
+// a pen, highlighter or tape thickness (thickness-px.ts). The bubble shows it in its size chip's
+// sub-bubble, the settings panel in a row, the tool strip in a chip's sub-bubble.
 //
 // The slider previews live: every move applies the size with one gesture key, so one drag is one
 // undo step. While it is dragged (`live`) its owner must not draw it again, or the drag would
 // end. A typed size applies on Enter or when
 // the field loses focus; − and + apply at once and leave the control where it is.
 
-import {
-  clampFontPx,
-  FONT_PX_MAX,
-  FONT_PX_MIN,
-  FONT_PX_SLIDER_MAX,
-  formatFontPx,
-  sliderFontPx,
-  stepFontPx,
-} from './font-px';
+import { FONT_PX, type PxRange } from './font-px';
 
 export interface PxStepperLabels {
   /** The number field's name. */
@@ -40,10 +33,9 @@ export interface PxStepperOptions {
    * must not draw the control again, or the drag would end.
    */
   live?(dragging: boolean): void;
+  /** The range and steps; text size when left out. */
+  range?: PxRange;
 }
-
-/** The size − and + and the slider start from when the blocks differ. */
-const FALLBACK = 24;
 
 /** Drags so far, for a new gesture key each. */
 let gestures = 0;
@@ -51,6 +43,7 @@ let gestures = 0;
 /** Builds the control. */
 export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement {
   const { labels, apply } = options;
+  const range = options.range ?? FONT_PX;
   let value = options.value;
   let gesture: string | null = null;
 
@@ -61,11 +54,11 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   field.type = 'number';
   field.inputMode = 'decimal';
   field.className = 'devella-px-field';
-  field.min = String(FONT_PX_MIN);
-  field.max = String(FONT_PX_MAX);
-  field.step = '1';
+  field.min = String(range.min);
+  field.max = String(range.max);
+  field.step = String(range.sliderStep);
   field.placeholder = labels.unit;
-  field.value = value === undefined ? '' : formatFontPx(value);
+  field.value = value === undefined ? '' : range.format(value);
   field.setAttribute('data-id', 'size-px');
   field.setAttribute('aria-label', labels.field);
   field.setAttribute('data-tip', labels.fieldTip);
@@ -73,39 +66,39 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   const slider = doc.createElement('input');
   slider.type = 'range';
   slider.className = 'devella-px-slider';
-  slider.min = String(FONT_PX_MIN);
-  slider.max = String(FONT_PX_SLIDER_MAX);
-  slider.step = '1';
+  slider.min = String(range.min);
+  slider.max = String(range.sliderMax);
+  slider.step = String(range.sliderStep);
   slider.setAttribute('data-id', 'size-slider');
   slider.setAttribute('aria-label', labels.slider);
 
   // The track left of the thumb is filled (WebKit and Blink have no part for it): --p.
   const showSlider = (v: number) => {
-    const at = sliderFontPx(v);
+    const at = Math.min(range.sliderMax, Math.max(range.min, v));
     slider.value = String(at);
-    const share = (at - FONT_PX_MIN) / (FONT_PX_SLIDER_MAX - FONT_PX_MIN);
+    const share = (at - range.min) / (range.sliderMax - range.min);
     slider.style.setProperty('--p', `${(share * 100).toFixed(1)}%`);
   };
-  showSlider(value ?? FALLBACK);
+  showSlider(value ?? range.fallback);
 
   const set = (size: number, key?: string) => {
     value = size;
-    field.value = formatFontPx(size);
+    field.value = range.format(size);
     apply(size, key);
   };
 
   slider.addEventListener('input', () => {
     if (gesture === null) {
-      gesture = `font-px-${++gestures}`;
+      gesture = `${range.gesture}-${++gestures}`;
       options.live?.(true);
     }
-    const v = Number(slider.value);
+    const v = range.clamp(Number(slider.value)) ?? range.fallback;
     showSlider(v);
     set(v, gesture);
   });
   slider.addEventListener('change', () => {
     const key = gesture ?? undefined;
-    set(Number(slider.value), key);
+    set(range.clamp(Number(slider.value)) ?? range.fallback, key);
     gesture = null;
     options.live?.(false);
   });
@@ -122,9 +115,9 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   field.addEventListener('keydown', keys);
   slider.addEventListener('keydown', keys);
   field.addEventListener('change', () => {
-    const typed = field.value.trim() === '' ? null : clampFontPx(Number(field.value));
+    const typed = field.value.trim() === '' ? null : range.clamp(Number(field.value));
     if (typed === null) {
-      field.value = value === undefined ? '' : formatFontPx(value);
+      field.value = value === undefined ? '' : range.format(value);
       return;
     }
     showSlider(typed);
@@ -142,7 +135,7 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
     b.setAttribute('aria-label', label);
     b.setAttribute('data-tip', label);
     b.addEventListener('click', () => {
-      const next = stepFontPx(value ?? FALLBACK, direction);
+      const next = range.step(value ?? range.fallback, direction);
       showSlider(next);
       set(next);
     });

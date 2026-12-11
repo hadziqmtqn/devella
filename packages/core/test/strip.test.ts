@@ -162,15 +162,18 @@ describe('what each tool strip holds', () => {
       '|',
       'picker',
       '|',
-      'size-S',
-      'size-M',
-      'size-L',
-      'size-XL',
+      'thickness',
       '|',
       'more',
     ]);
     expect(find(entries(), 'color-auto')).toMatchObject({ pressed: true });
-    expect(find(entries(), 'size-M')).toMatchObject({ pressed: true });
+    // The thickness is a number chip that opens the px slider (1–24, step 0.5).
+    expect(find(entries(), 'thickness')).toMatchObject({
+      kind: 'size',
+      face: { text: '3.5' },
+      value: 3.5,
+      range: { min: 1, max: 24, sliderStep: 0.5 },
+    });
   });
 
   test('a tap sets what the pen draws with next, through the public API', () => {
@@ -178,10 +181,11 @@ describe('what each tool strip holds', () => {
     const red = find(entries(), 'color-#f0666b');
     if (red.kind !== 'button') throw new Error('not a button');
     red.run();
-    const thick = find(entries(), 'size-XL');
-    if (thick.kind !== 'button') throw new Error('not a button');
-    thick.run();
+    const thick = find(entries(), 'thickness');
+    if (thick.kind !== 'size') throw new Error('not a size');
+    thick.apply(10);
     expect(editor.getDrawingDefaults('pen')).toEqual({ color: '#f0666b', size: 10 });
+    expect(find(entries(), 'thickness')).toMatchObject({ face: { text: '10' } });
     expect(changes()).toBe(2);
     expect(find(entries(), 'color-#f0666b')).toMatchObject({ pressed: true });
   });
@@ -198,12 +202,17 @@ describe('what each tool strip holds', () => {
     expect(recent.get('pen')).toEqual([]);
   });
 
-  test('washi tape: its colours, three widths, pattern and recall cover', () => {
+  test('washi tape: its colours, its width as a px slider, pattern and recall cover', () => {
     const { editor, entries } = make('washi');
     const ids = idsOf(entries());
     expect(ids.slice(0, TAPE_SWATCHES.length)).toEqual(TAPE_SWATCHES.map((c) => `color-${c}`));
-    expect(ids).toEqual(expect.arrayContaining(['size-S', 'size-M', 'size-L', 'pattern', 'cover']));
-    expect(ids).not.toContain('size-XL');
+    expect(ids).toEqual(expect.arrayContaining(['thickness', 'pattern', 'cover']));
+    expect(find(entries(), 'thickness')).toMatchObject({
+      kind: 'size',
+      label: 'Width',
+      value: 26,
+      range: { min: 10, max: 60, sliderStep: 1 },
+    });
     const pattern = find(entries(), 'pattern');
     if (pattern.kind !== 'chip') throw new Error('not a chip');
     pattern.choices.find((c) => c.id === 'pattern-dots')?.run();
@@ -215,7 +224,7 @@ describe('what each tool strip holds', () => {
 
   test('shapes: outline colours kept as the tool option; no thickness', () => {
     const { editor, entries } = make('ellipse');
-    expect(idsOf(entries())).not.toContain('size-M');
+    expect(idsOf(entries())).not.toContain('thickness');
     const blue = find(entries(), 'color-#5a9de6');
     if (blue.kind !== 'button') throw new Error('not a button');
     blue.run();

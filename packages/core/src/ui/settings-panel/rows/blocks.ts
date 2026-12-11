@@ -2,10 +2,11 @@
 // colour, Pattern, Tape width), Pen and Highlighter thickness, a to-do list's Tasks, and a table's
 // structure, Header row and hint. Pure.
 
-import { MARKER_SIZES, PEN_SIZES, TAPE_PATTERNS, TAPE_SIZES } from '../../../drawing/settings';
+import { type DrawingTool, TAPE_PATTERNS } from '../../../drawing/settings';
 import { canRotate, rotationOf } from '../../../model/geometry';
-import type { Prop, PropScope, PropValues } from '../../props/scope';
-import { hintRow, type PanelRow } from '../model';
+import { thicknessChip } from '../../bubble/contents/chips';
+import type { PropScope } from '../../props/scope';
+import { hintRow, type PanelRow, sizeRow } from '../model';
 import type { PaletteContext } from '../palette/row';
 import { tapeColorRow } from './colors';
 import { button, choiceRow, propRow } from './common';
@@ -76,44 +77,49 @@ export function tapeRows(scope: PropScope, palette: PaletteContext): PanelRow[] 
         face: { icon: `pattern-${pattern}` as const },
       })),
     ),
-    steps(scope, 'tapeSize', 'tape-width', t('panel.tapeWidth'), TAPE_SIZES, 'panel.widthStep'),
+    thicknessRow(scope, 'tapeSize', 'tape-width', 'washi', t('panel.tapeWidth')),
   ];
 }
 
-/** Pen thickness and Highlighter thickness, as S, M, L, XL. */
+/** Pen thickness and Highlighter thickness, as px sliders. */
 export function thicknessRows(scope: PropScope): PanelRow[] {
   const { t } = scope;
   const rows: PanelRow[] = [];
   if (scope.has('stroke')) {
-    rows.push(steps(scope, 'penSize', 'thickness', t('panel.penThickness'), PEN_SIZES));
+    rows.push(thicknessRow(scope, 'penSize', 'thickness', 'pen', t('panel.penThickness')));
   }
   if (scope.has('highlight')) {
     rows.push(
-      steps(scope, 'markSize', 'marker-thickness', t('panel.markerThickness'), MARKER_SIZES),
+      thicknessRow(
+        scope,
+        'markSize',
+        'marker-thickness',
+        'highlighter',
+        t('panel.markerThickness'),
+      ),
     );
   }
   return rows;
 }
 
-function steps<P extends Prop>(
+/** A thickness (tape: width) row: the px control over `tool`'s range (prototype `thickStepper`). */
+function thicknessRow(
   scope: PropScope,
-  prop: P,
+  prop: 'penSize' | 'markSize' | 'tapeSize',
   id: string,
+  tool: DrawingTool,
   label: string,
-  sizes: Readonly<Record<string, number>>,
-  name = 'bubble.thicknessStep',
 ): PanelRow {
-  const options = Object.entries(sizes).map(([size, px]) => ({
-    value: px as PropValues[P],
-    label: scope.t(name, { size }),
-    face: { text: size },
-  }));
-  const row = propRow(scope, prop, id, label, options);
-  // The steps' ids are their names (size-M), not their px.
-  return {
-    ...row,
-    entries: row.entries.map((e, i) => ({ ...e, id: `size-${Object.keys(sizes)[i]}` })),
-  };
+  const { editor, t, ids, elements } = scope;
+  const chip = thicknessChip(
+    { editor, t, ids, elements },
+    tool,
+    label,
+    label,
+    scope.value(prop),
+    (size, gesture) => scope.set(prop, size, gesture),
+  );
+  return sizeRow({ ...chip, id });
 }
 
 /** Add a task and clear the done ones, for one selected to-do list. */
