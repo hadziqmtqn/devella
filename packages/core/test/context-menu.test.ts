@@ -14,6 +14,7 @@ import {
   type ExportRequest,
   type ShapeElement,
   type TableElement,
+  type TapeElement,
   type TextElement,
   type TodoElement,
 } from '../src';
@@ -406,6 +407,83 @@ describe('selection menus', () => {
     expect(editor.getDocument().elements[0]?.parentId).toBe(p2);
     run(menuFor(editor, selection(['a'])), 'copy-to-canvas');
     expect(editor.getDocument().elements.filter((e) => e.parentId === null)).toHaveLength(1);
+  });
+});
+
+describe('washi tape', () => {
+  const tape = (id: string, extra: Partial<TapeElement> = {}): TapeElement => ({
+    id,
+    type: 'tape',
+    parentId: null,
+    x: 100,
+    y: 100,
+    rotation: 0,
+    z: 0,
+    locked: false,
+    color: '#F4B6C6',
+    size: 26,
+    pattern: 'plain',
+    seed: 7,
+    points: [
+      [0, 0],
+      [200, 0],
+    ],
+    ...extra,
+  });
+
+  test('cover or see-through, color, pattern and width, the shared value ticked', () => {
+    const editor = mount([tape('a'), tape('b', { cover: true })]);
+    const menu = menuFor(editor, selection(['a', 'b']));
+    expect(outline(menu)).toMatch(
+      /^tape-cover tape-see-through tape-color tape-pattern tape-width \| cut /,
+    );
+    // One is a cover and one is not: neither is ticked.
+    expect([find(menu, 'tape-cover').checked, find(menu, 'tape-see-through').checked]).toEqual([
+      false,
+      false,
+    ]);
+    expect(find(menu, 'tape-color-#f4b6c6').checked).toBe(true);
+    expect(find(menu, 'tape-pattern-plain').checked).toBe(true);
+    expect(find(menu, 'tape-width-M').checked).toBe(true);
+    expect(find(menu, 'tape-pattern').submenu?.map((e) => (isItem(e) ? e.label : ''))).toEqual([
+      'Plain',
+      'Stripes',
+      'Dots',
+      'Grid',
+    ]);
+  });
+
+  test('each choice restyles every strip in one undo step', () => {
+    const editor = mount([tape('a'), tape('b')]);
+    const tapes = () => editor.getDocument().elements as readonly TapeElement[];
+    run(menuFor(editor, selection(['a', 'b'])), 'tape-cover');
+    expect(tapes().map((el) => el.cover)).toEqual([true, true]);
+    run(menuFor(editor, selection(['a', 'b'])), 'tape-pattern-dots');
+    run(menuFor(editor, selection(['a', 'b'])), 'tape-width-L');
+    expect(tapes().map((el) => [el.pattern, el.size])).toEqual([
+      ['dots', 36],
+      ['dots', 36],
+    ]);
+    expect(find(menuFor(editor, selection(['a'])), 'tape-cover').checked).toBe(true);
+    editor.undo();
+    expect(tapes().map((el) => el.size)).toEqual([26, 26]);
+    expect(tapes().map((el) => el.pattern)).toEqual(['dots', 'dots']);
+  });
+
+  test('locked tape shows the items disabled; mixed with other blocks, no tape items', () => {
+    const locked = mount([tape('a', { locked: true })]);
+    const menu = menuFor(locked, selection(['a']));
+    for (const id of [
+      'tape-cover',
+      'tape-see-through',
+      'tape-color',
+      'tape-pattern',
+      'tape-width',
+    ]) {
+      expect(find(menu, id).disabled, id).toBe(true);
+    }
+    const mixed = mount([tape('a'), rect('r', 0, 0)]);
+    expect(outline(menuFor(mixed, selection(['a', 'r'])))).not.toContain('tape-');
   });
 });
 

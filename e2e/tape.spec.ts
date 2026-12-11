@@ -201,3 +201,46 @@ test('save blocks as a sticker, place it again, and remove it', async ({ page })
   await expect(picker(page).getByRole('button', { name: 'My sticker 1' })).toHaveCount(0);
   await expect(picker(page).getByText(/Select blocks or ink/)).toBeVisible();
 });
+
+test('right-click tape: make it a cover, change its pattern and width', async ({ page }) => {
+  const strip = {
+    ...common,
+    id: 'tape',
+    type: 'tape',
+    parentId: 'p1',
+    x: 100,
+    y: 216,
+    color: '#f4b6c6',
+    size: 26,
+    pattern: 'plain',
+    seed: 11,
+    points: [
+      [0, 0],
+      [260, 0],
+    ],
+  };
+  await load(page, [answer, strip], [page1]);
+  const node = svg(page).locator('[data-id="tape"]');
+  const menu = canvas(page).getByRole('menu');
+  const middle = await at(page, 230, 216);
+
+  await page.mouse.click(middle.x, middle.y, { button: 'right' });
+  await expect(menu.getByRole('menuitemradio', { name: 'See-through' })).toBeChecked();
+  await menu.getByRole('menuitemradio', { name: 'Cover tape' }).click();
+  await expect(node.locator('[data-tape-body]')).toHaveAttribute('fill-opacity', '1');
+
+  await page.mouse.click(middle.x, middle.y, { button: 'right' });
+  await expect(menu.getByRole('menuitemradio', { name: 'Cover tape' })).toBeChecked();
+  await menu.getByRole('menuitem', { name: 'Pattern' }).click();
+  await canvas(page).getByRole('menuitemradio', { name: 'Stripes' }).click();
+  await page.mouse.click(middle.x, middle.y, { button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Width' }).click();
+  await canvas(page).getByRole('menuitemradio', { name: 'Size L' }).click();
+
+  const [, tape] = await elements(page);
+  expect(tape).toMatchObject({ cover: true, pattern: 'stripes', size: 36 });
+  // One undo step each: undo puts the width back only.
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());
+  const [, undone] = await elements(page);
+  expect(undone).toMatchObject({ cover: true, pattern: 'stripes', size: 26 });
+});
