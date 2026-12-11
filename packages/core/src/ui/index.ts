@@ -28,6 +28,7 @@ import { mountStrip } from './strip';
 import { mountTheme, THEME_STYLE } from './theme';
 import { mountToast, TOAST_STYLE } from './toast';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
+import { fitTopBars } from './top-bars';
 import { TOUCH_STYLE } from './touch';
 import { mountZoom, ZOOM_STYLE } from './zoom';
 
@@ -190,9 +191,14 @@ export function mountUi(
       mountTooltips(root),
     );
   }
+  let topBars: { refit(): void } | null = null;
   const bar =
     pages || brand
-      ? mountBrandBar(root, container, editor, t, { named: brand, pages, layout })
+      ? mountBrandBar(root, container, editor, t, {
+          named: brand,
+          pages,
+          changed: () => topBars?.refit(),
+        })
       : null;
   if (bar) cleanups.push(() => bar.destroy());
   if (pages) {
@@ -218,6 +224,16 @@ export function mountUi(
         })
       : null;
   if (actions) cleanups.push(() => actions.destroy());
+  if (bar || actions) {
+    const fitted = fitTopBars({
+      root,
+      brand: bar,
+      toolbar: root.querySelector?.<HTMLElement>('.devella-toolbar') ?? null,
+      actions: actions?.element ?? null,
+    });
+    topBars = fitted;
+    cleanups.push(fitted.stop);
+  }
   if (find) cleanups.push(mountFindBar(root, container, editor, t));
   if (bubble || settings || menu || more) cleanups.push(mountToast(root, state));
   const floating = { editor, t, layout, state };

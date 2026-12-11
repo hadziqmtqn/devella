@@ -1,0 +1,117 @@
+// The three bars across the top (brand top-left, toolbar top-centre, actions top-right) share one
+// row; this keeps them from meeting, as the prototype's fitChrome does. The brand bar tries its
+// sizes from the widest (wordmark and title, then the wordmark alone, then the Pages button only);
+// at each, the toolbar goes in the middle of the room between the two corner bars, pushed off
+// the centre when it has to be. The first size where the toolbar fits wins. With the toolbar at
+// the bottom, the brand bar only has to keep clear of the actions bar.
+
+import { onFontsLoaded } from '../fonts';
+
+/** Room kept between two bars, px. */
+const GAP = 10;
+
+export interface FittingBar<Size extends string> {
+  readonly element: HTMLElement;
+  /** The sizes to try, widest first; the last is used when none fits. */
+  sizes(): readonly Size[];
+  setSize(size: Size): void;
+}
+
+export interface TopBars<Size extends string> {
+  root: HTMLElement;
+  brand: FittingBar<Size> | null;
+  toolbar: HTMLElement | null;
+  actions: HTMLElement | null;
+}
+
+/** Fits the bars now and whenever one of them, or the editor, changes size. Returns `refit` and `stop`. */
+export function fitTopBars<Size extends string>(
+  bars: TopBars<Size>,
+): { refit: () => void; stop: () => void } {
+  const fit = () => place(bars);
+  fit();
+  // The wordmark is measured in a fallback font until Caveat arrives, and while it is hidden no
+  // observer below sees it change, so a wave of font loading measures again.
+  const offFonts = onFontsLoaded(bars.root.ownerDocument, fit);
+  const Observer = bars.root.ownerDocument.defaultView?.ResizeObserver;
+  if (!Observer) return { refit: fit, stop: offFonts };
+  // Created after the bars, so on a resize their own size steps (which the observers they set up
+  // apply) come first and this measures the result.
+  const observer = new Observer(fit);
+  for (const el of [bars.root, bars.brand?.element, bars.toolbar, bars.actions]) {
+    if (el) observer.observe(el);
+  }
+  return {
+    refit: fit,
+    stop: () => {
+      offFonts();
+      observer.disconnect();
+    },
+  };
+}
+
+function place<Size extends string>({ root, brand, toolbar, actions }: TopBars<Size>): void {
+  if (toolbar) {
+    toolbar.style.left = '';
+    toolbar.style.transform = '';
+  }
+  const sizes = brand?.sizes() ?? [];
+  if (sizes.length === 0) {
+    if (toolbar) center(root, null, toolbar, actions);
+    return;
+  }
+  for (const [i, size] of sizes.entries()) {
+    brand?.setSize(size);
+    const last = i === sizes.length - 1;
+    const fits = atTop(toolbar)
+      ? center(root, brand?.element ?? null, toolbar as HTMLElement, actions)
+      : clearOf(brand?.element ?? null, actions);
+    if (fits || last) return;
+  }
+}
+
+/** Whether the toolbar is shown at the top (not hidden, not moved to the bottom). */
+function atTop(toolbar: HTMLElement | null): boolean {
+  if (!toolbar || toolbar.hidden || toolbar.getAttribute('data-size') === 'bottom') return false;
+  return (toolbar.getBoundingClientRect?.().width ?? 0) > 0;
+}
+
+/**
+ * Puts the toolbar as near the centre as the room between the corner bars allows; false when
+ * it does not fit there (it stays centred).
+ */
+function center(
+  root: HTMLElement,
+  brand: HTMLElement | null,
+  toolbar: HTMLElement,
+  actions: HTMLElement | null,
+): boolean {
+  const o = root.getBoundingClientRect?.();
+  const tw = toolbar.getBoundingClientRect?.().width ?? 0;
+  if (!o || !(o.width > 0) || !(tw > 0)) return true;
+  const b = shown(brand);
+  const a = shown(actions);
+  const lo = b ? b.right - o.left + GAP : 0;
+  const hi = a ? a.left - o.left - GAP : o.width;
+  if (hi - lo < tw) return false;
+  const middle = o.width / 2 - tw / 2;
+  const left = Math.min(Math.max(middle, lo), hi - tw);
+  if (Math.abs(left - middle) >= 0.5) {
+    toolbar.style.left = `${Math.round(left)}px`;
+    toolbar.style.transform = 'none';
+  }
+  return true;
+}
+
+/** Whether the brand bar ends short of the actions bar. */
+function clearOf(brand: HTMLElement | null, actions: HTMLElement | null): boolean {
+  const b = shown(brand);
+  const a = shown(actions);
+  return !b || !a || b.right + GAP <= a.left;
+}
+
+function shown(el: HTMLElement | null): DOMRect | null {
+  if (!el || el.hidden) return null;
+  const r = el.getBoundingClientRect?.();
+  return r && r.width > 0 ? r : null;
+}
