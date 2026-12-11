@@ -33,17 +33,13 @@ for (const width of [1024, 768]) {
       expect(box.height).toBe(44);
     }
     expect((await size(page, '.devella-toolbar')).height).toBe(54);
-    expect((await size(page, '.devella-pages-toggle')).height).toBe(54);
+    expect((await size(page, '.devella-brand')).height).toBe(54);
+    expect((await size(page, '.devella-pages-toggle')).height).toBe(44);
     expect((await size(page, '.devella-export-button')).height).toBe(54);
     expect((await size(page, '.devella-zoom')).height).toBe(46);
     expect((await size(page, '.devella-zoom-label')).height).toBe(40);
 
-    const parts = [
-      '.devella-toolbar',
-      '.devella-pages-toggle',
-      '.devella-export-button',
-      '.devella-zoom',
-    ];
+    const parts = ['.devella-toolbar', '.devella-brand', '.devella-export-button', '.devella-zoom'];
     const boxes = await Promise.all(parts.map((p) => size(page, p)));
     for (const [i, a] of boxes.entries()) {
       for (const b of boxes.slice(i + 1)) expect(overlaps(a, b)).toBe(false);

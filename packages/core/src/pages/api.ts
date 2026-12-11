@@ -15,6 +15,7 @@ import {
   setLayoutMode,
   setSheetPaper,
   setSheetSize,
+  setTitle,
 } from './commands';
 import { addCover, type CoverChange, setSheetCover } from './cover';
 import type { LayoutMode } from './layout';
@@ -48,6 +49,11 @@ export interface PageCommands {
   /** Canvas background template and colour; `color: null` follows the theme. */
   setCanvas(change: { color?: string | null; template?: CanvasTemplate }): boolean;
   setLayoutMode(mode: LayoutMode): boolean;
+  /**
+   * Renames the document, as one undo step. Spaces around `title` are dropped and it is cut to 200
+   * characters; false for an empty title or the same one.
+   */
+  setTitle(title: string): boolean;
 }
 
 export function createPageCommands(store: DocumentStore, t: Translate): PageCommands {
@@ -83,5 +89,6 @@ export function createPageCommands(store: DocumentStore, t: Translate): PageComm
     setSheetCover: (id, change) => store.change((draft) => setSheetCover(draft, id, change)),
     setCanvas: (change) => store.change((draft) => setCanvas(draft, change)),
     setLayoutMode: (mode) => store.change((draft) => setLayoutMode(draft, mode)),
+    setTitle: (title) => store.change((draft) => void setTitle(draft, title)),
   };
 }

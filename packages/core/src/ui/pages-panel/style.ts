@@ -1,4 +1,5 @@
-// The Pages panel's look, from the prototype: a sidebar button top-left, and under it a 236 px
+// The Pages panel's look, from the prototype: a sidebar button in the brand bar top-left
+// (ui/brand/), and under it a 236 px
 // panel with Pages and Outline tabs, page rows with a 46 × 58 thumbnail, and an outline indented
 // by heading level. No backdrop blur: the canvas pans under the panel (spec, Performa).
 
@@ -8,15 +9,11 @@ export const PAGES_STYLE = `
   padding: 0; display: grid; place-items: center; background: transparent; cursor: default;
 }
 .devella-pages-toggle {
-  position: absolute; top: 12px; left: 12px; width: 46px; height: 46px; box-sizing: border-box;
-  border-radius: 14px; background: var(--dv-surface); color: var(--dv-label);
-  border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
+  flex: none; width: 38px; height: 38px; box-sizing: border-box; border-radius: 10px;
+  color: var(--dv-label);
 }
-.devella-pages-toggle:hover { background: var(--dv-surface-hover); }
-.devella-pages-toggle[aria-pressed='true'] {
-  color: var(--dv-tint); background: var(--dv-surface-solid);
-  background-image: linear-gradient(var(--dv-tint-soft), var(--dv-tint-soft));
-}
+.devella-pages-toggle:hover { background: var(--dv-fill); }
+.devella-pages-toggle[aria-pressed='true'] { color: var(--dv-tint); background: var(--dv-tint-soft); }
 .devella-pages-toggle svg, .devella-pages-head svg {
   fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round;
   stroke-linejoin: round; pointer-events: none;

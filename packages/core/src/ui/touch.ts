@@ -8,7 +8,6 @@ export const TOUCH_STYLE = `
   .devella-toolbar { height: 54px; }
   .devella-tool { width: 44px; height: 44px; }
   .devella-toolbar[data-size='bottom'] { bottom: 66px; }
-  .devella-pages-toggle { width: 54px; height: 54px; }
   .devella-export-button { height: 54px; padding-left: 14px; }
   .devella-export-button[data-size='icon'] { width: 54px; padding: 0; }
   .devella-pages, .devella-find, .devella-settings { top: 78px; }

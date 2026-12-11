@@ -254,6 +254,20 @@ export function setCanvas(
   draft.set('canvas', { ...draft.document.canvas, ...definedOnly(change) });
 }
 
+/** Longest document title kept, characters. */
+export const MAX_TITLE_LENGTH = 200;
+
+/**
+ * Renames the document. Spaces around `title` are dropped and it is cut to `MAX_TITLE_LENGTH`;
+ * an empty title, or the same one, changes nothing.
+ */
+export function setTitle(draft: Draft, title: string): boolean {
+  const next = typeof title === 'string' ? title.trim().slice(0, MAX_TITLE_LENGTH).trim() : '';
+  if (!next || next === draft.document.title) return false;
+  draft.set('title', next);
+  return true;
+}
+
 /** Switches between free layout and notebook layout. */
 export function setLayoutMode(draft: Draft, mode: LayoutMode): void {
   draft.set('layout', { ...draft.document.layout, mode });
