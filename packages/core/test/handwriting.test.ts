@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createDocumentStore, type Document, renderNote, renderText, toSvgString } from '../src';
+import { renderExportSvg } from '../src/export/document';
 import {
   hashText,
   lineSeed,
@@ -9,8 +10,11 @@ import {
   naturalAttrs,
   naturalLetters,
 } from '../src/handwriting/natural';
+import { DESK_STYLE } from '../src/render/desk';
 import { SETTLE_MS, ViewportMotion } from '../src/render/motion';
+import { TEXT_LIGATURES } from '../src/render/text';
 import { SceneView } from '../src/render/view';
+import { DEFAULT_NOTE, DEFAULT_TEXT } from '../src/text/commands';
 import { FakeDocument, type FakeElement } from './fake-dom';
 import { example, note, textBox } from './fixtures';
 
@@ -247,5 +251,21 @@ describe('natural handwriting while the view moves', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('uniform letters by default, one shape per letter (#184)', () => {
+  test('new text and notes are uniform by default; Natural is still a choice (#184)', () => {
+    expect(DEFAULT_TEXT.style.natural).toBeUndefined();
+    expect(DEFAULT_NOTE.style.natural).toBeUndefined();
+  });
+
+  test('contextual alternates are off on the canvas, in the editor and in exports (#184)', () => {
+    expect(TEXT_LIGATURES).toBe('no-contextual');
+    expect(DESK_STYLE).toContain('font-variant-ligatures:no-contextual');
+    const svg = toSvgString(
+      renderExportSvg(example as Document, { box: { x: 0, y: 0, width: 100, height: 100 } }),
+    );
+    expect(svg).toContain('font-variant-ligatures:no-contextual');
   });
 });

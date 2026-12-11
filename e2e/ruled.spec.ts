@@ -110,7 +110,8 @@ test('on a Lined page the text tool previews the line, and text sits on the line
 
   const text = await write(page, 260, 300, ['Hello', 'ruled world', 'third line']);
   expect(text.style.ruled).toBe(32);
-  expect(text.style.natural).toBe(true);
+  // New text is uniform (#184).
+  expect(text.style.natural).toBeUndefined();
   const ys = await baselines(page, text.id);
   expect(ys).toHaveLength(3);
   expect(onALine(ys, rules)).toBe(true);

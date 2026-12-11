@@ -141,7 +141,13 @@ describe('registerFonts', () => {
     expect(families.filter((family) => family === 'Caveat')).toHaveLength(1);
     const caveat = faces().find((face) => face.family === 'Caveat');
     expect(caveat?.source).toBe('url("/my \\"caveat\\".woff2")');
-    expect(caveat?.descriptors).toEqual({ weight: '600', style: 'italic', display: 'swap' });
+    expect(caveat?.descriptors).toEqual({
+      weight: '600',
+      style: 'italic',
+      display: 'swap',
+      // Contextual alternates off (#184).
+      featureSettings: '"calt" 0',
+    });
     const mine = faces().at(-1);
     expect(mine?.family).toBe('My Hand');
     expect(mine?.source).toBe('url("https://example.test/my-hand.woff2")');

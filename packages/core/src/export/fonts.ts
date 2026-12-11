@@ -3,7 +3,7 @@
 // rules. They are the editor's own files (bundled, or the host's `fonts` option), never a font
 // service. Which fonts and the CSS need no DOM; loading the files takes a `fetch`.
 
-import type { FontSource } from '../fonts';
+import { FONT_FEATURES, type FontSource } from '../fonts';
 import type { SvgNode } from '../render/svg';
 
 const familyKey = (name: string) => name.trim().toLowerCase();
@@ -71,6 +71,8 @@ export function fontFaceRule(font: FontSource, dataUrl: string): string {
     `src:url(${dataUrl})`,
     `font-weight:${font.weight ?? 400}`,
     `font-style:${font.style ?? 'normal'}`,
+    // As the editor adds the face (FONT_FEATURES in fonts.ts).
+    `font-feature-settings:${FONT_FEATURES}`,
   ];
   if (font.unicodeRange) parts.push(`unicode-range:${font.unicodeRange}`);
   return `@font-face{${parts.join(';')}}`;

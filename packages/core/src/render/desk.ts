@@ -14,7 +14,7 @@ import type { CanvasTemplate, Document } from '../model';
 import type { Frozen } from '../store';
 import type { RenderContext } from './scene';
 import { h, num, type SvgAttrs, type SvgNode } from './svg';
-import { TEXT_RENDERING } from './text';
+import { TEXT_LIGATURES, TEXT_RENDERING } from './text';
 
 type Canvas = Document['canvas'];
 type Viewport = Document['viewport'];
@@ -58,6 +58,8 @@ export const DESK_STYLE: string =
   '.devella-canvas:focus{outline:none}' +
   // Glyphs at their exact size and position, unhinted (TEXT_RENDERING in text.ts).
   `.devella-canvas{text-rendering:${TEXT_RENDERING}}` +
+  // One shape per letter (TEXT_LIGATURES in text.ts).
+  `.devella-canvas{font-variant-ligatures:${TEXT_LIGATURES}}` +
   // A block being typed in shows its text in the editor's textarea instead.
   '[data-editing] [data-text],[data-editing] [data-rich]{visibility:hidden}' +
   // Reading mode (reading/): only the page being read; nothing loose, no selection or guides.

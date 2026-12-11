@@ -372,7 +372,7 @@ describe('export fonts', () => {
     );
     expect(rule).toBe(
       '@font-face{font-family:"Kalam";src:url(data:font/woff2;base64,AA==);font-weight:700;' +
-        'font-style:normal;unicode-range:U+0000-00FF}',
+        'font-style:normal;font-feature-settings:"calt" 0;unicode-range:U+0000-00FF}',
     );
   });
 });

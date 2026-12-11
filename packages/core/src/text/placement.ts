@@ -4,6 +4,7 @@
 import type { Document, Element } from '../model';
 import { centerOf, localBox, rotationOf } from '../model/geometry';
 import { sheetOrigins } from '../pages';
+import { TEXT_LIGATURES } from '../render/text';
 import type { Frozen } from '../store';
 import type { EditFrame } from './edit-target';
 import { fontFamily } from './measure';
@@ -29,6 +30,8 @@ export function placeOver(
   s.top = `${sy}px`;
   s.width = `${Math.max(1, width * zoom)}px`;
   s.font = `${style.fontSize * zoom}px ${fontFamily(style.font)}`;
+  // After `font`, which resets it: as the canvas draws the text (TEXT_LIGATURES in render/text.ts).
+  s.fontVariantLigatures = TEXT_LIGATURES;
   s.setProperty?.('--devella-zoom', String(zoom));
   s.lineHeight = String(style.lineHeight);
   s.textAlign = style.align;
