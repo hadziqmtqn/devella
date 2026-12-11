@@ -304,7 +304,10 @@ export class QuickBar {
       return b;
     }
     if (entry.kind === 'field' && entry.pressed) b.setAttribute('data-on', '');
-    if (entry.kind === 'chip' || entry.kind === 'size') {
+    if (entry.kind === 'chip' && 'color' in entry.face) {
+      // A colour chip is its dot alone, no caret (the prototype's `.cchip`).
+      b.className += ' devella-bb-chip devella-bb-color';
+    } else if (entry.kind === 'chip' || entry.kind === 'size') {
       b.className += ' devella-bb-chip';
       const caret = this.#doc.createElement('span');
       caret.className = 'devella-bb-caret';

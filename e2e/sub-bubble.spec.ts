@@ -163,6 +163,18 @@ test('the font menu is a vertical list, each name in its font, a check on the on
   expect((await element(page, 't1')).style.font).toBe('Caveat');
 });
 
+test('a colour chip is its dot alone; other chips keep their caret', async ({ page }) => {
+  await load(page, textAt(300));
+  const ink = chip(page, 'Ink color');
+  await expect(ink.locator('.devella-dot')).toHaveCount(1);
+  await expect(ink.locator('.devella-bb-caret')).toHaveCount(0);
+  const b = await box(ink);
+  expect(b.width).toBeGreaterThanOrEqual(30);
+  await expect(chip(page, 'Handwriting font').locator('.devella-bb-caret')).toHaveCount(1);
+  await ink.click();
+  await expect(ink).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('Esc closes the sub-bubble first and gives focus back to its chip', async ({ page }) => {
   await load(page, textAt(300));
   const font = chip(page, 'Handwriting font');
