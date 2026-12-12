@@ -38,7 +38,6 @@ export const ACTIONS_STYLE = `
 }
 .devella-actions:not([data-size='label']) .devella-action-label,
 .devella-actions:not([data-size='label']) .devella-export-button-label { display: none; }
-.devella-actions[data-size='tight'] [data-action='page'] { display: none; }
 .devella-actions[data-size='mobile'] { padding: 4px; }
 .devella-actions[data-size='mobile'] .devella-export-button { display: none; }
 .devella-action-more {
