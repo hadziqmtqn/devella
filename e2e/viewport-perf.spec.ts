@@ -25,8 +25,8 @@ const FRAMES = 240;
 // lines or 400 placeholder outlines add 20-30 ms (the same content costs nothing on a Mac or in
 // Chromium and Firefox). So there the frame checks only catch breakage, such as the full-screen
 // patterns that once ran the spec into its timeout: by default at most twice the control run plus
-// 8 ms. In every other engine they stay tight. Script time, which is this code's own work, has the
-// same budget in every engine.
+// 8 ms. In every other engine they stay tight. Script time, which is this code's own work, keeps
+// its P50 budget in every engine; its P95 may there take one frame (`scriptP95Bound`).
 const softwareWebKit = (browserName: string) =>
   !!process.env.CI && browserName === 'webkit' && process.platform === 'linux';
 
@@ -66,6 +66,16 @@ const missedShare = (frames: number[], control: number) =>
 // bounds are therefore wider than the default, still well below breakage like the timeouts.
 const SOFTWARE_P50 = 2.5;
 const SOFTWARE_P95 = 3.5;
+// Script time, the 95th percentile, in ms. Our work fits well inside a 60 fps frame (16.7 ms)
+// nearly every frame: under 10 ms everywhere but software WebKit on CI, where it must still fit
+// inside one frame. Its slow frames are the ones where culling adds the elements coming into view
+// (40-60 SVG nodes at once), 3-4 ms each in WebKit on a Mac, where the P95 is 2-4 ms. The 2-CPU CI
+// runners run the same work about three times slower while the software rasterizer shares the
+// CPU, and the slower the runner, the slower it is (#198: 112 pans over 40 CI runs, P95 5-15 ms,
+// correlating 0.6-0.7 with the blank control's frame time; 10 ms or more in a third of them).
+// Chromium and Firefox on the same runners stay under 10, so a regression in our code still fails
+// there.
+const scriptP95Bound = (software: boolean) => (software ? 16 : 10);
 // Each pan stops after this long even if frames are slow, so a slow engine reports its numbers
 // and fails an assertion instead of running into the test timeout.
 const PAN_MS = 7000;
@@ -201,9 +211,9 @@ for (const zoom of [1, 0.4]) {
 
     // Culling keeps the DOM to what is near the screen.
     expect(stats.drawn).toBeLessThan(2000);
-    // Our work fits well inside a 60 fps frame (16.7 ms) nearly every frame.
+    // Our work fits well inside a 60 fps frame (16.7 ms) nearly every frame (`scriptP95Bound`).
     expect(report.scriptP50).toBeLessThan(4);
-    expect(report.scriptP95).toBeLessThan(10);
+    expect(report.scriptP95).toBeLessThan(scriptP95Bound(software));
     // The elements cost the browser little on top of an empty page: a typical frame at most 20%
     // + 4 ms slower, slow frames at most one vsync late (`oneMissedVsync`). Without culling,
     // WebKit on a Mac goes from 17 to ~30 ms here. (Looser in software WebKit on CI, see
@@ -246,7 +256,7 @@ test('zooming 2,000 elements stays smooth', async ({ page, browserName }, info) 
   console.log(`[${info.project.name}] zoom ${JSON.stringify(report)}`);
 
   expect(report.scriptP50).toBeLessThan(4);
-  expect(report.scriptP95).toBeLessThan(10);
+  expect(report.scriptP95).toBeLessThan(scriptP95Bound(software));
   expect(report.frameP50).toBeLessThanOrEqual(
     frameBound(software, control.frameP50, 1.2, 4, SOFTWARE_P50),
   );
