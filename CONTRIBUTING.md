@@ -53,6 +53,15 @@ pnpm test:e2e
 
 CI runs the same checks on every pull request, on Linux: typecheck, lint (`biome ci` and the translation-key check), unit tests and build in one job, and Playwright in Chromium, Firefox and WebKit. All of them must pass before merge. Pull requests that only change Markdown skip the test jobs.
 
+## Preview deploys
+
+The playground is deployed to Vercel for testing on real devices (an iPad, other laptops). `vercel.json` installs with the pnpm pinned in `packageManager` (through Corepack), builds only `apps/playground`, and serves `apps/playground/dist`; the playground compiles the workspace packages from `src`, so nothing else is built first. Each pull request gets its own preview URL, posted by Vercel on the pull request. These URLs are public unless the project's Deployment Protection is on. This is a testing preview, not the public demo site. To try the same build locally:
+
+```bash
+pnpm --filter @devella/playground build
+pnpm --filter @devella/playground exec vite preview
+```
+
 ## Rules the code must keep
 
 These come from the design and are checked in review. [CLAUDE.md](CLAUDE.md) has the full list.
