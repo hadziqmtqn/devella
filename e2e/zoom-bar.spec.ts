@@ -84,3 +84,40 @@ test('Canvas background: pick a pattern and a colour; Esc closes it', async ({ p
   await expect(pop).toBeHidden();
   await expect(bar(page).getByRole('button', { name: 'Canvas background' })).toBeFocused();
 });
+
+test.describe('at scale 2, as on a Retina screen', () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test('Canvas background: the automatic swatch is a clean half-and-half circle', async ({
+    page,
+  }) => {
+    // Dark, as reported: around the swatch the panel is dark, so a white edge can only be the bug.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect
+      .poll(() => canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getResolvedTheme()))
+      .toBe('dark');
+    await bar(page).getByRole('button', { name: 'Canvas background' }).click();
+    const auto = canvas(page).locator('.devella-bg-swatch[data-auto]');
+    await expect(auto).toBeVisible();
+    const png = (await auto.screenshot()).toString('base64');
+    // The swatch's half border used to leave a 1 px strip that the repeated gradient filled: white
+    // along the bottom and right edges, dark along the top and left. Below and right of the
+    // diagonal the circle is dark up to its edge.
+    const edges = await page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext('2d');
+      if (!ctx) throw new Error('no 2d context');
+      ctx.drawImage(img, 0, 0);
+      const red = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[0];
+      const mid = Math.floor(img.width / 2);
+      return { bottom: red(mid, img.height - 1), right: red(img.width - 1, mid) };
+    }, png);
+    expect(edges.bottom).toBeLessThan(128);
+    expect(edges.right).toBeLessThan(128);
+  });
+});
