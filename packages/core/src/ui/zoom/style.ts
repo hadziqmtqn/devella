@@ -62,8 +62,11 @@ export const ZOOM_STYLE = `
   width: 26px; height: 26px; border-radius: 50%; box-sizing: border-box;
   border: 0.5px solid var(--dv-line) !important; background: var(--c) !important;
 }
+/* Laid out from the border box and not repeated: with the default padding-box origin the half
+   border leaves a 1 px strip that the repeated tile fills, which squares off the white half. */
 .devella-bg-swatch[data-auto] {
-  background: linear-gradient(135deg, #ffffff 0 50%, #2b2840 50% 100%) !important;
+  background: linear-gradient(135deg, #ffffff 0 50%, #2b2840 50% 100%) border-box no-repeat
+    !important;
 }
 .devella-bg-swatch[aria-pressed='true'] { outline: 2px solid var(--dv-sel); outline-offset: 2px; }
 @media (pointer: coarse) {
