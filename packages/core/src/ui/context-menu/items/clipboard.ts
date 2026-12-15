@@ -13,6 +13,7 @@ import { targetIds } from './common';
 
 const pasteHere = ({ editor, t, event }: MenuContext): MenuItem => ({
   id: 'paste-here',
+  icon: 'paste',
   label: t('menu.pasteHere'),
   disabled: !editor.canPaste(),
   run: () => void editor.pasteElements({ at: event.world }),
@@ -44,6 +45,7 @@ export const clipboardSections: readonly MenuSection[] = [
       return [
         {
           id: 'cut',
+          icon: 'cut',
           label: t('menu.cut'),
           shortcut: SHORTCUTS.cut,
           // Locked blocks are copied but kept.
@@ -52,12 +54,14 @@ export const clipboardSections: readonly MenuSection[] = [
         },
         {
           id: 'copy',
+          icon: 'copy',
           label: t('menu.copy'),
           shortcut: SHORTCUTS.copy,
           run: () => editor.copyElements(ids),
         },
         {
           id: 'paste',
+          icon: 'paste',
           label: t('menu.paste'),
           shortcut: SHORTCUTS.paste,
           disabled: !editor.canPaste(),
@@ -80,6 +84,7 @@ export const clipboardSections: readonly MenuSection[] = [
           submenu: [
             {
               id: 'copy-style',
+              icon: 'copy',
               label: t('menu.style.copy'),
               shortcut: SHORTCUTS.copyStyle,
               disabled: elements.length !== 1 || source?.type === 'sticker',
@@ -87,6 +92,7 @@ export const clipboardSections: readonly MenuSection[] = [
             },
             {
               id: 'paste-style',
+              icon: 'paste',
               label: t('menu.style.paste'),
               shortcut: SHORTCUTS.pasteStyle,
               disabled: !editor.canPasteStyle(),
@@ -111,6 +117,7 @@ export const clipboardSections: readonly MenuSection[] = [
       return [
         {
           id: 'align',
+          icon: 'align-left',
           label: t('menu.align'),
           disabled: stuck,
           submenu: edges(t).map(([edge, label]) => ({
@@ -121,6 +128,7 @@ export const clipboardSections: readonly MenuSection[] = [
         },
         {
           id: 'distribute',
+          icon: 'distribute-h',
           label: t('menu.distribute'),
           disabled: count < 3 || stuck,
           submenu: axes(t).map(([axis, label]) => ({
@@ -142,6 +150,7 @@ export const clipboardSections: readonly MenuSection[] = [
       if (canGroup(doc, ids)) {
         items.push({
           id: 'group',
+          icon: 'group',
           label: t('menu.group'),
           shortcut: SHORTCUTS.group,
           disabled: elements.every((el) => el.locked),
@@ -151,6 +160,7 @@ export const clipboardSections: readonly MenuSection[] = [
       if (canUngroup(doc, ids)) {
         items.push({
           id: 'ungroup',
+          icon: 'ungroup',
           label: t('menu.ungroup'),
           shortcut: SHORTCUTS.ungroup,
           run: () => editor.ungroupElements(ids),

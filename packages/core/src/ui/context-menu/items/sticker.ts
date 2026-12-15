@@ -15,7 +15,14 @@ export const stickerSections: readonly MenuSection[] = [
     items: ({ t, event, saveSticker }) => {
       const ids = targetIds(event);
       if (!saveSticker || ids.length === 0) return null;
-      return [{ id: 'save-sticker', label: t('menu.saveSticker'), run: () => saveSticker(ids) }];
+      return [
+        {
+          id: 'save-sticker',
+          label: t('menu.saveSticker'),
+          icon: 'sticker',
+          run: () => saveSticker(ids),
+        },
+      ];
     },
   },
 ];

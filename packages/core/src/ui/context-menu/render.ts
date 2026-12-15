@@ -1,7 +1,8 @@
 // Draws one menu level: a role="menu" list of items (menuitem, menuitemcheckbox or menuitemradio)
-// and separators, with ticks, colour swatches, shortcuts and › for submenus.
+// and separators, with icons, ticks, colour swatches, shortcuts and › for submenus.
 
 import type { Translate } from '../../i18n';
+import { bubbleIcon } from '../bubble/icons';
 import { isItem, type MenuEntry, type MenuItem } from './model';
 import { ariaShortcut, formatShortcut } from './shortcuts';
 
@@ -56,11 +57,18 @@ function renderItem(doc: Document, item: MenuItem, options: { t: Translate; mac:
     row.setAttribute('aria-expanded', 'false');
   }
 
-  const check = doc.createElement('span');
-  check.className = 'devella-ctx-check';
-  check.setAttribute('aria-hidden', 'true');
-  check.textContent = '✓';
-  row.append(check);
+  // The icon takes the tick's slot, so labels line up whether an item has an icon, a tick or
+  // neither. A choice (tick or swatch) never shows one.
+  const mark = doc.createElement('span');
+  mark.setAttribute('aria-hidden', 'true');
+  if (item.icon && !item.check && !item.swatch) {
+    mark.className = 'devella-ctx-icon';
+    mark.append(bubbleIcon(doc, item.icon));
+  } else {
+    mark.className = 'devella-ctx-check';
+    mark.textContent = '✓';
+  }
+  row.append(mark);
   if (item.swatch) {
     const swatch = doc.createElement('span');
     swatch.className = 'devella-ctx-swatch';

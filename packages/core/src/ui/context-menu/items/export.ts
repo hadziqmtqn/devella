@@ -20,6 +20,7 @@ export const exportSections: readonly MenuSection[] = [
       if (exportDialog) {
         submenu.push({
           id: 'export-selection',
+          icon: 'export',
           label: t('menu.exportSelection'),
           // The shortcut opens the dialog on the selection too.
           shortcut: NAV_SHORTCUTS.export,
@@ -29,12 +30,15 @@ export const exportSections: readonly MenuSection[] = [
       if (editor.canCopyImage()) {
         submenu.push({
           id: 'copy-image',
+          icon: 'image',
           label: t('menu.copyAsImage'),
           // Called straight from the click: Safari only lets the clipboard take a picture there.
           run: () => void editor.copyImage({ scope: 'selection', ids }).catch(() => false),
         });
       }
-      return submenu.length > 0 ? [{ id: 'export', label: t('menu.export'), submenu }] : null;
+      return submenu.length > 0
+        ? [{ id: 'export', label: t('menu.export'), icon: 'export', submenu }]
+        : null;
     },
   },
   {
@@ -46,6 +50,7 @@ export const exportSections: readonly MenuSection[] = [
         ? [
             {
               id: 'export-page',
+              icon: 'export',
               label: t('menu.exportPage'),
               // The page under the pointer, not the one most in view.
               run: () => exportDialog({ scope: 'page', sheet: sheet.id }),
@@ -62,6 +67,7 @@ export const exportSections: readonly MenuSection[] = [
         ? [
             {
               id: 'export-canvas',
+              icon: 'export',
               label: t('menu.exportCanvas'),
               disabled: editor.measureExport({ scope: 'canvas' }) === null,
               run: () => exportDialog({ scope: 'canvas' }),

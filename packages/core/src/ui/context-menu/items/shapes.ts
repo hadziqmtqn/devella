@@ -44,6 +44,7 @@ export const shapeSections: readonly MenuSection[] = [
       if (only) {
         out.push({
           id: 'edit-label',
+          icon: 'edit',
           label: t('menu.editLabel'),
           shortcut: SHORTCUTS.edit,
           disabled: only.locked,

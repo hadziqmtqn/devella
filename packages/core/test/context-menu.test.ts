@@ -30,8 +30,9 @@ import {
 import { first, last, step, typeahead } from '../src/ui/context-menu/navigation';
 import { keepClear, placeMenu, placeSubmenu } from '../src/ui/context-menu/placement';
 import { BANDS, MenuRegistry, tidy } from '../src/ui/context-menu/registry';
+import { renderMenu } from '../src/ui/context-menu/render';
 import { ariaShortcut, formatShortcut, isApple, SHORTCUTS } from '../src/ui/context-menu/shortcuts';
-import { fakeContainer } from './fake-dom';
+import { FakeDocument, fakeContainer } from './fake-dom';
 import { line, note, rect, table, textBox, todo } from './fixtures';
 
 beforeEach(() => {
@@ -996,5 +997,72 @@ describe('menuKey', () => {
     expect(menuKey(k('g'), entries, -1, 0)).toBeNull();
     expect(menuKey(k('b', { metaKey: true }), entries, -1, 0)).toBeNull();
     expect(menuKey(k('F5'), entries, 0, 0)).toBeNull();
+  });
+});
+
+describe('icons', () => {
+  /** Every item, submenus included. */
+  const all = (entries: readonly MenuEntry[]): MenuItem[] =>
+    entries.filter(isItem).flatMap((item) => [item, ...all(item.submenu ?? [])]);
+
+  test('the canvas menu: an icon on each action, none on the background choices', () => {
+    const editor = mount([rect('a', 0, 0)]);
+    const entries = menuFor(editor, { kind: 'canvas' }, { x: 300, y: 200 }, [], () => {});
+    const icons = (ids: string[]) => ids.map((id) => find(entries, id).icon);
+    expect(
+      icons(['paste-here', 'insert-here', 'select-all', 'show-all', 'zoom-100', 'canvas-settings']),
+    ).toEqual(['paste', 'insert', 'select', 'fit', 'zoom', 'sidebar']);
+    expect(
+      icons(['insert-text', 'insert-note', 'insert-todo', 'insert-table', 'insert-image']),
+    ).toEqual(['text', 'note', 'todo', 'table', 'image']);
+    expect(find(entries, 'insert-page').icon).toBe('page-add');
+    const choices = find(entries, 'canvas-background').submenu ?? [];
+    expect(all(choices).length).toBeGreaterThan(0);
+    expect(all(choices).every((item) => item.icon === undefined)).toBe(true);
+  });
+
+  test('no tick or swatch item carries an icon, in any menu', () => {
+    const editor = mount([
+      rect('a', 0, 0),
+      table('t', 400, 0),
+      todo('d', 0, 400, 'Plan', [['a', true]]),
+    ]);
+    const sheet = editor.addSheet({ size: 'a5', x: 2000, y: 0 });
+    const menus = [
+      menuFor(editor, { kind: 'canvas' }),
+      menuFor(editor, { kind: 'page', sheet }),
+      menuFor(editor, selection(['a'])),
+      menuFor(editor, selection(['t'], { row: 0, col: 0 })),
+      menuFor(editor, selection(['d'])),
+    ];
+    const items = menus.flatMap(all);
+    expect(items.some((item) => item.icon)).toBe(true);
+    for (const item of items) {
+      if (item.check || item.swatch) expect(item.icon, item.id).toBeUndefined();
+    }
+  });
+
+  test('an icon takes the tick slot; a choice keeps its tick and swatch', () => {
+    const doc = new FakeDocument() as unknown as globalThis.Document;
+    const { rows } = renderMenu(
+      doc,
+      [
+        { id: 'copy', label: 'Copy', icon: 'copy' },
+        { id: 'plain', label: 'Plain' },
+        { id: 'pick', label: 'Pick', check: 'radio', checked: true, swatch: '#fff', icon: 'copy' },
+      ],
+      { t, mac: false },
+    );
+    const parts = (row: HTMLElement | undefined) =>
+      Array.from(row?.children ?? []) as HTMLElement[];
+    const [copy, plain, pick] = rows;
+    expect(parts(copy)[0]?.className).toBe('devella-ctx-icon');
+    expect(parts(copy)[0]?.children[0]?.getAttribute('data-icon')).toBe('copy');
+    expect(parts(plain)[0]?.className).toBe('devella-ctx-check');
+    expect(parts(pick).map((part) => part.className)).toEqual([
+      'devella-ctx-check',
+      'devella-ctx-swatch',
+      'devella-ctx-label',
+    ]);
   });
 });
