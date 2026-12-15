@@ -4,6 +4,7 @@
   "installCommand": "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile",
   "buildCommand": "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm --filter @devella/playground build",
   "outputDirectory": "apps/playground/dist",
+  "ignoreCommand": "git diff --quiet ${VERCEL_GIT_PREVIOUS_SHA:-HEAD^} HEAD -- apps packages package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json vercel.json ':(exclude)**/*.test.ts'",
   "headers": [
     {
       "source": "/assets/(.*)",
