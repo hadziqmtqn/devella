@@ -59,12 +59,16 @@ test('a page clicked in the list is centred right of the panel', async ({ page }
   await canvas(page).locator('.devella-page').nth(1).click();
   const p = (await panel(page).boundingBox()) as Box;
   const id = await canvas(page).locator('.devella-page').nth(1).getAttribute('data-page');
-  const paper = (await canvas(page)
-    .locator(`svg.devella-canvas [data-sheet="${id}"] rect.paper`)
-    .boundingBox()) as Box;
-  expect(paper.x).toBeGreaterThan(p.x + p.width);
-  const centre = paper.x + paper.width / 2;
-  expect(Math.abs(centre - (p.x + p.width + (1280 - p.x - p.width) / 2))).toBeLessThan(2);
+  const paper = canvas(page).locator(`svg.devella-canvas [data-sheet="${id}"] rect.paper`);
+  const room = p.x + p.width + (1280 - p.x - p.width) / 2;
+  // The viewport moves at once; the canvas draws it on the next frame, so wait for the paper.
+  await expect
+    .poll(async () => {
+      const box = (await paper.boundingBox()) as Box;
+      return Math.abs(box.x + box.width / 2 - room);
+    })
+    .toBeLessThan(2);
+  expect(((await paper.boundingBox()) as Box).x).toBeGreaterThan(p.x + p.width);
 });
 
 test('the Outline without headings points to the format bubble', async ({ page }) => {
