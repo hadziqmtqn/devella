@@ -33,3 +33,28 @@ test('removing the element unmounts the editor', async ({ page }) => {
   });
   expect(svgCount).toBe(0);
 });
+
+test('the playground links a favicon, a PNG fallback and a touch icon that all load', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  const icons = await page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLLinkElement>(
+        'link[rel~="icon"], link[rel="apple-touch-icon"]',
+      ),
+    ].map((link) => ({ rel: link.rel, type: link.type, href: link.getAttribute('href') })),
+  );
+  expect(icons).toEqual([
+    { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+    { rel: 'icon', type: 'image/png', href: '/favicon-32.png' },
+    { rel: 'apple-touch-icon', type: '', href: '/apple-touch-icon.png' },
+  ]);
+  for (const { href, type } of icons) {
+    const response = await request.get(href as string);
+    expect(response.status(), href as string).toBe(200);
+    const contentType = response.headers()['content-type'] ?? '';
+    expect(contentType, href as string).toContain(type || 'image/png');
+  }
+});
