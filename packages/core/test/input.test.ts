@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { type Gesture, InputController, type Tool, type Viewport } from '../src';
+import { pinchViewport, TouchPinch } from '../src/input/touch-pinch';
 import { FakeDocument, type FakeElement, FakeEventTarget } from './fake-dom';
 
 // A canvas at (10, 20) on the page, with a window for key events.
@@ -261,5 +262,116 @@ describe('tools', () => {
       [...target.listeners.values()].reduce((sum, set) => sum + set.size, 0);
     expect(count(svg)).toBe(0);
     expect(count(win)).toBe(0);
+  });
+});
+
+describe('two-finger pinch on a touch screen', () => {
+  const touch = { pointerType: 'touch' };
+
+  test('the zoom follows the spread; the world point under the midpoint follows the fingers', () => {
+    const from = { x: 0, y: 0, zoom: 1 };
+    const next = pinchViewport(
+      from,
+      [
+        { x: 100, y: 100 },
+        { x: 200, y: 100 },
+      ],
+      [
+        { x: 50, y: 150 },
+        { x: 250, y: 150 },
+      ],
+    );
+    expect(next.zoom).toBe(2);
+    // World (150, 100) was under the first midpoint; it is under the new one, (150, 150).
+    expect(150 * next.zoom + next.x).toBe(150);
+    expect(100 * next.zoom + next.y).toBe(150);
+  });
+
+  test('the zoom stays inside the limits, and two fingers on one spot keep it', () => {
+    const at = { x: 10, y: 10 };
+    const far = pinchViewport(
+      { x: 0, y: 0, zoom: 1 },
+      [at, { x: 20, y: 10 }],
+      [at, { x: 1000, y: 10 }],
+    );
+    expect(far.zoom).toBe(4);
+    const same = pinchViewport({ x: 0, y: 0, zoom: 1.5 }, [at, at], [at, { x: 50, y: 10 }]);
+    expect(same.zoom).toBe(1.5);
+  });
+
+  test('a third finger and fingers left after the pinch are ignored; either finger ends it', () => {
+    const pinch = new TouchPinch();
+    const vp = { x: 0, y: 0, zoom: 1 };
+    expect(pinch.down(1, { x: 0, y: 0 }, vp, true)).toBe('press');
+    expect(pinch.down(2, { x: 100, y: 0 }, vp, true)).toBe('pinch');
+    expect(pinch.down(3, { x: 50, y: 50 }, vp, true)).toBe('ignore');
+    expect(pinch.move(3, { x: 60, y: 50 })).toBeNull();
+    expect(pinch.move(2, { x: 200, y: 0 })?.zoom).toBe(2);
+    pinch.up(1);
+    expect(pinch.pinching).toBe(false);
+    expect(pinch.ignores(2)).toBe(true);
+    expect(pinch.move(2, { x: 250, y: 0 })).toBeNull();
+    pinch.up(3);
+    pinch.up(2);
+    expect(pinch.down(4, { x: 0, y: 0 }, vp, true)).toBe('press');
+    expect(pinch.down(5, { x: 10, y: 0 }, vp, false)).toBe('ignore');
+  });
+
+  test("the second finger cancels the tool's gesture and pinches, whatever the tool", () => {
+    const { input, pointer, viewport } = setup({ x: 0, y: 0, zoom: 1 });
+    const log: string[] = [];
+    input.register({
+      id: 'pen',
+      down: () => {
+        log.push('down');
+        return {
+          move: () => log.push('move'),
+          end: () => log.push('end'),
+          cancel: () => log.push('cancel'),
+        };
+      },
+      hover: () => log.push('hover'),
+    });
+    input.setTool('pen');
+    pointer('pointerdown', 100, 100, touch);
+    pointer('pointermove', 105, 100, touch);
+    const second = pointer('pointerdown', 200, 100, { ...touch, pointerId: 2 });
+    expect(second.defaultPrevented).toBe(true);
+    expect(log).toEqual(['down', 'move', 'cancel']);
+    expect(input.gesturing).toBe(false);
+
+    // The first finger is at (105, 100): the spread goes from 95 to 190.
+    pointer('pointermove', 10, 100, touch);
+    pointer('pointermove', 200, 100, { ...touch, pointerId: 2 });
+    expect(viewport().zoom).toBeCloseTo(2, 9);
+    pointer('pointerup', 200, 100, { ...touch, pointerId: 2 });
+    // The finger left down neither draws nor pans; lifted, the next one draws again.
+    pointer('pointermove', 50, 100, touch);
+    pointer('pointerup', 50, 100, touch);
+    expect(log).toEqual(['down', 'move', 'cancel']);
+    pointer('pointerdown', 0, 0, touch);
+    expect(log.at(-1)).toBe('down');
+  });
+
+  test("no pinch while a tool keeps the canvas (reading); Safari's gesture events wait for it", () => {
+    const { input, pointer, svg, viewport } = setup({ x: 0, y: 0, zoom: 1 });
+    input.register({ id: 'read', pans: false, down: () => null });
+    input.setTool('read');
+    pointer('pointerdown', 100, 100, touch);
+    pointer('pointerdown', 200, 100, { ...touch, pointerId: 2 });
+    pointer('pointermove', 300, 100, { ...touch, pointerId: 2 });
+    expect(viewport().zoom).toBe(1);
+    pointer('pointerup', 300, 100, { ...touch, pointerId: 2 });
+    pointer('pointerup', 100, 100, touch);
+
+    input.setTool(null);
+    const gesture = (type: string, scale: number) =>
+      svg.dispatch({ type, scale, clientX: 110, clientY: 120, preventDefault() {} });
+    gesture('gesturestart', 1);
+    pointer('pointerdown', 100, 100, touch);
+    pointer('pointerdown', 200, 100, { ...touch, pointerId: 2 });
+    pointer('pointermove', 300, 100, { ...touch, pointerId: 2 });
+    gesture('gesturechange', 3);
+    expect(viewport().zoom).toBe(2);
   });
 });

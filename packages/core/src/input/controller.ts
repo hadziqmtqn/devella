@@ -2,6 +2,7 @@
 // (select, draw, type) comes as a Tool that turns a press into a Gesture.
 
 import { canvasRect } from '../render/canvas';
+import { TouchPinch } from './touch-pinch';
 import { type Point, panBy, screenToWorld, type Viewport, wheelViewport, zoomAt } from './viewport';
 
 /** A pointer event, in screen px (from the canvas's top-left corner) and in world units. */
@@ -73,7 +74,8 @@ export function isEditable(target: EventTarget | undefined | null): boolean {
  * Routes input on `svg`. A press goes to the first that takes it:
  * 1. Space + drag or the middle button: pan;
  * 2. the active tool.
- * The wheel pans, Ctrl or Cmd + wheel and pinch zoom.
+ * The wheel pans, Ctrl or Cmd + wheel and pinch zoom. Two fingers on a touch screen zoom and pan
+ * whatever the tool, and cancel what the first finger started.
  */
 export class InputController {
   readonly #svg: SVGSVGElement;
@@ -88,6 +90,7 @@ export class InputController {
   #hovered = false;
   // Safari reports a trackpad pinch as gesture events; ctrl + wheel is ignored meanwhile.
   #pinch: { zoom: number } | null = null;
+  readonly #touch = new TouchPinch();
   // Where the canvas is on the page. Reading it forces a layout, which in WebKit lays out every
   // SVG node after a pan, so a burst of events reuses it.
   #rect: { left: number; top: number } | null = null;
@@ -103,7 +106,10 @@ export class InputController {
     this.#listen(svg, 'pointerdown', this.#down);
     this.#listen(svg, 'pointermove', this.#move);
     this.#listen(svg, 'pointerup', this.#up);
-    this.#listen(svg, 'pointercancel', this.#lost);
+    this.#listen(svg, 'pointercancel', (event: PointerEvent) => {
+      this.#touch.up(event.pointerId);
+      this.#lost(event);
+    });
     this.#listen(svg, 'lostpointercapture', this.#lost);
     this.#listen(svg, 'pointerenter', () => {
       this.#hovered = true;
@@ -239,6 +245,7 @@ export class InputController {
   }
 
   #down(event: PointerEvent): void {
+    if (event.pointerType === 'touch' && this.#fingerDown(event)) return;
     if (this.#gesture) return; // one gesture at a time; a second finger waits
     const pan = this.#pans && (event.button === 1 || (event.button === 0 && this.#space));
     if (!pan && event.button !== 0) return;
@@ -255,6 +262,14 @@ export class InputController {
 
   #move(event: PointerEvent): void {
     const current = this.#gesture;
+    if (event.pointerType === 'touch') {
+      const pinch = this.#touch.move(event.pointerId, this.#point(event));
+      if (pinch) {
+        this.#host.setViewport(pinch);
+        return;
+      }
+      if (event.pointerId !== current?.pointerId && this.#touch.ignores(event.pointerId)) return;
+    }
     if (current) {
       if (event.pointerId !== current.pointerId) return;
       if (current.drag === 'ready') {
@@ -269,12 +284,30 @@ export class InputController {
   }
 
   #up(event: PointerEvent): void {
+    if (event.pointerType === 'touch') this.#touch.up(event.pointerId);
     const current = this.#gesture;
     if (!current || event.pointerId !== current.pointerId) return;
     this.#gesture = null;
     current.gesture.end(this.#info(event));
     this.#dragEnded(current);
     this.#cursor();
+  }
+
+  // A finger went down: true when it was taken here (it starts a pinch, or a pinch or another
+  // finger already holds the canvas) and the tool must not see it.
+  #fingerDown(event: PointerEvent): boolean {
+    const at = this.#point(event);
+    const down = this.#touch.down(event.pointerId, at, this.#host.getViewport(), this.#pans);
+    if (down === 'press') return false;
+    if (down === 'pinch') {
+      // The first finger's selection box, stroke or drag is dropped, not committed.
+      this.cancel();
+      this.#svg.focus?.({ preventScroll: true });
+      // The canvas holds both fingers, as it holds any press, so their moves keep coming here.
+      for (const id of this.#touch.pinchIds) this.#svg.setPointerCapture?.(id);
+    }
+    event.preventDefault();
+    return true;
   }
 
   #dragEnded(gesture: { drag: 'no' | 'ready' | 'moving' }): void {
@@ -322,7 +355,8 @@ export class InputController {
 
   #pinchChange(event: Event): void {
     event.preventDefault();
-    if (!this.#pinch) return;
+    // On iOS a touch pinch sends these and pointer events; the pointer events lead.
+    if (!this.#pinch || this.#touch.pinching) return;
     const { scale } = event as Event & { scale: number };
     const at = this.#point(event as MouseEvent);
     this.#host.setViewport(zoomAt(this.#host.getViewport(), at, this.#pinch.zoom * scale));
@@ -356,6 +390,7 @@ export class InputController {
   #blur(): void {
     this.#space = false;
     this.#pinch = null;
+    this.#touch.reset();
     this.cancel();
   }
 
