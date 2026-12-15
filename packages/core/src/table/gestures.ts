@@ -2,11 +2,12 @@
 // column's width.
 
 import type { Gesture, PointerInfo } from '../input/controller';
-import type { TableElement } from '../model/types';
+import type { Document, Element, TableElement } from '../model/types';
 import { elementsById, originOf } from '../selection/hit';
 import type { DocumentStore, Frozen } from '../store';
+import type { ActiveCell } from './active-cell';
 import { setColumnWidth } from './commands';
-import { columnBorderAt } from './hit';
+import { columnBorderAt, tableCellAt } from './hit';
 
 /** Screen px either side of a column border that still grabs it, as the prototype. */
 const BORDER_PX = 5;
@@ -37,6 +38,21 @@ export function columnUnder(
     BORDER_PX / doc.viewport.zoom,
   );
   return border === null ? null : { table: el, col: border - 1 };
+}
+
+/**
+ * A press on table `el`, now selected: the cell under the pointer becomes the active cell. A press
+ * on anything else leaves the active cell to the selection (another selection clears it).
+ */
+export function pressCell(
+  cell: ActiveCell,
+  doc: Frozen<Document>,
+  pointer: PointerInfo,
+  el: Frozen<Element>,
+): void {
+  if (el.type !== 'table') return;
+  const at = tableCellAt(el, originOf(doc, el), pointer.world);
+  cell.set(doc, at ? el.id : null, at ?? undefined);
 }
 
 let drags = 0;

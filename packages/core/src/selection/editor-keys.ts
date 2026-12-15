@@ -7,6 +7,7 @@ import type { ContextRequests } from '../context/requests';
 import type { Images } from '../image/api';
 import type { InputController } from '../input/controller';
 import type { DocumentStore } from '../store';
+import type { ActiveCell } from '../table/active-cell';
 import type { Typing } from '../text/typing';
 import { isToolId, type Toolbox } from '../tools';
 import type { Elements } from './api';
@@ -26,6 +27,7 @@ export interface EditorKeyParts {
   readonly connector: Connector;
   readonly context: ContextRequests;
   readonly images: Images;
+  readonly activeCell: ActiveCell;
 }
 
 /** Listens for the editor's shortcuts on `container`. Returns a function that stops listening. */
@@ -46,6 +48,8 @@ export function bindEditorKeys(container: HTMLElement, parts: EditorKeyParts): (
     },
     nudge: (dx, dy, repeat) => elements.nudge(dx, dy, repeat),
     clearSelection: () => selection.set([], store.document),
+    moveCell: (rows, cols) => parts.activeCell.move(store.document, rows, cols),
+    clearCell: () => parts.activeCell.set(store.document, null),
     tool: () => tools.tool,
     // I opens the file picker: pictures are inserted, not drawn with a tool.
     hasTool: (tool) => isToolId(tool) || (tool === 'image' && images.ready),
@@ -53,7 +57,13 @@ export function bindEditorKeys(container: HTMLElement, parts: EditorKeyParts): (
       if (tool === 'image') images.commands.pickImages();
       else if (isToolId(tool)) tools.pick(tool);
     },
-    editSelection: () => selection.size === 1 && typing.edit(selection.ids[0] as string),
+    // A table types into its active cell.
+    editSelection: () => {
+      if (selection.size !== 1) return false;
+      const id = selection.ids[0] as string;
+      const cell = parts.activeCell.cell;
+      return typing.edit(id, undefined, cell?.id === id ? cell : undefined);
+    },
     connect: (back) => parts.connector.tab(back),
     contextMenu: () => parts.context.keyboard(),
   });

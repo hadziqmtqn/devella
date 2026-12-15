@@ -53,6 +53,11 @@ export interface SelectHost {
   /** The cursor over a spot `press` would take, or null. */
   pressCursor?(pointer: PointerInfo): string | null;
   /**
+   * A press without Shift on `element`, which is now selected (a table makes the cell under the
+   * pointer active). A drag that follows moves the selection as usual.
+   */
+  pressed?(pointer: PointerInfo, element: Frozen<Element>): void;
+  /**
    * A drag on `handle` of the one selected `element` that a feature runs itself (a line's ends,
    * which attach to blocks, and its bend), or null to resize as usual. `snapTargets` gives what
    * a dragged point lines up with.
@@ -193,6 +198,7 @@ export class SelectTool implements Tool {
       host.selection.set(members, doc);
     }
     if (!host.selection.has(el.id)) return idle();
+    if (!pointer.shift) host.pressed?.(pointer, el);
     return this.#move(pointer);
   }
 

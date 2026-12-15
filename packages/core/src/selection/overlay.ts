@@ -19,6 +19,8 @@ import {
 import { h, num, patchChildren, type SvgNode, toDom } from '../render/svg';
 import { type RulePreview, rulePreviewNodes } from '../ruled/preview';
 import type { Frozen } from '../store';
+import type { TableCell } from '../table/active-cell';
+import { activeCellNode } from '../table/overlay';
 import { groupFrameNodes } from './group-overlay';
 import { elementsById, originOf } from './hit';
 import type { Guide } from './snap';
@@ -55,6 +57,8 @@ export interface OverlayInput {
   ids: readonly string[];
   zoom: number;
   tool: ToolOverlay;
+  /** The selected table's active cell, highlighted. */
+  cell?: TableCell | null;
 }
 
 /** The overlay's content, without a DOM. */
@@ -104,6 +108,8 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
 
   const single = ids.length === 1 ? byId.get(ids[0] as string) : undefined;
   const busy = tool.mode === 'move' || tool.mode === 'rotate' || tool.mode === 'connect';
+  const cell = input.cell && !tool.mode ? activeCellNode(doc, input.cell, z) : null;
+  if (cell) out.push(cell);
   if (single && !busy) {
     for (const { handle, at } of handlePoints(single, originOf(doc, single), z)) {
       const common = {
@@ -294,6 +300,7 @@ export class OverlayView {
       last.ids === input.ids &&
       last.zoom === input.zoom &&
       last.tool === input.tool &&
+      last.cell === input.cell &&
       (input.ids.length === 0 ||
         (last.doc.elements === input.doc.elements &&
           last.doc.sheets === input.doc.sheets &&

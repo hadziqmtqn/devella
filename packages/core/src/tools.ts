@@ -32,8 +32,9 @@ import { BOX_SHAPES, isBoxShapeKind } from './shapes/geometry';
 import type { BoxShapeKind } from './shapes/paths';
 import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
 import type { DocumentStore, Frozen } from './store';
+import type { ActiveCell } from './table/active-cell';
 import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
-import { columnDrag, columnUnder } from './table/gestures';
+import { columnDrag, columnUnder, pressCell } from './table/gestures';
 import { TableTool, type TableToolOptions, tableDefaults } from './table/tool';
 import { TapeTool } from './tape/tool';
 import { DEFAULT_NOTE, DEFAULT_TEXT, type NoteDefaults, type TextDefaults } from './text/commands';
@@ -176,6 +177,8 @@ export interface ToolboxHost {
   readonly view: SceneView;
   /** Opens or closes recall cover `el`; false when it is not one (tape/peek.ts). */
   peek(el: Frozen<Element> | null): boolean;
+  /** The selected table's active cell: a press on a cell makes it active. */
+  readonly activeCell: ActiveCell;
 }
 
 /** The tools of one editor, registered with its input, and the one picked. */
@@ -264,6 +267,8 @@ export class Toolbox {
       pressCursor: (pointer) =>
         connectCursor(connectHost, pointer) ??
         (columnUnder(tableHost, pointer) ? 'col-resize' : null),
+      // A press on a table cell makes it the active cell.
+      pressed: (pointer, el) => pressCell(host.activeCell, store.document, pointer, el),
       // A to-do's checkbox or "+ Add task": a press acts at once.
       // A text box's or note's checklist box, or a link with Ctrl/Cmd.
       action: (pointer, el) =>

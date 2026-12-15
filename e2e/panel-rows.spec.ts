@@ -192,11 +192,55 @@ test('line: line type, line shape and its hint', async ({ page }) => {
 test('table: line and text color, add a row, hide the header row', async ({ page }) => {
   await open(page, ['b1']);
   await expect(row(page, 'ink')).toContainText('Line and text color');
-  await expect(row(page, 'table-hint')).toContainText('Double-click a cell to type');
+  await expect(row(page, 'table-hint')).toContainText('Click a cell to select it');
   await inRow(page, 'table-structure', 'Add row').click();
   expect((await element(page, 'b1')).cells).toHaveLength(3);
   await inRow(page, 'header-row', 'Hide the header row').click();
   expect((await element(page, 'b1')).header).toBe(false);
+});
+
+test('table: click a cell, move it with the arrows, delete its row and column, undo', async ({
+  page,
+}) => {
+  await open(page, ['b1']);
+  const delRow = inRow(page, 'table-delete', 'Delete the active cell’s row');
+  const delCol = inRow(page, 'table-delete', 'Delete the active cell’s column');
+  // No active cell yet: both off.
+  await expect(delRow).toBeDisabled();
+  await expect(delCol).toBeDisabled();
+
+  // Cell row 0, column 1 of the table at 500, 300 (columns 120 px wide).
+  const box = await svg(page).boundingBox();
+  if (!box) throw new Error('canvas not laid out');
+  await page.mouse.click(box.x + 680, box.y + 312);
+  const cell = () => canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getActiveTableCell());
+  expect(await cell()).toEqual({ id: 'b1', row: 0, col: 1 });
+  await frame(page);
+  await expect(svg(page).locator('[data-active-cell="0:1"]')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  expect(await cell()).toEqual({ id: 'b1', row: 1, col: 1 });
+  await expect(svg(page).locator('[data-active-cell="1:1"]')).toHaveCount(1);
+  expect((await element(page, 'b1')).x).toBe(500); // the arrow moved the cell, not the table
+
+  await expect(delRow).toBeEnabled();
+  await delRow.click();
+  expect((await element(page, 'b1')).cells).toEqual([['A', 'B']]);
+  // The cell moves up into the row left; that last row can't go.
+  expect(await cell()).toEqual({ id: 'b1', row: 0, col: 1 });
+  await expect(delRow).toBeDisabled();
+  await delCol.click();
+  expect((await element(page, 'b1')).cells).toEqual([['A']]);
+  expect(await cell()).toEqual({ id: 'b1', row: 0, col: 0 });
+
+  // Each delete is one undo step.
+  await svg(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  expect((await element(page, 'b1')).cells).toEqual([['A', 'B']]);
+  await page.keyboard.press('ControlOrMeta+z');
+  expect((await element(page, 'b1')).cells).toEqual([
+    ['A', 'B'],
+    ['1', '2'],
+  ]);
 });
 
 test('to-do: check style, add a task and clear the done ones', async ({ page }) => {

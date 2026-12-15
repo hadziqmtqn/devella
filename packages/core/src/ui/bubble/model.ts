@@ -37,6 +37,8 @@ export interface BarButton {
   pressed?: boolean;
   /** The red delete button. */
   danger?: boolean;
+  /** Shown but can't be pressed (Delete row with no active cell). */
+  disabled?: boolean;
   run(): void;
 }
 

@@ -300,6 +300,7 @@ export class QuickBar {
     if (entry.kind === 'button') {
       if (entry.pressed !== undefined) b.setAttribute('aria-pressed', String(entry.pressed));
       if (entry.danger) b.className += ' devella-bb-danger';
+      if (entry.disabled) b.disabled = true;
       b.addEventListener('click', () => entry.run());
       return b;
     }
