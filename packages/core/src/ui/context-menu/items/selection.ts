@@ -19,6 +19,7 @@ export const selectionSections: readonly MenuSection[] = [
     items: ({ editor, t, event }) => [
       {
         id: 'duplicate',
+        icon: 'duplicate',
         label: t('menu.duplicate'),
         shortcut: SHORTCUTS.duplicate,
         run: () => editor.duplicateElements(targetIds(event)),
@@ -53,11 +54,13 @@ export const selectionSections: readonly MenuSection[] = [
       return [
         {
           id: 'copy-to',
+          icon: 'copy',
           label: t('menu.copyTo'),
           submenu: list('copy-to', (sheet) => editor.copyElementsTo(sheet, ids)),
         },
         {
           id: 'move-to',
+          icon: 'move',
           label: t('menu.moveTo'),
           // Locked blocks stay where they are.
           disabled: elements.every((el) => el.locked),
@@ -79,6 +82,7 @@ export const selectionSections: readonly MenuSection[] = [
       return [
         {
           id: 'arrange',
+          icon: 'front',
           label: t('menu.arrange'),
           submenu: [
             order('front', t('menu.arrange.front')),
@@ -115,6 +119,7 @@ export const selectionSections: readonly MenuSection[] = [
     items: ({ editor, t, event, elements }) => [
       {
         id: 'delete',
+        icon: 'trash',
         label: t('menu.delete'),
         shortcut: SHORTCUTS.delete,
         danger: true,

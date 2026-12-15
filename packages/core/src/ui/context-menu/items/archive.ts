@@ -13,8 +13,18 @@ export const archiveSections: readonly MenuSection[] = [
     items: ({ t, archive }) =>
       archive
         ? [
-            { id: 'save-archive', label: t('menu.saveArchive'), run: () => archive.save() },
-            { id: 'open-archive', label: t('menu.openArchive'), run: () => archive.open() },
+            {
+              id: 'save-archive',
+              label: t('menu.saveArchive'),
+              icon: 'save',
+              run: () => archive.save(),
+            },
+            {
+              id: 'open-archive',
+              label: t('menu.openArchive'),
+              icon: 'open',
+              run: () => archive.open(),
+            },
           ]
         : null,
   },

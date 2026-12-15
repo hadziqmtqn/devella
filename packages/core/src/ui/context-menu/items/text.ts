@@ -71,6 +71,7 @@ export const textSections: readonly MenuSection[] = [
       return [
         {
           id: 'edit-text',
+          icon: 'edit',
           label: context.t('menu.editText'),
           shortcut: SHORTCUTS.edit,
           disabled: el.locked,

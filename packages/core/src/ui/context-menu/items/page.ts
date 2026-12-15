@@ -30,6 +30,7 @@ export const pageSections: readonly MenuSection[] = [
       return [
         {
           id: 'select-page',
+          icon: 'select',
           label: t('menu.selectPage'),
           disabled: ids.length === 0,
           run: () => editor.setSelection(ids),
@@ -47,11 +48,12 @@ export const pageSections: readonly MenuSection[] = [
       const submenu = paperSubmenu(context, sheet);
       const open = context.settings;
       return [
-        { id: 'paper', label: t('menu.paper'), submenu },
+        { id: 'paper', label: t('menu.paper'), icon: 'canvas', submenu },
         ...(open
           ? [
               {
                 id: 'page-settings',
+                icon: 'sidebar' as const,
                 label: t('menu.pageSettings'),
                 run: () => open('page', sheet.id),
               },
@@ -78,11 +80,13 @@ export const pageSections: readonly MenuSection[] = [
       return [
         {
           id: 'duplicate-page',
+          icon: 'duplicate',
           label: t('menu.duplicatePage'),
           run: () => editor.duplicateSheet(sheet.id),
         },
         {
           id: 'move-page',
+          icon: 'move',
           label: t('menu.movePage'),
           disabled: order.length < 2,
           submenu: [
@@ -92,7 +96,12 @@ export const pageSections: readonly MenuSection[] = [
             move('move-page-last', t('menu.movePage.last'), end),
           ],
         },
-        { id: 'rename-page', label: t('menu.renamePage'), run: () => rename(sheet.id) },
+        {
+          id: 'rename-page',
+          label: t('menu.renamePage'),
+          icon: 'edit',
+          run: () => rename(sheet.id),
+        },
       ];
     },
   },
@@ -105,6 +114,7 @@ export const pageSections: readonly MenuSection[] = [
         ? [
             {
               id: 'delete-page',
+              icon: 'trash',
               label: t('menu.deletePage'),
               danger: true,
               run: () => editor.removeSheet(sheet.id),

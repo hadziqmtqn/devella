@@ -401,6 +401,36 @@ test('empty canvas: Select all, and Canvas background › Dark', async ({ page }
   expect(color).toBe('#2a2738');
 });
 
+test('icons: on the actions, not on the choices; labels line up either way', async ({ page }) => {
+  const icon = (name: string, role?: 'menuitemradio' | 'menuitemcheckbox') =>
+    item(page, name, role).locator('.devella-ctx-icon svg');
+  await load(page, [rect('a', 40, 40)]);
+  await rightClick(page, 400, 400);
+  for (const name of ['Paste here', 'Insert here', 'Select all', 'Show all', 'Zoom 100%']) {
+    await expect(icon(name), name).toHaveCount(1);
+  }
+  await item(page, 'Insert here').click();
+  for (const name of ['Text', 'Sticky note', 'To-do list', 'Table', 'Image…', 'New page']) {
+    await expect(icon(name), name).toHaveCount(1);
+  }
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await rightClick(page, 400, 400);
+  await item(page, 'Canvas background').click();
+  await expect(item(page, 'Dark', 'menuitemradio')).toBeVisible();
+  await expect(menus(page).nth(1).locator('.devella-ctx-icon')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // A tick item and an icon item in one menu: their labels start at the same x.
+  await rightClick(page, 100, 90);
+  await expect(icon('Delete')).toHaveCount(1);
+  await expect(icon('Lock position', 'menuitemcheckbox')).toHaveCount(0);
+  const left = async (name: string, role?: 'menuitemcheckbox') =>
+    (await item(page, name, role).locator('.devella-ctx-label').boundingBox())?.x;
+  expect(await left('Lock position', 'menuitemcheckbox')).toBe(await left('Delete'));
+});
+
 test('keyboard: Shift + F10, arrows, Right and Left for submenus, Enter, Esc', async ({ page }) => {
   await load(page, [rect('r', 60, 60)]);
   await click(page, 140, 110);

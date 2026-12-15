@@ -1,6 +1,7 @@
 // The context menu's look, after the prototype's macOS menus: frosted glass, blue highlight,
-// shortcuts on the right, › for submenus, red for delete. The blur is fine here: the menu closes
-// as soon as the canvas pans, so it is never recomputed while the canvas moves.
+// icons before action labels, shortcuts on the right, › for submenus, red for delete. The blur
+// is fine here: the menu closes as soon as the canvas pans, so it is never recomputed while the
+// canvas moves.
 
 export const MENU_STYLE = `
 .devella-ctx {
@@ -23,7 +24,12 @@ export const MENU_STYLE = `
   background: var(--dv-danger-active); color: var(--dv-on-active);
 }
 .devella-ctx-item[aria-disabled='true'] { color: var(--dv-label-3); }
-.devella-ctx-check { flex: none; width: 14px; text-align: center; visibility: hidden; }
+.devella-ctx-check { flex: none; width: 16px; text-align: center; visibility: hidden; }
+.devella-ctx-icon { flex: none; display: flex; width: 16px; height: 16px; }
+.devella-ctx-icon svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
 .devella-ctx-item[aria-checked='true'] .devella-ctx-check { visibility: visible; }
 .devella-ctx-swatch {
   flex: none; width: 12px; height: 12px; border-radius: 50%;

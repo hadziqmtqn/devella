@@ -2,8 +2,16 @@
 // and on the empty canvas a new page too.
 
 import type { InsertKind } from '../../../insert/api';
+import type { UiIconName } from '../../bubble/icons';
 import type { MenuContext, MenuEntry, MenuItem } from '../model';
 import { SEPARATOR } from '../model';
+
+const BLOCK_ICONS: Readonly<Record<InsertKind, UiIconName>> = {
+  text: 'text',
+  note: 'note',
+  todo: 'todo',
+  table: 'table',
+};
 
 /** The Insert here item; `page` adds New page (on the empty canvas). */
 export function insertHere(context: MenuContext, page: boolean): MenuItem {
@@ -12,6 +20,7 @@ export function insertHere(context: MenuContext, page: boolean): MenuItem {
   const block = (kind: InsertKind, label: string): MenuItem => ({
     id: `insert-${kind}`,
     label,
+    icon: BLOCK_ICONS[kind],
     run: () => editor.addBlock(kind, at),
   });
   const submenu: MenuEntry[] = [
@@ -22,6 +31,7 @@ export function insertHere(context: MenuContext, page: boolean): MenuItem {
     {
       id: 'insert-image',
       label: t('menu.kind.image'),
+      icon: 'image',
       disabled: !editor.canInsertImages(),
       run: () => editor.pickImages({ at }),
     },
@@ -30,9 +40,10 @@ export function insertHere(context: MenuContext, page: boolean): MenuItem {
     submenu.push(SEPARATOR, {
       id: 'insert-page',
       label: t('menu.kind.page'),
+      icon: 'page-add',
       // Its top-left corner where the menu was opened (in free layout).
       run: () => editor.addSheet({ x: at.x, y: at.y }),
     });
   }
-  return { id: 'insert-here', label: t('menu.insertHere'), submenu };
+  return { id: 'insert-here', label: t('menu.insertHere'), icon: 'insert', submenu };
 }

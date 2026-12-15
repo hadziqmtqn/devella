@@ -25,6 +25,7 @@ export const todoSections: readonly MenuSection[] = [
         out.push(
           {
             id: 'edit-list',
+            icon: 'edit',
             label: t('menu.editList'),
             shortcut: SHORTCUTS.edit,
             disabled: el.locked,
@@ -32,12 +33,14 @@ export const todoSections: readonly MenuSection[] = [
           },
           {
             id: 'add-task',
+            icon: 'add-task',
             label: t('menu.addTask'),
             disabled: el.locked,
             run: () => editor.addTodoItem(el.id, { edit: true }),
           },
           {
             id: 'check-all',
+            icon: 'list-check',
             label: t('menu.checkAll'),
             disabled: el.locked || done === el.items.length,
             run: () => editor.checkAllTodoItems(el.id, true),
@@ -45,11 +48,13 @@ export const todoSections: readonly MenuSection[] = [
           {
             id: 'uncheck-all',
             label: t('menu.uncheckAll'),
+            icon: 'todo',
             disabled: el.locked || done === 0,
             run: () => editor.checkAllTodoItems(el.id, false),
           },
           {
             id: 'remove-done',
+            icon: 'trash',
             label: t('menu.removeDone'),
             disabled: el.locked || done === 0,
             run: () => editor.removeDoneTodoItems(el.id),

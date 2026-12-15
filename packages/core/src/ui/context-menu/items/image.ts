@@ -24,6 +24,7 @@ export const imageSections: readonly MenuSection[] = [
       if (el) {
         out.push({
           id: 'caption',
+          icon: 'label',
           label: t(el.caption ? 'menu.editCaption' : 'menu.addCaption'),
           shortcut: SHORTCUTS.edit,
           disabled: el.locked,
@@ -39,6 +40,7 @@ export const imageSections: readonly MenuSection[] = [
       if (el) {
         out.push({
           id: 'replace-image',
+          icon: 'image',
           label: t('menu.replaceImage'),
           disabled: el.locked || !editor.canInsertImages(),
           run: () => editor.pickImages({ replace: el.id }),

@@ -26,6 +26,7 @@ export const tableSections: readonly MenuSection[] = [
       return [
         {
           id: 'edit-cell',
+          icon: 'edit',
           label: t('menu.editCell'),
           shortcut: SHORTCUTS.edit,
           disabled: locked,
@@ -33,11 +34,13 @@ export const tableSections: readonly MenuSection[] = [
         },
         {
           id: 'insert',
+          icon: 'plus',
           label: t('menu.insert'),
           disabled: locked,
           submenu: [
             {
               id: 'insert-row-above',
+              icon: 'add-row',
               label: t('menu.insert.rowAbove'),
               // Nothing goes above the header row.
               disabled: table.header && row === 0,
@@ -45,16 +48,19 @@ export const tableSections: readonly MenuSection[] = [
             },
             {
               id: 'insert-row-below',
+              icon: 'add-row',
               label: t('menu.insert.rowBelow'),
               run: () => editor.insertTableRow(id, row + 1),
             },
             {
               id: 'insert-column-left',
+              icon: 'add-column',
               label: t('menu.insert.columnLeft'),
               run: () => editor.insertTableColumn(id, col),
             },
             {
               id: 'insert-column-right',
+              icon: 'add-column',
               label: t('menu.insert.columnRight'),
               run: () => editor.insertTableColumn(id, col + 1),
             },
@@ -62,18 +68,21 @@ export const tableSections: readonly MenuSection[] = [
         },
         {
           id: 'delete-row',
+          icon: 'trash',
           label: t('menu.deleteRow'),
           disabled: locked || rows <= 1,
           run: () => editor.deleteTableRow(id, row),
         },
         {
           id: 'delete-column',
+          icon: 'trash',
           label: t('menu.deleteColumn'),
           disabled: locked || cols <= 1,
           run: () => editor.deleteTableColumn(id, col),
         },
         {
           id: 'equalize-columns',
+          icon: 'distribute-h',
           label: t('menu.equalizeColumns'),
           disabled: locked || cols <= 1,
           run: () => editor.equalizeTableColumns(id),
@@ -88,6 +97,7 @@ export const tableSections: readonly MenuSection[] = [
         },
         {
           id: 'clear-cell',
+          icon: 'eraser',
           label: t('menu.clearCell'),
           disabled: locked || (table.cells[row]?.[col] ?? '') === '',
           run: () => editor.setTableCell(id, row, col, ''),

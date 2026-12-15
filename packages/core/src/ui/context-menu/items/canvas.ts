@@ -24,6 +24,7 @@ export const canvasSections: readonly MenuSection[] = [
     items: ({ editor, t, doc }) => [
       {
         id: 'select-all',
+        icon: 'select',
         label: t('menu.selectAll'),
         disabled: doc.elements.length === 0,
         run: () => editor.setSelection(doc.elements.map((el) => el.id)),
@@ -37,12 +38,14 @@ export const canvasSections: readonly MenuSection[] = [
     items: ({ editor, t, doc, event }) => [
       {
         id: 'show-all',
+        icon: 'fit',
         label: t('menu.showAll'),
         disabled: doc.sheets.length === 0 && doc.elements.length === 0,
         run: () => editor.zoomToFit(),
       },
       {
         id: 'zoom-100',
+        icon: 'zoom',
         label: t('menu.zoom100'),
         disabled: doc.viewport.zoom === 1,
         // The spot the menu was opened on stays put.
@@ -84,11 +87,12 @@ export const canvasSections: readonly MenuSection[] = [
         ),
       ];
       return [
-        { id: 'canvas-background', label: t('menu.canvasBackground'), submenu },
+        { id: 'canvas-background', label: t('menu.canvasBackground'), icon: 'canvas', submenu },
         ...(settings
           ? [
               {
                 id: 'canvas-settings',
+                icon: 'sidebar' as const,
                 label: t('menu.canvasSettings'),
                 run: () => settings('canvas'),
               },

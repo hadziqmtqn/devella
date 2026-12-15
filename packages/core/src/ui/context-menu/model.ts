@@ -8,6 +8,7 @@ import type { Document, Element, Sheet } from '../../model';
 import type { Shortcut } from '../../shortcuts/editing';
 import type { Frozen } from '../../store';
 import type { ArchiveActions } from '../archive';
+import type { UiIconName } from '../bubble/icons';
 import type { ExportRequest } from '../state';
 
 /** A keyboard shortcut shown next to an item (shortcuts/editing.ts). */
@@ -26,6 +27,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** A colour swatch before the label. */
   swatch?: string;
+  /** An icon before the label, for an action; never drawn on a `check` or `swatch` item. */
+  icon?: UiIconName;
   /** Opens this submenu instead of running. */
   submenu?: MenuEntry[];
   run?(): void;
