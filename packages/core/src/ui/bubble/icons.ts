@@ -18,6 +18,8 @@ export type BubbleIconName =
   | 'label'
   | 'add-row'
   | 'add-column'
+  | 'insert-row-above'
+  | 'insert-column-left'
   | 'delete-row'
   | 'delete-column'
   | 'add-task'
@@ -93,6 +95,15 @@ const ICONS: Readonly<Record<BubbleIconName, readonly IconShape[]>> = {
   'add-column': [
     ['rect', 3.5, 3.5, 9, 17, 2.5],
     ['path', 'M8 3.5v17M16.5 12h5M19 9.5v5'],
+  ],
+  // Add row and Add column put the plus below and right; these put it above and left.
+  'insert-row-above': [
+    ['rect', 3.5, 10.5, 17, 9, 2.5],
+    ['path', 'M3.5 15h17M12 2.5v5M9.5 5h5'],
+  ],
+  'insert-column-left': [
+    ['rect', 11.5, 3.5, 9, 17, 2.5],
+    ['path', 'M16 3.5v17M2.5 12h5M5 9.5v5'],
   ],
   'delete-row': [
     ['rect', 3.5, 4.5, 17, 9, 2.5],

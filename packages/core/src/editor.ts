@@ -343,9 +343,13 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...createPageCommands(store, t),
     ...createFavoriteColorCommands(store),
     // Typing in a table ends before its rows or columns change.
-    ...createTableCommands(store, (id) => {
-      if (editing.editing === id) editing.commit();
-    }),
+    ...createTableCommands(
+      store,
+      (id) => {
+        if (editing.editing === id) editing.commit();
+      },
+      (id, axis, at) => activeCell.inserted(store.document, id, axis, at),
+    ),
     ...createActiveCellCommands(
       activeCell,
       () => store.document,

@@ -52,11 +52,13 @@ export interface TableCommands {
 
 /**
  * The table commands for an editor's store. `settle(id)` runs first: the editor ends typing in
- * that table, so its rows and columns don't move under the textarea.
+ * that table, so its rows and columns don't move under the textarea. `inserted` hears of each
+ * row or column inserted (the active cell moves with its cell).
  */
 export function createTableCommands(
   store: DocumentStore,
   settle: (id: string) => void,
+  inserted: (id: string, axis: 'row' | 'col', at: number) => void = () => {},
 ): TableCommands {
   const run = (id: string, command: (draft: Draft) => boolean): boolean => {
     settle(id);
@@ -70,9 +72,17 @@ export function createTableCommands(
     return ok && changed;
   };
   return {
-    insertTableRow: (id, at) => run(id, (draft) => insertRow(draft, id, at)),
+    insertTableRow(id, at) {
+      const ok = run(id, (draft) => insertRow(draft, id, at));
+      if (ok && at !== undefined) inserted(id, 'row', at);
+      return ok;
+    },
     deleteTableRow: (id, row) => run(id, (draft) => deleteRow(draft, id, row)),
-    insertTableColumn: (id, at, width) => run(id, (draft) => insertColumn(draft, id, at, width)),
+    insertTableColumn(id, at, width) {
+      const ok = run(id, (draft) => insertColumn(draft, id, at, width));
+      if (ok && at !== undefined) inserted(id, 'col', at);
+      return ok;
+    },
     deleteTableColumn: (id, col) => run(id, (draft) => deleteColumn(draft, id, col)),
     setTableColumnWidth: (id, col, width) =>
       run(id, (draft) => setColumnWidth(draft, id, col, width)),

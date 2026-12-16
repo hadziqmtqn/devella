@@ -312,6 +312,33 @@ describe('what the bubble changes: one undo step each', () => {
     expect(editor.getDocument().elements[0]).toMatchObject({ label: { style: { fontSize: 36 } } });
   });
 
+  test('table with an active cell: the inserts beside it instead of Add row and Add column', () => {
+    const { editor } = editorWith([table('b', 0, 0)]);
+    editor.setActiveTableCell('b', 0, 1);
+    const doc = editor.getDocument();
+    const entries = bubbleEntries(
+      { editor, t, ids: ['b'], elements: doc.elements.filter((el) => el.id === 'b') },
+      () => {},
+    ).filter((e) => e !== 'sep');
+    expect(entries.map((e) => e.id).slice(0, 5)).toEqual([
+      'insert-row-above',
+      'insert-row-below',
+      'insert-column-left',
+      'insert-column-right',
+      'header-color',
+    ]);
+    const above = entries[0];
+    // Nothing goes above the header row.
+    expect(above?.kind === 'button' && above.disabled).toBe(true);
+    const left = entries[2];
+    if (left?.kind !== 'button') throw new Error('no button');
+    expect(left.label).toBe('Insert a column left of the active cell');
+    left.run();
+    expect(editor.getActiveTableCell()).toEqual({ id: 'b', row: 0, col: 2 });
+    const el = editor.getDocument().elements.find((e) => e.id === 'b');
+    expect(el?.type === 'table' && el.cells[0]).toEqual(['Name', '', 'Type']);
+  });
+
   test('table header colour: none turns the header row off', () => {
     const { editor } = editorWith([table('b', 0, 0)]);
     run(bubbleOf(editor, ['b']), 'header-color', 'none');
