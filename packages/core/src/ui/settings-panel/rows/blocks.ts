@@ -13,6 +13,7 @@ import { hintRow, type PanelRow, sizeRow } from '../model';
 import type { PaletteContext } from '../palette/row';
 import { tapeColorRow } from './colors';
 import { button, choiceRow, propRow } from './common';
+import { tableMoveRow } from './table-move';
 
 /** Turn by 15° either way or 90°, or stand upright; the label shows the angle in use. */
 export function rotationRow(scope: PropScope): PanelRow | null {
@@ -149,8 +150,9 @@ export function tasksRow(scope: PropScope): PanelRow | null {
 }
 
 /**
- * Add a row or column; insert one beside the active cell; delete the active cell's row or column (red, off with no active cell);
- * show or hide the header row; and the hint. For one selected table.
+ * Add a row or column; insert one beside the active cell; delete the active cell's row or column
+ * (red, off with no active cell); move them (table-move.ts); show or hide the header row; and the
+ * hint. For one selected table.
  */
 export function tableRows(scope: PropScope): PanelRow[] {
   const { editor, t } = scope;
@@ -175,6 +177,7 @@ export function tableRows(scope: PropScope): PanelRow[] {
     },
     tableInsertRow(scope, only),
     tableDeleteRow(scope, only),
+    tableMoveRow(scope, only),
     choiceRow(
       'header-row',
       t('menu.headerRow'),

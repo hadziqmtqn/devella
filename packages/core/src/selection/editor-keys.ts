@@ -8,6 +8,7 @@ import type { Images } from '../image/api';
 import type { InputController } from '../input/controller';
 import type { DocumentStore } from '../store';
 import type { ActiveCell } from '../table/active-cell';
+import type { TableCommands } from '../table/api';
 import type { Typing } from '../text/typing';
 import { isToolId, type Toolbox } from '../tools';
 import type { Elements } from './api';
@@ -28,6 +29,7 @@ export interface EditorKeyParts {
   readonly context: ContextRequests;
   readonly images: Images;
   readonly activeCell: ActiveCell;
+  readonly tables: Pick<TableCommands, 'moveTableRow' | 'moveTableColumn'>;
 }
 
 /** Listens for the editor's shortcuts on `container`. Returns a function that stops listening. */
@@ -50,6 +52,13 @@ export function bindEditorKeys(container: HTMLElement, parts: EditorKeyParts): (
     clearSelection: () => selection.set([], store.document),
     moveCell: (rows, cols) => parts.activeCell.move(store.document, rows, cols),
     clearCell: () => parts.activeCell.set(store.document, null),
+    moveCellLine: (rows, cols) => {
+      const cell = parts.activeCell.cell;
+      if (!cell) return false;
+      if (rows !== 0) parts.tables.moveTableRow(cell.id, cell.row, cell.row + rows);
+      else parts.tables.moveTableColumn(cell.id, cell.col, cell.col + cols);
+      return true;
+    },
     tool: () => tools.tool,
     // I opens the file picker: pictures are inserted, not drawn with a tool.
     hasTool: (tool) => isToolId(tool) || (tool === 'image' && images.ready),
