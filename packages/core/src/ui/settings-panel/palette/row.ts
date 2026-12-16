@@ -1,7 +1,8 @@
 // A colour row of the panel (the prototype's `colorSection`): one line of swatches in the order
 // of order.ts with a Show all colors arrow at its end; unfolded, every colour and a footer with
 // "+" (save a favourite from the colour picker), and Edit / Done to remove favourites. Applying a
-// hex colour puts it first in the row's recent colours. Pure: builds data.
+// hex colour that is not one of the row's presets puts it first in the row's recent colours; a
+// preset keeps its place. Pure: builds data.
 
 import type { Editor } from '../../../api';
 import type { Translate } from '../../../i18n';
@@ -55,12 +56,12 @@ export function paletteRow(context: PaletteContext, spec: PaletteSpec): PanelRow
     fixed,
     presets,
     current,
-    recents: memory.recents(id),
+    recents: memory.recents(id, presets),
     favorites,
     open,
   });
   const apply = (color: Swatch) => {
-    memory.used(id, color);
+    memory.used(id, color, presets);
     spec.apply(color);
   };
   const favoriteIds = new Map<string, string>();

@@ -78,12 +78,34 @@ describe('palette memory', () => {
     expect(memory.isEditing('ink')).toBe(false);
   });
 
-  test('every hex applied goes first in its row, presets too; at most three', () => {
+  test('every hex applied goes first in its row; at most three', () => {
     const memory = new PaletteMemory(storage());
     for (const c of ['#111111', '#222222', 'auto', null, '#333333', '#444444', '#222222']) {
       memory.used('fill', c);
     }
     expect(memory.recents('fill')).toEqual(['#222222', '#444444', '#333333']);
     expect(memory.recents('ink')).toEqual([]);
+  });
+
+  test('a preset applied keeps its place: it never becomes a recent colour', () => {
+    const memory = new PaletteMemory(storage());
+    memory.used('fill', '#123456', presets);
+    memory.used('fill', '#C00000', presets);
+    expect(memory.recents('fill', presets)).toEqual(['#123456']);
+    const order = paletteOrder({
+      ...base,
+      current: '#c00000',
+      recents: memory.recents('fill', presets),
+    });
+    expect(order.swatches).toEqual(['auto', '#123456', '#a00000', '#b00000', '#c00000', '#d00000']);
+  });
+
+  test('presets an older version kept as recents are left out', () => {
+    const store = storage();
+    store.items.set(
+      'devella-recent-colors',
+      JSON.stringify({ 'panel:fill': ['#c00000', '#123456'] }),
+    );
+    expect(new PaletteMemory(store).recents('fill', presets)).toEqual(['#123456']);
   });
 });

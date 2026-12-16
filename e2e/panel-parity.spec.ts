@@ -382,6 +382,34 @@ test('table, line, pen, highlighter and washi tape', async ({ page }) => {
   expect(await misfits(page)).toEqual([]);
 });
 
+// A preset applied from the panel keeps its place in the row (#221), with a mouse and a finger.
+async function presetKeepsItsPlace(page: Page, press: 'click' | 'tap') {
+  await open(page, ['b1']);
+  const header = row(page, 'header-color');
+  const swatches = () =>
+    header
+      .locator('[data-id^="header-color-"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-id')));
+  const before = await swatches();
+  const green = header.locator('[data-id="header-color-#d5f1e7"]');
+  expect(before.indexOf('header-color-#d5f1e7')).toBeGreaterThan(0);
+  await green[press]();
+  await expect(green).toHaveAttribute('aria-pressed', 'true');
+  expect(await swatches()).toEqual(before);
+  expect((await pressed(page))['header-color']).toEqual(['header-color-#d5f1e7']);
+}
+
+test('a preset colour applied from the panel keeps its place in the row', async ({ page }) => {
+  await presetKeepsItsPlace(page, 'click');
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  test('a tapped preset colour keeps its place in the row', async ({ page }) => {
+    await presetKeepsItsPlace(page, 'tap');
+  });
+});
+
 test('a mixed selection: every kind’s rows, mixed values pressed nowhere', async ({ page }) => {
   await open(page, ['t1', 'r0']);
   await expect(title(page)).toHaveText('2 elements selected');

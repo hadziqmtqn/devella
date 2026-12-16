@@ -47,14 +47,20 @@ export class PaletteMemory {
     this.#editing = on ? row : this.#editing === row ? null : this.#editing;
   }
 
-  /** The colours used last on `row`, newest first, at most three. */
-  recents(row: string): string[] {
-    return this.#recent.get(list(row));
+  /**
+   * The colours used last on `row`, newest first, at most three, without the row's `presets`
+   * (older versions kept presets too).
+   */
+  recents(row: string, presets: readonly (string | null)[] = []): string[] {
+    return this.#recent.get(list(row), presets);
   }
 
-  /** `color` was applied from `row`: it goes first in the row's recent colours. */
-  used(row: string, color: string | null): void {
-    if (color !== null && HEX.test(color)) this.#recent.add(list(row), color);
+  /**
+   * `color` was applied from `row`: unless it is one of the row's `presets`, it goes first in the
+   * row's recent colours. A preset keeps its place, so the swatch tapped never jumps.
+   */
+  used(row: string, color: string | null, presets: readonly (string | null)[] = []): void {
+    if (color !== null && HEX.test(color)) this.#recent.add(list(row), color, presets);
   }
 
   #openRows(): Set<string> {
