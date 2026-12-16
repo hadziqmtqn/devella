@@ -75,6 +75,18 @@ export class ActiveCell {
   }
 
   /**
+   * A row (`axis` 'row') or column was inserted at `at` in table `id`: the active cell stays on
+   * the same cell, one further down or right when the insert came before it.
+   */
+  inserted(doc: Frozen<Document>, id: string, axis: 'row' | 'col', at: number): void {
+    const cell = this.#cell;
+    if (!cell || cell.id !== id) return;
+    const row = axis === 'row' && at <= cell.row ? cell.row + 1 : cell.row;
+    const col = axis === 'col' && at <= cell.col ? cell.col + 1 : cell.col;
+    this.set(doc, id, { row, col });
+  }
+
+  /**
    * After the selection or the document changed: cleared unless its table is the one element
    * selected; kept in the table when a row or column went (the nearest cell left).
    */
