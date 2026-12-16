@@ -20,7 +20,9 @@ import { h, num, patchChildren, type SvgNode, toDom } from '../render/svg';
 import { type RulePreview, rulePreviewNodes } from '../ruled/preview';
 import type { Frozen } from '../store';
 import type { TableCell } from '../table/active-cell';
-import { activeCellNode } from '../table/overlay';
+import type { TableDrop } from '../table/grip-drag';
+import type { GripsShown } from '../table/grips';
+import { activeCellNode, dropNode, gripNodes } from '../table/overlay';
 import { groupFrameNodes } from './group-overlay';
 import { elementsById, originOf } from './hit';
 import type { Guide } from './snap';
@@ -33,8 +35,8 @@ const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-ser
 
 /** What the select tool is doing, as far as the overlay shows it. */
 export interface ToolOverlay {
-  /** Moving, turning or dragging a + button hides the handles. */
-  mode?: 'move' | 'resize' | 'rotate' | 'marquee' | 'connect' | 'lasso';
+  /** Moving, turning, dragging a + button or a table's grip hides the handles. */
+  mode?: 'move' | 'resize' | 'rotate' | 'marquee' | 'connect' | 'lasso' | 'reorder';
   /** The selection box being dragged, in world coordinates. */
   marquee?: Box;
   /** The loop a lasso is drawing, in world coordinates. */
@@ -50,6 +52,8 @@ export interface ToolOverlay {
   connect?: ConnectPreview;
   /** Text on ruled paper: the rule it will sit on. */
   rule?: RulePreview;
+  /** A table's row or column dragged by its grip: where it will land. */
+  drop?: TableDrop;
 }
 
 export interface OverlayInput {
@@ -59,6 +63,8 @@ export interface OverlayInput {
   tool: ToolOverlay;
   /** The selected table's active cell, highlighted. */
   cell?: TableCell | null;
+  /** The selected table's grips that show. */
+  grips?: GripsShown | null;
 }
 
 /** The overlay's content, without a DOM. */
@@ -107,9 +113,17 @@ export function renderOverlay(input: OverlayInput, t: Translate): SvgNode[] {
   }
 
   const single = ids.length === 1 ? byId.get(ids[0] as string) : undefined;
-  const busy = tool.mode === 'move' || tool.mode === 'rotate' || tool.mode === 'connect';
+  const busy =
+    tool.mode === 'move' ||
+    tool.mode === 'rotate' ||
+    tool.mode === 'connect' ||
+    tool.mode === 'reorder';
   const cell = input.cell && !tool.mode ? activeCellNode(doc, input.cell, z) : null;
   if (cell) out.push(cell);
+  const grips = input.grips && !tool.mode ? gripNodes(doc, ids, input.grips, z) : null;
+  if (grips) out.push(grips);
+  const drop = tool.drop && dropNode(doc, tool.drop, z);
+  if (drop) out.push(drop);
   if (single && !busy) {
     for (const { handle, at } of handlePoints(single, originOf(doc, single), z)) {
       const common = {
@@ -301,6 +315,7 @@ export class OverlayView {
       last.zoom === input.zoom &&
       last.tool === input.tool &&
       last.cell === input.cell &&
+      last.grips === input.grips &&
       (input.ids.length === 0 ||
         (last.doc.elements === input.doc.elements &&
           last.doc.sheets === input.doc.sheets &&
