@@ -127,6 +127,7 @@ export class InputController {
       this.#listen(this.#win, 'keydown', this.#keyDown);
       this.#listen(this.#win, 'keyup', this.#keyUp);
       this.#listen(this.#win, 'blur', this.#blur);
+      this.#off.push(this.#touch.watch(this.#win));
       this.#listen(this.#win, 'resize', this.moved);
       this.#listen(this.#win, 'scroll', this.moved, { capture: true, passive: true });
     }
@@ -297,7 +298,8 @@ export class InputController {
   // finger already holds the canvas) and the tool must not see it.
   #fingerDown(event: PointerEvent): boolean {
     const at = this.#point(event);
-    const down = this.#touch.down(event.pointerId, at, this.#host.getViewport(), this.#pans);
+    const viewport = this.#host.getViewport();
+    const down = this.#touch.down(event.pointerId, at, viewport, this.#pans, event.isPrimary);
     if (down === 'press') return false;
     if (down === 'pinch') {
       // The first finger's selection box, stroke or drag is dropped, not committed.
