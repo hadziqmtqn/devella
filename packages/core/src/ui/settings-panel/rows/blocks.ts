@@ -4,6 +4,8 @@
 
 import { type DrawingTool, TAPE_PATTERNS } from '../../../drawing/settings';
 import { canRotate, rotationOf } from '../../../model/geometry';
+import type { TableElement } from '../../../model/types';
+import type { Frozen } from '../../../store';
 import { thicknessChip } from '../../bubble/contents/chips';
 import type { PropScope } from '../../props/scope';
 import { hintRow, type PanelRow, sizeRow } from '../model';
@@ -145,7 +147,10 @@ export function tasksRow(scope: PropScope): PanelRow | null {
   };
 }
 
-/** Add a row or column, show or hide the header row, and the hint, for one selected table. */
+/**
+ * Add a row or column; delete the active cell's row or column (red, off with no active cell);
+ * show or hide the header row; and the hint. For one selected table.
+ */
 export function tableRows(scope: PropScope): PanelRow[] {
   const { editor, t } = scope;
   const only = scope.elements.length === 1 ? scope.elements[0] : undefined;
@@ -167,6 +172,7 @@ export function tableRows(scope: PropScope): PanelRow[] {
         ),
       ],
     },
+    tableDeleteRow(scope, only),
     choiceRow(
       'header-row',
       t('menu.headerRow'),
@@ -179,4 +185,33 @@ export function tableRows(scope: PropScope): PanelRow[] {
     ),
     hintRow('table-hint', t('panel.tableHint')),
   ];
+}
+
+// The structure row's second line: the active cell's row or column goes (the prototype's red
+// Row and Column). A table keeps one row and one column.
+function tableDeleteRow(scope: PropScope, table: Frozen<TableElement>): PanelRow {
+  const { editor, t } = scope;
+  const active = editor.getActiveTableCell();
+  const cell = active?.id === table.id && !table.locked ? active : null;
+  return {
+    id: 'table-delete',
+    continues: true,
+    segmented: true,
+    entries: [
+      button(
+        'delete-row',
+        t('panel.table.deleteRowTip'),
+        { icon: 'delete-row', text: t('panel.table.row') },
+        () => cell && editor.deleteTableRow(table.id, cell.row),
+        { danger: true, disabled: !cell || table.cells.length <= 1 },
+      ),
+      button(
+        'delete-column',
+        t('panel.table.deleteColumnTip'),
+        { icon: 'delete-column', text: t('panel.table.column') },
+        () => cell && editor.deleteTableColumn(table.id, cell.col),
+        { danger: true, disabled: !cell || table.colWidths.length <= 1 },
+      ),
+    ],
+  };
 }

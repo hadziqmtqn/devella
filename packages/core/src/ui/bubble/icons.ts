@@ -18,6 +18,8 @@ export type BubbleIconName =
   | 'label'
   | 'add-row'
   | 'add-column'
+  | 'delete-row'
+  | 'delete-column'
   | 'add-task'
   | 'route-straight'
   | 'route-curve'
@@ -91,6 +93,14 @@ const ICONS: Readonly<Record<BubbleIconName, readonly IconShape[]>> = {
   'add-column': [
     ['rect', 3.5, 3.5, 9, 17, 2.5],
     ['path', 'M8 3.5v17M16.5 12h5M19 9.5v5'],
+  ],
+  'delete-row': [
+    ['rect', 3.5, 4.5, 17, 9, 2.5],
+    ['path', 'M3.5 9h17M9.5 19h5'],
+  ],
+  'delete-column': [
+    ['rect', 3.5, 3.5, 9, 17, 2.5],
+    ['path', 'M8 3.5v17M16.5 12h5'],
   ],
   'add-task': [
     ['circle', 12, 12, 8],

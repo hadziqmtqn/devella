@@ -36,6 +36,12 @@ export function cellPart(at: CellRef): string {
   return `${at.row}:${at.col}`;
 }
 
+/** The cell a `cellPart` names, or null for any other part. */
+export function partCell(part: string | null | undefined): CellRef | null {
+  const m = part ? /^(\d+):(\d+)$/.exec(part) : null;
+  return m ? { row: Number(m[1]), col: Number(m[2]) } : null;
+}
+
 /** Whether the table draws a filled header row. */
 function hasHeaderFill(el: Table): boolean {
   return el.header && el.headerFill !== '' && el.headerFill !== 'none';

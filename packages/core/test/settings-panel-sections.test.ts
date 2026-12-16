@@ -291,6 +291,7 @@ describe('selection rows, in the prototype order', () => {
       'handwriting',
       'align-text',
       'table-structure',
+      'table-delete',
       'header-row',
       'table-hint',
       'sloppiness',
@@ -303,6 +304,29 @@ describe('selection rows, in the prototype order', () => {
     expect(after?.type === 'table' && after.cells.length).toBe(rows + 1);
     button(sections, 'header-row-false').run();
     expect(get(editor, 'b')).toMatchObject({ header: false });
+  });
+
+  test('a table: Delete row and Delete column act on the active cell, off without one', () => {
+    const { editor, sections } = selected([table('b', 0, 0)], ['b']);
+    expect(button(sections, 'delete-row')).toMatchObject({ danger: true, disabled: true });
+    expect(button(sections, 'delete-column')).toMatchObject({ danger: true, disabled: true });
+    expect(editor.setActiveTableCell('b', 1, 1)).toBe(true);
+    const now = sectionsOf(editor);
+    expect(button(now, 'delete-row').disabled).toBe(false);
+    button(now, 'delete-row').run();
+    const el = get(editor, 'b');
+    expect(el?.type === 'table' && el.cells).toEqual([
+      ['Name', 'Type'],
+      ['col1', 'int'],
+    ]);
+    button(sectionsOf(editor), 'delete-column').run();
+    const after = get(editor, 'b');
+    expect(after?.type === 'table' && after.colWidths).toEqual([120]);
+    // The last column stays.
+    expect(button(sectionsOf(editor), 'delete-column').disabled).toBe(true);
+    expect(rowOf(sectionsOf(editor), 'table-hint').hint).toBe(
+      'Click a cell to select it, double-click to type. Drag a column line to change its width.',
+    );
   });
 
   test('washi tape: Recall cover first', () => {

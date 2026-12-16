@@ -38,6 +38,7 @@ import type { BoxShapeKind } from './shapes/paths';
 import type { ShapeToolOptions } from './shapes/tool';
 import type { StickerCommands } from './stickers/api';
 import type { ChangeOrigin, Frozen } from './store';
+import type { ActiveCellCommands, TableCell } from './table/active-cell';
 import type { TableCommands } from './table/api';
 import type { TableToolOptions } from './table/tool';
 import type { TextCommands } from './text/api';
@@ -101,6 +102,7 @@ export interface Editor
     LineCommands,
     ConnectCommands,
     TableCommands,
+    ActiveCellCommands,
     TodoCommands,
     TypingCommands,
     TextCommands,
@@ -207,6 +209,11 @@ export interface Editor
   on(type: 'readingchange', listener: (page: ReadingPage | null) => void): () => void;
   /** Fires when the tool changes (`setTool`, a key, or back to select after placing a block). */
   on(type: 'toolchange', listener: (event: ToolChangeEvent) => void): () => void;
+  /**
+   * Fires when the selected table's active cell changes (a click on a cell, the arrow keys,
+   * `setActiveTableCell`, a row or column taken away), with the cell, or null when there is none.
+   */
+  on(type: 'tablecellchange', listener: (cell: TableCell | null) => void): () => void;
   /**
    * Fires when the user asks for a context menu: a right click or a long press on the canvas, or
    * Shift + F10 (or the menu key). What is under the pointer is selected first (a block inside the

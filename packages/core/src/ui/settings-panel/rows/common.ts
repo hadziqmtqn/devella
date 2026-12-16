@@ -20,7 +20,7 @@ export function button(
   label: string,
   face: Face,
   run: () => void,
-  extra: Partial<Pick<BarButton, 'pressed' | 'danger'>> = {},
+  extra: Partial<Pick<BarButton, 'pressed' | 'danger' | 'disabled'>> = {},
 ): BarButton {
   return { kind: 'button', id, label, face, run, ...extra };
 }

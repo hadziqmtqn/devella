@@ -120,6 +120,11 @@ export class SettingsPanel {
       editor.on('selectionchange', leave),
       editor.on('toolchange', leave),
       editor.on('themechange', update),
+      // Delete row and Delete column follow the table's active cell.
+      editor.on('tablecellchange', () => {
+        this.#drawn = null;
+        update();
+      }),
       // A frame drawn for a pan leaves the document as it was: nothing to do.
       editor.on('draw', () => {
         if (editor.getDocument() !== this.#doc) update();

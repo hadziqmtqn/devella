@@ -181,6 +181,7 @@ export class PanelView {
     b.className = 'devella-bb';
     if ('color' in entry.face) b.className += ' devella-bb-swatch';
     if (entry.danger) b.className += ' devella-bb-danger';
+    if (entry.disabled) b.disabled = true;
     b.setAttribute('data-id', entry.id);
     nameButton(b, entry.label, entry.face);
     if (entry.pressed !== undefined) b.setAttribute('aria-pressed', String(entry.pressed));

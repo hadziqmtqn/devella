@@ -47,6 +47,7 @@ import { shapeDefaults } from './shapes/commands';
 import { createStickerCommands } from './stickers/api';
 import { createDocumentStore } from './store';
 import { SettledChanges } from './store/settled';
+import { ActiveCell, createActiveCellCommands } from './table/active-cell';
 import { createTableCommands } from './table/api';
 import { CoverPeek, isCover } from './tape/peek';
 import { createTextCommands } from './text/api';
@@ -123,6 +124,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   open();
   view.update(store.document);
   const selection = new Selection();
+  // The selected table's active cell: view state, like the selection.
+  const activeCell = new ActiveCell();
   const overlay = new OverlayView(view.overlay, t);
   const findHighlights = new FindHighlights(view.world, view.overlay);
   let toolOverlay: ToolOverlay = {};
@@ -142,6 +145,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       linkrequest: (listener) => richText.events.onLink(listener),
       themechange: (listener) => theme.on(listener),
       readingchange: (listener) => reading.mode.on(listener),
+      tablecellchange: (listener) => activeCell.on(listener),
     },
     store.document.viewport,
   );
@@ -160,7 +164,11 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     drawn: () => {
       const doc = store.document;
-      overlay.update({ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay });
+      overlay.update({
+        ...{ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay },
+        // Hidden while its table is typed in: the textarea is there.
+        cell: activeCell.cell?.id === editing.editing ? null : activeCell.cell,
+      });
       findHighlights.update(finder.highlights, doc.viewport.zoom);
       events.drawn(doc.viewport);
     },
@@ -206,6 +214,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     svg,
     setEditing: (id, part) => {
       view.setEditing(id, part ?? null);
+      if (id !== null) activeCell.typing(store.document, id, part);
       activity.set({ typing: id, placing: id === null ? null : placing(id) });
     },
     ended: (id, kept) => {
@@ -263,8 +272,13 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     show,
     view,
     peek: (el) => peek.toggle(el),
+    activeCell,
   });
-  selection.on(() => redraw(false));
+  selection.on(() => {
+    activeCell.prune(store.document, selection.ids);
+    redraw(false);
+  });
+  activeCell.on(() => redraw(false));
 
   const context = new ContextRequests({
     store,
@@ -303,6 +317,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const unbindKeys = bindEditorKeys(container, {
     ...{ store, input, selection, elements, clipboard, groups, tools, typing, connector, context },
     clipboardKey: (action) => clipboardEvents.key(action),
+    activeCell,
     images: pictures.images,
   });
 
@@ -316,6 +331,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
 
   store.on('change', ({ origin }) => {
     selection.prune(store.document);
+    activeCell.prune(store.document, selection.ids);
     finder.changed();
     reading.mode.changed();
     peek.prune(store.document);
@@ -330,6 +346,16 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...createTableCommands(store, (id) => {
       if (editing.editing === id) editing.commit();
     }),
+    ...createActiveCellCommands(
+      activeCell,
+      () => store.document,
+      (id) => {
+        if (selection.ids.length !== 1 || selection.ids[0] !== id) {
+          editing.commit();
+          selection.set([id], store.document);
+        }
+      },
+    ),
     ...todos.commands,
     ...typing.commands,
     ...elements.commands,
@@ -430,6 +456,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       richText.events.clear();
       activity.clearListeners();
       selection.clearListeners();
+      activeCell.clearListeners();
       frames.cancel();
       unbindKeys();
       unbindZoomKeys();

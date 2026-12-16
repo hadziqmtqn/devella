@@ -9,6 +9,7 @@ import type { ReadingPage } from './reading';
 import type { LinkRequest, TextSelection } from './richtext/selection';
 import type { SelectionChangeEvent } from './selection/selection';
 import type { Frozen } from './store';
+import type { TableCell } from './table/active-cell';
 import type { ThemeChangeEvent } from './theme';
 import type { ToolChangeEvent } from './tools';
 
@@ -23,6 +24,7 @@ export type EditorEventType =
   | 'linkrequest'
   | 'themechange'
   | 'readingchange'
+  | 'tablecellchange'
   | 'draw';
 
 type On<E> = (listener: (event: E) => void) => () => void;
@@ -38,6 +40,7 @@ export interface EventSources {
   linkrequest: On<LinkRequest>;
   themechange: On<ThemeChangeEvent>;
   readingchange: On<ReadingPage | null>;
+  tablecellchange: On<TableCell | null>;
 }
 
 export class EditorEvents {

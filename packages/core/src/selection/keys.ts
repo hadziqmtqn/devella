@@ -1,7 +1,8 @@
 // Keyboard shortcuts for tools, the selection and history, from the spec's list. The keys are in
 // one registry, shortcuts/: single keys pick tools (tools.ts); Ctrl/Cmd + X, C, V, D, G,
 // Shift + G, Alt + C, Alt + V, Z and Shift + Z cut, copy, paste, duplicate, group, ungroup, copy
-// and paste style, undo and redo (editing.ts). Arrows nudge (Shift for 10 px), Delete or
+// and paste style, undo and redo (editing.ts). Arrows nudge (Shift for 10 px) or, on a table
+// with an active cell, move that cell (Shift still nudges; Esc lets go of the cell), Delete or
 // Backspace deletes, Enter types into a selected text, note, shape or line label, Esc goes back
 // to the select tool or clears the selection, Tab and Shift + Tab add a connected block to the
 // right or left of a selected shape or note, and Shift + F10 or the menu key opens the context
@@ -36,6 +37,13 @@ export interface KeyActions {
   /** `repeat`: the key is held down, so this continues the last nudge's undo step. */
   nudge(dx: number, dy: number, repeat: boolean): void;
   clearSelection(): void;
+  /**
+   * An arrow without Shift: moves the selected table's active cell by `rows`, `cols`. Returns
+   * false when there is none, and the arrow nudges.
+   */
+  moveCell(rows: number, cols: number): boolean;
+  /** Esc: lets go of the active cell. Returns false when there is none. */
+  clearCell(): boolean;
   /** The active tool's id. */
   tool(): string;
   /** Whether this editor has `tool`: keys for tools a later milestone adds do nothing yet. */
@@ -149,13 +157,14 @@ export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
     const arrow = ARROWS[key];
     if (arrow) {
       event.preventDefault(); // no page scroll
+      if (!event.shiftKey && actions.moveCell(arrow[1], arrow[0])) return;
       const d = event.shiftKey ? NUDGE.shift : NUDGE.step;
       actions.nudge(arrow[0] * d, arrow[1] * d, event.repeat);
     } else if (key === 'Delete' || key === 'Backspace') {
       event.preventDefault();
       actions.deleteSelection();
     } else if (key === 'Escape') {
-      actions.clearSelection();
+      if (!actions.clearCell()) actions.clearSelection();
     }
   };
   target.addEventListener('keydown', onKey as EventListener);

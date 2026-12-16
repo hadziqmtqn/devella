@@ -1,3 +1,4 @@
+export type { ActiveCellCommands, TableCell } from './active-cell';
 export { DEFAULT_HEADER_FILL, type HeaderChange, NEW_COLUMN_WIDTH } from './commands';
 export { columnBorderAt, ROW_REACH, tableCellAt, tableRowAt } from './hit';
 export {

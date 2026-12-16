@@ -98,6 +98,8 @@ export const BAR_STYLE = `
 .devella-bb-font { font-size: 17px; font-weight: 400; }
 .devella-bb-danger { color: var(--dv-danger); }
 .devella-bb-danger:hover { background: var(--dv-danger-soft); }
+.devella-bb:disabled { opacity: 0.35; }
+.devella-bb:disabled:hover { background: transparent; }
 .devella-bb-swatch { min-width: 28px; padding: 0; }
 .devella-bb-swatch[aria-pressed='true'] { background: transparent; box-shadow: none; }
 .devella-bb-color { padding: 0; min-width: 30px; }
