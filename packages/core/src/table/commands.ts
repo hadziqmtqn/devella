@@ -90,18 +90,20 @@ function newSeed(): number {
   return (crypto.getRandomValues(new Uint32Array(1))[0] as number) % 2147483647 || 1;
 }
 
-const isIndex = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
+export const isIndex = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
 
-// An unlocked table, or undefined: locked blocks keep their content as well as their place.
-function editable(draft: Draft, id: string): Frozen<TableElement> | undefined {
+/** An unlocked table, or undefined: locked blocks keep their content as well as their place. */
+export function editable(draft: Draft, id: string): Frozen<TableElement> | undefined {
   const el = draft.element(id);
   return el?.type === 'table' && !el.locked ? el : undefined;
 }
 
-// Edits the table, then moves the rows lines attach to by `remap` (null lets go of the row). A
-// row that is not a body row of the edited table (the header, or past the end) lets go too, so
-// the document stays valid.
-function changeRows(
+/**
+ * Edits the table, then moves the rows lines attach to by `remap` (null lets go of the row). A
+ * row that is not a body row of the edited table (the header, or past the end) lets go too, so
+ * the document stays valid.
+ */
+export function changeRows(
   draft: Draft,
   id: string,
   edit: (table: TableElement) => void,

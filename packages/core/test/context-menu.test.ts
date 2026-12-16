@@ -355,7 +355,7 @@ describe('selection menus', () => {
     const editor = mount([table('t', 0, 0, 2)]);
     const entries = menuFor(editor, selection(['t'], { row: 1, col: 0 }));
     expect(outline(entries)).toMatch(
-      /^edit-cell insert delete-row delete-column equalize-columns header-row clear-cell \|/,
+      /^edit-cell insert move delete-row delete-column equalize-columns header-row clear-cell \|/,
     );
     expect(find(entries, 'header-row')).toMatchObject({ check: 'checkbox', checked: true });
     run(entries, 'insert-row-below');
@@ -370,6 +370,19 @@ describe('selection menus', () => {
     expect(find(menuFor(editor, selection(['t'], { row: 1, col: 0 })), 'clear-cell').disabled).toBe(
       true,
     );
+    // Move: not above the header, nor past the edges; the row goes with the cell under the pointer.
+    expect(find(header, 'move-row-down').disabled).toBe(true);
+    const first = menuFor(editor, selection(['t'], { row: 1, col: 0 }));
+    expect(find(first, 'move-row-up').disabled).toBe(true);
+    expect(find(first, 'move-column-left').disabled).toBe(true);
+    const last = menuFor(editor, selection(['t'], { row: 3, col: 0 }));
+    expect(find(last, 'move-row-down').disabled).toBe(true);
+    run(last, 'move-row-up');
+    el = editor.getDocument().elements[0] as TableElement;
+    expect(el.cells.map((r) => r[0])).toEqual(['Name', '', 'col1', '']);
+    run(menuFor(editor, selection(['t'], { row: 1, col: 0 })), 'move-column-right');
+    el = editor.getDocument().elements[0] as TableElement;
+    expect(el.cells[0]).toEqual(['Type', 'Name']);
     // Without a cell (a table among other blocks) there are no cell items.
     expect(outline(menuFor(editor, selection(['t'])))).toMatch(/^cut copy paste duplicate/);
   });

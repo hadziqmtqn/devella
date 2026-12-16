@@ -1,8 +1,9 @@
-// Table cells: Edit cell, Insert a row or column, Delete row, Delete column, Equalize column
-// widths, Header row and Clear cell, for the cell under the pointer.
+// Table cells: Edit cell, Insert a row or column, Move its row or column, Delete row, Delete
+// column, Equalize column widths, Header row and Clear cell, for the cell under the pointer.
 
 import type { TableElement } from '../../../model';
 import type { Frozen } from '../../../store';
+import { canMoveTableColumn, canMoveTableRow } from '../../../table';
 import { BANDS, type MenuSection } from '../registry';
 import { SHORTCUTS } from '../shortcuts';
 import { single } from './text';
@@ -63,6 +64,42 @@ export const tableSections: readonly MenuSection[] = [
               icon: 'add-column',
               label: t('menu.insert.columnRight'),
               run: () => editor.insertTableColumn(id, col + 1),
+            },
+          ],
+        },
+        {
+          id: 'move',
+          icon: 'move-row-down',
+          label: t('menu.move'),
+          disabled: locked,
+          submenu: [
+            {
+              id: 'move-row-up',
+              icon: 'move-row-up',
+              label: t('menu.move.rowUp'),
+              disabled: !canMoveTableRow(table, row, row - 1),
+              run: () => editor.moveTableRow(id, row, row - 1),
+            },
+            {
+              id: 'move-row-down',
+              icon: 'move-row-down',
+              label: t('menu.move.rowDown'),
+              disabled: !canMoveTableRow(table, row, row + 1),
+              run: () => editor.moveTableRow(id, row, row + 1),
+            },
+            {
+              id: 'move-column-left',
+              icon: 'move-column-left',
+              label: t('menu.move.columnLeft'),
+              disabled: !canMoveTableColumn(table, col, col - 1),
+              run: () => editor.moveTableColumn(id, col, col - 1),
+            },
+            {
+              id: 'move-column-right',
+              icon: 'move-column-right',
+              label: t('menu.move.columnRight'),
+              disabled: !canMoveTableColumn(table, col, col + 1),
+              run: () => editor.moveTableColumn(id, col, col + 1),
             },
           ],
         },

@@ -292,6 +292,7 @@ describe('selection rows, in the prototype order', () => {
       'align-text',
       'table-structure',
       'table-delete',
+      'table-move',
       'header-row',
       'table-hint',
       'sloppiness',
@@ -304,6 +305,31 @@ describe('selection rows, in the prototype order', () => {
     expect(after?.type === 'table' && after.cells.length).toBe(rows + 1);
     button(sections, 'header-row-false').run();
     expect(get(editor, 'b')).toMatchObject({ header: false });
+  });
+
+  test('a table: move the active cell’s row and column, off without one and at the edges', () => {
+    const { editor, sections } = selected([table('b', 0, 0)], ['b']);
+    for (const id of ['move-row-up', 'move-row-down', 'move-column-left', 'move-column-right']) {
+      expect(button(sections, id).disabled).toBe(true);
+    }
+    editor.setActiveTableCell('b', 1, 0);
+    let now = sectionsOf(editor);
+    // Row 1 is the first under the header; column 0 the first.
+    expect(button(now, 'move-row-up').disabled).toBe(true);
+    expect(button(now, 'move-column-left').disabled).toBe(true);
+    button(now, 'move-row-down').run();
+    now = sectionsOf(editor);
+    button(now, 'move-column-right').run();
+    const el = get(editor, 'b');
+    expect(el?.type === 'table' && el.cells).toEqual([
+      ['Type', 'Name'],
+      ['int', 'col1'],
+      ['int', 'col0'],
+    ]);
+    expect(editor.getActiveTableCell()).toMatchObject({ row: 2, col: 1 });
+    now = sectionsOf(editor);
+    expect(button(now, 'move-row-down').disabled).toBe(true);
+    expect(button(now, 'move-column-right').disabled).toBe(true);
   });
 
   test('a table: Delete row and Delete column act on the active cell, off without one', () => {

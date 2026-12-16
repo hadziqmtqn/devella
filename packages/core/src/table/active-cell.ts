@@ -6,7 +6,9 @@
 import type { Document, TableElement } from '../model';
 import { elementsById } from '../selection/hit';
 import type { Frozen } from '../store';
+import type { TableMove } from './api';
 import type { CellRef } from './layout';
+import { movedIndex } from './move';
 import { partCell } from './render';
 
 /** A table's active cell: table `id`, row `row` (0 is the header when it is on), column `col`. */
@@ -72,6 +74,17 @@ export class ActiveCell {
     const col = Math.min(Math.max(cell.col + cols, 0), table.colWidths.length - 1);
     this.set(doc, cell.id, { row, col });
     return true;
+  }
+
+  /** A row or column of its table moved: the active cell goes along with its row or column. */
+  follow(doc: Frozen<Document>, move: TableMove): boolean {
+    const cell = this.#cell;
+    if (!cell || cell.id !== move.id) return false;
+    const { axis, from, to } = move;
+    return this.set(doc, cell.id, {
+      row: axis === 'row' ? movedIndex(cell.row, from, to) : cell.row,
+      col: axis === 'column' ? movedIndex(cell.col, from, to) : cell.col,
+    });
   }
 
   /**

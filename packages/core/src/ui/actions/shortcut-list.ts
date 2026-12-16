@@ -48,7 +48,7 @@ const NAV_ROWS: readonly NavAction[] = ['find', 'settings', 'export'];
 const VIEW_ROWS: readonly ViewAction[] = ['zoomIn', 'zoomOut', 'zoomReset'];
 const TEXT_ROWS: readonly TextAction[] = ['bold', 'underline', 'link', 'bulleted', 'numbered'];
 // Keys the input layer reads itself, by their label key; the key text is UI text too.
-const CANVAS_ROWS = ['pan', 'zoom', 'nudge', 'connect', 'escape', 'menu'] as const;
+const CANVAS_ROWS = ['pan', 'zoom', 'nudge', 'tableMove', 'connect', 'escape', 'menu'] as const;
 
 /** `shortcut` as the list writes it: "⌘ + ⇧ + Z" on a Mac, "Ctrl + Shift + Z" elsewhere. */
 export function listKeys(shortcut: Shortcut, mac: boolean, t: Translate): string {

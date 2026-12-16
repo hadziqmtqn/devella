@@ -1,6 +1,6 @@
 // The editor's table commands: rows, columns, column widths, the header row and cell text. Each
-// is one store change, so one undo step, and runs with origin `api`. The context menu (#19) and
-// the bubble (#24) call these.
+// is one store change, so one undo step, and runs with origin `api`. The context menu (#19), the
+// bubble (#24), the panel and the keyboard call these.
 
 import type { DocumentStore, Draft } from '../store';
 import {
@@ -14,7 +14,16 @@ import {
   setColumnWidth,
   setHeader,
 } from './commands';
+import { moveColumn, moveRow } from './move';
 import { styleTables, type TableStyleChange } from './style';
+
+/** A row or column of table `id` that moved from index `from` to `to`. */
+export interface TableMove {
+  readonly id: string;
+  readonly axis: 'row' | 'column';
+  readonly from: number;
+  readonly to: number;
+}
 
 /** Table commands on the editor. Each returns whether the table changed. */
 export interface TableCommands {
@@ -32,6 +41,17 @@ export interface TableCommands {
   insertTableColumn(id: string, at?: number, width?: number): boolean;
   /** Removes column `col`. The last column can't be removed. */
   deleteTableColumn(id: string, col: number): boolean;
+  /**
+   * Moves row `from` to index `to` with its cells; the rows between close up. Lines attached to
+   * rows stay on theirs, and the active cell moves with its row. While the table has a header,
+   * row 0 can't move and nothing moves above it.
+   */
+  moveTableRow(id: string, from: number, to: number): boolean;
+  /**
+   * Moves column `from` to index `to` with its cells and width; the columns between close up.
+   * The active cell moves with its column.
+   */
+  moveTableColumn(id: string, from: number, to: number): boolean;
   /** Sets column `col`'s width in px, at least 40. */
   setTableColumnWidth(id: string, col: number, width: number): boolean;
   /** Gives every column the same width, keeping the table's width. */
@@ -52,11 +72,13 @@ export interface TableCommands {
 
 /**
  * The table commands for an editor's store. `settle(id)` runs first: the editor ends typing in
- * that table, so its rows and columns don't move under the textarea.
+ * that table, so its rows and columns don't move under the textarea. `moved` hears each row or
+ * column that moved (the active cell follows it).
  */
 export function createTableCommands(
   store: DocumentStore,
   settle: (id: string) => void,
+  moved: (move: TableMove) => void = () => {},
 ): TableCommands {
   const run = (id: string, command: (draft: Draft) => boolean): boolean => {
     settle(id);
@@ -74,6 +96,16 @@ export function createTableCommands(
     deleteTableRow: (id, row) => run(id, (draft) => deleteRow(draft, id, row)),
     insertTableColumn: (id, at, width) => run(id, (draft) => insertColumn(draft, id, at, width)),
     deleteTableColumn: (id, col) => run(id, (draft) => deleteColumn(draft, id, col)),
+    moveTableRow(id, from, to) {
+      const ok = run(id, (draft) => moveRow(draft, id, from, to));
+      if (ok) moved({ id, axis: 'row', from, to });
+      return ok;
+    },
+    moveTableColumn(id, from, to) {
+      const ok = run(id, (draft) => moveColumn(draft, id, from, to));
+      if (ok) moved({ id, axis: 'column', from, to });
+      return ok;
+    },
     setTableColumnWidth: (id, col, width) =>
       run(id, (draft) => setColumnWidth(draft, id, col, width)),
     equalizeTableColumns: (id) => run(id, (draft) => equalizeColumns(draft, id)),
