@@ -353,6 +353,66 @@ describe('two-finger pinch on a touch screen', () => {
     expect(log.at(-1)).toBe('down');
   });
 
+  test('a finger whose lift was never heard is forgotten by the next fresh touch (#219)', () => {
+    const pinch = new TouchPinch();
+    const vp = { x: 0, y: 0, zoom: 1 };
+    pinch.down(1, { x: 0, y: 0 }, vp, true, true);
+    pinch.down(2, { x: 100, y: 0 }, vp, true);
+    pinch.up(2); // finger 1's lift is lost
+    expect(pinch.down(3, { x: 50, y: 0 }, vp, true, true)).toBe('press');
+    expect(pinch.move(3, { x: 300, y: 0 })).toBeNull();
+    expect(pinch.ignores(3)).toBe(false);
+  });
+
+  test('after a lost lift, one finger draws and does not zoom (#219)', () => {
+    const { input, pointer, viewport } = setup({ x: 0, y: 0, zoom: 1 });
+    const log: string[] = [];
+    input.register({
+      id: 'pen',
+      down: () => {
+        log.push('down');
+        return { move: () => log.push('move'), end: () => log.push('end'), cancel: () => {} };
+      },
+    });
+    input.setTool('pen');
+    const first = { ...touch, isPrimary: true };
+    pointer('pointerdown', 100, 100, first);
+    pointer('pointerdown', 200, 100, { ...touch, pointerId: 2 });
+    pointer('pointermove', 300, 100, { ...touch, pointerId: 2 });
+    expect(viewport().zoom).toBeCloseTo(2, 9);
+    pointer('pointerup', 300, 100, { ...touch, pointerId: 2 });
+    // Finger 1's pointerup never comes. A fresh finger draws; moving it doesn't zoom.
+    log.length = 0;
+    pointer('pointerdown', 100, 100, { ...first, pointerId: 3 });
+    pointer('pointermove', 400, 100, { ...touch, pointerId: 3 });
+    pointer('pointerup', 400, 100, { ...touch, pointerId: 3 });
+    expect(log).toEqual(['down', 'move', 'end']);
+    expect(viewport().zoom).toBeCloseTo(2, 9);
+  });
+
+  test('a lift heard only on the window forgets the finger (#219)', () => {
+    const { input, pointer, win, viewport } = setup({ x: 0, y: 0, zoom: 1 });
+    const log: string[] = [];
+    input.register({
+      id: 'pen',
+      down: () => {
+        log.push('down');
+        return { move: () => log.push('move'), end: () => {}, cancel: () => log.push('cancel') };
+      },
+    });
+    input.setTool('pen');
+    pointer('pointerdown', 100, 100, touch);
+    pointer('pointerdown', 200, 100, { ...touch, pointerId: 2 });
+    for (const pointerId of [1, 2])
+      win.dispatch({ type: 'pointerup', pointerType: 'touch', pointerId });
+    // Neither marked primary: still not a pinch, since both fingers were forgotten.
+    log.length = 0;
+    pointer('pointerdown', 100, 100, { ...touch, pointerId: 3 });
+    pointer('pointermove', 300, 100, { ...touch, pointerId: 3 });
+    expect(log).toEqual(['down', 'move']);
+    expect(viewport().zoom).toBe(1);
+  });
+
   test("no pinch while a tool keeps the canvas (reading); Safari's gesture events wait for it", () => {
     const { input, pointer, svg, viewport } = setup({ x: 0, y: 0, zoom: 1 });
     input.register({ id: 'read', pans: false, down: () => null });

@@ -46,9 +46,12 @@ export class TouchPinch {
 
   /**
    * Finger `id` went down at `at`. The second finger starts a pinch on `viewport` when `allowed`;
-   * any other finger while one is down does nothing.
+   * any other finger while one is down does nothing. A `fresh` finger (the browser's primary one:
+   * no other finger is on the screen) first forgets every finger still tracked, whose lift was
+   * never heard (#219).
    */
-  down(id: number, at: Point, viewport: Viewport, allowed: boolean): TouchDown {
+  down(id: number, at: Point, viewport: Viewport, allowed: boolean, fresh = false): TouchDown {
+    if (fresh) this.reset();
     this.#touches.set(id, at);
     if (this.#pinch) return 'ignore';
     if (this.#touches.size === 1) return 'press';
@@ -82,6 +85,24 @@ export class TouchPinch {
     if (!this.#pinch?.ids.includes(id)) return;
     this.#pinch = null;
     for (const other of this.#touches.keys()) this.#spent.add(other);
+  }
+
+  /**
+   * Also hears fingers lifted on `win`, in the capture phase: a lift whose pointerup never reaches
+   * the canvas would leave the finger tracked at its last spot, and the next finger would pinch
+   * against it (#219). Returns the function that stops listening.
+   */
+  watch(win: EventTarget): () => void {
+    const gone = (event: Event) => {
+      const e = event as PointerEvent;
+      if (e.pointerType === 'touch') this.up(e.pointerId);
+    };
+    win.addEventListener('pointerup', gone, { capture: true });
+    win.addEventListener('pointercancel', gone, { capture: true });
+    return () => {
+      win.removeEventListener('pointerup', gone, { capture: true });
+      win.removeEventListener('pointercancel', gone, { capture: true });
+    };
   }
 
   /** Forgets every finger (the window lost focus). */
