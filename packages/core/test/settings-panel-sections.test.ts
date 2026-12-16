@@ -291,6 +291,7 @@ describe('selection rows, in the prototype order', () => {
       'handwriting',
       'align-text',
       'table-structure',
+      'table-insert',
       'table-delete',
       'table-move',
       'header-row',
@@ -353,6 +354,38 @@ describe('selection rows, in the prototype order', () => {
     expect(rowOf(sectionsOf(editor), 'table-hint').hint).toBe(
       'Click a cell to select it, double-click to type. Drag a column line to change its width.',
     );
+  });
+
+  test('a table: the inserts go beside the active cell, off without one, none above the header', () => {
+    const { editor, sections } = selected([table('b', 0, 0)], ['b']);
+    const inserts = [
+      'insert-row-above',
+      'insert-row-below',
+      'insert-column-left',
+      'insert-column-right',
+    ];
+    expect(rowOf(sections, 'table-insert').entries.map((e) => e.id)).toEqual(inserts);
+    for (const id of inserts) expect(button(sections, id).disabled).toBe(true);
+    expect(button(sections, 'insert-row-above').label).toBe('Insert a row above the active cell');
+    // The header row's cell: nothing goes above it.
+    editor.setActiveTableCell('b', 0, 0);
+    expect(button(sectionsOf(editor), 'insert-row-above').disabled).toBe(true);
+    expect(button(sectionsOf(editor), 'insert-row-below').disabled).toBe(false);
+    editor.setActiveTableCell('b', 1, 1);
+    button(sectionsOf(editor), 'insert-row-above').run();
+    button(sectionsOf(editor), 'insert-column-right').run();
+    const el = get(editor, 'b');
+    expect(el?.type === 'table' && el.cells).toEqual([
+      ['Name', 'Type', ''],
+      ['', '', ''],
+      ['col0', 'int', ''],
+      ['col1', 'int', ''],
+    ]);
+    expect(editor.getActiveTableCell()).toEqual({ id: 'b', row: 2, col: 1 });
+    // A locked table: all off.
+    const locked = selected([{ ...table('c', 0, 0), locked: true }], ['c']);
+    locked.editor.setActiveTableCell('c', 1, 1);
+    for (const id of inserts) expect(button(sectionsOf(locked.editor), id).disabled).toBe(true);
   });
 
   test('washi tape: Recall cover first', () => {

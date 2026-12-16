@@ -8,6 +8,7 @@ import type { TableElement } from '../../../model/types';
 import type { Frozen } from '../../../store';
 import { thicknessChip } from '../../bubble/contents/chips';
 import type { PropScope } from '../../props/scope';
+import { activeCellOf, tableInserts } from '../../props/table-inserts';
 import { hintRow, type PanelRow, sizeRow } from '../model';
 import type { PaletteContext } from '../palette/row';
 import { tapeColorRow } from './colors';
@@ -149,8 +150,9 @@ export function tasksRow(scope: PropScope): PanelRow | null {
 }
 
 /**
- * Add a row or column; delete the active cell's row or column (red, off with no active cell);
- * move them (table-move.ts); show or hide the header row; and the hint. For one selected table.
+ * Add a row or column; insert one beside the active cell; delete the active cell's row or column
+ * (red, off with no active cell); move them (table-move.ts); show or hide the header row; and the
+ * hint. For one selected table.
  */
 export function tableRows(scope: PropScope): PanelRow[] {
   const { editor, t } = scope;
@@ -173,6 +175,7 @@ export function tableRows(scope: PropScope): PanelRow[] {
         ),
       ],
     },
+    tableInsertRow(scope, only),
     tableDeleteRow(scope, only),
     tableMoveRow(scope, only),
     choiceRow(
@@ -189,12 +192,27 @@ export function tableRows(scope: PropScope): PanelRow[] {
   ];
 }
 
-// The structure row's second line: the active cell's row or column goes (the prototype's red
+// The structure row's second line: a row above or below, a column left or right, of the active
+// cell (off with none; nothing goes above the header row). Icons only: four with text don't fit.
+function tableInsertRow(scope: PropScope, table: Frozen<TableElement>): PanelRow {
+  const { editor, t } = scope;
+  return {
+    id: 'table-insert',
+    continues: true,
+    segmented: true,
+    entries: tableInserts(editor, t, table, activeCellOf(editor, table)).map((insert) =>
+      button(insert.id, insert.tip, { icon: insert.icon }, insert.run, {
+        disabled: insert.disabled,
+      }),
+    ),
+  };
+}
+
+// The structure row's third line: the active cell's row or column goes (the prototype's red
 // Row and Column). A table keeps one row and one column.
 function tableDeleteRow(scope: PropScope, table: Frozen<TableElement>): PanelRow {
   const { editor, t } = scope;
-  const active = editor.getActiveTableCell();
-  const cell = active?.id === table.id && !table.locked ? active : null;
+  const cell = activeCellOf(editor, table);
   return {
     id: 'table-delete',
     continues: true,

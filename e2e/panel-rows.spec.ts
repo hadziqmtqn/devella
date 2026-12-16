@@ -243,6 +243,60 @@ test('table: click a cell, move it with the arrows, delete its row and column, u
   ]);
 });
 
+test('table: insert beside the active cell from the panel and the bubble, undo', async ({
+  page,
+}) => {
+  await open(page, ['b1']);
+  const above = inRow(page, 'table-insert', 'Insert a row above the active cell');
+  const below = inRow(page, 'table-insert', 'Insert a row below the active cell');
+  // No active cell yet: off, and the bubble still has Add row and Add column.
+  await expect(above).toBeDisabled();
+  await expect(below).toBeDisabled();
+  await expect(bubble(page).getByRole('button', { name: 'Add row' })).toBeVisible();
+
+  // Cell row 0, column 0 (the header row): nothing goes above it.
+  const box = await svg(page).boundingBox();
+  if (!box) throw new Error('canvas not laid out');
+  await page.mouse.click(box.x + 560, box.y + 312);
+  const cell = () => canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getActiveTableCell());
+  expect(await cell()).toEqual({ id: 'b1', row: 0, col: 0 });
+  await expect(above).toBeDisabled();
+  await expect(below).toBeEnabled();
+  await page.keyboard.press('ArrowDown');
+  expect(await cell()).toEqual({ id: 'b1', row: 1, col: 0 });
+
+  // Panel: a row above. The cell stays on its cell, now one row down.
+  await above.click();
+  expect((await element(page, 'b1')).cells).toEqual([
+    ['A', 'B'],
+    ['', ''],
+    ['1', '2'],
+  ]);
+  expect(await cell()).toEqual({ id: 'b1', row: 2, col: 0 });
+  await expect(svg(page).locator('[data-active-cell="2:0"]')).toHaveCount(1);
+
+  // Bubble: its inserts replace Add row and Add column while a cell is active.
+  await expect(bubble(page).getByRole('button', { name: 'Add row' })).toHaveCount(0);
+  await bubble(page)
+    .getByRole('button', { name: 'Insert a column left of the active cell' })
+    .click();
+  expect((await element(page, 'b1')).cells).toEqual([
+    ['', 'A', 'B'],
+    ['', '', ''],
+    ['', '1', '2'],
+  ]);
+  expect(await cell()).toEqual({ id: 'b1', row: 2, col: 1 });
+
+  // Each insert is one undo step.
+  await svg(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  expect((await element(page, 'b1')).cells).toEqual([
+    ['A', 'B'],
+    ['1', '2'],
+  ]);
+});
+
 test('to-do: check style, add a task and clear the done ones', async ({ page }) => {
   await open(page, ['d1']);
   await row(page, 'check-style').getByRole('button').last().click();

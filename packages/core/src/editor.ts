@@ -314,13 +314,17 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   });
   const clipboardEvents = bindClipboardEvents(container, pictures.paste(clipboard));
   const groups = createGroupCommands({ store, selection });
-  // Typing in a table ends before its rows or columns change; the active cell follows a move.
+  // Typing in a table ends before its rows or columns change; the active cell follows an insert
+  // or a move.
   const tables = createTableCommands(
     store,
     (id) => {
       if (editing.editing === id) editing.commit();
     },
-    (move) => activeCell.follow(store.document, move),
+    {
+      inserted: (id, axis, at) => activeCell.inserted(store.document, id, axis, at),
+      moved: (move) => activeCell.follow(store.document, move),
+    },
   );
   const unbindKeys = bindEditorKeys(container, {
     ...{ store, input, selection, elements, clipboard, groups, tools, typing, connector, context },

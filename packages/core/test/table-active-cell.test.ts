@@ -136,6 +136,25 @@ describe('ActiveCell', () => {
     expect(cell.cell).toBeNull();
   });
 
+  test('inserted: a row or column before the cell moves it along, one after leaves it', () => {
+    const cell = new ActiveCell();
+    cell.set(doc, 't', { row: 1, col: 0 });
+    // The insert itself changed the table first: a row and a column more.
+    const grown = createDocumentStore(
+      docWith([{ ...table('t', 0, 0, 3), colWidths: [120, 80, 140] }]),
+    ).document;
+    cell.inserted(grown, 't', 'row', 1); // above the cell
+    expect(cell.cell).toEqual({ id: 't', row: 2, col: 0 });
+    cell.inserted(grown, 't', 'row', 3); // below it
+    expect(cell.cell).toEqual({ id: 't', row: 2, col: 0 });
+    cell.inserted(grown, 't', 'col', 0); // left of it
+    expect(cell.cell).toEqual({ id: 't', row: 2, col: 1 });
+    cell.inserted(grown, 't', 'col', 2); // right of it
+    expect(cell.cell).toEqual({ id: 't', row: 2, col: 1 });
+    cell.inserted(grown, 'other', 'row', 0); // another table
+    expect(cell.cell).toEqual({ id: 't', row: 2, col: 1 });
+  });
+
   test('typing in a cell part makes it active; other parts leave it', () => {
     const cell = new ActiveCell();
     cell.typing(doc, 't', '1:1');
@@ -252,6 +271,33 @@ describe('the active cell in the editor', () => {
     expect(tableOf('t')?.colWidths).toEqual([120]);
     expect(editor.undo()).toBe(true);
     expect(editor.undo()).toBe(true);
+    expect(editor.undo()).toBe(false);
+    expect(tableOf('t')).toEqual(table('t', 100, 100));
+  });
+
+  test('inserting beside the active cell keeps it on its cell; each insert one undo step', () => {
+    const tied: ShapeElement = {
+      ...line('a', 0, 0, 10, 10),
+      startBinding: { elementId: 't', row: 1 },
+    };
+    const { editor, tableOf } = mount([table('t', 100, 100), tied]);
+    editor.setActiveTableCell('t', 1, 1);
+    expect(editor.insertTableRow('t', 1)).toBe(true); // above
+    expect(editor.getActiveTableCell()).toEqual({ id: 't', row: 2, col: 1 });
+    expect(tableOf('t')?.cells[2]).toEqual(['col0', 'int']);
+    const a = editor.getDocument().elements.find((el) => el.id === 'a') as ShapeElement;
+    expect(a.startBinding).toEqual({ elementId: 't', row: 2 }); // the line kept its row
+    expect(editor.insertTableRow('t', 3)).toBe(true); // below
+    expect(editor.getActiveTableCell()).toEqual({ id: 't', row: 2, col: 1 });
+    expect(editor.insertTableColumn('t', 1)).toBe(true); // left
+    expect(editor.getActiveTableCell()).toEqual({ id: 't', row: 2, col: 2 });
+    expect(tableOf('t')?.cells[2]).toEqual(['col0', '', 'int']);
+    expect(editor.insertTableColumn('t', 3)).toBe(true); // right
+    expect(editor.getActiveTableCell()).toEqual({ id: 't', row: 2, col: 2 });
+    // Add row / Add column at the end leave the cell where it is.
+    expect(editor.insertTableRow('t')).toBe(true);
+    expect(editor.getActiveTableCell()).toEqual({ id: 't', row: 2, col: 2 });
+    for (let i = 0; i < 5; i++) expect(editor.undo()).toBe(true);
     expect(editor.undo()).toBe(false);
     expect(tableOf('t')).toEqual(table('t', 100, 100));
   });

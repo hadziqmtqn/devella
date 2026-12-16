@@ -41,7 +41,7 @@ export const tableSections: readonly MenuSection[] = [
           submenu: [
             {
               id: 'insert-row-above',
-              icon: 'add-row',
+              icon: 'insert-row-above',
               label: t('menu.insert.rowAbove'),
               // Nothing goes above the header row.
               disabled: table.header && row === 0,
@@ -55,7 +55,7 @@ export const tableSections: readonly MenuSection[] = [
             },
             {
               id: 'insert-column-left',
-              icon: 'add-column',
+              icon: 'insert-column-left',
               label: t('menu.insert.columnLeft'),
               run: () => editor.insertTableColumn(id, col),
             },
@@ -105,14 +105,14 @@ export const tableSections: readonly MenuSection[] = [
         },
         {
           id: 'delete-row',
-          icon: 'trash',
+          icon: 'delete-row',
           label: t('menu.deleteRow'),
           disabled: locked || rows <= 1,
           run: () => editor.deleteTableRow(id, row),
         },
         {
           id: 'delete-column',
-          icon: 'trash',
+          icon: 'delete-column',
           label: t('menu.deleteColumn'),
           disabled: locked || cols <= 1,
           run: () => editor.deleteTableColumn(id, col),

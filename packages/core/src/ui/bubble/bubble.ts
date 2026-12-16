@@ -38,6 +38,7 @@ export class Bubble {
   /** The favourite colours it was built with: colour chips list them. */
   #favorites: unknown = null;
   #elements: readonly Frozen<Element>[] = [];
+  #cell: unknown = null;
   #size: { width: number; height: number } | null = null;
 
   constructor(root: HTMLElement, host: BubbleHost) {
@@ -60,6 +61,8 @@ export class Bubble {
       editor.on('activity', update),
       editor.on('toolchange', update),
       editor.on('themechange', update),
+      // A table's inserts follow its active cell.
+      editor.on('tablecellchange', update),
       state.on(update),
       state.onLink(() => {
         if (!this.#bar.element.hidden) this.#bar.openRow('link');
@@ -129,8 +132,8 @@ export class Bubble {
   }
 
   // The bar is built again only when the theme changed (fill swatches follow the desk's tone), the
-  // favourite colours changed, or the document or the selection and with them one of the selected
-  // blocks; a pan changes none.
+  // favourite colours changed, a table's active cell changed, or the document or the selection and
+  // with them one of the selected blocks; a pan changes none.
   #refresh(ids: readonly string[]): void {
     const { editor, t, state } = this.#host;
     const doc = editor.getDocument();
@@ -139,7 +142,10 @@ export class Bubble {
       (ids.length === this.#ids.length && ids.every((id, i) => id === this.#ids[i]));
     const theme = editor.getResolvedTheme();
     const sameTheme = theme === this.#theme;
-    if (doc === this.#doc && sameIds && sameTheme) return;
+    const cell = editor.getActiveTableCell();
+    const sameCell = cell === this.#cell;
+    this.#cell = cell;
+    if (doc === this.#doc && sameIds && sameTheme && sameCell) return;
     this.#doc = doc;
     this.#theme = theme;
     const wanted = new Set(ids);
@@ -150,6 +156,7 @@ export class Bubble {
     if (
       sameIds &&
       sameTheme &&
+      sameCell &&
       sameFavorites &&
       elements.length === this.#elements.length &&
       elements.every((el, i) => el === this.#elements[i])

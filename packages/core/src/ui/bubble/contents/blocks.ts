@@ -3,7 +3,8 @@
 //   fill style (when filled);
 // - line and arrow: line or arrow; line shape; colour; a single line's label, and its size;
 // - to-do: card colour; add task;
-// - table: add row and column (one table); header row colour.
+// - table: add row and column, or with an active cell a row above or below and a column left or
+//   right of it (one table); header row colour.
 
 import { FILL_SWATCHES, INK_SWATCHES } from '../../../color';
 import type { LineKind } from '../../../lines/commands';
@@ -13,6 +14,7 @@ import type { Frozen } from '../../../store';
 import { NOTE_COLORS } from '../../../text/blocks';
 import { TODO_COLORS } from '../../../todo/commands';
 import { shownFill } from '../../props/fill-shown';
+import { activeCellOf, tableInserts } from '../../props/table-inserts';
 import type { BubbleIconName } from '../icons';
 import type { BarEntry } from '../model';
 import {
@@ -169,6 +171,20 @@ export function tableGroups(
       editor.setTableHeader(only.id, fill === null ? { header: false } : { header: true, fill }),
   );
   if (only.locked) return [[header]];
+  const cell = activeCellOf(editor, only);
+  if (cell) {
+    const inserts = tableInserts(editor, t, only, cell).map(
+      (insert): BarEntry => ({
+        kind: 'button',
+        id: insert.id,
+        label: insert.tip,
+        face: { icon: insert.icon },
+        disabled: insert.disabled,
+        run: insert.run,
+      }),
+    );
+    return [inserts, [header]];
+  }
   return [
     [
       action('add-row', t('bubble.addRow'), { icon: 'add-row' }, () =>

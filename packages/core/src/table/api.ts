@@ -70,15 +70,21 @@ export interface TableCommands {
   setTableStyle(change: TableStyleChange, ids: Iterable<string>): string[];
 }
 
+/** What the editor hears after a row or column is inserted or moved. */
+export interface TableChangesHeard {
+  inserted?: (id: string, axis: 'row' | 'col', at: number) => void;
+  moved?: (move: TableMove) => void;
+}
+
 /**
  * The table commands for an editor's store. `settle(id)` runs first: the editor ends typing in
- * that table, so its rows and columns don't move under the textarea. `moved` hears each row or
- * column that moved (the active cell follows it).
+ * that table, so its rows and columns don't move under the textarea. `heard.inserted` hears of
+ * each row or column inserted and `heard.moved` of each one moved (the active cell follows both).
  */
 export function createTableCommands(
   store: DocumentStore,
   settle: (id: string) => void,
-  moved: (move: TableMove) => void = () => {},
+  heard: TableChangesHeard = {},
 ): TableCommands {
   const run = (id: string, command: (draft: Draft) => boolean): boolean => {
     settle(id);
@@ -92,18 +98,26 @@ export function createTableCommands(
     return ok && changed;
   };
   return {
-    insertTableRow: (id, at) => run(id, (draft) => insertRow(draft, id, at)),
+    insertTableRow(id, at) {
+      const ok = run(id, (draft) => insertRow(draft, id, at));
+      if (ok && at !== undefined) heard.inserted?.(id, 'row', at);
+      return ok;
+    },
     deleteTableRow: (id, row) => run(id, (draft) => deleteRow(draft, id, row)),
-    insertTableColumn: (id, at, width) => run(id, (draft) => insertColumn(draft, id, at, width)),
+    insertTableColumn(id, at, width) {
+      const ok = run(id, (draft) => insertColumn(draft, id, at, width));
+      if (ok && at !== undefined) heard.inserted?.(id, 'col', at);
+      return ok;
+    },
     deleteTableColumn: (id, col) => run(id, (draft) => deleteColumn(draft, id, col)),
     moveTableRow(id, from, to) {
       const ok = run(id, (draft) => moveRow(draft, id, from, to));
-      if (ok) moved({ id, axis: 'row', from, to });
+      if (ok) heard.moved?.({ id, axis: 'row', from, to });
       return ok;
     },
     moveTableColumn(id, from, to) {
       const ok = run(id, (draft) => moveColumn(draft, id, from, to));
-      if (ok) moved({ id, axis: 'column', from, to });
+      if (ok) heard.moved?.({ id, axis: 'column', from, to });
       return ok;
     },
     setTableColumnWidth: (id, col, width) =>
