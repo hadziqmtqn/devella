@@ -66,6 +66,15 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+      # What the release workflow would publish: packs core and web, checks the tarballs, installs
+      # and imports them, then asks npm for a dry run.
+      - run: pnpm check:pack --out "$RUNNER_TEMP/pack"
+      - name: Dry-run publish
+        run: |
+          for tarball in "$RUNNER_TEMP"/pack/*.tgz; do
+            npm publish "$tarball" --dry-run --provenance=false
+          done
+
   e2e:
     name: E2E (${{ matrix.browser }})
     needs: changes

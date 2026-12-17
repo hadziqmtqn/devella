@@ -1,8 +1,22 @@
 {
   "name": "@devella/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Devella editor core: document model, commands, rendering, input, export and the built-in UI.",
+  "keywords": [
+    "devella",
+    "notes",
+    "canvas",
+    "whiteboard",
+    "handwriting",
+    "notebook",
+    "svg",
+    "editor"
+  ],
   "license": "MIT",
+  "homepage": "https://github.com/hadziqmtqn/devella/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/hadziqmtqn/devella/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hadziqmtqn/devella.git",
@@ -35,5 +49,16 @@
   },
   "devDependencies": {
     "@types/rbush": "^4.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
   }
 }

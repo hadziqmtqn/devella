@@ -1,0 +1,84 @@
+name: Release
+
+# Pushing a tag vX.Y.Z on a commit of main publishes @devella/core and @devella/web at that
+# version to npm, with provenance. Running the workflow by hand (Actions → Release → Run workflow)
+# does everything except the publish: a rehearsal before tagging.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: ${{ github.event_name == 'push' && 'Publish to npm' || 'Dry-run publish' }}
+    runs-on: ubuntu-latest
+    # The npm trusted publisher is tied to this environment; required reviewers can be added to
+    # it in the repository settings to approve each release.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main. Releases are cut from main only."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm exec biome ci .
+      - run: pnpm check:i18n
+      - run: pnpm test
+      - run: pnpm build
+
+      # Packs both packages, checks the tarballs and that the tag matches their version, then
+      # installs and imports them in an empty project.
+      - name: Pack and check
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: pnpm check:pack --out "$RUNNER_TEMP/pack" ${TAG:+--tag "$TAG"}
+
+      - name: Dry-run publish
+        run: |
+          for tarball in "$RUNNER_TEMP"/pack/devella-core-*.tgz "$RUNNER_TEMP"/pack/devella-web-*.tgz; do
+            npm publish "$tarball" --dry-run --provenance=false
+          done
+
+      # Core first: web depends on it. A version already on npm is skipped, so a release that
+      # failed half-way can be finished by re-running this job.
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          # Only for the first publish, before the trusted publisher exists on npm; afterwards
+          # leave the secret unset and npm signs in through GitHub's OIDC token.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm --version
+          for tarball in "$RUNNER_TEMP"/pack/devella-core-*.tgz "$RUNNER_TEMP"/pack/devella-web-*.tgz; do
+            spec=$(tar -xzOf "$tarball" package/package.json | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`${p.name}@${p.version}`)')
+            if npm view "$spec" version >/dev/null 2>&1; then
+              echo "$spec is already on npm; skipping."
+              continue
+            fi
+            npm publish "$tarball" --access public --provenance
+          done

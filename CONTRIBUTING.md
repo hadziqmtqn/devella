@@ -51,16 +51,28 @@ pnpm test
 pnpm test:e2e
 ```
 
-CI runs the same checks on every pull request, on Linux: typecheck, lint (`biome ci` and the translation-key check), unit tests and build in one job, and Playwright in Chromium, Firefox and WebKit. All of them must pass before merge. Pull requests that only change Markdown skip the test jobs.
+CI runs the same checks on every pull request, on Linux: typecheck, lint (`biome ci` and the translation-key check), unit tests, build and a dry-run publish (`pnpm check:pack`, then `npm publish --dry-run`) in one job, and Playwright in Chromium, Firefox and WebKit. All of them must pass before merge. Pull requests that only change Markdown skip the test jobs.
 
 ## Preview deploys
 
-The playground is deployed to Vercel for testing on real devices (an iPad, other laptops). `vercel.json` installs with the pnpm pinned in `packageManager` (through Corepack), builds only `apps/playground`, and serves `apps/playground/dist`; the playground compiles the workspace packages from `src`, so nothing else is built first. Each pull request gets its own preview URL, posted by Vercel on the pull request, and every merge to `main` updates the production URL. Tags don't deploy. A push that changes nothing under `apps/` or `packages/` (other than `*.test.ts`), the root `package.json`, the lockfile, `pnpm-workspace.yaml`, `tsconfig.base.json` or `vercel.json` is skipped by `ignoreCommand`; it compares with the branch's last deployed commit (`VERCEL_GIT_PREVIOUS_SHA`). A branch's first deploy always builds, and so does any push git can't compare. These URLs are public unless the project's Deployment Protection is on. This is a testing preview, not the public demo site. To try the same build locally:
+The playground is deployed to Vercel for testing on real devices (an iPad, other laptops). `vercel.json` installs with the pnpm pinned in `packageManager` (through Corepack), builds only `apps/playground`, and serves `apps/playground/dist`; the playground compiles the workspace packages from `src`, so nothing else is built first. Each pull request gets its own preview URL, posted by Vercel on the pull request, and every merge to `main` updates the production URL. Tags don't deploy. A push that changes nothing under `apps/` or `packages/` (other than `*.test.ts`), the root `package.json`, the lockfile, `pnpm-workspace.yaml`, `tsconfig.base.json` or `vercel.json` is skipped by `ignoreCommand`; it compares with the branch's last deployed commit (`VERCEL_GIT_PREVIOUS_SHA`). A branch's first deploy always builds, and so does any push git can't compare. These URLs are public unless the project's Deployment Protection is on. The production URL, [devella.bekenweb.com](https://devella.bekenweb.com), is the public demo linked from the READMEs; pull request previews are for testing. To try the same build locally:
 
 ```bash
 pnpm --filter @devella/playground build
 pnpm --filter @devella/playground exec vite preview
 ```
+
+## Releasing
+
+`@devella/core` and `@devella/web` are published to npm together, at one version, from `main`. `@devella/react` is not published yet (M6).
+
+1. In a pull request, set the same `version` in `packages/core/package.json` and `packages/web/package.json`. CI packs both and runs a dry-run publish.
+2. After it is merged, rehearse if you like: Actions → Release → Run workflow runs every step except the publish.
+3. Tag the merge commit and push the tag: `git tag v0.1.0 <commit> && git push origin v0.1.0`. The Release workflow checks that the commit is on `main` and that the tag matches both versions, runs the checks, packs, and publishes core, then web, with provenance. A version already on npm is skipped, so a release that failed half-way can be finished by re-running the job.
+
+`pnpm check:pack` (after `pnpm build`) packs the two packages and checks the tarballs: no `workspace:` ranges or `@devella/source` condition left in the manifest, every export target and bundled font present, `README.md`, `LICENSE` and `NOTICE` included; then it installs the tarballs into an empty project and imports them in Node. Published `exports` come from each package's `publishConfig`, which `pnpm pack` applies.
+
+npm setup, once: the `@devella` scope belongs to an npm organization, and each package has a trusted publisher for this repository, the workflow file `release.yml` and the environment `npm`. A package needs to exist before its trusted publisher can be set, so the first release uses an automation token in the repository secret `NPM_TOKEN`; remove the secret once the trusted publishers are in place.
 
 ## Rules the code must keep
 

@@ -30,6 +30,32 @@ describe('package manifests', () => {
     );
   });
 
+  // Workspaces resolve to src through the `@devella/source` condition; src is not in the
+  // tarball, so the published exports (publishConfig, applied by pnpm pack) leave it out.
+  test.each(published)('%s publishes its exports without the source condition', (_, pkg) => {
+    const strip = (exports: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(exports).map(([path, target]) => [
+          path,
+          typeof target === 'string'
+            ? target
+            : Object.fromEntries(
+                Object.entries(target as Record<string, string>).filter(
+                  ([condition]) => condition !== '@devella/source',
+                ),
+              ),
+        ]),
+      );
+    const config = pkg.publishConfig as Record<string, unknown>;
+    expect(config).toMatchObject({ access: 'public', provenance: true });
+    expect(config.exports).toEqual(strip(pkg.exports as Record<string, unknown>));
+  });
+
+  test('core and web are released at one version', () => {
+    const version = (dir: string) => all.find(([d]) => d === dir)?.[1].version;
+    expect(version('packages/web')).toBe(version('packages/core'));
+  });
+
   test('every package under packages/ is published', () => {
     expect(published.map(([dir]) => dir).sort()).toEqual([
       'packages/core',
