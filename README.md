@@ -2,7 +2,7 @@
 
 An aesthetic notes canvas for the web and Obsidian: typed handwriting fonts, sticky notes, washi tape, notebook pages and an optional pen, on an infinite canvas in the spirit of Excalidraw.
 
-**[Try the demo](https://devella.bekenweb.com)**
+**[Try the demo](https://play.devella.bekenweb.com)** · **[Documentation](https://devella.bekenweb.com/docs)**
 
 > **Status:** 0.1, the first release. Expect changes before 1.0. Follow progress on the [project board](https://github.com/hadziqmtqn/devella/projects) and the [milestones](https://github.com/hadziqmtqn/devella/milestones).
 
