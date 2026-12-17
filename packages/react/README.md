@@ -2,6 +2,8 @@
 
 The [Devella](https://github.com/hadziqmtqn/devella) notes canvas as a React component: a thin wrapper around `<devella-canvas>` from [`@devella/web`](https://www.npmjs.com/package/@devella/web). React 18.2 or later.
 
+[Try the demo](https://play.devella.bekenweb.com/react.html) · [Documentation](https://devella.bekenweb.com/docs/react)
+
 ## Install
 
 ```bash

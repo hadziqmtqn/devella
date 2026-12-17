@@ -2,7 +2,7 @@
 
 `<devella-canvas>`: the [Devella](https://github.com/hadziqmtqn/devella) notes canvas as a custom element. Typed handwriting fonts, sticky notes, washi tape, notebook pages and an optional pen, on an infinite canvas.
 
-[Try the demo](https://devella.bekenweb.com)
+[Try the demo](https://play.devella.bekenweb.com) · [Documentation](https://devella.bekenweb.com/docs)
 
 ## Install
 

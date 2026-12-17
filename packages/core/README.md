@@ -2,7 +2,7 @@
 
 The [Devella](https://github.com/hadziqmtqn/devella) editor without a framework: document model, commands and undo, SVG rendering, input, export and the built-in UI. Typed handwriting fonts first, freehand pen optional, on an infinite canvas with notebook pages.
 
-[Try the demo](https://devella.bekenweb.com)
+[Try the demo](https://play.devella.bekenweb.com) · [Documentation](https://devella.bekenweb.com/docs)
 
 Most pages want [`@devella/web`](https://www.npmjs.com/package/@devella/web) instead: the `<devella-canvas>` element, with IndexedDB autosave, image storage, the clipboard and an SVG sanitizer already wired in. Use core directly to mount the editor yourself or to work with documents outside a browser.
 
