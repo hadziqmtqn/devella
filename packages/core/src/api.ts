@@ -130,7 +130,8 @@ export interface Editor
   canRedo(): boolean;
   /**
    * Picks a tool: `select`, `lasso` (draw a loop: ink and lines about 60% inside it and blocks
-   * whose centre is inside are selected; drag inside the selection to move it), `text` (a click or drag on the canvas makes a text box), `note` (a
+   * whose centre is inside are selected; drag inside the selection to move it), `hand` (a drag
+   * pans the canvas, with one finger on a touch screen too), `text` (a click or drag on the canvas makes a text box), `note` (a
    * sticky note), `rect`, `ellipse` and `diamond` (drag to draw a shape, Shift for a square or
    * circle; a click makes one of the default size), `line` and `arrow` (drag from one point to
    * another; an end on a block attaches to it, to a table's body row when it lands on one, and
@@ -141,9 +142,9 @@ export interface Editor
    * `washi` (drag to lay a strip of tape, Shift in 15° steps; a click lays a short 140 px piece).
    * Options set what new blocks look like and are kept for the next time; for the pen,
    * highlighter and washi tape they are `getDrawingDefaults`' settings. After placing a block the
-   * editor goes back to `select`; the pen, highlighter, eraser and washi tape stay picked.
+   * editor goes back to `select`; the pen, highlighter, eraser, washi tape and hand stay picked.
    */
-  setTool(tool: 'select' | 'lasso'): void;
+  setTool(tool: 'select' | 'lasso' | 'hand'): void;
   setTool(tool: 'text', options?: TextToolOptions): void;
   setTool(tool: 'note', options?: NoteToolOptions): void;
   setTool(tool: BoxShapeKind, options?: ShapeToolOptions): void;

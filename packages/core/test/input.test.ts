@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { type Gesture, InputController, type Tool, type Viewport } from '../src';
+import { HandTool } from '../src/input/hand-tool';
 import { pinchViewport, TouchPinch } from '../src/input/touch-pinch';
 import { FakeDocument, type FakeElement, FakeEventTarget } from './fake-dom';
 
@@ -20,9 +21,11 @@ function setup(start: Viewport = { x: 0, y: 0, zoom: 1 }) {
   const setViewport = vi.fn((next: Viewport) => {
     viewport = next;
   });
+  const dragging = vi.fn();
   const input = new InputController(svg as unknown as SVGSVGElement, {
     getViewport: () => viewport,
     setViewport,
+    dragging,
   });
 
   const pointer = (type: string, x: number, y: number, extra: Record<string, unknown> = {}) =>
@@ -78,12 +81,69 @@ function setup(start: Viewport = { x: 0, y: 0, zoom: 1 }) {
     input,
     captured,
     setViewport,
+    dragging,
     pointer,
     key,
     wheel,
     viewport: () => viewport,
   };
 }
+
+describe('hand tool', () => {
+  function hand(start?: Viewport) {
+    const env = setup(start);
+    env.input.register(new HandTool(env.input));
+    env.input.setTool('hand');
+    return env;
+  }
+
+  test('a drag pans with a grab cursor, and the tool stays picked', () => {
+    const { svg, input, pointer, viewport } = hand({ x: 0, y: 0, zoom: 2 });
+    expect(svg.style.cursor).toBe('grab');
+    expect(pointer('pointerdown', 100, 100).defaultPrevented).toBe(true);
+    expect(svg.style.cursor).toBe('grabbing');
+    pointer('pointermove', 60, 130);
+    pointer('pointerup', 60, 130);
+    // Screen px: the view follows the pointer whatever the zoom.
+    expect(viewport()).toEqual({ x: -40, y: 30, zoom: 2 });
+    expect(svg.style.cursor).toBe('grab');
+    expect(input.tool).toBe('hand');
+  });
+
+  test('one finger pans on a touch screen', () => {
+    const { pointer, viewport } = hand();
+    pointer('pointerdown', 50, 50, { pointerType: 'touch', isPrimary: true });
+    pointer('pointermove', 80, 20, { pointerType: 'touch', isPrimary: true });
+    pointer('pointerup', 80, 20, { pointerType: 'touch', isPrimary: true });
+    expect(viewport()).toEqual({ x: 30, y: -30, zoom: 1 });
+  });
+
+  test('Esc during the drag puts the view back', () => {
+    const { pointer, key, viewport } = hand();
+    pointer('pointerdown', 0, 0);
+    pointer('pointermove', 200, 100);
+    key('keydown', 'Escape');
+    expect(viewport()).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  test('a pan is not a drag of the document: no dragging activity', () => {
+    const { pointer, dragging } = hand();
+    pointer('pointerdown', 0, 0);
+    pointer('pointermove', 40, 40);
+    pointer('pointerup', 40, 40);
+    expect(dragging).not.toHaveBeenCalled();
+  });
+
+  test('a drag with another tool still reports dragging', () => {
+    const { input, pointer, dragging } = setup();
+    const gesture: Gesture = { move() {}, end() {}, cancel() {} };
+    input.register({ id: 'move', down: () => gesture });
+    input.setTool('move');
+    pointer('pointerdown', 0, 0);
+    pointer('pointermove', 40, 40);
+    expect(dragging).toHaveBeenCalledWith(true);
+  });
+});
 
 describe('panning', () => {
   test('Space + drag pans and shows a grab cursor', () => {
