@@ -12,6 +12,8 @@ An aesthetic notes canvas for the web and Obsidian: typed handwriting fonts, sti
 npm install @devella/web
 ```
 
+Or with another package manager: `pnpm add @devella/web`, `yarn add @devella/web`, `bun add @devella/web`, or in Deno `deno add npm:@devella/web`. All of them install from the npm registry.
+
 ```html
 <devella-canvas autosave="my-notes" style="display: block; height: 100vh"></devella-canvas>
 
@@ -28,7 +30,7 @@ The element keeps the document in IndexedDB under the `autosave` key. To save it
 | --- | --- |
 | `@devella/core` | The editor: document model, commands, rendering, input, export and the built-in UI. Framework-free. |
 | `@devella/web` | The `<devella-canvas>` custom element, plus the browser pieces core leaves out (SVG sanitizer, asset storage). |
-| `@devella/react` | `<DevellaCanvas>`, a thin React wrapper around `@devella/web` ([README](packages/react/README.md); not published yet). |
+| `@devella/react` | `<DevellaCanvas>`, a thin React wrapper around `@devella/web` ([README](packages/react/README.md)). |
 | `devella-obsidian` | The Obsidian plugin, released on GitHub (after the MVP). |
 
 ## Roadmap
