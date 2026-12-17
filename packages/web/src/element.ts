@@ -13,6 +13,7 @@ import {
   type SvgSanitizer,
   type ThemeChangeEvent,
   type ThemeSetting,
+  type UiOptions,
 } from '@devella/core';
 import { Autosave, type AutosaveStep } from './autosave/autosave';
 import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
@@ -51,7 +52,8 @@ const STYLE = `
  * `<devella-canvas>`: the Devella editor as a custom element. Set `document` to show a saved
  * document; listen for `devella-change` (its `detail` has `document` and `origin`) to save it.
  * Or set `autosave="<key>"` to have the element keep the document in IndexedDB itself.
- * `theme="system|light|dark"` sets the theme (see `theme`).
+ * `theme="system|light|dark"` sets the theme (see `theme`). `toolbar` and `ui` turn the built-in
+ * UI off, whole or in parts.
  */
 export class DevellaCanvas extends Base {
   static observedAttributes: string[] = ['autosave', 'theme'];
@@ -65,6 +67,8 @@ export class DevellaCanvas extends Base {
   #mayRestore = true;
   #fonts: readonly FontSource[] | undefined;
   #svgSanitizer: SvgSanitizer = defaultSvgSanitizer;
+  #toolbar = true;
+  #ui: UiOptions | undefined;
 
   /** The current document (frozen), or the one waiting to be shown. */
   get document(): Frozen<Document> | undefined {
@@ -115,6 +119,31 @@ export class DevellaCanvas extends Base {
 
   set svgSanitizer(value: SvgSanitizer | null | undefined) {
     this.#svgSanitizer = value ?? defaultSvgSanitizer;
+  }
+
+  /**
+   * False hides the whole built-in UI (the `toolbar` option of `createEditor`). Read when the
+   * element joins the page: set it before then. Changed while on the page, it takes effect the
+   * next time the element is put on the page (remove and re-add it; the document is kept).
+   */
+  get toolbar(): boolean {
+    return this.#toolbar;
+  }
+
+  set toolbar(value: boolean) {
+    this.#toolbar = value !== false;
+  }
+
+  /**
+   * Hides parts of the built-in UI, for example `{ zoom: false }` (the `ui` option of
+   * `createEditor`). Read when the element joins the page, like `toolbar`.
+   */
+  get ui(): UiOptions | undefined {
+    return this.#ui;
+  }
+
+  set ui(value: UiOptions | undefined) {
+    this.#ui = value ? { ...value } : undefined;
   }
 
   load(document: unknown): void {
@@ -181,6 +210,8 @@ export class DevellaCanvas extends Base {
       // Read at each import, so a sanitizer set later still applies.
       svgSanitizer: (svg) => this.#svgSanitizer(svg),
       theme: parseTheme(this.getAttribute('theme')) ?? undefined,
+      toolbar: this.#toolbar,
+      ui: this.#ui,
     });
     this.#document = undefined;
     this.#editor.on('change', (detail: EditorChangeEvent) => {

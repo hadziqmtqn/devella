@@ -1,0 +1,65 @@
+# @devella/react
+
+The [Devella](https://github.com/hadziqmtqn/devella) notes canvas as a React component: a thin wrapper around `<devella-canvas>` from [`@devella/web`](https://www.npmjs.com/package/@devella/web). React 18.2 or later.
+
+## Install
+
+```bash
+npm install @devella/react
+```
+
+## Usage
+
+```jsx
+import { DevellaCanvas } from '@devella/react';
+import { useRef, useState } from 'react';
+
+export function Notes() {
+  const [document, setDocument] = useState(() => loadSaved());
+  const editor = useRef(null);
+
+  return (
+    <DevellaCanvas
+      ref={editor}
+      document={document}
+      onChange={(event) => {
+        setDocument(event.document);
+        save(event.document);
+      }}
+      theme="system"
+      style={{ height: '100vh' }}
+    />
+  );
+}
+```
+
+The component renders a `<div>` that the editor fills, so give it a size. Passing back the document from `onChange` loads nothing and keeps undo history. A different document loads and starts history over. Or set `autosave="<key>"` to let the element keep the document in IndexedDB.
+
+`ref` gives the full editor API from `@devella/core` once the editor is mounted (`null` before), for example `editor.current.setTool('pen')` or `await editor.current.export({ format: 'pdf' })`.
+
+### Props
+
+| Prop | |
+| --- | --- |
+| `document` | A saved document to show (any schema version this build reads). |
+| `autosave` | Key to autosave the document under in IndexedDB. |
+| `theme` | `system` (default), `light` or `dark`. |
+| `fonts` | Extra fonts, or replacements for bundled ones. |
+| `svgSanitizer` | Cleans imported SVG files; DOMPurify by default, and it cannot be turned off. |
+| `toolbar` | `false` hides the whole built-in UI. |
+| `ui` | Hides parts of the built-in UI, for example `{ zoom: false }`. |
+| `className`, `style`, `id` | On the wrapping `<div>`. |
+
+Changing `toolbar` or `ui` rebuilds the editor with the current document (undo history starts over). The other props are applied as they change, without remounting.
+
+### Callbacks
+
+`onReady(editor)`, `onChange({ document, origin })`, `onThemeChange`, `onSelectionChange`, `onToolChange`, `onViewportChange`, and for autosave `onRestore`, `onSave` and `onAutosaveError`. The latest callback is always called; changing one does not re-subscribe anything.
+
+## Server rendering
+
+On the server the component renders only its empty `<div>`. The custom element is defined and the editor mounted in the browser, after hydration. The package is marked `'use client'`, so it can be imported from Next.js server components too, without a dynamic import.
+
+## License
+
+MIT. The bundled fonts are under the SIL Open Font License 1.1; see `NOTICE`.

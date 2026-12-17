@@ -78,7 +78,7 @@ npm setup, once: the `@devella` scope belongs to an npm organization, and each p
 
 These come from the design and are checked in review. [CLAUDE.md](CLAUDE.md) has the full list.
 
-- `@devella/core` depends only on `perfect-freehand` and `rbush`, and must run without a DOM for everything except mounting the editor. Lint stops core importing an adapter, and adapters importing each other.
+- `@devella/core` depends only on `perfect-freehand` and `rbush`, and must run without a DOM for everything except mounting the editor. Lint stops core importing an adapter, and `@devella/web` importing `@devella/react`; the React package wraps `@devella/web`, so it may import it.
 - Every document change goes through the command queue. Nothing mutates the document outside a command.
 - The built-in UI only calls the public editor API.
 - All UI text goes through `t('key')` with an entry in `packages/core/locales/en.json`. Use placeholders (`{count} elements selected`), never string concatenation.

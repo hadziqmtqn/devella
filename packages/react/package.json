@@ -1,7 +1,7 @@
 {
   "name": "@devella/react",
   "version": "0.0.0",
-  "description": "React component for the Devella editor.",
+  "description": "React component for the Devella editor: a thin wrapper around <devella-canvas> from @devella/web.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -29,7 +29,19 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@devella/core": "workspace:*"
+    "@devella/core": "workspace:^",
+    "@devella/web": "workspace:^"
+  },
+  "peerDependencies": {
+    "react": ">=18.2.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "publishConfig": {
     "access": "public",

@@ -48,3 +48,17 @@ test('outside a browser the default sanitizer refuses SVG instead of passing it 
     expect.objectContaining({ problem: 'no-sanitizer' }),
   );
 });
+
+test('keeps the toolbar and ui options for the editor, copying ui', () => {
+  const element = new DevellaCanvas();
+  expect(element.toolbar).toBe(true);
+  expect(element.ui).toBeUndefined();
+  element.toolbar = false;
+  expect(element.toolbar).toBe(false);
+  const ui = { zoom: false };
+  element.ui = ui;
+  ui.zoom = true;
+  expect(element.ui).toEqual({ zoom: false });
+  element.ui = undefined;
+  expect(element.ui).toBeUndefined();
+});
