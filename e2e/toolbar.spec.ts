@@ -19,11 +19,11 @@ const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 const SIZES = [
-  // The tool buttons, then Undo and Redo (#149).
-  { width: 1440, height: 900, size: 'full', at: 'top', buttons: 10 },
-  { width: 820, height: 1180, size: 'grouped', at: 'top', buttons: 9 },
+  // The tool buttons (Hand since #226), then Undo and Redo (#149).
+  { width: 1440, height: 900, size: 'full', at: 'top', buttons: 11 },
+  { width: 820, height: 1180, size: 'grouped', at: 'top', buttons: 10 },
   // A narrow screen keeps it in the top row, scrolling sideways (#187).
-  { width: 390, height: 844, size: 'mobile', at: 'top', buttons: 9 },
+  { width: 390, height: 844, size: 'mobile', at: 'top', buttons: 10 },
 ] as const;
 
 for (const s of SIZES) {

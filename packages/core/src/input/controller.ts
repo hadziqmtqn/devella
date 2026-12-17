@@ -2,8 +2,9 @@
 // (select, draw, type) comes as a Tool that turns a press into a Gesture.
 
 import { canvasRect } from '../render/canvas';
+import { panGesture } from './pan';
 import { TouchPinch } from './touch-pinch';
-import { type Point, panBy, screenToWorld, type Viewport, wheelViewport, zoomAt } from './viewport';
+import { type Point, screenToWorld, type Viewport, wheelViewport, zoomAt } from './viewport';
 
 /** A pointer event, in screen px (from the canvas's top-left corner) and in world units. */
 export interface PointerInfo {
@@ -27,6 +28,8 @@ export interface Gesture {
   end(pointer: PointerInfo): void;
   /** Esc, a lost pointer or the editor going away: drop what the gesture was doing. */
   cancel(): void;
+  /** True for a pan (pan.ts): it moves the view, not the document, so it is not a drag. */
+  readonly pan?: boolean;
 }
 
 /** A canvas tool (select, lasso, pen, …). Only the active tool sees presses. */
@@ -253,10 +256,10 @@ export class InputController {
     // The canvas takes focus, so keys (Delete, arrows…) go to this editor and not another one.
     this.#svg.focus?.({ preventScroll: true });
     const info = this.#info(event);
-    const gesture = pan ? this.#pan(info) : this.#active?.down(info);
+    const gesture = pan ? this.pan(info) : this.#active?.down(info);
     if (!gesture) return;
     event.preventDefault(); // no text selection, no middle-click autoscroll
-    this.#gesture = { pointerId: event.pointerId, gesture, drag: pan ? 'no' : 'ready' };
+    this.#gesture = { pointerId: event.pointerId, gesture, drag: gesture.pan ? 'no' : 'ready' };
     this.#svg.setPointerCapture?.(event.pointerId);
     this.#cursor();
   }
@@ -326,19 +329,9 @@ export class InputController {
     if (this.#gesture?.pointerId === event.pointerId) this.cancel();
   }
 
-  #pan(start: PointerInfo): Gesture {
-    let last = start.screen;
-    const from = this.#host.getViewport();
-    return {
-      cursor: 'grabbing',
-      move: ({ screen }) => {
-        const viewport = this.#host.getViewport();
-        this.#host.setViewport(panBy(viewport, screen.x - last.x, screen.y - last.y));
-        last = screen;
-      },
-      end: () => {},
-      cancel: () => this.#host.setViewport(from),
-    };
+  /** A drag from `start` that pans the canvas: Space + drag, the middle button, the hand tool. */
+  pan(start: PointerInfo): Gesture {
+    return panGesture(this.#host, start.screen);
   }
 
   #wheel(event: WheelEvent): void {

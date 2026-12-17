@@ -90,11 +90,17 @@ describe('groupClick', () => {
 });
 
 describe('toolbar model', () => {
-  test('8 tool buttons at full size, with separators between the groups, then Undo and Redo', () => {
+  test('9 tool buttons at full size, with separators between the groups, then Undo and Redo', () => {
     const full = SLOTS.filter(
       (s) => s !== 'separator' && s.kind !== 'history' && !(s.kind === 'group' && s.grouped),
     );
-    expect(full).toHaveLength(8);
+    expect(full).toHaveLength(9);
+    // Select, Lasso, Hand: the first group.
+    expect(full.slice(0, 3).map((s) => (s as { id: string }).id)).toEqual([
+      'select',
+      'lasso',
+      'hand',
+    ]);
     expect(SLOTS.filter((s) => s === 'separator')).toHaveLength(4);
     expect(SLOTS.at(-1)).toEqual({ kind: 'history', id: 'history' });
     const without = withoutHistory(SLOTS);

@@ -18,6 +18,7 @@ export type IconShape =
 export type IconName =
   | 'select'
   | 'lasso'
+  | 'hand'
   | 'text'
   | 'note'
   | 'pen'
@@ -57,6 +58,16 @@ const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   lasso: [
     ['dashed', 'M12 4.6c-4.4 0-8 2.3-8 5.1s3.6 5.1 8 5.1 8-2.3 8-5.1-3.6-5.1-8-5.1z'],
     ['path', 'M8.4 14.2c-.7 1.2-.4 2.6.8 3.3 1.1.7 1.3 1.8.5 2.9'],
+  ],
+  // An open hand: four fingers, the palm and the thumb.
+  hand: [
+    ['path', 'M8.5 12V5.8a1.5 1.5 0 0 1 3 0V11'],
+    ['path', 'M11.5 11V4.5a1.5 1.5 0 0 1 3 0V11'],
+    ['path', 'M14.5 11V6a1.5 1.5 0 0 1 3 0v5'],
+    [
+      'path',
+      'M17.5 11V8.5a1.5 1.5 0 0 1 3 0v5c0 4.1-3 7-7 7-2.6 0-4.2-1-5.6-2.8l-3-3.9a1.6 1.6 0 0 1 2.5-2L8.5 14',
+    ],
   ],
   text: [
     ['rect', 3.8, 3.8, 16.4, 16.4, 4],

@@ -1,4 +1,5 @@
-// What the toolbar holds, from the spec (Antarmuka editor): Select, Lasso │ Text, Note, Pen▾ (pen,
+// What the toolbar holds, from the spec (Antarmuka editor) plus the hand tool for panning on touch
+// screens (#226): Select, Lasso, Hand │ Text, Note, Pen▾ (pen,
 // eraser), Highlighter │ Shape▾ (rectangle, ellipse, diamond, line, arrow) │ Insert+ (to-do,
 // table, image, stickers, washi tape) │ Undo, Redo. At the "grouped" size the highlighter joins
 // the pen's button. Pure data: the DOM is built in toolbar.ts.
@@ -10,6 +11,7 @@ import type { IconName } from './icons';
 export type ToolbarTool =
   | 'select'
   | 'lasso'
+  | 'hand'
   | 'text'
   | 'note'
   | 'pen'
@@ -91,6 +93,7 @@ const HIGHLIGHTER = spec('highlighter');
 export const SLOTS: readonly Slot[] = [
   { kind: 'tool', id: 'select', tool: spec('select') },
   { kind: 'tool', id: 'lasso', tool: spec('lasso') },
+  { kind: 'tool', id: 'hand', tool: spec('hand') },
   'separator',
   { kind: 'tool', id: 'text', tool: spec('text') },
   { kind: 'tool', id: 'note', tool: spec('note') },

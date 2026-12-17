@@ -63,10 +63,10 @@ test('at 375 px: one row at the top; the toolbar scrolls between the corner bars
   expect(menu.y).toBeGreaterThan(t.y + t.height);
 });
 
-test('at 740 px and on a desktop the toolbar fits between the corner bars, no scrolling', async ({
+test('at 740 and 780 px and on a desktop the toolbar fits between the corner bars, no scrolling', async ({
   page,
 }) => {
-  for (const width of [740, 1280]) {
+  for (const width of [740, 780, 1280]) {
     await open(page, width);
     await expect(toolbar(page)).not.toHaveAttribute('data-scrolls', '');
     const t = await box(page, '.devella-toolbar');
@@ -115,7 +115,7 @@ test('the actions bar: labels on a desktop, icons on a tablet, Page and ⋯ on a
   await expect
     .poll(shown)
     .toEqual(['page+label', 'devella-export-button+label', 'devella-action-more']);
-  for (const width of [1000, 820, 760]) {
+  for (const width of [1000, 820, 780]) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(shown).toEqual(['page', 'devella-export-button', 'devella-action-more']);
   }

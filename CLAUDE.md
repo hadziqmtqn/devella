@@ -53,7 +53,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and the relevant `pnpm test:e2e` 
 ## Product decisions already made
 
 - Default font: Patrick Hand. Bundled fonts (OFL): Patrick Hand, Caveat, Gochi Hand, Kalam, Playpen Sans, Pacifico. Fonts are bundled, never loaded from the internet.
-- Toolbar has 8 buttons: Select, Lasso │ Text, Note, Pen▾ (pen, eraser), Highlighter │ Shape▾ │ Insert+ (to-do, table, image, stickers, washi tape). Keyboard shortcuts stay as listed in the spec.
+- Toolbar has 9 buttons: Select, Lasso, Hand │ Text, Note, Pen▾ (pen, eraser), Highlighter │ Shape▾ │ Insert+ (to-do, table, image, stickers, washi tape). Hand (#226, not in the prototype) pans with one finger or the mouse and has no single-key shortcut (H is the highlighter). Keyboard shortcuts stay as listed in the spec.
 - Selecting a block shows a quick-settings bubble next to it; the full settings panel opens from ⋯ or Ctrl/Cmd + \ and can be pinned. Drawing tools show a strip under the toolbar with one-tap colours.
 - Deleting a block also deletes lines attached to it.
 - Lines and arrows can carry a label at the halfway point of their path. A line end dropped on a table row attaches to that row (ERD-style), and row-to-row lines default to the S-curve.

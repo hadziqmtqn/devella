@@ -36,7 +36,8 @@ for (const width of [1024, 768]) {
     expect((await size(page, '.devella-brand')).height).toBe(54);
     expect((await size(page, '.devella-pages-toggle')).height).toBe(44);
     expect((await size(page, '.devella-actions')).height).toBe(54);
-    expect((await size(page, '.devella-export-button')).height).toBe(44);
+    // Under 780 px (an iPad held upright) the toolbar is in its narrow size: Export is in ⋯.
+    if (width >= 780) expect((await size(page, '.devella-export-button')).height).toBe(44);
     expect((await size(page, '.devella-zoom')).height).toBe(46);
     expect((await size(page, '.devella-zoom-label')).height).toBe(40);
 

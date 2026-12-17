@@ -3,7 +3,7 @@
 // next time. Each feature merges its own options (text/tool.ts, shapes/commands.ts, table/tool.ts,
 // todo/tool.ts, drawing/settings.ts), ignoring values of the wrong type, so a bad option can't make
 // a document that fails to load. After placing a block, a tool goes back to `select`; the pen,
-// highlighter, eraser and washi tape stay picked, ready for the next stroke.
+// highlighter, eraser, washi tape and hand stay picked, ready for the next stroke or pan.
 
 import type { Connector } from './connect/api';
 import { connectCursor, connectPress } from './connect/gesture';
@@ -14,6 +14,7 @@ import { InkTool } from './ink/draw-tool';
 import { EraserTool } from './ink/eraser-tool';
 import { LiveInk } from './ink/live';
 import type { InputController, Tool } from './input/controller';
+import { HandTool } from './input/hand-tool';
 import { LassoTool } from './lasso/tool';
 import { DEFAULT_LINE, type LineDefaults, type LineKind, lineDefaults } from './lines/commands';
 import { lineHandleDrag } from './lines/gestures';
@@ -58,6 +59,7 @@ import { TodoTool, type TodoToolOptions, todoDefaults } from './todo/tool';
 export type ToolId =
   | 'select'
   | 'lasso'
+  | 'hand'
   | 'text'
   | 'note'
   | BoxShapeKind
@@ -88,6 +90,7 @@ export type ToolOptions =
 const TOOLS: readonly unknown[] = [
   'select',
   'lasso',
+  'hand',
   'text',
   'note',
   'line',
@@ -119,7 +122,7 @@ export class ToolDefaults {
   /** Pen, highlighter and washi tape (the tool strip sets these). */
   readonly drawing: DrawingDefaults = new DrawingDefaults();
 
-  /** What `tool` places next, frozen; null for `select` and the eraser. */
+  /** What `tool` places next, frozen; null for `select`, `lasso`, `hand` and the eraser. */
   get(tool: ToolId): unknown {
     if (tool === 'pen' || tool === 'highlighter' || tool === 'washi') return this.drawing.get(tool);
     let found: object | null = null;
@@ -312,7 +315,7 @@ export class Toolbox {
       grab: (pointer) => select.grab(pointer),
       grabCursor: (pointer) => select.grabCursor(pointer),
     });
-    const tools: Tool[] = [select, lasso];
+    const tools: Tool[] = [select, lasso, new HandTool(host.input)];
     for (const kind of ['text', 'note'] as const) {
       tools.push(
         new PlaceTool(kind, {
