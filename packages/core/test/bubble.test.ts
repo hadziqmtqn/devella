@@ -8,6 +8,7 @@ import {
   type StrokeElement,
   type TapeElement,
 } from '../src';
+import { keepAnchor } from '../src/ui/bubble/anchor';
 import { bubbleEntries, bubbleKind, sharedKind } from '../src/ui/bubble/contents';
 import { type BarEntry, joinGroups } from '../src/ui/bubble/model';
 import { ARROW_INSET, BUBBLE_GAP, placeBubble, placeSub, SUB_GAP } from '../src/ui/bubble/place';
@@ -407,6 +408,31 @@ describe('placing the bubble', () => {
     expect(placeBubble({ box: { x: 1200, y: 0, width: 10, height: 10 }, size, host, top: 0 })).toBe(
       null,
     );
+  });
+});
+
+describe('keeping the bubble still while its block changes', () => {
+  const size = { width: 200, height: 38 };
+  const box = { x: 300, y: 300, width: 100, height: 40 };
+  const anchor = { key: 'a', box, at: { x: 250, y: 224 } };
+
+  test('same context, block grew in place: the bubble stays', () => {
+    const grown = { ...box, width: 260, height: 120 };
+    expect(keepAnchor(anchor, 'a', grown, size, { width: 1000 }, 8)).toEqual({ x: 250, y: 224 });
+  });
+
+  test('a new selection, pan, zoom or resize (another key), or no anchor: placed afresh', () => {
+    expect(keepAnchor(anchor, 'b', box, size, { width: 1000 }, 8)).toBeNull();
+    expect(keepAnchor(null, 'a', box, size, { width: 1000 }, 8)).toBeNull();
+  });
+
+  test('the block left where it was: placed afresh', () => {
+    expect(keepAnchor(anchor, 'a', { ...box, x: 700 }, size, { width: 1000 }, 8)).toBeNull();
+  });
+
+  test('a bubble that grew stays inside the editor', () => {
+    const wide = { width: 900, height: 38 };
+    expect(keepAnchor(anchor, 'a', box, wide, { width: 1000 }, 8)).toEqual({ x: 92, y: 224 });
   });
 });
 

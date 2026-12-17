@@ -11,9 +11,10 @@ import type { Element } from '../../model';
 import type { Frozen } from '../../store';
 import type { UiLayout } from '../layout';
 import type { UiState } from '../state';
+import { type BubbleAnchor, keepAnchor } from './anchor';
 import { QuickBar } from './bar';
 import { bubbleEntries } from './contents';
-import { placeBubble } from './place';
+import { EDGE, placeBubble } from './place';
 
 export interface BubbleHost {
   readonly editor: Editor;
@@ -40,6 +41,8 @@ export class Bubble {
   #elements: readonly Frozen<Element>[] = [];
   #cell: unknown = null;
   #size: { width: number; height: number } | null = null;
+  /** Where it was placed, and by what: it stays there while only the block changes. */
+  #anchor: BubbleAnchor | null = null;
 
   constructor(root: HTMLElement, host: BubbleHost) {
     this.#host = host;
@@ -103,18 +106,19 @@ export class Bubble {
     const host = layout.host();
     const toolbar = layout.toolbar();
     const top = toolbar ? toolbar.y + toolbar.height + TOOLBAR_ROOM : TOP_ROOM;
-    const at = placeBubble({
-      box,
-      size: this.#size,
-      host,
-      top,
-      panel: layout.box('pages'),
-      rightPanel: layout.box('settings'),
-    });
+    const panel = layout.box('pages');
+    const rightPanel = layout.box('settings');
+    const { x: vx, y: vy, zoom } = editor.getViewport();
+    const key = JSON.stringify([ids, vx, vy, zoom, host, top, panel, rightPanel]);
+    const kept = keepAnchor(this.#anchor, key, box, this.#size, host, EDGE);
+    const at = kept ?? placeBubble({ box, size: this.#size, host, top, panel, rightPanel });
     if (!at) {
       this.#hide();
       return;
     }
+    // The box it was first placed by stays the reference, so a block that slowly walks away
+    // does not drag the bubble along for ever.
+    this.#anchor = kept && this.#anchor ? { ...this.#anchor, at } : { key, box, at };
     const transform = `translate(${at.x}px, ${at.y}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
     this.#bar.moved(at, host);
@@ -126,6 +130,7 @@ export class Bubble {
   }
 
   #hide(): void {
+    this.#anchor = null;
     if (this.#bar.element.hidden) return;
     this.#bar.close();
     this.#bar.element.hidden = true;
