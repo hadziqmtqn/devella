@@ -317,6 +317,37 @@ test('it sits above the selection and follows the canvas while it pans', async (
   await expect(bubble(page)).toBeHidden();
 });
 
+test('it stays where it is while its block changes size or font', async ({ page }) => {
+  // A box as wide as its text: a bigger size or another font widens it, which moved the bubble.
+  await load(page, [{ ...ELEMENTS.text, autoWidth: true }]);
+  await click(page, 320, 315);
+  await expect(bubble(page)).toBeVisible();
+  const before = await bubble(page).boundingBox();
+  const still = async () => {
+    await frame(page);
+    await frame(page);
+    const now = await bubble(page).boundingBox();
+    expect(now?.x).toBe(before?.x);
+    expect(now?.y).toBe(before?.y);
+  };
+  await button(page, 'Text size').click();
+  const field = bubble(page).getByRole('spinbutton', { name: 'Text size in px' });
+  for (const size of ['48', '72', '20']) {
+    await field.fill(size);
+    await field.press('Enter');
+    await expect
+      .poll(async () => (await element(page, 't1')).style)
+      .toMatchObject({ fontSize: Number(size) });
+    await still();
+  }
+  for (const font of ['Pacifico', 'Caveat']) {
+    await button(page, 'Handwriting font').click();
+    await bubble(page).getByRole('option', { name: font }).click();
+    await expect.poll(async () => (await element(page, 't1')).style).toMatchObject({ font });
+    await still();
+  }
+});
+
 test('it hides while dragging and while typing', async ({ page }) => {
   await load(page, [ELEMENTS.text, rect('s2', 700, 300)], ['s2']);
   await expect(bubble(page)).toBeVisible();
