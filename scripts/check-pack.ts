@@ -1,18 +1,19 @@
 // Packs the packages a release publishes and checks the tarballs before anything reaches npm:
 // the manifest pnpm wrote (no `workspace:` ranges, no source condition), every export target and
 // bundled font present, LICENSE, NOTICE and README included, one version for all of them, and the
-// tag matching it. Then installs the tarballs into an empty project and imports them in Node.
+// tag matching it. Then installs the tarballs into an empty project with npm and imports them in
+// Node (scripts/smoke-install.ts, which CI also runs with pnpm, Yarn, Bun and Deno).
 //
 // Run after `pnpm build`:  pnpm check:pack [--out <dir>] [--tag v0.1.0]
 // The tarballs stay in --out (default: a temporary folder) for `npm publish <tarball>`.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-// In publish order: web depends on core.
-const RELEASED = ['core', 'web'] as const;
+// In publish order: web depends on core, react on both.
+const RELEASED = ['core', 'web', 'react'] as const;
 
 const root = join(import.meta.dirname, '..');
 const { values } = parseArgs({ options: { out: { type: 'string' }, tag: { type: 'string' } } });
@@ -106,33 +107,12 @@ if (values.tag !== undefined && values.tag !== `v${version}`) {
 }
 
 if (problems.length === 0) {
-  // Installs the tarballs the way a user would (registry dependencies, no workspace links) and
-  // imports them. Core runs without a DOM; the web package must import cleanly in Node too.
-  const project = mkdtempSync(join(tmpdir(), 'devella-smoke-'));
   try {
-    writeFileSync(join(project, 'package.json'), '{ "private": true, "type": "module" }\n');
-    run(
-      'npm',
-      ['install', '--no-audit', '--no-fund', ...packed.map(({ tarball }) => tarball)],
-      project,
+    process.stdout.write(
+      run('node', [join(root, 'scripts', 'smoke-install.ts'), '--dir', out, '--pm', 'npm']),
     );
-    writeFileSync(
-      join(project, 'smoke.js'),
-      [
-        "import { createEmptyDocument, loadDocument, SCHEMA_VERSION } from '@devella/core';",
-        "import { TAG_NAME } from '@devella/web';",
-        "const doc = loadDocument(JSON.parse(JSON.stringify(createEmptyDocument('Smoke'))));",
-        "if (doc.schemaVersion !== SCHEMA_VERSION) throw new Error('schemaVersion mismatch');",
-        "if (TAG_NAME !== 'devella-canvas') throw new Error('unexpected tag name');",
-        "console.log('smoke: imported @devella/core and @devella/web, schema', SCHEMA_VERSION);",
-        '',
-      ].join('\n'),
-    );
-    process.stdout.write(run('node', ['smoke.js'], project));
   } catch (error) {
     fail(`installing or importing the tarballs failed: ${(error as Error).message}`);
-  } finally {
-    rmSync(project, { recursive: true, force: true });
   }
 }
 

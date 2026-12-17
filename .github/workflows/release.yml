@@ -1,8 +1,9 @@
 name: Release
 
-# Pushing a tag vX.Y.Z on a commit of main publishes @devella/core and @devella/web at that
-# version to npm, with provenance. Running the workflow by hand (Actions → Release → Run workflow)
-# does everything except the publish: a rehearsal before tagging.
+# Pushing a tag vX.Y.Z on a commit of main publishes @devella/core, @devella/web and
+# @devella/react at that version to npm, with provenance, then creates the GitHub Release for the
+# tag. Running the workflow by hand (Actions → Release → Run workflow) does everything except the
+# publish and the GitHub Release: a rehearsal before tagging.
 on:
   push:
     tags: ["v*.*.*"]
@@ -23,7 +24,7 @@ jobs:
     # it in the repository settings to approve each release.
     environment: npm
     permissions:
-      contents: read
+      contents: write # the GitHub Release
       id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v7
@@ -51,7 +52,7 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-      # Packs both packages, checks the tarballs and that the tag matches their version, then
+      # Packs the packages, checks the tarballs and that the tag matches their version, then
       # installs and imports them in an empty project.
       - name: Pack and check
         env:
@@ -60,12 +61,12 @@ jobs:
 
       - name: Dry-run publish
         run: |
-          for tarball in "$RUNNER_TEMP"/pack/devella-core-*.tgz "$RUNNER_TEMP"/pack/devella-web-*.tgz; do
+          for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react}-*.tgz; do
             npm publish "$tarball" --dry-run --provenance=false
           done
 
-      # Core first: web depends on it. A version already on npm is skipped, so a release that
-      # failed half-way can be finished by re-running this job.
+      # Core first, then web (depends on core), then react (depends on both). A version already
+      # on npm is skipped, so a release that failed half-way can be finished by re-running this job.
       - name: Publish
         if: github.event_name == 'push'
         env:
@@ -74,7 +75,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           npm --version
-          for tarball in "$RUNNER_TEMP"/pack/devella-core-*.tgz "$RUNNER_TEMP"/pack/devella-web-*.tgz; do
+          for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react}-*.tgz; do
             spec=$(tar -xzOf "$tarball" package/package.json | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`${p.name}@${p.version}`)')
             if npm view "$spec" version >/dev/null 2>&1; then
               echo "$spec is already on npm; skipping."
@@ -82,3 +83,21 @@ jobs:
             fi
             npm publish "$tarball" --access public --provenance
           done
+
+      # Only after every package is on npm, so a GitHub Release never names a version npm lacks.
+      # A hand-written .github/release-notes/<tag>.md is used when it exists (the first release,
+      # where generated notes would list every pull request since the start); otherwise the notes
+      # are generated from the pull requests since the previous tag, grouped by .github/release.yml.
+      - name: GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "The GitHub Release for $TAG already exists; skipping."
+            exit 0
+          fi
+          notes=".github/release-notes/$TAG.md"
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
+          gh release create "$TAG" --verify-tag --title "$TAG" "$@" "$RUNNER_TEMP"/pack/devella-*.tgz

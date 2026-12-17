@@ -8,6 +8,8 @@ The [Devella](https://github.com/hadziqmtqn/devella) notes canvas as a React com
 npm install @devella/react
 ```
 
+pnpm, Yarn and Bun work the same way (`pnpm add`, `yarn add`, `bun add`); in Deno, `deno add npm:@devella/react`.
+
 ## Usage
 
 ```jsx

@@ -66,14 +66,61 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-      # What the release workflow would publish: packs core and web, checks the tarballs, installs
-      # and imports them, then asks npm for a dry run.
+      # What the release workflow would publish: packs core, web and react, checks the tarballs,
+      # installs and imports them with npm, then asks npm for a dry run.
       - run: pnpm check:pack --out "$RUNNER_TEMP/pack"
       - name: Dry-run publish
         run: |
           for tarball in "$RUNNER_TEMP"/pack/*.tgz; do
             npm publish "$tarball" --dry-run --provenance=false
           done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pack
+          path: ${{ runner.temp }}/pack/*.tgz
+          retention-days: 3
+
+  install:
+    name: Install with ${{ matrix.pm }}
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pm: [pnpm, yarn, bun, deno]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        if: matrix.pm == 'pnpm'
+      # Outside the checkout: the repository's `packageManager` (pnpm) makes Corepack refuse Yarn.
+      - name: Set up Yarn
+        if: matrix.pm == 'yarn'
+        working-directory: ${{ runner.temp }}
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+        run: |
+          corepack enable
+          corepack install -g yarn@stable
+          yarn --version
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.pm == 'bun'
+      - uses: denoland/setup-deno@v2
+        if: matrix.pm == 'deno'
+        with:
+          deno-version: v2.x
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: pack
+          path: ${{ runner.temp }}/pack
+
+      # Installs the packed tarballs into an empty project with this package manager and imports
+      # every package in its runtime (npm is covered by check:pack in the job above).
+      - run: node scripts/smoke-install.ts --dir "$RUNNER_TEMP/pack" --pm ${{ matrix.pm }}
 
   e2e:
     name: E2E (${{ matrix.browser }})
