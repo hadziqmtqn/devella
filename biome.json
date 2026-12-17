@@ -72,7 +72,7 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "@devella/web": "Adapters must not import each other."
+                  "react-dom": "The wrapper renders through React only; react-dom is the host's."
                 }
               }
             }

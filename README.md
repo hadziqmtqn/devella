@@ -28,7 +28,7 @@ The element keeps the document in IndexedDB under the `autosave` key. To save it
 | --- | --- |
 | `@devella/core` | The editor: document model, commands, rendering, input, export and the built-in UI. Framework-free. |
 | `@devella/web` | The `<devella-canvas>` custom element, plus the browser pieces core leaves out (SVG sanitizer, asset storage). |
-| `@devella/react` | A thin React wrapper around `@devella/web` (M6, not published yet). |
+| `@devella/react` | `<DevellaCanvas>`, a thin React wrapper around `@devella/web` ([README](packages/react/README.md); not published yet). |
 | `devella-obsidian` | The Obsidian plugin, released on GitHub (after the MVP). |
 
 ## Roadmap
