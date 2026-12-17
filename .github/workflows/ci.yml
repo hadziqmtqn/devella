@@ -96,8 +96,10 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v6
         if: matrix.pm == 'pnpm'
+      # Outside the checkout: the repository's `packageManager` (pnpm) makes Corepack refuse Yarn.
       - name: Set up Yarn
         if: matrix.pm == 'yarn'
+        working-directory: ${{ runner.temp }}
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
         run: |
