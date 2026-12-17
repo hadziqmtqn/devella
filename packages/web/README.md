@@ -1,0 +1,66 @@
+# @devella/web
+
+`<devella-canvas>`: the [Devella](https://github.com/hadziqmtqn/devella) notes canvas as a custom element. Typed handwriting fonts, sticky notes, washi tape, notebook pages and an optional pen, on an infinite canvas.
+
+[Try the demo](https://devella.bekenweb.com)
+
+## Install
+
+```bash
+npm install @devella/web
+```
+
+`@devella/core` comes with it. The bundled handwriting fonts load from the package itself, never from the internet, so your bundler must serve the files referenced with `new URL(…, import.meta.url)` (Vite, webpack 5, Rollup and esbuild do this).
+
+## Usage
+
+Importing the package registers `<devella-canvas>`. Give it a size; it fills its box.
+
+```html
+<devella-canvas autosave="my-notes" style="display: block; height: 100vh"></devella-canvas>
+
+<script type="module">
+  import '@devella/web';
+</script>
+```
+
+With `autosave="<key>"` the element keeps the document in IndexedDB under that key and shows it again on the next visit. To save it yourself instead, set `document` and listen for `devella-change`:
+
+```js
+import '@devella/web';
+
+const canvas = document.querySelector('devella-canvas');
+const saved = localStorage.getItem('notes');
+if (saved) canvas.document = JSON.parse(saved);
+canvas.addEventListener('devella-change', (event) => {
+  localStorage.setItem('notes', JSON.stringify(event.detail.document));
+});
+```
+
+### Attributes and properties
+
+| | |
+| --- | --- |
+| `autosave` | Key to autosave the document under in IndexedDB. Removing it turns autosave off. |
+| `theme` | `system` (default), `light` or `dark`. |
+| `document` | The current document, or a saved one to show. It is validated and migrated from older schema versions; undo history starts over. |
+| `fonts` | Extra fonts, or replacements for bundled ones: `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`. |
+| `svgSanitizer` | Cleans imported SVG files. DOMPurify with its SVG profile by default; it can be replaced but not turned off. |
+| `editor` | The full editor API from `@devella/core` while the element is on the page, for example `await canvas.editor.export({ format: 'pdf' })`. |
+
+### Events
+
+| Event | `detail` |
+| --- | --- |
+| `devella-change` | `{ document, origin }` after a burst of edits (`origin` is `user`, `api` or `undo`). |
+| `devella-themechange` | `{ theme, resolved }`: the setting and the tone it gives now (`light` or `dark`). |
+| `devella-restore` / `devella-save` | `{ key, document }` when autosave shows or stores a document. |
+| `devella-autosave-error` | `{ key, error, step }` when IndexedDB fails. |
+
+## Browser support
+
+Chrome, Edge and other Blink browsers and Firefox and other Gecko browsers: last 2 versions. Safari and every browser on iPhone and iPad: 16.4 and later.
+
+## License
+
+MIT. The bundled fonts are under the SIL Open Font License 1.1; see `NOTICE`.

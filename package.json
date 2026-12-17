@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r typecheck",
     "lint": "biome check . && pnpm check:i18n",
     "check:i18n": "node scripts/check-i18n.ts",
+    "check:pack": "node scripts/check-pack.ts",
     "format": "biome check --write ."
   },
   "devDependencies": {

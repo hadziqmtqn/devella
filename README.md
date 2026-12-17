@@ -2,7 +2,25 @@
 
 An aesthetic notes canvas for the web and Obsidian: typed handwriting fonts, sticky notes, washi tape, notebook pages and an optional pen, on an infinite canvas in the spirit of Excalidraw.
 
-> **Status:** early development. Nothing is published yet. Follow progress on the [project board](https://github.com/hadziqmtqn/devella/projects) and the [milestones](https://github.com/hadziqmtqn/devella/milestones).
+**[Try the demo](https://devella.bekenweb.com)**
+
+> **Status:** 0.1, the first release. Expect changes before 1.0. Follow progress on the [project board](https://github.com/hadziqmtqn/devella/projects) and the [milestones](https://github.com/hadziqmtqn/devella/milestones).
+
+## Install
+
+```bash
+npm install @devella/web
+```
+
+```html
+<devella-canvas autosave="my-notes" style="display: block; height: 100vh"></devella-canvas>
+
+<script type="module">
+  import '@devella/web';
+</script>
+```
+
+The element keeps the document in IndexedDB under the `autosave` key. To save it yourself, set `document` and listen for `devella-change`; see the [`@devella/web` README](packages/web/README.md). To mount the editor without the custom element, or to read and migrate documents in Node, use [`@devella/core`](packages/core/README.md).
 
 ## Packages
 
@@ -10,7 +28,7 @@ An aesthetic notes canvas for the web and Obsidian: typed handwriting fonts, sti
 | --- | --- |
 | `@devella/core` | The editor: document model, commands, rendering, input, export and the built-in UI. Framework-free. |
 | `@devella/web` | The `<devella-canvas>` custom element, plus the browser pieces core leaves out (SVG sanitizer, asset storage). |
-| `@devella/react` | A thin React wrapper around `@devella/web`. |
+| `@devella/react` | A thin React wrapper around `@devella/web` (M6, not published yet). |
 | `devella-obsidian` | The Obsidian plugin, released on GitHub (after the MVP). |
 
 ## Roadmap

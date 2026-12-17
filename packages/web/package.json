@@ -1,8 +1,22 @@
 {
   "name": "@devella/web",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The <devella-canvas> custom element for Devella.",
+  "keywords": [
+    "devella",
+    "notes",
+    "canvas",
+    "whiteboard",
+    "handwriting",
+    "notebook",
+    "web-component",
+    "custom-element"
+  ],
   "license": "MIT",
+  "homepage": "https://github.com/hadziqmtqn/devella/tree/main/packages/web#readme",
+  "bugs": {
+    "url": "https://github.com/hadziqmtqn/devella/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hadziqmtqn/devella.git",
@@ -28,10 +42,21 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@devella/core": "workspace:*",
+    "@devella/core": "workspace:^",
     "dompurify": "^3.5.1"
   },
   "devDependencies": {
     "jsdom": "^31.0.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
   }
 }
