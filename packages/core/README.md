@@ -55,6 +55,16 @@ console.log(doc.schemaVersion === SCHEMA_VERSION); // true
 
 `loadDocument` throws a `DocumentError` listing what is wrong instead of returning a document that would render half.
 
+`shortcutGroups(t, mac)` returns the list the Keyboard shortcuts dialog shows, grouped and labelled, with keys written for a Mac (`⌘ + Z`) or other platforms (`Ctrl + Z`). Use it to generate documentation that stays in step with the editor:
+
+```js
+import { createTranslator, shortcutGroups } from '@devella/core';
+
+for (const group of shortcutGroups(createTranslator(), false)) {
+  console.log(group.title, group.rows.map((row) => `${row.keys}: ${row.label}`));
+}
+```
+
 ## Watermark
 
 The canvas and every export carry a small Devella watermark at the bottom-right. It cannot be turned off through options.

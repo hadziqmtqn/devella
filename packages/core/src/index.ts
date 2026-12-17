@@ -87,4 +87,10 @@ export {
 export * from './todo';
 export type { InkToolId, ToolChangeEvent, ToolId } from './tools';
 export { EXPORT_EVENT, type ExportRequest, type UiOptions } from './ui';
+// The Keyboard shortcuts dialog's list, for documentation generated at build time. Pure.
+export {
+  type ShortcutGroup,
+  type ShortcutRow,
+  shortcutGroups,
+} from './ui/actions/shortcut-list';
 export { renderWatermark, WATERMARK_HREF, WATERMARK_NAME } from './watermark';
