@@ -71,7 +71,11 @@ function modifierWords(shortcut: Shortcut): string {
   ].join(' ');
 }
 
-/** The groups the dialog shows, in order. */
+/**
+ * The groups the Keyboard shortcuts dialog shows, in order: tools, editing, canvas, writing.
+ * `t` labels the rows (for example `createTranslator()`); `mac` writes keys as ⌘ ⌥ ⇧ instead of
+ * Ctrl, Alt, Shift. Pure, so documentation can be generated from it in Node.
+ */
 export function shortcutGroups(t: Translate, mac: boolean): ShortcutGroup[] {
   const tools = Object.entries(TOOL_SHORTCUTS).map(([key, tool]) => ({
     keys: key.toUpperCase(),
