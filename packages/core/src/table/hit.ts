@@ -4,7 +4,7 @@
 import { type Origin, type Point, rotationOf, toLocal } from '../model/geometry';
 import type { TableElement } from '../model/types';
 import type { Frozen } from '../store/freeze';
-import { type CellRef, isBodyRow, rowIndexAt, tableLayout } from './layout';
+import { type CellRef, colIndexAt, isBodyRow, rowIndexAt, tableLayout } from './layout';
 
 type Table = Frozen<TableElement>;
 
@@ -40,9 +40,7 @@ export function tableCellAt(el: Table, origin: Origin, world: Point): CellRef | 
   const ly = p.y - el.y;
   if (lx < 0 || ly < 0 || lx > layout.width || ly > layout.height) return null;
   if (el.cells.length === 0 || el.colWidths.length === 0) return null;
-  let col = 0;
-  while (col < el.colWidths.length - 1 && lx > (layout.colX[col + 1] as number)) col++;
-  return { row: rowIndexAt(layout, ly), col };
+  return { row: rowIndexAt(layout, ly), col: colIndexAt(layout, lx) };
 }
 
 /**

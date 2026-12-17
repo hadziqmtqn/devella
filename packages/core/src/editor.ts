@@ -49,6 +49,7 @@ import { createDocumentStore } from './store';
 import { SettledChanges } from './store/settled';
 import { ActiveCell, createActiveCellCommands } from './table/active-cell';
 import { createTableCommands } from './table/api';
+import { TableGrips } from './table/grips';
 import { CoverPeek, isCover } from './tape/peek';
 import { createTextCommands } from './text/api';
 import { TextEditing } from './text/editing';
@@ -126,6 +127,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const selection = new Selection();
   // The selected table's active cell: view state, like the selection.
   const activeCell = new ActiveCell();
+  const grips = new TableGrips();
   const overlay = new OverlayView(view.overlay, t);
   const findHighlights = new FindHighlights(view.world, view.overlay);
   let toolOverlay: ToolOverlay = {};
@@ -168,6 +170,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
         ...{ doc, ids: selection.ids, zoom: doc.viewport.zoom, tool: toolOverlay },
         // Hidden while its table is typed in: the textarea is there.
         cell: activeCell.cell?.id === editing.editing ? null : activeCell.cell,
+        grips: grips.shown?.id === editing.editing ? null : grips.shown,
       });
       findHighlights.update(finder.highlights, doc.viewport.zoom);
       events.drawn(doc.viewport);
@@ -257,6 +260,18 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     edit: (id, key) => typing.edit(id, key),
   });
 
+  // Typing in a table ends before its rows or columns change; the active cell follows an insert
+  // or a move.
+  const tables = createTableCommands(
+    store,
+    (id) => {
+      if (editing.editing === id) editing.commit();
+    },
+    {
+      inserted: (id, axis, at) => activeCell.inserted(store.document, id, axis, at),
+      moved: (move) => activeCell.follow(store.document, move),
+    },
+  );
   const peek = new CoverPeek(view);
   const tools = new Toolbox({
     store,
@@ -273,7 +288,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     view,
     peek: (el) => peek.toggle(el),
     activeCell,
+    grips,
+    tables,
   });
+  grips.on(() => redraw(false));
   selection.on(() => {
     activeCell.prune(store.document, selection.ids);
     redraw(false);
@@ -314,18 +332,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   });
   const clipboardEvents = bindClipboardEvents(container, pictures.paste(clipboard));
   const groups = createGroupCommands({ store, selection });
-  // Typing in a table ends before its rows or columns change; the active cell follows an insert
-  // or a move.
-  const tables = createTableCommands(
-    store,
-    (id) => {
-      if (editing.editing === id) editing.commit();
-    },
-    {
-      inserted: (id, axis, at) => activeCell.inserted(store.document, id, axis, at),
-      moved: (move) => activeCell.follow(store.document, move),
-    },
-  );
   const unbindKeys = bindEditorKeys(container, {
     ...{ store, input, selection, elements, clipboard, groups, tools, typing, connector, context },
     clipboardKey: (action) => clipboardEvents.key(action),

@@ -52,6 +52,8 @@ export interface SelectHost {
   press?(pointer: PointerInfo): Gesture | null;
   /** The cursor over a spot `press` would take, or null. */
   pressCursor?(pointer: PointerInfo): string | null;
+  /** The pointer moving with no button held, or the tool put away (null): a table's grips. */
+  hover?(pointer: PointerInfo | null): void;
   /**
    * A press without Shift on `element`, which is now selected (a table makes the cell under the
    * pointer active). A drag that follows moves the selection as usual.
@@ -115,9 +117,11 @@ export class SelectTool implements Tool {
   deactivate(): void {
     this.#cursor = '';
     this.#host.show({});
+    this.#host.hover?.(null);
   }
 
   hover(pointer: PointerInfo): void {
+    this.#host.hover?.(pointer);
     const doc = this.#host.store.document;
     const zoom = doc.viewport.zoom;
     const group = this.#groupHandle(pointer);

@@ -33,8 +33,11 @@ import type { BoxShapeKind } from './shapes/paths';
 import { ShapeTool, type ShapeToolOptions } from './shapes/tool';
 import type { DocumentStore, Frozen } from './store';
 import type { ActiveCell } from './table/active-cell';
+import type { TableCommands, TableMove } from './table/api';
 import { DEFAULT_TABLE, type TableDefaults } from './table/commands';
 import { columnDrag, columnUnder, pressCell } from './table/gestures';
+import { gripDrag, gripUnder, type TableDrop } from './table/grip-drag';
+import type { TableGrips } from './table/grips';
 import { TableTool, type TableToolOptions, tableDefaults } from './table/tool';
 import { TapeTool } from './tape/tool';
 import { DEFAULT_NOTE, DEFAULT_TEXT, type NoteDefaults, type TextDefaults } from './text/commands';
@@ -179,6 +182,10 @@ export interface ToolboxHost {
   peek(el: Frozen<Element> | null): boolean;
   /** The selected table's active cell: a press on a cell makes it active. */
   readonly activeCell: ActiveCell;
+  /** The selected table's grips, over the row and column under the pointer. */
+  readonly grips: TableGrips;
+  /** A grip dragged moves its table's row or column. */
+  readonly tables: Pick<TableCommands, 'moveTableRow' | 'moveTableColumn'>;
 }
 
 /** The tools of one editor, registered with its input, and the one picked. */
@@ -238,11 +245,18 @@ export class Toolbox {
   }
 
   #make(host: ToolboxHost): Tool[] {
-    const { store, selection, typing, todos, connector, index, show } = host;
+    const { store, selection, typing, todos, connector, index, show, grips, tables } = host;
     const defaults = this.defaults;
     const placed = () => this.pick('select');
     // Column border drags on the one selected table.
     const tableHost = { store, selection: () => selection.ids };
+    // Row and column grips on the one selected table: drag one to move its row or column.
+    const gripHost = {
+      ...tableHost,
+      show: (drop: TableDrop | null) => show(drop ? { mode: 'reorder', drop } : {}),
+      move: ({ id, axis, from, to }: TableMove) =>
+        axis === 'row' ? tables.moveTableRow(id, from, to) : tables.moveTableColumn(id, from, to),
+    };
     const connectHost = {
       store,
       selection: () => selection.ids,
@@ -262,13 +276,21 @@ export class Toolbox {
         if (!host.peek(el)) typing.doubleClick(pointer, el);
       },
       // A selected shape's or note's + button: a click or drag adds a connected block. A
-      // selected table's column border: drag it to change the column's width.
-      press: (pointer) => connectPress(connectHost, pointer) ?? columnDrag(tableHost, pointer),
+      // selected table's grip moves its row or column; its column border changes a width.
+      press: (pointer) =>
+        connectPress(connectHost, pointer) ??
+        gripDrag(gripHost, pointer) ??
+        columnDrag(tableHost, pointer),
       pressCursor: (pointer) =>
         connectCursor(connectHost, pointer) ??
+        (gripUnder(tableHost, pointer) ? 'grab' : null) ??
         (columnUnder(tableHost, pointer) ? 'col-resize' : null),
-      // A press on a table cell makes it the active cell.
-      pressed: (pointer, el) => pressCell(host.activeCell, store.document, pointer, el),
+      hover: (pointer) => grips.hover(store.document, selection.ids, pointer?.world ?? null),
+      // A press on a table cell makes it the active cell, and shows its grips (for a finger).
+      pressed: (pointer, el) => {
+        pressCell(host.activeCell, store.document, pointer, el);
+        grips.pressed(host.activeCell.cell);
+      },
       // A to-do's checkbox or "+ Add task": a press acts at once.
       // A text box's or note's checklist box, or a link with Ctrl/Cmd.
       action: (pointer, el) =>

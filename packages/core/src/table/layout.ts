@@ -118,3 +118,10 @@ export function rowIndexAt(layout: TableLayout, ly: number): number {
   while (row < layout.rowH.length - 1 && ly >= (layout.rowY[row + 1] as number)) row++;
   return row;
 }
+
+/** The column at `x` px from the table's left: the last column for anything right of it. */
+export function colIndexAt(layout: TableLayout, lx: number): number {
+  let col = 0;
+  while (col < layout.colX.length - 2 && lx > (layout.colX[col + 1] as number)) col++;
+  return col;
+}
