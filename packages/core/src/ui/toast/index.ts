@@ -9,7 +9,7 @@ export const TOAST_MS = 2400;
 
 export const TOAST_STYLE = `
 .devella-toast {
-  position: absolute; left: 50%; bottom: 66px; z-index: 3; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(66px + var(--dv-zoom-lift, 0px)); z-index: 3; transform: translateX(-50%);
   max-width: calc(100% - 24px); box-sizing: border-box; padding: 8px 14px; border-radius: 10px;
   background: var(--dv-surface); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   color: var(--dv-label); pointer-events: none; white-space: nowrap; overflow: hidden;

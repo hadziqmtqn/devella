@@ -11,6 +11,7 @@ import { formatShortcut } from '../context-menu/shortcuts';
 import { type IconName, icon } from '../toolbar/icons';
 import { BackgroundPopover } from './background';
 
+export { keepZoomClearOfWatermark } from './clearance';
 export { ZOOM_STYLE } from './style';
 
 export interface ZoomBar {
