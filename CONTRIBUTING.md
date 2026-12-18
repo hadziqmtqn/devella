@@ -68,13 +68,16 @@ pnpm --filter @devella/playground exec vite preview
 
 ### Versions and dist-tags
 
-A version is either stable, `X.Y.Z`, or a pre-release, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`; `pnpm check:pack` refuses any other form. A new minor version starts as betas, then a release candidate once nothing big is expected to change, then the stable version: `0.1.0-beta.0`, `0.1.0-beta.1`, …, `0.1.0-rc.0`, `0.1.0`. Stable versions go to the npm dist-tag `latest`, so `npm install @devella/web` gets the last stable version; a pre-release goes to the dist-tag named after it (`beta`, `rc`), installed with `npm install @devella/web@beta`, and its GitHub Release is marked as a pre-release.
+A version is either stable, `X.Y.Z`, or a pre-release, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`; `pnpm check:pack` refuses any other form. A new minor version starts as betas, then a release candidate once nothing big is expected to change, then the stable version: `0.1.0-beta.0`, `0.1.0-beta.1`, …, `0.1.0-rc.0`, `0.1.0`. Stable versions go to the npm dist-tag `latest`, so `npm install @devella/web` gets the last stable version; a pre-release goes to the dist-tag named after it (`beta`, `rc`), installed with `npm install @devella/web@beta`, and the Release workflow marks its GitHub Release as a pre-release.
 
 ### A release
 
 1. In a pull request, set the same `version` in `packages/core/package.json`, `packages/web/package.json` and `packages/react/package.json`. CI packs all three and runs a dry-run publish with the dist-tag the version gets. For a release whose generated notes would not read well (the first beta, the first stable version), add hand-written notes as `.github/release-notes/vX.Y.Z.md` (the tag's name, `-beta.N` included).
 2. After it is merged, rehearse if you like: Actions → Release → Run workflow runs every step except the publish.
-3. Tag the merge commit and push the tag: `git tag v0.1.0-beta.1 <commit> && git push origin v0.1.0-beta.1`. The Release workflow checks that the commit is on `main` and that the tag matches the version, runs the checks, packs, and publishes core, then web, then react, with provenance, to the version's dist-tag. A version already on npm is skipped, so a release that failed half-way can be finished by re-running the job. After the publish it creates the GitHub Release for the tag with the three tarballs attached, using `.github/release-notes/<tag>.md` if it exists and otherwise notes generated from the merged pull requests, grouped by label in `.github/release.yml`. An existing GitHub Release is skipped too.
+3. On GitHub, Releases → Draft a new release. Choose a new tag named after the version (`v0.1.0-beta.1`, the `v` and any `-beta.N` included) with `main` as the target, give it a title, and write notes or leave them empty. Then **Publish release**. Publishing it starts the Release workflow, which checks that the tag's commit is on `main` and that the tag matches the version, runs the checks, packs, and publishes core, then web, then react, with provenance, to the version's dist-tag. Then it completes the GitHub Release: the three tarballs are attached, empty notes are filled from `.github/release-notes/<tag>.md` if it exists and otherwise generated from the merged pull requests, grouped by label in `.github/release.yml`, and the pre-release flag is set from the version (whether or not the box was ticked). Pushing a tag on its own publishes nothing, and a draft publishes nothing until it is published.
+4. If the run fails, the GitHub Release goes back to a draft. Fix the cause and publish the draft again (or re-run the failed job). A version already on npm is skipped, so a release that failed half-way is finished this way.
+
+The trusted publishers are set once per package and don't need to change for a new version or a new release: they name the repository, the workflow file `release.yml` and the environment `npm`, not the event that starts the workflow. Only a new package, or renaming the workflow file or the environment, needs them set again (see below).
 
 `pnpm check:pack` (after `pnpm build`) packs the three packages and checks the tarballs: no `workspace:` ranges or `@devella/source` condition left in the manifest, every export target and bundled font present, `README.md`, `LICENSE` and `NOTICE` included, one version for all three and its dist-tag; then it installs the tarballs into an empty project with npm, imports them in Node and renders `<DevellaCanvas>` on the server. CI repeats that install with pnpm, Yarn (Plug'n'Play), Bun and Deno: `node scripts/smoke-install.ts --dir <tarball folder> --pm <npm|pnpm|yarn|bun|deno>`. Deno installs through npm there, because a local tarball has no `npm:` specifier before the publish. Published `exports` come from each package's `publishConfig`, which `pnpm pack` applies.
 
@@ -91,8 +94,14 @@ A trusted publisher can only be added to a package that already exists on npm, s
    for p in core web react; do npm publish "/tmp/devella-pack/devella-$p-0.1.0-beta.0.tgz" --access public --provenance=false --tag beta; done
    ```
 
-3. On npmjs.com, add a trusted publisher to each of the three packages (Settings → Trusted Publisher → GitHub Actions): repository `hadziqmtqn/devella`, workflow `release.yml`, environment `npm`. If npm offers to allow direct `npm publish` (not only staged publishing), allow it: the workflow publishes directly.
-4. Push the tag `v0.1.0-beta.0`. The Release workflow finds the three versions already on npm, skips the publish, and creates the GitHub Release.
+3. Add a trusted publisher to each of the three packages, either on npmjs.com (Settings → Trusted Publisher → GitHub Actions: repository `hadziqmtqn/devella`, workflow `release.yml`, environment `npm`, direct publish allowed) or from the terminal, where npm asks for two-factor authentication in the browser each time. `npm trust list @devella/core` shows what is set.
+
+   ```bash
+   for p in core web react; do npm trust github "@devella/$p" --file release.yml --repo hadziqmtqn/devella --env npm --allow-publish --yes; done
+   ```
+
+   This needs the maintainer's own npm login: the workflow's OIDC token may publish but not change trusted publishers, so it cannot be automated without storing an npm token, which this project does not do.
+4. Publish the GitHub Release for `v0.1.0-beta.0` as in step 3 of "A release". The Release workflow finds the three versions already on npm, skips the publish, and completes the GitHub Release.
 
 ## Rules the code must keep
 

@@ -1,17 +1,21 @@
 name: Release
 
-# Pushing a tag vX.Y.Z (or vX.Y.Z-beta.N, vX.Y.Z-rc.N) on a commit of main publishes
-# @devella/core, @devella/web and @devella/react at that version to npm, with provenance, then
-# creates the GitHub Release for the tag. A stable version goes to the npm dist-tag `latest`; a
-# pre-release goes to its own dist-tag (`beta`, `rc`) and its GitHub Release is marked as a
-# pre-release. Running the workflow by hand (Actions → Release → Run workflow) does everything
-# except the publish and the GitHub Release: a rehearsal before tagging.
+# Publishing a GitHub Release whose tag is vX.Y.Z (or vX.Y.Z-beta.N, vX.Y.Z-rc.N), on a commit
+# of main, publishes @devella/core, @devella/web and @devella/react at that version to npm, with
+# provenance, then completes the GitHub Release: the three tarballs attached, notes filled in when
+# left empty, and the pre-release flag set from the version. A stable version goes to the npm
+# dist-tag `latest`; a pre-release goes to its own dist-tag (`beta`, `rc`). If the run fails, the
+# GitHub Release goes back to a draft; publishing it again re-runs the release. Pushing a tag on
+# its own publishes nothing. Running the workflow by hand (Actions → Release → Run workflow) does
+# everything except the publish and the GitHub Release: a rehearsal before releasing.
 #
 # npm signs in through trusted publishing (GitHub's OIDC token): no npm token is stored. Each
-# package's trusted publisher names this repository, this workflow file and the environment `npm`.
+# package's trusted publisher names this repository, this workflow file and the environment `npm`:
+# renaming this file or the environment breaks publishing until every package's trusted publisher
+# is changed on npmjs.com. The event that starts the workflow is not part of it.
 on:
-  push:
-    tags: ["v*.*.*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 concurrency:
@@ -23,7 +27,7 @@ permissions:
 
 jobs:
   release:
-    name: ${{ github.event_name == 'push' && 'Publish to npm' || 'Dry-run publish' }}
+    name: ${{ github.event_name == 'release' && 'Publish to npm' || 'Dry-run publish' }}
     runs-on: ubuntu-latest
     # The npm trusted publishers are tied to this environment; required reviewers can be added to
     # it in the repository settings to approve each release.
@@ -61,7 +65,7 @@ jobs:
       - name: Pack and check
         id: pack
         env:
-          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          TAG: ${{ github.event.release.tag_name }}
         run: pnpm check:pack --out "$RUNNER_TEMP/pack" ${TAG:+--tag "$TAG"}
 
       - name: Dry-run publish
@@ -86,7 +90,7 @@ jobs:
       # on npm is skipped, so a release that failed half-way can be finished by re-running this job,
       # and the first release, published by hand (CONTRIBUTING.md), only gets its GitHub Release.
       - name: Publish
-        if: github.event_name == 'push'
+        if: github.event_name == 'release'
         env:
           DIST_TAG: ${{ steps.pack.outputs.dist-tag }}
         run: |
@@ -99,22 +103,41 @@ jobs:
             npm publish "$tarball" --access public --provenance --tag "$DIST_TAG" --loglevel verbose
           done
 
-      # Only after every package is on npm, so a GitHub Release never names a version npm lacks.
-      # A hand-written .github/release-notes/<tag>.md is used when it exists (the first release,
-      # where generated notes would list every pull request since the start); otherwise the notes
-      # are generated from the pull requests since the previous tag, grouped by .github/release.yml.
-      - name: GitHub Release
-        if: github.event_name == 'push'
+      # Only after every package is on npm, so a GitHub Release never carries a version npm lacks.
+      # Notes written in the GitHub Release are kept. Left empty, they come from a hand-written
+      # .github/release-notes/<tag>.md when it exists (the first release, where generated notes
+      # would list every pull request since the start), otherwise they are generated from the pull
+      # requests since the previous release, grouped by .github/release.yml. The pre-release flag
+      # follows the version, whatever was ticked when the GitHub Release was published.
+      - name: Complete the GitHub Release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ steps.pack.outputs.prerelease }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "The GitHub Release for $TAG already exists; skipping."
-            exit 0
-          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/pack/devella-*.tgz --clobber
+          body=$(gh release view "$TAG" --json body --jq .body)
           notes=".github/release-notes/$TAG.md"
-          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          if [ "$PRERELEASE" = true ]; then set -- "$@" --prerelease; fi
-          gh release create "$TAG" --verify-tag --title "$TAG" "$@" "$RUNNER_TEMP"/pack/devella-*.tgz
+          if [ -z "${body//[[:space:]]/}" ]; then
+            if [ -f "$notes" ]; then
+              gh release edit "$TAG" --notes-file "$notes"
+            else
+              gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body > "$RUNNER_TEMP/notes.md"
+              gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+            fi
+          fi
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$TAG" --prerelease --latest=false
+          else
+            gh release edit "$TAG" --prerelease=false
+          fi
+
+      # A failed release goes back to a draft, so it does not look done. Fix the cause, then publish
+      # the draft again (or re-run this job). Versions already on npm are skipped.
+      - name: Back to draft on failure
+        if: failure() && github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release edit "$TAG" --draft
