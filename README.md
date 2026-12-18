@@ -24,6 +24,16 @@ Until 0.1.0 is out, npm only has pre-releases: add `@beta`, as in `npm install @
 </script>
 ```
 
+Without a build step, import it from a CDN instead; [esm.sh](https://esm.sh) resolves its dependencies:
+
+```html
+<script type="module">
+  import 'https://esm.sh/@devella/web@beta';
+</script>
+```
+
+The [`@devella/web` README](packages/web/README.md#from-a-cdn) also shows jsDelivr with an import map.
+
 The element keeps the document in IndexedDB under the `autosave` key. To save it yourself, set `document` and listen for `devella-change`; see the [`@devella/web` README](packages/web/README.md). To mount the editor without the custom element, or to read and migrate documents in Node, use [`@devella/core`](packages/core/README.md).
 
 ## Packages

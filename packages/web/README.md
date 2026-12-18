@@ -16,6 +16,38 @@ Until 0.1.0 is out, npm only has pre-releases: add `@beta`, as in `npm install @
 
 `@devella/core` comes with it. The bundled handwriting fonts load from the package itself, never from the internet, so your bundler must serve the files referenced with `new URL(…, import.meta.url)` (Vite, webpack 5, Rollup and esbuild do this).
 
+### From a CDN
+
+Without a bundler, import the package from a CDN. The fonts then load from the same CDN, next to the package, so the page depends on that host; bundle the package when it must not. Pin the exact version you tested instead of `@beta` once the page matters.
+
+With [esm.sh](https://esm.sh), which resolves the dependencies:
+
+```html
+<script type="module">
+  import 'https://esm.sh/@devella/web@beta';
+</script>
+```
+
+With [jsDelivr](https://www.jsdelivr.com) and an import map, which serves the published files as they are:
+
+```html
+<script type="importmap">
+  {
+    "imports": {
+      "@devella/web": "https://cdn.jsdelivr.net/npm/@devella/web@beta/dist/index.js",
+      "@devella/core": "https://cdn.jsdelivr.net/npm/@devella/core@beta/dist/index.js",
+      "dompurify": "https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.es.mjs",
+      "perfect-freehand": "https://cdn.jsdelivr.net/npm/perfect-freehand@1/dist/esm/index.mjs",
+      "rbush": "https://cdn.jsdelivr.net/npm/rbush@4/index.js",
+      "quickselect": "https://cdn.jsdelivr.net/npm/quickselect@3/index.js"
+    }
+  }
+</script>
+<script type="module">
+  import '@devella/web';
+</script>
+```
+
 ## Usage
 
 Importing the package registers `<devella-canvas>`. Give it a size; it fills its box.
