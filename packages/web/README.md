@@ -12,19 +12,17 @@ npm install @devella/web
 
 pnpm, Yarn and Bun work the same way (`pnpm add`, `yarn add`, `bun add`); in Deno, `deno add npm:@devella/web`.
 
-Until 0.1.0 is out, npm only has pre-releases: add `@beta`, as in `npm install @devella/web@beta`.
-
 `@devella/core` comes with it. The bundled handwriting fonts load from the package itself, never from the internet, so your bundler must serve the files referenced with `new URL(…, import.meta.url)` (Vite, webpack 5, Rollup and esbuild do this).
 
 ### From a CDN
 
-Without a bundler, import the package from a CDN. The fonts then load from the same CDN, next to the package, so the page depends on that host; bundle the package when it must not. Pin the exact version you tested instead of `@beta` once the page matters.
+Without a bundler, import the package from a CDN. The fonts then load from the same CDN, next to the package, so the page depends on that host; bundle the package when it must not. `@0.1` follows the 0.1 patch releases; pin the exact version you tested (`@0.1.0`) once the page matters.
 
 With [esm.sh](https://esm.sh), which resolves the dependencies:
 
 ```html
 <script type="module">
-  import 'https://esm.sh/@devella/web@beta';
+  import 'https://esm.sh/@devella/web@0.1';
 </script>
 ```
 
@@ -34,8 +32,8 @@ With [jsDelivr](https://www.jsdelivr.com) and an import map, which serves the pu
 <script type="importmap">
   {
     "imports": {
-      "@devella/web": "https://cdn.jsdelivr.net/npm/@devella/web@beta/dist/index.js",
-      "@devella/core": "https://cdn.jsdelivr.net/npm/@devella/core@beta/dist/index.js",
+      "@devella/web": "https://cdn.jsdelivr.net/npm/@devella/web@0.1/dist/index.js",
+      "@devella/core": "https://cdn.jsdelivr.net/npm/@devella/core@0.1/dist/index.js",
       "dompurify": "https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.es.mjs",
       "perfect-freehand": "https://cdn.jsdelivr.net/npm/perfect-freehand@1/dist/esm/index.mjs",
       "rbush": "https://cdn.jsdelivr.net/npm/rbush@4/index.js",
