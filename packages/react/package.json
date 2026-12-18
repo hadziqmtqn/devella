@@ -1,6 +1,6 @@
 {
   "name": "@devella/react",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "React component for the Devella editor: a thin wrapper around <devella-canvas> from @devella/web.",
   "license": "MIT",
   "repository": {
