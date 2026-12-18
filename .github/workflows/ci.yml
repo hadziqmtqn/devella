@@ -68,11 +68,14 @@ jobs:
 
       # What the release workflow would publish: packs core, web and react, checks the tarballs,
       # installs and imports them with npm, then asks npm for a dry run.
-      - run: pnpm check:pack --out "$RUNNER_TEMP/pack"
+      - id: pack
+        run: pnpm check:pack --out "$RUNNER_TEMP/pack"
       - name: Dry-run publish
+        env:
+          DIST_TAG: ${{ steps.pack.outputs.dist-tag }}
         run: |
           for tarball in "$RUNNER_TEMP"/pack/*.tgz; do
-            npm publish "$tarball" --dry-run --provenance=false
+            npm publish "$tarball" --dry-run --provenance=false --tag "$DIST_TAG"
           done
 
       - uses: actions/upload-artifact@v7

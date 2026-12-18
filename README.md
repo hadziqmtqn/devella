@@ -14,6 +14,8 @@ npm install @devella/web
 
 Or with another package manager: `pnpm add @devella/web`, `yarn add @devella/web`, `bun add @devella/web`, or in Deno `deno add npm:@devella/web`. All of them install from the npm registry.
 
+Until 0.1.0 is out, npm only has pre-releases: add `@beta`, as in `npm install @devella/web@beta`.
+
 ```html
 <devella-canvas autosave="my-notes" style="display: block; height: 100vh"></devella-canvas>
 
