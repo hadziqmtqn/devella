@@ -81,6 +81,7 @@ jobs:
             npm --version
           fi
 
+      # Verbose so a failed npm sign-in (trusted publishing) says why instead of only ENEEDAUTH.
       # Core first, then web (depends on core), then react (depends on both). A version already
       # on npm is skipped, so a release that failed half-way can be finished by re-running this job,
       # and the first release, published by hand (CONTRIBUTING.md), only gets its GitHub Release.
@@ -95,7 +96,7 @@ jobs:
               echo "$spec is already on npm; skipping."
               continue
             fi
-            npm publish "$tarball" --access public --provenance --tag "$DIST_TAG"
+            npm publish "$tarball" --access public --provenance --tag "$DIST_TAG" --loglevel verbose
           done
 
       # Only after every package is on npm, so a GitHub Release never names a version npm lacks.
