@@ -12,8 +12,6 @@ npm install @devella/react
 
 pnpm, Yarn and Bun work the same way (`pnpm add`, `yarn add`, `bun add`); in Deno, `deno add npm:@devella/react`.
 
-Until 0.1.0 is out, npm only has pre-releases: add `@beta`, as in `npm install @devella/react@beta`.
-
 ## Usage
 
 ```jsx
