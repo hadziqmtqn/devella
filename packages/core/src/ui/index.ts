@@ -29,7 +29,7 @@ import { mountToast, TOAST_STYLE } from './toast';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 import { fitTopBars } from './top-bars';
 import { TOUCH_STYLE } from './touch';
-import { mountZoom, ZOOM_STYLE } from './zoom';
+import { keepZoomClearOfWatermark, mountZoom, ZOOM_STYLE } from './zoom';
 
 export {
   EXPORT_EVENT,
@@ -271,6 +271,7 @@ export function mountUi(
   }
 
   container.append(root);
+  if (zoom) cleanups.push(keepZoomClearOfWatermark(root, container, zoom.bar));
   return {
     destroy() {
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();
