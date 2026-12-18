@@ -1,9 +1,14 @@
 name: Release
 
-# Pushing a tag vX.Y.Z on a commit of main publishes @devella/core, @devella/web and
-# @devella/react at that version to npm, with provenance, then creates the GitHub Release for the
-# tag. Running the workflow by hand (Actions → Release → Run workflow) does everything except the
-# publish and the GitHub Release: a rehearsal before tagging.
+# Pushing a tag vX.Y.Z (or vX.Y.Z-beta.N, vX.Y.Z-rc.N) on a commit of main publishes
+# @devella/core, @devella/web and @devella/react at that version to npm, with provenance, then
+# creates the GitHub Release for the tag. A stable version goes to the npm dist-tag `latest`; a
+# pre-release goes to its own dist-tag (`beta`, `rc`) and its GitHub Release is marked as a
+# pre-release. Running the workflow by hand (Actions → Release → Run workflow) does everything
+# except the publish and the GitHub Release: a rehearsal before tagging.
+#
+# npm signs in through trusted publishing (GitHub's OIDC token): no npm token is stored. Each
+# package's trusted publisher names this repository, this workflow file and the environment `npm`.
 on:
   push:
     tags: ["v*.*.*"]
@@ -20,7 +25,7 @@ jobs:
   release:
     name: ${{ github.event_name == 'push' && 'Publish to npm' || 'Dry-run publish' }}
     runs-on: ubuntu-latest
-    # The npm trusted publisher is tied to this environment; required reviewers can be added to
+    # The npm trusted publishers are tied to this environment; required reviewers can be added to
     # it in the repository settings to approve each release.
     environment: npm
     permissions:
@@ -43,7 +48,6 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          registry-url: https://registry.npmjs.org
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
@@ -55,33 +59,43 @@ jobs:
       # Packs the packages, checks the tarballs and that the tag matches their version, then
       # installs and imports them in an empty project.
       - name: Pack and check
+        id: pack
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: pnpm check:pack --out "$RUNNER_TEMP/pack" ${TAG:+--tag "$TAG"}
 
       - name: Dry-run publish
+        env:
+          DIST_TAG: ${{ steps.pack.outputs.dist-tag }}
         run: |
           for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react}-*.tgz; do
-            npm publish "$tarball" --dry-run --provenance=false
+            npm publish "$tarball" --dry-run --provenance=false --tag "$DIST_TAG"
           done
 
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Check npm supports trusted publishing
+        run: |
+          npm --version
+          if ! node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)"; then
+            npm install --global npm@11
+            npm --version
+          fi
+
       # Core first, then web (depends on core), then react (depends on both). A version already
-      # on npm is skipped, so a release that failed half-way can be finished by re-running this job.
+      # on npm is skipped, so a release that failed half-way can be finished by re-running this job,
+      # and the first release, published by hand (CONTRIBUTING.md), only gets its GitHub Release.
       - name: Publish
         if: github.event_name == 'push'
         env:
-          # Only for the first publish, before the trusted publisher exists on npm; afterwards
-          # leave the secret unset and npm signs in through GitHub's OIDC token.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ steps.pack.outputs.dist-tag }}
         run: |
-          npm --version
           for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react}-*.tgz; do
             spec=$(tar -xzOf "$tarball" package/package.json | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`${p.name}@${p.version}`)')
             if npm view "$spec" version >/dev/null 2>&1; then
               echo "$spec is already on npm; skipping."
               continue
             fi
-            npm publish "$tarball" --access public --provenance
+            npm publish "$tarball" --access public --provenance --tag "$DIST_TAG"
           done
 
       # Only after every package is on npm, so a GitHub Release never names a version npm lacks.
@@ -93,6 +107,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.pack.outputs.prerelease }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "The GitHub Release for $TAG already exists; skipping."
@@ -100,4 +115,5 @@ jobs:
           fi
           notes=".github/release-notes/$TAG.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
+          if [ "$PRERELEASE" = true ]; then set -- "$@" --prerelease; fi
           gh release create "$TAG" --verify-tag --title "$TAG" "$@" "$RUNNER_TEMP"/pack/devella-*.tgz

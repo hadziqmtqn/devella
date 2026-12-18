@@ -12,6 +12,8 @@ npm install @devella/web
 
 pnpm, Yarn and Bun work the same way (`pnpm add`, `yarn add`, `bun add`); in Deno, `deno add npm:@devella/web`.
 
+Until 0.1.0 is out, npm only has pre-releases: add `@beta`, as in `npm install @devella/web@beta`.
+
 `@devella/core` comes with it. The bundled handwriting fonts load from the package itself, never from the internet, so your bundler must serve the files referenced with `new URL(…, import.meta.url)` (Vite, webpack 5, Rollup and esbuild do this).
 
 ## Usage

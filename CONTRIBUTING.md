@@ -64,15 +64,35 @@ pnpm --filter @devella/playground exec vite preview
 
 ## Releasing
 
-`@devella/core`, `@devella/web` and `@devella/react` are published to npm together, at one version, from `main`. pnpm, Yarn, Bun and Deno install from the same registry, so npm is the only place they are published.
+`@devella/core`, `@devella/web` and `@devella/react` are published to npm together, at one version, from `main`. pnpm, Yarn, Bun and Deno install from the same registry, so npm is the only place they are published. No npm token is stored anywhere: the Release workflow signs in to npm through trusted publishing (GitHub's OIDC token).
 
-1. In a pull request, set the same `version` in `packages/core/package.json`, `packages/web/package.json` and `packages/react/package.json`. CI packs all three and runs a dry-run publish. For a release whose generated notes would not read well (the first one), add hand-written notes as `.github/release-notes/vX.Y.Z.md`.
+### Versions and dist-tags
+
+A version is either stable, `X.Y.Z`, or a pre-release, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`; `pnpm check:pack` refuses any other form. A new minor version starts as betas, then a release candidate once nothing big is expected to change, then the stable version: `0.1.0-beta.0`, `0.1.0-beta.1`, …, `0.1.0-rc.0`, `0.1.0`. Stable versions go to the npm dist-tag `latest`, so `npm install @devella/web` gets the last stable version; a pre-release goes to the dist-tag named after it (`beta`, `rc`), installed with `npm install @devella/web@beta`, and its GitHub Release is marked as a pre-release.
+
+### A release
+
+1. In a pull request, set the same `version` in `packages/core/package.json`, `packages/web/package.json` and `packages/react/package.json`. CI packs all three and runs a dry-run publish with the dist-tag the version gets. For a release whose generated notes would not read well (the first beta, the first stable version), add hand-written notes as `.github/release-notes/vX.Y.Z.md` (the tag's name, `-beta.N` included).
 2. After it is merged, rehearse if you like: Actions → Release → Run workflow runs every step except the publish.
-3. Tag the merge commit and push the tag: `git tag v0.1.0 <commit> && git push origin v0.1.0`. The Release workflow checks that the commit is on `main` and that the tag matches both versions, runs the checks, packs, and publishes core, then web, then react, with provenance. A version already on npm is skipped, so a release that failed half-way can be finished by re-running the job. After the publish it creates the GitHub Release for the tag with the three tarballs attached, using `.github/release-notes/<tag>.md` if it exists and otherwise notes generated from the merged pull requests, grouped by label in `.github/release.yml`. An existing GitHub Release is skipped too.
+3. Tag the merge commit and push the tag: `git tag v0.1.0-beta.1 <commit> && git push origin v0.1.0-beta.1`. The Release workflow checks that the commit is on `main` and that the tag matches the version, runs the checks, packs, and publishes core, then web, then react, with provenance, to the version's dist-tag. A version already on npm is skipped, so a release that failed half-way can be finished by re-running the job. After the publish it creates the GitHub Release for the tag with the three tarballs attached, using `.github/release-notes/<tag>.md` if it exists and otherwise notes generated from the merged pull requests, grouped by label in `.github/release.yml`. An existing GitHub Release is skipped too.
 
-`pnpm check:pack` (after `pnpm build`) packs the three packages and checks the tarballs: no `workspace:` ranges or `@devella/source` condition left in the manifest, every export target and bundled font present, `README.md`, `LICENSE` and `NOTICE` included; then it installs the tarballs into an empty project with npm, imports them in Node and renders `<DevellaCanvas>` on the server. CI repeats that install with pnpm, Yarn (Plug'n'Play), Bun and Deno: `node scripts/smoke-install.ts --dir <tarball folder> --pm <npm|pnpm|yarn|bun|deno>`. Deno installs through npm there, because a local tarball has no `npm:` specifier before the publish. Published `exports` come from each package's `publishConfig`, which `pnpm pack` applies.
+`pnpm check:pack` (after `pnpm build`) packs the three packages and checks the tarballs: no `workspace:` ranges or `@devella/source` condition left in the manifest, every export target and bundled font present, `README.md`, `LICENSE` and `NOTICE` included, one version for all three and its dist-tag; then it installs the tarballs into an empty project with npm, imports them in Node and renders `<DevellaCanvas>` on the server. CI repeats that install with pnpm, Yarn (Plug'n'Play), Bun and Deno: `node scripts/smoke-install.ts --dir <tarball folder> --pm <npm|pnpm|yarn|bun|deno>`. Deno installs through npm there, because a local tarball has no `npm:` specifier before the publish. Published `exports` come from each package's `publishConfig`, which `pnpm pack` applies.
 
-npm setup, once: the `@devella` scope belongs to an npm organization, and each package has a trusted publisher for this repository, the workflow file `release.yml` and the environment `npm`. A package needs to exist before its trusted publisher can be set, so the first release uses an automation token in the repository secret `NPM_TOKEN`; remove the secret once the trusted publishers are in place.
+### npm setup and the first release
+
+A trusted publisher can only be added to a package that already exists on npm, so the very first version (`0.1.0-beta.0`) is published by hand, from a maintainer's machine, and has no provenance. Every later version comes from the Release workflow.
+
+1. Create the npm organization `devella` (it owns the `@devella` scope), with two-factor authentication on the maintainer's account.
+2. On the commit of `main` that carries the first version, build and pack, then publish the three tarballs in order. npm asks for two-factor authentication in the browser. `--provenance=false` is needed because provenance can only be made in CI, and `--tag` because npm refuses a pre-release without one:
+
+   ```bash
+   pnpm install --frozen-lockfile && pnpm build && pnpm check:pack --out /tmp/devella-pack
+   npm login
+   for p in core web react; do npm publish "/tmp/devella-pack/devella-$p-0.1.0-beta.0.tgz" --access public --provenance=false --tag beta; done
+   ```
+
+3. On npmjs.com, add a trusted publisher to each of the three packages (Settings → Trusted Publisher → GitHub Actions): repository `hadziqmtqn/devella`, workflow `release.yml`, environment `npm`. If npm offers to allow direct `npm publish` (not only staged publishing), allow it: the workflow publishes directly.
+4. Push the tag `v0.1.0-beta.0`. The Release workflow finds the three versions already on npm, skips the publish, and creates the GitHub Release.
 
 ## Rules the code must keep
 

@@ -1,13 +1,15 @@
 // Packs the packages a release publishes and checks the tarballs before anything reaches npm:
 // the manifest pnpm wrote (no `workspace:` ranges, no source condition), every export target and
 // bundled font present, LICENSE, NOTICE and README included, one version for all of them, and the
-// tag matching it. Then installs the tarballs into an empty project with npm and imports them in
+// tag matching it. Works out the npm dist-tag from the version (`latest`, or `beta` / `rc` for a
+// pre-release) and, on GitHub Actions, writes version, dist-tag and prerelease as step outputs.
+// Then installs the tarballs into an empty project with npm and imports them in
 // Node (scripts/smoke-install.ts, which CI also runs with pnpm, Yarn, Bun and Deno).
 //
-// Run after `pnpm build`:  pnpm check:pack [--out <dir>] [--tag v0.1.0]
+// Run after `pnpm build`:  pnpm check:pack [--out <dir>] [--tag v0.1.0-beta.0]
 // The tarballs stay in --out (default: a temporary folder) for `npm publish <tarball>`.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -101,9 +103,22 @@ for (const name of RELEASED) {
 
 const versions = new Set(packed.map(({ manifest }) => manifest.version));
 if (versions.size > 1) fail(`packages have different versions: ${[...versions].join(', ')}`);
-const [version] = versions;
+const [version = ''] = versions;
 if (values.tag !== undefined && values.tag !== `v${version}`) {
   fail(`tag ${values.tag} does not match the package version ${version} (expected v${version})`);
+}
+
+// npm dist-tag: a stable X.Y.Z goes to `latest`; a pre-release X.Y.Z-<id>.<n> (beta, rc…) goes to
+// `<id>`, so `npm install @devella/web` keeps the last stable version. npm refuses to publish a
+// pre-release without --tag.
+const release = /^\d+\.\d+\.\d+(?:-([a-z]+)\.\d+)?$/.exec(version);
+if (!release) fail(`version ${version} is not X.Y.Z or X.Y.Z-<id>.<n> (e.g. 0.1.0-beta.0)`);
+const distTag = release?.[1] ?? 'latest';
+if (process.env.GITHUB_OUTPUT) {
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `version=${version}\ndist-tag=${distTag}\nprerelease=${distTag !== 'latest'}\n`,
+  );
 }
 
 if (problems.length === 0) {
@@ -121,5 +136,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `pack: ${packed.map(({ manifest }) => manifest.name).join(', ')} at ${version} are ready.`,
+  `pack: ${packed.map(({ manifest }) => manifest.name).join(', ')} at ${version} are ready (npm dist-tag ${distTag}).`,
 );

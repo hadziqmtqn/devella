@@ -14,6 +14,8 @@ npm install @devella/core
 
 pnpm, Yarn and Bun work the same way (`pnpm add`, `yarn add`, `bun add`); in Deno, `deno add npm:@devella/core`.
 
+Until 0.1.0 is out, npm only has pre-releases: add `@beta`, as in `npm install @devella/core@beta`.
+
 The bundled handwriting fonts (Patrick Hand, Caveat, Gochi Hand, Kalam, Playpen Sans, Pacifico) load from the package itself, never from the internet, so your bundler must serve the files referenced with `new URL(…, import.meta.url)` (Vite, webpack 5, Rollup and esbuild do this).
 
 ## Mount the editor
