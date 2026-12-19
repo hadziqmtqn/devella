@@ -56,6 +56,8 @@ export interface MenuHost {
   saveSticker?(ids: readonly string[]): void;
   /** Saves the document as a `.devella` file, or opens one; absent in a host without downloads. */
   archive?: ArchiveActions;
+  /** Shows a short message (the toast); absent without one. */
+  notify?(text: string): void;
 }
 
 export class ContextMenu {
@@ -141,6 +143,8 @@ export class ContextMenu {
       ...(this.#host.exportDialog ? { exportDialog: this.#host.exportDialog } : {}),
       ...(this.#host.saveSticker ? { saveSticker: this.#host.saveSticker } : {}),
       ...(this.#host.archive ? { archive: this.#host.archive } : {}),
+      ...(this.#host.notify ? { notify: this.#host.notify } : {}),
+      mac: this.#host.mac,
     };
   }
 

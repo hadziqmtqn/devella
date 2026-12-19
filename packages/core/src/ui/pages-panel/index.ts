@@ -7,6 +7,7 @@
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { coverOf } from '../../pages/cover';
+import type { PageMenuOpener } from '../context-menu/requests';
 import { icon } from '../toolbar/icons';
 import { OutlineList } from './outline-list';
 import { PageList } from './page-list';
@@ -31,6 +32,8 @@ export function mountPagesPanel(
   onToggle?: (listener: () => void) => () => void,
   /** Where its button goes: the brand bar, first. */
   bar: HTMLElement = root,
+  /** Opens a page's menu from its row; absent without the context menu. */
+  menu?: PageMenuOpener,
 ): () => void {
   const doc = root.ownerDocument;
   panels += 1;
@@ -98,7 +101,7 @@ export function mountPagesPanel(
     const left = !panel.hidden && at && host && at.width > 0 ? at.right - host.left : 0;
     editor.zoomToSheet(id, { clear: { left } });
   };
-  const list = new PageList(editor, t, thumbnails, doc, showSheet);
+  const list = new PageList(editor, t, thumbnails, doc, showSheet, menu);
   const outline = new OutlineList(editor, t, doc, showSheet);
   pagesBody.append(list.element);
   outlineBody.append(outline.element);

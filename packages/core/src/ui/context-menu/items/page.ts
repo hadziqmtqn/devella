@@ -1,14 +1,16 @@
 // An empty spot on a page: Insert here; Select all on this page; Paper (template, colour and
 // texture) and Page settings (the settings panel, when the UI has it);
-// Duplicate page, Move page, Rename; Delete page, in red at the bottom. Paste here is in clipboard.ts,
-// Export this page in export.ts.
+// Duplicate page, Move page, Rename; Delete page, in red at the bottom, which says in the toast how
+// to undo it. Paste here is in clipboard.ts, Export this page in export.ts.
 
 import type { Editor } from '../../../api';
 import type { PaperTemplate, Sheet } from '../../../model';
 import { isCover, PAPER_COLORS, pageOrder } from '../../../pages';
+import { EDIT_SHORTCUTS } from '../../../shortcuts/editing';
 import type { Frozen } from '../../../store';
 import { type MenuContext, type MenuEntry, SEPARATOR } from '../model';
 import { BANDS, type MenuSection } from '../registry';
+import { formatShortcut } from '../shortcuts';
 import { choices } from './common';
 import { insertHere } from './insert';
 import { colorChoices, type PaperTexture, pageTemplateChoices, textureChoices } from './paper';
@@ -109,7 +111,7 @@ export const pageSections: readonly MenuSection[] = [
     id: 'page-delete',
     target: 'page',
     band: BANDS.page.delete,
-    items: ({ editor, t, sheet }) =>
+    items: ({ editor, t, sheet, notify, mac }) =>
       sheet
         ? [
             {
@@ -117,7 +119,11 @@ export const pageSections: readonly MenuSection[] = [
               icon: 'trash',
               label: t('menu.deletePage'),
               danger: true,
-              run: () => editor.removeSheet(sheet.id),
+              run: () => {
+                if (!editor.removeSheet(sheet.id)) return;
+                const undo = formatShortcut(EDIT_SHORTCUTS.undo, mac ?? false, t);
+                notify?.(t('menu.pageDeleted', { name: sheet.name, undo }));
+              },
             },
           ]
         : null,

@@ -1,9 +1,11 @@
 // What a page name does under the pointer and keys (select tool only, as the prototype): a press
 // selects the page, which opens the settings panel for it; a drag past 3 px moves the page, with
 // the blocks on it, as one undo step (free layout; notebook layout places pages itself); a double
-// click or F2 renames it; Enter or Space selects it from the keyboard.
+// click or F2 renames it; Enter or Space selects it from the keyboard. With the context menu, a
+// right click, a long press, or Shift + F10 opens the page menu (Delete page is there).
 
 import type { Editor } from '../../api';
+import { bindMenuRequests, type PageMenuOpener } from '../context-menu/requests';
 
 /** Px the pointer moves before a press on a name becomes a drag. */
 export const DRAG_THRESHOLD = 3;
@@ -13,6 +15,8 @@ export interface LabelActions {
   select(sheet: string): void;
   /** `keyboard`: started with F2, so focus goes back to the name afterwards. */
   rename(label: HTMLElement, sheet: string, keyboard: boolean): void;
+  /** Opens the page menu; absent without the context menu. */
+  menu?: PageMenuOpener;
 }
 
 let drags = 0;
@@ -91,19 +95,29 @@ export function bindLabel(
       actions.rename(label, sheet, true);
     }
   };
-  // A right click selects the page rather than showing the browser's menu over the canvas.
+  // Without the context menu, a right click selects the page rather than showing the browser's
+  // menu over the canvas.
   const onMenu = (event: MouseEvent) => {
     event.preventDefault();
     actions.select(sheet);
   };
+  const menu = actions.menu;
+  const offMenu = menu
+    ? bindMenuRequests(label, {
+        target: () => ({ sheet, el: label }),
+        open: menu,
+        busy: () => drag?.moved === true,
+      })
+    : null;
   label.addEventListener('pointerdown', onDown);
   label.addEventListener('pointermove', onMove);
   label.addEventListener('pointerup', onUp);
   label.addEventListener('pointercancel', onUp);
   label.addEventListener('dblclick', onDouble);
   label.addEventListener('keydown', onKey);
-  label.addEventListener('contextmenu', onMenu);
+  if (!offMenu) label.addEventListener('contextmenu', onMenu);
   return () => {
+    offMenu?.();
     label.removeEventListener('pointerdown', onDown);
     label.removeEventListener('pointermove', onMove);
     label.removeEventListener('pointerup', onUp);

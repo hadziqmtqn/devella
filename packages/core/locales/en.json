@@ -288,6 +288,7 @@
   "menu.movePage.later": "Move later",
   "menu.moveTo": "Move to",
   "menu.openArchive": "Open .devella file…",
+  "menu.pageDeleted": "{name} deleted. Press {undo} to undo.",
   "menu.pageSettings": "Page settings",
   "menu.paper": "Paper",
   "menu.paste": "Paste",
