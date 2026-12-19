@@ -649,6 +649,40 @@ describe('page and canvas menus', () => {
     expect(editor.getDocument().sheets.map((s) => s.id)).not.toContain(p1);
   });
 
+  test('Delete page takes the page and its blocks, and the toast says how to undo it', () => {
+    const { editor, p1, p2 } = withPages();
+    editor.renameSheet(p1, 'Weekly journal');
+    editor.load({ ...editor.getDocument(), elements: [{ ...rect('on', 10, 10), parentId: p1 }] });
+    const toasts: string[] = [];
+    const doc = editor.getDocument();
+    const at = { x: 100, y: 100 };
+    const sheet = doc.sheets.find((s) => s.id === p1) ?? null;
+    const context = (mac: boolean): MenuContext => ({
+      editor,
+      t,
+      event: { screen: at, world: at, target: { kind: 'page', sheet: p1 }, source: 'touch' },
+      doc,
+      elements: [],
+      element: null,
+      sheet,
+      rename: () => {},
+      notify: (text) => toasts.push(text),
+      mac,
+    });
+    run(registry.build(context(false)), 'delete-page');
+    expect(editor.getDocument().sheets.map((s) => s.id)).toEqual([p2]);
+    expect(editor.getDocument().elements).toEqual([]);
+    expect(toasts).toEqual(['Weekly journal deleted. Press Ctrl+Z to undo.']);
+    editor.undo();
+    expect(editor.getDocument().sheets.map((s) => s.id)).toEqual([p1, p2]);
+    expect(editor.getDocument().elements.map((el) => el.id)).toEqual(['on']);
+    run(registry.build(context(true)), 'delete-page');
+    expect(toasts[1]).toBe('Weekly journal deleted. Press ⌘Z to undo.');
+    // A page already gone: nothing to say.
+    run(registry.build(context(true)), 'delete-page');
+    expect(toasts).toHaveLength(2);
+  });
+
   test('Paper: the notebook templates and the texture, current ones ticked, one undo step each', () => {
     const { editor, p1 } = withPages();
     const paper = () => editor.getDocument().sheets.find((s) => s.id === p1)?.paper;

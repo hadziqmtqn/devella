@@ -8,6 +8,7 @@
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { sheetBox } from '../../pages';
+import type { PageMenuOpener } from '../context-menu/requests';
 import { bindLabel } from './gestures';
 import { renamePage } from './rename';
 
@@ -24,6 +25,8 @@ export interface PageLabelHooks {
   /** The page the settings show, and changes of it. */
   shown(): string | null;
   onShown(listener: () => void): () => void;
+  /** Opens the page menu (right click, long press); absent without the context menu. */
+  menu?: PageMenuOpener;
 }
 
 /** Puts the page names in `root`. Returns a function that removes them. */
@@ -63,6 +66,7 @@ export function mountPageLabels(
         renaming = false;
       });
     },
+    ...(hooks.menu ? { menu: hooks.menu } : {}),
   };
 
   // Names and the outline are placed at `world × zoom` inside the layer, and the layer is moved by

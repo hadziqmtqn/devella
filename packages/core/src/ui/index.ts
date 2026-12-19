@@ -7,7 +7,7 @@ import { ACTIONS_STYLE, mountActionsBar } from './actions';
 import { ARCHIVE_STYLE, archiveActions } from './archive';
 import { BRAND_STYLE, mountBrandBar } from './brand';
 import { BAR_STYLE, mountBubble } from './bubble';
-import { MENU_STYLE, mountContextMenu } from './context-menu';
+import { MENU_STYLE, mountContextMenu, type PageMenuOpener } from './context-menu';
 import type { Rect } from './context-menu/placement';
 import { isApple } from './context-menu/shortcuts';
 import { PX_STEPPER_STYLE } from './controls/px-stepper';
@@ -161,6 +161,12 @@ export function mountUi(
     hideWhileReading(root, editor),
   ];
 
+  // Page names and Pages panel rows open the page menu, which is mounted last (drawn over all).
+  let pageMenu: PageMenuOpener | null = null;
+  const openPageMenu: PageMenuOpener | undefined = menu
+    ? (sheet, client, source) => pageMenu?.(sheet, client, source)
+    : undefined;
+
   // Page names first, so every bar and panel is drawn over them.
   if (pages) {
     cleanups.push(
@@ -170,6 +176,7 @@ export function mountUi(
         },
         shown: () => state.shownPage,
         onShown: (listener) => state.onShownPage(listener),
+        ...(openPageMenu ? { menu: openPageMenu } : {}),
       }),
     );
   }
@@ -209,6 +216,7 @@ export function mountUi(
         t,
         (listener) => state.onTogglePages(listener),
         bar?.element,
+        openPageMenu,
       ),
     );
   }
@@ -257,17 +265,21 @@ export function mountUi(
     const openExport = exporting
       ? (request: ExportRequest) => state.openExport(request)
       : undefined;
-    cleanups.push(
-      mountContextMenu(root, editor, t, {
-        keepOut: () => watermarkBoxes(container, root),
-        ...(openSettings ? { settings: openSettings } : {}),
-        ...(openExport ? { exportDialog: openExport } : {}),
-        ...(shelf.available
-          ? { saveSticker: (ids: readonly string[]) => saveSticker(editor, t, shelf, state, ids) }
-          : {}),
-        archive: archiveActions(root, container, editor, t, (text) => state.notify(text)),
-      }),
-    );
+    const contextMenu = mountContextMenu(root, editor, t, {
+      keepOut: () => watermarkBoxes(container, root),
+      ...(openSettings ? { settings: openSettings } : {}),
+      ...(openExport ? { exportDialog: openExport } : {}),
+      ...(shelf.available
+        ? { saveSticker: (ids: readonly string[]) => saveSticker(editor, t, shelf, state, ids) }
+        : {}),
+      archive: archiveActions(root, container, editor, t, (text) => state.notify(text)),
+      notify: (text) => state.notify(text),
+    });
+    pageMenu = contextMenu.openPage;
+    cleanups.push(() => {
+      pageMenu = null;
+      contextMenu.destroy();
+    });
   }
 
   container.append(root);

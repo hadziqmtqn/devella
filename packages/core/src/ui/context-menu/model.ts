@@ -59,6 +59,10 @@ export interface MenuContext {
   saveSticker?(ids: readonly string[]): void;
   /** Saves the document as a `.devella` file, or opens one; absent in a host without downloads. */
   archive?: ArchiveActions;
+  /** Shows a short message (the toast); absent without one. */
+  notify?(text: string): void;
+  /** Shortcuts as on a Mac (⌘Z) or elsewhere (Ctrl+Z), for messages; default false. */
+  mac?: boolean;
 }
 
 /** Whether `entry` is an item (not a separator). */

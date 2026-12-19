@@ -1,7 +1,8 @@
 // The Pages tab: a row per page in page order with its thumbnail, name, and size and orientation.
 // A click (or Enter) shows the page; dragging a row, or Alt + Up / Down, moves the page; a double
 // click on the name, or F2, renames it. Up and Down move between rows, Home and End to the first
-// and last. Uses only the public editor API.
+// and last. With the context menu, a right click, a long press or Shift + F10 on a row opens the
+// page menu (Delete page is there). Uses only the public editor API.
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
@@ -10,6 +11,7 @@ import { isCover } from '../../pages/cover';
 import { pageOrder } from '../../pages/layout';
 import { sheetSize } from '../../pages/paper';
 import type { Frozen } from '../../store';
+import { bindMenuRequests, type PageMenuOpener } from '../context-menu/requests';
 import { bindRowDrag } from './drag';
 import type { Thumbnails } from './thumbnails';
 
@@ -28,6 +30,7 @@ export class PageList {
   readonly #thumbnails: Thumbnails;
   readonly #rows = new Map<string, HTMLLIElement>();
   readonly #stopDrag: () => void;
+  readonly #stopMenu: (() => void) | null;
   /** The page last shown from the panel: highlighted, and the + button copies its size. */
   #current: string | null = null;
   #focused: string | null = null;
@@ -35,13 +38,14 @@ export class PageList {
 
   readonly #showSheet: (id: string) => void;
 
-  /** `showSheet` brings a page into view beside the panel. */
+  /** `showSheet` brings a page into view beside the panel; `menu` opens a page's menu. */
   constructor(
     editor: Editor,
     t: Translate,
     thumbnails: Thumbnails,
     doc: globalThis.Document,
     showSheet: (id: string) => void,
+    menu?: PageMenuOpener,
   ) {
     this.#editor = editor;
     this.#showSheet = showSheet;
@@ -65,6 +69,19 @@ export class PageList {
       canDrag: (row) => !row.hasAttribute('data-cover'),
       move: (row, index) => this.#move(row.getAttribute('data-page') ?? '', index),
     });
+    this.#stopMenu = menu
+      ? bindMenuRequests(list, {
+          target: (node) => {
+            // The rename field keeps the browser's menu (spelling, input methods).
+            if ((node as Element | null)?.closest?.('input')) return null;
+            const row = this.#rowOf(node);
+            const id = row?.getAttribute('data-page');
+            return row && id ? { sheet: id, el: row } : null;
+          },
+          open: menu,
+          busy: () => list.querySelector('[data-dragging]') !== null,
+        })
+      : null;
   }
 
   /** The page the + button copies: the current one, else the last page. */
@@ -74,6 +91,7 @@ export class PageList {
 
   destroy(): void {
     this.#stopDrag();
+    this.#stopMenu?.();
   }
 
   /** Brings the rows in step with `doc`. */
