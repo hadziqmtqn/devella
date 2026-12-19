@@ -67,7 +67,10 @@ jobs:
       - run: pnpm build
 
       # What the release workflow would publish: packs core, web and react, checks the tarballs,
-      # installs and imports them with npm, then asks npm for a dry run.
+      # installs and imports them with npm, then asks npm for a dry run. npm's dry run refuses a
+      # version that is already on npm, which is the case on every PR between two releases, so a
+      # package already published at this version is skipped (the bump PR before a release still
+      # gets the dry run).
       - id: pack
         run: pnpm check:pack --out "$RUNNER_TEMP/pack"
       - name: Dry-run publish
@@ -75,6 +78,11 @@ jobs:
           DIST_TAG: ${{ steps.pack.outputs.dist-tag }}
         run: |
           for tarball in "$RUNNER_TEMP"/pack/*.tgz; do
+            spec=$(tar -xOzf "$tarball" package/package.json | node -p 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); `${p.name}@${p.version}`')
+            if [ -n "$(npm view "$spec" version 2>/dev/null)" ]; then
+              echo "::notice::$spec is already on npm; no dry run."
+              continue
+            fi
             npm publish "$tarball" --dry-run --provenance=false --tag "$DIST_TAG"
           done
 
