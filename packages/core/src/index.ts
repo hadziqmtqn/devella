@@ -93,4 +93,5 @@ export {
   type ShortcutRow,
   shortcutGroups,
 } from './ui/actions/shortcut-list';
+export type { PreferenceStorage } from './ui/storage';
 export { renderWatermark, WATERMARK_HREF, WATERMARK_NAME } from './watermark';

@@ -10,7 +10,7 @@ import { QuickBar } from '../bubble/bar';
 import { EDGE } from '../bubble/place';
 import type { UiLayout } from '../layout';
 import type { UiState } from '../state';
-import { browserStorage } from '../storage';
+import type { PreferenceStorage } from '../storage';
 import { isStripTool, stripEntries } from './model';
 import { RecentColors } from './recent';
 
@@ -19,6 +19,8 @@ export interface StripHost {
   readonly t: Translate;
   readonly layout: UiLayout;
   readonly state: UiState;
+  /** Where the recent colours are kept. */
+  readonly storage: PreferenceStorage | null;
 }
 
 /** Gap between the toolbar and the strip, px. */
@@ -36,8 +38,8 @@ export class Strip {
 
   constructor(root: HTMLElement, host: StripHost) {
     this.#host = host;
-    const { editor, t, layout, state } = host;
-    this.#recent = new RecentColors(browserStorage(root));
+    const { editor, t, layout, state, storage } = host;
+    this.#recent = new RecentColors(storage);
     this.#bar = new QuickBar(root.ownerDocument, {
       className: 'devella-strip',
       label: t('strip.label'),

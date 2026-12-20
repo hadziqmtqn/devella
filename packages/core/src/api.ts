@@ -49,6 +49,7 @@ import type { TodoCommands } from './todo/api';
 import type { TodoToolOptions } from './todo/tool';
 import type { InkToolId, ToolChangeEvent, ToolId } from './tools';
 import type { UiOptions } from './ui';
+import type { PreferenceStorage } from './ui/storage';
 
 /** Options for `createEditor`. */
 export interface EditorOptions extends ImageOptions {
@@ -82,6 +83,13 @@ export interface EditorOptions extends ImageOptions {
    * passes the browser's.
    */
   clipboard?: EditorClipboard;
+  /**
+   * Where the built-in UI keeps what it remembers: the user's saved stickers, recent colours, the
+   * theme picked in the UI and the settings panel's state (see `PreferenceStorage` for the keys).
+   * Default: the page's `localStorage`. A host passes its own to keep them elsewhere, such as an
+   * Obsidian vault, where they are backed up and synced.
+   */
+  preferences?: PreferenceStorage;
 }
 
 export interface EditorChangeEvent {
