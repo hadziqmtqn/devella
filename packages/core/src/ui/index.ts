@@ -22,7 +22,7 @@ import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
 import { type ExportRequest, UiState } from './state';
 import { mountStickerPicker, STICKER_PICKER_STYLE } from './stickers/picker';
 import { StickerShelf } from './stickers/shelf';
-import { browserStorage } from './storage';
+import { uiStorage } from './storage';
 import { mountStrip } from './strip';
 import { mountTheme, THEME_STYLE } from './theme';
 import { mountToast, TOAST_STYLE } from './toast';
@@ -103,14 +103,15 @@ export interface MountedUi {
 }
 
 /**
- * Puts the built-in UI over the canvas in `container`. Of the editor's options it reads `ui` and
- * whether the host set `theme` (which then wins over the user's stored choice).
+ * Puts the built-in UI over the canvas in `container`. Of the editor's options it reads `ui`,
+ * whether the host set `theme` (which then wins over the user's stored choice) and `preferences`
+ * (where what the UI remembers is kept).
  */
 export function mountUi(
   container: HTMLElement,
   editor: Editor,
   t: Translate,
-  editorOptions: Pick<EditorOptions, 'ui' | 'theme'> = {},
+  editorOptions: Pick<EditorOptions, 'ui' | 'theme' | 'preferences'> = {},
 ): MountedUi {
   const options = editorOptions.ui ?? {};
   const doc = container.ownerDocument;
@@ -153,7 +154,7 @@ export function mountUi(
   const mac = isApple(nav?.platform || nav?.userAgent);
   const layout = new UiLayout(root);
   const state = new UiState(container);
-  const storage = browserStorage(root);
+  const storage = uiStorage(root, editorOptions.preferences);
   const cleanups: (() => void)[] = [
     () => layout.destroy(),
     () => state.clear(),
@@ -183,7 +184,7 @@ export function mountUi(
   const zoom = options.zoom === false ? null : mountZoom(root, editor, t, mac);
   if (zoom) cleanups.push(zoom.destroy);
   if (reading) cleanups.push(mountReading(root, editor, t, zoom ? zoom.placeReading : null));
-  // The user's own stickers, kept in this browser; placed from the sticker picker.
+  // The user's own stickers, kept in `storage`; placed from the sticker picker.
   const shelf = new StickerShelf(storage);
   const picker = tools ? mountStickerPicker(root, editor, t, shelf) : null;
   if (picker) cleanups.push(picker.destroy);
@@ -245,7 +246,7 @@ export function mountUi(
   if (bubble || settings || menu || more) cleanups.push(mountToast(root, state));
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
-  if (strip) cleanups.push(mountStrip(root, floating));
+  if (strip) cleanups.push(mountStrip(root, { ...floating, storage }));
   if (formatBubble) cleanups.push(mountFormatBubble(root, { ...floating, mac }));
   if (settings) {
     // Link opens the link box of the bubble over the selection (or of the format bubble).

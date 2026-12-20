@@ -1,6 +1,7 @@
 // Recent custom colours of the tool strip: colours picked with the colour picker, newest first,
 // at most three per list (pen, highlighter, tape, …), never one of the list's own swatches. Kept
-// in the browser (localStorage, the prototype's key) when it allows; in memory otherwise.
+// in the UI's preference storage (the `preferences` option, else localStorage, the prototype's
+// key) when there is one; in memory otherwise.
 
 /** The storage key, shared by every editor on the page. */
 export const RECENT_KEY = 'devella-recent-colors';

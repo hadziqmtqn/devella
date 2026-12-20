@@ -39,6 +39,7 @@ The container should have a size; the editor fills it. Useful options:
 - `fonts` adds fonts or replaces bundled ones: `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
 - `svgSanitizer` is required to import SVG files: without one, SVG imports are refused, never inserted unsanitized. `@devella/web` passes DOMPurify.
 - `assets` and `imageProcessor` store and re-encode imported pictures; `clipboard` connects Cut, Copy and Paste in the menu to the system clipboard.
+- `preferences` is where the built-in UI keeps what it remembers (saved stickers, recent colours, the theme picked in the UI, the settings panel's pin): any `{ getItem, setItem }` object, `localStorage` by default. Editors given the same one share saved stickers.
 
 Every change goes through one command queue, so `undo()`, `redo()` and the `change` event cover edits made through the API too.
 

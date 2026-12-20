@@ -92,6 +92,10 @@ export class FakeElement extends FakeNode {
     return this.childNodes.at(-1) ?? null;
   }
 
+  get childElementCount(): number {
+    return this.children.length;
+  }
+
   get children(): FakeElement[] {
     return this.childNodes.filter((n): n is FakeElement => n instanceof FakeElement);
   }
