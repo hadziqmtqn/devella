@@ -91,3 +91,5 @@ Tasks live in [GitHub Issues](https://github.com/hadziqmtqn/devella/issues), gro
 [MIT](LICENSE). Third-party notices are in [NOTICE](NOTICE).
 
 The bundled handwriting fonts (Patrick Hand, Caveat, Gochi Hand, Kalam, Playpen Sans and Pacifico) are under the SIL Open Font License 1.1, each with its licence in [`packages/core/fonts`](packages/core/fonts).
+
+Icon packs for the Library use the [Iconify](https://iconify.design) format. Devella bundles none of them: each icon set has its own licence, and some allow no commercial use. See [Icon licences](packages/core/README.md#icon-licences) before you ship a pack.
