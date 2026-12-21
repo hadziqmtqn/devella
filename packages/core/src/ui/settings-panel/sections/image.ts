@@ -38,8 +38,8 @@ export function imageRows(
   if (
     elements.every((el) => assets[el.assetId]?.kind === 'svg' && assets[el.assetId]?.monochrome)
   ) {
-    const inks = INK_SWATCHES.filter((color) => color !== 'auto');
-    // Null here is the picture's own colours, not "no colour".
+    // Null here is the picture's own colours, not "no colour"; `auto` the surface's ink.
+    const inks = INK_SWATCHES;
     const original = t('image.tint.original');
     rows.push(
       paletteRow(palette, {

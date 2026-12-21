@@ -25,6 +25,7 @@ export type EditorEventType =
   | 'themechange'
   | 'readingchange'
   | 'tablecellchange'
+  | 'librarychange'
   | 'draw';
 
 type On<E> = (listener: (event: E) => void) => () => void;
@@ -41,6 +42,7 @@ export interface EventSources {
   themechange: On<ThemeChangeEvent>;
   readingchange: On<ReadingPage | null>;
   tablecellchange: On<TableCell | null>;
+  librarychange: On<void>;
 }
 
 export class EditorEvents {

@@ -50,6 +50,8 @@ export interface ToolbarOptions {
   history?: boolean;
   /** Opens the sticker picker by the Insert button; without it, Stickers is disabled. */
   stickers?: (anchor: HTMLElement) => void;
+  /** Opens or closes the Library panel; without it, Library is disabled. */
+  library?: () => void;
 }
 
 // `setTool`'s overloads take each tool's own options; the toolbar passes none.
@@ -349,15 +351,17 @@ class Toolbar {
     }
     const slot = SLOTS.find((s): s is InsertSlot => s !== 'separator' && s.kind === 'insert');
     if (!slot || slot.id !== id) return null;
-    // Image opens the file picker and Stickers the sticker picker: they are inserted, not drawn
-    // with a tool.
-    const stickers = this.#options.stickers;
+    // Image opens the file picker, Stickers the sticker picker and Library its panel: they are
+    // inserted, not drawn with a tool.
+    const { stickers, library } = this.#options;
     const ready = (id: string) =>
       id === 'image'
         ? editor.canInsertImages()
         : id === 'sticker'
           ? stickers !== undefined
-          : editor.hasTool(id);
+          : id === 'library'
+            ? library !== undefined
+            : editor.hasTool(id);
     return slot.items.map((item) => ({
       id: item.id,
       label: t(item.label),
@@ -369,6 +373,10 @@ class Toolbar {
         if (!ready(item.id)) return;
         if (item.id === 'sticker') {
           if (this.#insertButton) stickers?.(this.#insertButton);
+          return;
+        }
+        if (item.id === 'library') {
+          library?.();
           return;
         }
         if (item.id === 'image') editor.pickImages();

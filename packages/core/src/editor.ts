@@ -25,6 +25,7 @@ import { InputController } from './input/controller';
 import { visibleWorld } from './input/viewport';
 import { bindZoomKeys } from './input/zoom-keys';
 import { createInsertCommands } from './insert/api';
+import { createEditorLibrary } from './library/editor';
 import { createLineCommands } from './lines/api';
 import { lineDefaults } from './lines/commands';
 import { syncLines } from './lines/sync';
@@ -102,6 +103,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     commit: () => editing.commit(),
   });
 
+  const library = createEditorLibrary(pictures.images, options);
+
   editors += 1;
   const view = new SceneView(
     svg,
@@ -148,6 +151,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       themechange: (listener) => theme.on(listener),
       readingchange: (listener) => reading.mode.on(listener),
       tablecellchange: (listener) => activeCell.on(listener),
+      librarychange: (listener) => library.onChange(listener),
     },
     store.document.viewport,
   );
@@ -427,6 +431,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       selection: () => selection.ids,
     }),
     ...pictures.images.commands,
+    ...library.commands,
     ...finder.commands,
     ...theme.commands,
     ...tools.commands(),

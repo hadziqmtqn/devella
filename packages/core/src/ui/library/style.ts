@@ -1,0 +1,77 @@
+// The Library panel's look: docked top-left like the Pages panel (which it takes the place of),
+// tabs, a search field, a six-column grid of icon tiles and a line about the icon under the
+// pointer. No backdrop blur: the canvas pans under the panel (spec, Performa).
+
+export const LIBRARY_STYLE = `
+.devella-library {
+  position: absolute; left: 12px; top: 70px; width: 300px; max-width: calc(100% - 24px);
+  max-height: min(560px, calc(100% - 152px)); box-sizing: border-box; display: flex;
+  flex-direction: column; gap: 8px; padding: 10px 8px 8px; border-radius: 16px;
+  background: var(--dv-surface); color: var(--dv-label); border: 0.5px solid var(--dv-line);
+  box-shadow: var(--dv-shadow); user-select: none; -webkit-user-select: none;
+  font: 13px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+.devella-library[hidden], .devella-library [hidden] { display: none; }
+.devella-library button {
+  -webkit-tap-highlight-color: transparent; font: inherit; color: inherit; margin: 0; border: 0;
+  padding: 0; background: transparent; cursor: default;
+}
+.devella-library button:focus-visible, .devella-library input:focus-visible {
+  outline: 2px solid var(--dv-sel); outline-offset: 1px;
+}
+.devella-library-head { display: flex; align-items: center; gap: 6px; padding: 0 2px 0 4px; }
+.devella-library-tabs {
+  display: flex; padding: 2px; border-radius: 9px; background: var(--dv-fill); margin-right: auto;
+}
+.devella-library-tabs [role='tab'] {
+  font-size: 12px; font-weight: 600; line-height: 1; padding: 6px 9px; border-radius: 7px;
+}
+.devella-library-tabs [role='tab'][aria-selected='true'] {
+  background: var(--dv-raised); box-shadow: var(--dv-shadow-raised);
+}
+.devella-library-close { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; }
+.devella-library-close:hover { background: var(--dv-fill); }
+.devella-library-close svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; pointer-events: none;
+}
+.devella-library-search {
+  box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border-radius: 9px;
+  border: 0.5px solid var(--dv-line); background: var(--dv-fill); color: var(--dv-label);
+  font: inherit; user-select: text; -webkit-user-select: text;
+}
+.devella-library-search::placeholder { color: var(--dv-label-2); }
+.devella-library-body {
+  overflow-y: auto; min-height: 0; flex: 1; padding: 2px; scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+}
+.devella-library-body::-webkit-scrollbar { width: 8px; }
+.devella-library-body::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.45); border-radius: 4px; }
+.devella-library-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.devella-library-item {
+  width: 100%; aspect-ratio: 1; border-radius: 9px; padding: 7px !important; box-sizing: border-box;
+  display: grid; place-items: center; touch-action: none;
+}
+.devella-library-item:hover { background: var(--dv-fill); }
+.devella-library-item[aria-disabled='true'] { opacity: 0.45; }
+.devella-library-item img {
+  width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none;
+}
+.devella-library-section {
+  font-size: 11px; font-weight: 600; color: var(--dv-label-2); margin: 10px 2px 6px;
+  display: flex; align-items: center; gap: 6px;
+}
+.devella-library-more, .devella-library-source {
+  display: block; margin: 8px auto 2px; padding: 5px 12px !important; border-radius: 8px;
+  background: var(--dv-fill) !important; font-size: 12px !important; font-weight: 600;
+}
+.devella-library-note { font-size: 12px; color: var(--dv-label-2); line-height: 1.45; margin: 6px 4px; }
+.devella-library-info {
+  font-size: 11px; color: var(--dv-label-2); padding: 6px 4px 0; border-top: 0.5px solid var(--dv-line);
+  min-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.devella-library-ghost {
+  position: fixed; z-index: 20; width: 48px; height: 48px; pointer-events: none; opacity: 0.85;
+  transform: translate(-50%, -50%);
+}
+`;

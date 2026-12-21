@@ -71,7 +71,7 @@ export type Slot = ToolSlot | GroupSlot | InsertSlot | HistorySlot | 'separator'
 
 /** One Insert menu item: a tool to pick. Tools this build does not have yet are disabled. */
 export interface InsertItem {
-  id: 'todo' | 'table' | 'image' | 'sticker' | 'washi';
+  id: 'todo' | 'table' | 'image' | 'sticker' | 'library' | 'washi';
   label: string;
   icon: IconName;
   /** Its key (shortcuts/tools.ts): picks it from the canvas, and in the open menu. */
@@ -119,7 +119,7 @@ export const SLOTS: readonly Slot[] = [
     kind: 'insert',
     id: 'insert',
     label: 'toolbar.insert',
-    items: (['todo', 'table', 'image', 'sticker', 'washi'] as const).map((id) => ({
+    items: (['todo', 'table', 'image', 'sticker', 'library', 'washi'] as const).map((id) => ({
       id,
       label: `toolbar.insert.${id}`,
       icon: id,

@@ -15,6 +15,7 @@ import { EXPORT_STYLE, mountExportDialog } from './export-dialog';
 import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
+import { LIBRARY_STYLE, mountLibraryPanel } from './library';
 import { mountPageLabels, PAGE_LABEL_STYLE } from './page-labels';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
 import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
@@ -78,6 +79,11 @@ export interface UiOptions {
    * link box (Ctrl/Cmd + K).
    */
   formatBubble?: boolean;
+  /**
+   * The Library panel (icon packs, logos and the document's pictures), opened from Insert →
+   * Library in the toolbar. Packs come from `registerIconPack`.
+   */
+  library?: boolean;
   /** The strip of settings under the toolbar for drawing tools. */
   strip?: boolean;
   /**
@@ -146,6 +152,7 @@ export function mountUi(
     (bubble || settings ? PX_STEPPER_STYLE : '') +
     (bubble || settings || menu ? TOAST_STYLE : '') +
     (tools ? STICKER_PICKER_STYLE : '') +
+    (tools && options.library !== false ? LIBRARY_STYLE : '') +
     (settings ? SETTINGS_STYLE : '') +
     (exporting ? EXPORT_STYLE : '') +
     TOUCH_STYLE;
@@ -188,12 +195,18 @@ export function mountUi(
   const shelf = new StickerShelf(storage);
   const picker = tools ? mountStickerPicker(root, editor, t, shelf) : null;
   if (picker) cleanups.push(picker.destroy);
+  const library =
+    tools && options.library !== false
+      ? mountLibraryPanel(root, container, editor, t, (listener) => state.onTogglePages(listener))
+      : null;
+  if (library) cleanups.push(library.destroy);
   if (tools) {
     cleanups.push(
       mountToolbar(root, editor, t, (open) => state.setMenuOpen(open), {
         mac,
         history: options.history !== false,
         ...(picker ? { stickers: (anchor: HTMLElement) => picker.toggle(anchor) } : {}),
+        ...(library ? { library: () => library.toggle() } : {}),
       }),
       mountTooltips(root),
     );

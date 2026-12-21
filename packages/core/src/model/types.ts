@@ -253,7 +253,7 @@ export interface ImageElement extends BaseElement {
   width: number;
   height: number;
   caption?: { text: string; style: TextStyle };
-  /** Tint for one-colour icons. */
+  /** Tint for one-colour icons; `auto` is the ink of the surface under it (as text has). */
   tint?: string | null;
 }
 

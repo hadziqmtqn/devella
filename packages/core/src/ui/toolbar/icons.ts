@@ -40,6 +40,7 @@ export type IconName =
   | 'image'
   | 'sticker'
   | 'washi'
+  | 'library'
   | 'sidebar'
   | 'cover'
   | 'plus'
@@ -134,6 +135,12 @@ const ICONS: Readonly<Record<IconName, readonly IconShape[]>> = {
   washi: [
     ['path', 'M3.8 10.2l14.6-4.6 1.8 5.9-14.6 4.6z'],
     ['path', 'M7.6 9l1.8 5.9M11.4 7.8l1.8 5.9M15.2 6.6l1.8 5.9'],
+  ],
+  // Insert → Library: books on a shelf.
+  library: [
+    ['rect', 4.5, 5, 3.6, 14, 1],
+    ['rect', 9.6, 5, 3.6, 14, 1],
+    ['path', 'M15.2 6.5l3.4-.9 2.6 12.8-3.4.9z'],
   ],
   // The Pages panel and the find bar.
   sidebar: [

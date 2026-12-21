@@ -104,10 +104,12 @@ for (const s of SIZES) {
         /Table\s*G/,
         /Image.*I/,
         /Stickers/,
+        /Library/,
         /Washi tape.*W/,
       ]);
-      // Image opens the file picker (images.spec.ts), Stickers the sticker picker (tape.spec.ts).
-      for (const name of [/^Image/, /^Stickers/, /^Washi tape/]) {
+      // Image opens the file picker (images.spec.ts), Stickers the sticker picker (tape.spec.ts),
+      // Library its panel (library.spec.ts).
+      for (const name of [/^Image/, /^Stickers/, /^Library/, /^Washi tape/]) {
         await expect(menu(page).getByRole('menuitem', { name })).not.toHaveAttribute(
           'aria-disabled',
           'true',

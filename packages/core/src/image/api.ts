@@ -10,6 +10,7 @@
 // meanwhile changes nothing. A file stored for an import that did not land is let go of by the
 // next cleanup (cleanup.ts), which waits for imports in progress.
 
+import type { Asset } from '../model';
 import type { Point } from '../model/geometry';
 import type { DocumentStore, Draft } from '../store';
 import type { AssetStore } from './assets';
@@ -17,6 +18,7 @@ import type { AssetCache } from './cache';
 import type { AssetCleanup } from './cleanup';
 import {
   addImages,
+  autoTint,
   replaceImageAsset,
   restoreImageShape,
   setImageCaption,
@@ -63,10 +65,21 @@ export interface ImageCommands {
    * takes their captions away. To type one, use `editText(id)`.
    */
   setImageCaption(text: string | null, ids?: Iterable<string>): boolean;
-  /** Tints the one-colour SVG pictures among `ids` with `color`; null shows their own colours. */
+  /**
+   * Tints the one-colour SVG pictures among `ids` with `color` (`auto`: the ink of the surface
+   * under them, dark on paper and light on a dark canvas); null shows their own colours.
+   */
   setImageTint(color: string | null, ids?: Iterable<string>): boolean;
   /** "Original shape": the pictures among `ids` take their file's proportions again. */
   restoreImageShape(ids?: Iterable<string>): boolean;
+  /**
+   * Places another picture of asset `assetId`, one this document already has (its `assets`), centred
+   * on world point `at` (default: the middle of the screen), and selects it. Returns its id, or
+   * null when the document has no such asset.
+   */
+  insertAsset(assetId: string, options?: { at?: Point }): string | null;
+  /** Asset `assetId`'s file from the asset store, for a preview; null when it is not there. */
+  getAssetFile(assetId: string): Promise<Blob | null>;
 }
 
 export interface ImagesHost {
@@ -121,6 +134,20 @@ export class Images {
       setImageCaption: (text, given) => change((d) => setImageCaption(d, ids(given), text)),
       setImageTint: (color, given) => change((d) => setImageTint(d, ids(given), color)),
       restoreImageShape: (given) => change((d) => restoreImageShape(d, ids(given))),
+      insertAsset: (assetId, options) => {
+        const asset = host.store.document.assets[assetId];
+        if (!asset) return null;
+        const point = options?.at ?? host.center();
+        let placed: string[] = [];
+        change((d) => {
+          placed = addImages(d, [structuredClone(asset) as Asset], point);
+          return placed;
+        });
+        if (placed.length > 0) host.select(placed);
+        return placed[0] ?? null;
+      },
+      getAssetFile: (assetId) =>
+        host.store.document.assets[assetId] ? host.cache.file(assetId) : Promise.resolve(null),
     };
   }
 
@@ -129,11 +156,16 @@ export class Images {
     return this.#host.processor !== undefined;
   }
 
-  /** Imports `files` centred on `at` (default: the middle of the screen). */
+  /**
+   * Imports `files` centred on `at` (default: the middle of the screen). With `icon`, they are
+   * icons: their assets record where they came from (provenance, kept with the document), and
+   * with `icon.autoTint` (drawn in `currentColor`) the pictures take the automatic ink.
+   */
   async insert(
     files: Iterable<Blob>,
     at: Point | undefined,
     origin: 'user' | 'api',
+    icon?: { source: NonNullable<Asset['source']>; autoTint: boolean },
   ): Promise<ImageImportResult> {
     const host = this.#host;
     const all = [...files];
@@ -157,10 +189,15 @@ export class Images {
         (draft, settled) => {
           const assets = [];
           for (const [i, outcome] of settled.entries()) {
-            if (outcome.status === 'fulfilled') assets.push(outcome.value);
-            else result.failed.push({ name: nameOf(taken[i]), problem: problemOf(outcome.reason) });
+            if (outcome.status === 'fulfilled') {
+              if (icon) outcome.value.source = { ...icon.source };
+              assets.push(outcome.value);
+            } else
+              result.failed.push({ name: nameOf(taken[i]), problem: problemOf(outcome.reason) });
           }
           result.ids = addImages(draft, assets, point);
+          // Icons drawn in the current colour take the automatic ink, so they read on any surface.
+          if (icon?.autoTint) autoTint(draft, result.ids);
         },
         { origin },
       );

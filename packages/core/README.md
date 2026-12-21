@@ -43,6 +43,26 @@ The container should have a size; the editor fills it. Useful options:
 
 Every change goes through one command queue, so `undo()`, `redo()` and the `change` event cover edits made through the API too.
 
+## Icon packs
+
+The Library panel (Insert → Library) ships empty: icons come from packs you register, in the [IconifyJSON](https://iconify.design/docs/types/iconify-json.html) format every `@iconify-json/*` package uses. Nothing is downloaded.
+
+```js
+import lucide from '@iconify-json/lucide/icons.json';
+import logos from '@iconify-json/logos/icons.json';
+
+editor.registerIconPack(lucide);
+editor.registerIconPack(logos, { kind: 'logos' }); // shown under the Logos tab
+```
+
+An inserted icon is sanitized with `svgSanitizer`, copied into the asset store with where it came from (`asset.source`: pack, icon, version, licence) and placed as a picture, so documents keep working when the pack is gone. Icons drawn in `currentColor` take the automatic ink: dark on paper, light on a dark canvas. `searchIcons(query)` and `insertIcon(pack, name, { at })` do the same from code; `registerIconSource` adds a source that searches elsewhere, asked only when the user searches it.
+
+### Icon licences
+
+Devella reads the format of [Iconify](https://iconify.design), an open-source icon framework, but bundles no icons from it: the packs you register, and the icons your users place, come under each icon set's own licence. Most sets are MIT, Apache 2.0, ISC or CC BY 4.0, but some need attribution (CC BY), ask that adapted work keep the same licence (CC BY-SA), or allow no commercial use at all (CC BY-NC). Check the licence of every set before you ship it, especially in a commercial product.
+
+The Library helps you keep track: it shows each icon's set and licence, and every placed icon keeps them in `asset.source`, so you can list which icons a document uses and credit the ones that need it.
+
 ## Without a DOM
 
 The document model, commands, layout and export rendering run in Node and in Web Workers:
