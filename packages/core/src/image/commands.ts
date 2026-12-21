@@ -1,6 +1,7 @@
 // Image blocks in the document: Draft functions, so each runs inside one store change (one undo
 // step) and without a DOM. Adding pictures, replacing one's file, its caption, its tint, and
-// "Original shape" (its own proportions back after a Shift stretch).
+// "Original shape" (its own proportions back after a Shift stretch), and a size by the longest side
+// (an icon's quick sizes).
 
 import type { Asset, ImageElement, TextStyle } from '../model';
 import { newId } from '../model/create';
@@ -157,4 +158,36 @@ export function restoreImageShape(draft: Draft, ids: Iterable<string>): string[]
     changed.push(id);
   }
   return changed;
+}
+
+/**
+ * Sizes the pictures among `ids` to `size` px on their longest side, keeping their proportions and
+ * their centre (so a turned picture stays put, and attached lines follow). Pictures already that
+ * size stay. Returns the ids changed.
+ */
+export function setImageSize(draft: Draft, ids: Iterable<string>, size: number): string[] {
+  if (!Number.isFinite(size) || size <= 0) return [];
+  const changed: string[] = [];
+  for (const id of pictures(draft, ids)) {
+    const el = draft.element(id);
+    if (el?.type !== 'image') continue;
+    const k = size / Math.max(el.width, el.height, 1e-6);
+    if (Math.abs(k - 1) < 1e-9) continue;
+    draft.updateElement(id, (edit) => {
+      if (edit.type !== 'image') return;
+      const width = edit.width * k;
+      const height = edit.height * k;
+      edit.x += (edit.width - width) / 2;
+      edit.y += (edit.height - height) / 2;
+      edit.width = width;
+      edit.height = height;
+    });
+    changed.push(id);
+  }
+  return changed;
+}
+
+/** The longest side of picture `el`, rounded to a px. */
+export function imageSize(el: Pick<ImageElement, 'width' | 'height'>): number {
+  return Math.round(Math.max(el.width, el.height));
 }

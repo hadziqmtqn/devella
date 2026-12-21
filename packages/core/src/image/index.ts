@@ -3,9 +3,11 @@ export { type AssetMeta, type AssetStore, memoryAssetStore } from './assets';
 export {
   addImages,
   canTint,
+  imageSize,
   replaceImageAsset,
   restoreImageShape,
   setImageCaption,
+  setImageSize,
   setImageTint,
 } from './commands';
 export { assetIdsOf, dataUrl, exportSources } from './export';
@@ -14,6 +16,7 @@ export {
   CAPTION_GAP,
   captionLayout,
   DEFAULT_CAPTION_STYLE,
+  ICON_QUICK_SIZES,
   ICON_SIZE,
   IMAGE_FIT,
   imageBox,
