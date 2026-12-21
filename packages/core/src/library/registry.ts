@@ -50,6 +50,8 @@ export interface IconSourceItem {
   /** The source's own id for the icon, passed back to `load`. */
   id: string;
   name: string;
+  /** The set's id (for example "lucide"), kept as the icon's pack in `asset.source`. */
+  pack?: string;
   /** The set it belongs to, for example "Lucide". */
   set?: string;
   version?: string;
@@ -57,6 +59,23 @@ export interface IconSourceItem {
   license?: string;
   /** A preview: SVG text or an image URL. Shown as an image only. */
   preview?: string;
+  /** Its licence asks that the author be credited (CC BY): the Library says so. */
+  attribution?: boolean;
+}
+
+/** What a source's search is asked for. */
+export interface IconSourceSearch {
+  signal: AbortSignal;
+  /** The Library tab searching: plain icons or logos. */
+  kind: IconPackKind;
+}
+
+/** A source as the Library lists it. */
+export interface IconSourceInfo {
+  id: string;
+  label: string;
+  /** Set for a source that searches over the network: the host it asks. */
+  online?: string;
 }
 
 /**
@@ -67,7 +86,12 @@ export interface IconSourceItem {
 export interface IconSource {
   id: string;
   label: string;
-  search(query: string, options: { signal: AbortSignal }): Promise<IconSourceItem[]>;
+  /**
+   * The host a source that searches over the network asks, for example "api.iconify.design".
+   * The built-in Library then asks the user to turn the source on before it is ever searched.
+   */
+  online?: string;
+  search(query: string, options: IconSourceSearch): Promise<IconSourceItem[]>;
   /** The icon's SVG text. */
   load(item: IconSourceItem, options: { signal: AbortSignal }): Promise<string>;
 }
@@ -155,8 +179,10 @@ export class IconLibrary {
     };
   }
 
-  sources(): { id: string; label: string }[] {
-    return [...this.#sources.values()].map(({ id, label }) => ({ id, label }));
+  sources(): IconSourceInfo[] {
+    return [...this.#sources.values()].map(({ id, label, online }) =>
+      online ? { id, label, online } : { id, label },
+    );
   }
 
   source(id: string): IconSource | undefined {

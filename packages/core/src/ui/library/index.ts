@@ -7,6 +7,7 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
+import type { PreferenceStorage } from '../storage';
 import { icon } from '../toolbar/icons';
 import { LibraryContent, type LibraryTab } from './content';
 import { bindTileDrag } from './drag';
@@ -32,6 +33,8 @@ export function mountLibraryPanel(
   t: Translate,
   /** The page indicator asking the Pages panel to open: this one closes. */
   onPages?: (listener: () => void) => () => void,
+  /** Where the user's choices (online sources turned on) are kept. */
+  storage: PreferenceStorage | null = null,
 ): LibraryPanel {
   const doc = root.ownerDocument;
   panels += 1;
@@ -77,9 +80,15 @@ export function mountLibraryPanel(
 
   const info = make('div', 'devella-library-info');
   info.setAttribute('aria-live', 'polite');
-  const content = new LibraryContent(editor, t, doc, (text) => {
-    info.textContent = text || t('library.hint');
-  });
+  const content = new LibraryContent(
+    editor,
+    t,
+    doc,
+    (text) => {
+      info.textContent = text || t('library.hint');
+    },
+    storage,
+  );
   content.element.id = `${panelId}-body`;
   content.element.setAttribute('role', 'tabpanel');
   panel.append(head, search, content.element, info);

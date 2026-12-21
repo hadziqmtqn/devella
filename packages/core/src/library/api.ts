@@ -14,6 +14,7 @@ import type {
   IconSearchOptions,
   IconSearchResult,
   IconSource,
+  IconSourceInfo,
   IconSourceItem,
 } from './registry';
 
@@ -51,12 +52,15 @@ export interface LibraryCommands {
   /** Adds an icon source (see `IconSource`). Returns a function that removes it. */
   registerIconSource(source: IconSource): () => void;
   /** The icon sources registered. */
-  getIconSources(): { id: string; label: string }[];
-  /** Asks source `id` for icons matching `query`. Rejects when the source fails. */
+  getIconSources(): IconSourceInfo[];
+  /**
+   * Asks source `id` for icons matching `query`, for the Icons tab unless `kind` says logos.
+   * Rejects when the source fails.
+   */
   searchIconSource(
     id: string,
     query: string,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; kind?: IconPackKind },
   ): Promise<IconSourceItem[]>;
   /** Places `item` from source `id`, as `insertIcon`. */
   insertSourceIcon(
@@ -107,7 +111,10 @@ export function createLibraryCommands(host: LibraryHost): LibraryCommands {
     async searchIconSource(id, query, options) {
       const source = library.source(id);
       if (!source) return [];
-      return source.search(query, { signal: options?.signal ?? neverAborted() });
+      return source.search(query, {
+        signal: options?.signal ?? neverAborted(),
+        kind: options?.kind ?? 'icons',
+      });
     },
     async insertSourceIcon(id, item, options) {
       const source = library.source(id);
@@ -115,7 +122,7 @@ export function createLibraryCommands(host: LibraryHost): LibraryCommands {
       const svg = await source.load(item, { signal: options?.signal ?? neverAborted() });
       if (typeof svg !== 'string') return null;
       const provenance = {
-        pack: item.set ?? id,
+        pack: item.pack ?? item.set ?? id,
         icon: item.name,
         version: item.version ?? '',
         license: item.license ?? '',

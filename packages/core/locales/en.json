@@ -168,6 +168,7 @@
   "key.enter": "Enter",
   "key.shift": "Shift",
   "library.asset": "Picture {index}",
+  "library.attribution": "Credit the author",
   "library.author": "by {author}",
   "library.close": "Close library",
   "library.count": {
@@ -181,6 +182,10 @@
   "library.license": "License: {license}",
   "library.more": "Show more",
   "library.noMatch": "No icons match “{query}”.",
+  "library.online.notice": "Search {source} online? Your search is sent to {host}. Each icon set comes with its own license, so check it before you use an icon.",
+  "library.online.turnOff": "Turn off",
+  "library.online.turnOffLabel": "Turn off {source}",
+  "library.online.turnOn": "Turn on {source}",
   "library.search": "Search icons",
   "library.source.failed": "{source} could not be reached.",
   "library.source.none": "Nothing found on {source}.",

@@ -1,13 +1,13 @@
 // What the Library shows under each tab: for Icons and Logos the matching icons of the registered
-// packs, a page at a time, then each icon source with a button that searches it (network use only
-// when asked); for My assets the pictures this document already has. Tiles are buttons with the
+// packs, a page at a time, then the icon sources (sources.ts); for My assets the pictures this document already has. Tiles are buttons with the
 // icon as an image (pack text is never put into the page, CLAUDE.md rule 3). Only the public
 // editor API.
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
-import type { IconSourceItem } from '../../library/registry';
 import type { Point } from '../../model/geometry';
+import type { PreferenceStorage } from '../storage';
+import { SourceSections } from './sources';
 
 export type LibraryTab = 'icons' | 'logos' | 'mine';
 
@@ -34,16 +34,35 @@ export class LibraryContent {
   readonly #tiles = new WeakMap<HTMLElement, Tile>();
   #shown = PAGE;
   #urls: string[] = [];
-  // Results from icon sources for the current query, by source id; a string is a message.
-  #found = new Map<string, IconSourceItem[] | string>();
-  #searching: AbortController | null = null;
+  readonly #sources: SourceSections;
   #key = '';
+  #last: [LibraryTab, string, string] = ['icons', '', ''];
 
-  /** `describe` writes the line about the icon under the pointer or focus. */
-  constructor(editor: Editor, t: Translate, doc: Document, describe: (text: string) => void) {
+  /**
+   * `describe` writes the line about the icon under the pointer or focus; `storage` keeps which
+   * online sources the user turned on.
+   */
+  constructor(
+    editor: Editor,
+    t: Translate,
+    doc: Document,
+    describe: (text: string) => void,
+    storage: PreferenceStorage | null = null,
+  ) {
     this.#editor = editor;
     this.#t = t;
     this.#doc = doc;
+    this.#sources = new SourceSections(editor, t, doc, storage, {
+      tile: (...args) => this.#tile(...args),
+      grid: () => this.#grid(),
+      note: (text) => this.#note(text),
+      button: (className, text) => this.#button(className, text),
+      image: svgDataUrl,
+      rerender: () => {
+        const [tab, query, color] = this.#last;
+        this.render(tab, query, color);
+      },
+    });
     this.element = doc.createElement('div');
     this.element.className = 'devella-library-body';
     this.element.addEventListener('click', (event) => {
@@ -76,10 +95,9 @@ export class LibraryContent {
     if (key !== this.#key) {
       this.#key = key;
       this.#shown = PAGE;
-      this.#found.clear();
-      this.#searching?.abort();
-      this.#searching = null;
+      this.#sources.reset();
     }
+    this.#last = [tab, query, color];
     for (const url of this.#urls) URL.revokeObjectURL?.(url);
     this.#urls = [];
     const parts = tab === 'mine' ? this.#assets(query, color) : this.#icons(tab, query, color);
@@ -96,7 +114,7 @@ export class LibraryContent {
   }
 
   destroy(): void {
-    this.#searching?.abort();
+    this.#sources.destroy();
     for (const url of this.#urls) URL.revokeObjectURL?.(url);
   }
 
@@ -137,74 +155,8 @@ export class LibraryContent {
         parts.push(more);
       }
     }
-    if (query.trim()) {
-      for (const source of editor.getIconSources()) {
-        parts.push(...this.#source(source, kind, query, color, usable));
-      }
-    }
+    parts.push(...this.#sources.render(kind, query, color, usable));
     return parts;
-  }
-
-  // An icon source: a button that searches it, then what it found.
-  #source(
-    source: { id: string; label: string },
-    kind: 'icons' | 'logos',
-    query: string,
-    color: string,
-    usable: boolean,
-  ): Node[] {
-    const t = this.#t;
-    const editor = this.#editor;
-    const head = this.#doc.createElement('div');
-    head.className = 'devella-library-section';
-    head.textContent = source.label;
-    const found = this.#found.get(source.id);
-    if (found === undefined) {
-      const ask = this.#button(
-        'devella-library-source',
-        t('library.source.search', { source: source.label }),
-      );
-      ask.setAttribute('data-source', source.id);
-      ask.addEventListener('click', () => {
-        this.#found.set(source.id, t('library.source.searching', { source: source.label }));
-        this.render(kind, query, color);
-        this.#searching?.abort();
-        const controller = new AbortController();
-        this.#searching = controller;
-        editor
-          .searchIconSource(source.id, query, { signal: controller.signal })
-          .then(
-            (items) => {
-              this.#found.set(
-                source.id,
-                items.length > 0 ? items : t('library.source.none', { source: source.label }),
-              );
-            },
-            () => {
-              this.#found.set(source.id, t('library.source.failed', { source: source.label }));
-            },
-          )
-          .finally(() => {
-            if (controller.signal.aborted) return;
-            this.render(kind, query, color);
-          });
-      });
-      return [head, ask];
-    }
-    if (typeof found === 'string') return [head, this.#note(found)];
-    const grid = this.#grid();
-    for (const item of found) {
-      const preview = item.preview ?? '';
-      const src = preview.trimStart().startsWith('<') ? svgDataUrl(preview, color) : preview;
-      const details = [item.name, item.set ?? source.label];
-      if (item.license) details.push(t('library.license', { license: item.license }));
-      grid.append(
-        this.#tile(item.name, src, details.join(' · '), !usable, (at) => {
-          void editor.insertSourceIcon(source.id, item, at ? { at } : {});
-        }),
-      );
-    }
-    return [head, grid];
   }
 
   // The pictures this document has, newest last as they came.

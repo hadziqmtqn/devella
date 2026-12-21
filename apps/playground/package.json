@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@devella/icons-iconify": "workspace:*",
     "@devella/react": "workspace:*",
     "@devella/web": "workspace:*",
     "react": "^19.3.1",

@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 // so tests never depend on a previous build.
 const source = '@devella/source';
 
-const packages = ['core', 'web', 'react'];
+const packages = ['core', 'web', 'react', 'icons-iconify'];
 
 export default defineConfig({
   resolve: { conditions: [source, ...defaultClientConditions] },

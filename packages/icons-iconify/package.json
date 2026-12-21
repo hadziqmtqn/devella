@@ -1,0 +1,54 @@
+{
+  "name": "@devella/icons-iconify",
+  "version": "0.1.2",
+  "description": "Searches Iconify online from the Devella Library, limited to the icon set licenses you allow.",
+  "keywords": [
+    "devella",
+    "iconify",
+    "icons"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/hadziqmtqn/devella/tree/main/packages/icons-iconify#readme",
+  "bugs": {
+    "url": "https://github.com/hadziqmtqn/devella/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hadziqmtqn/devella.git",
+    "directory": "packages/icons-iconify"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@devella/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "prepack": "node ../../scripts/copy-legal.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@devella/core": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  }
+}

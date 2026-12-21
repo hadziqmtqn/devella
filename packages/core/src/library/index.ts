@@ -7,6 +7,10 @@ export {
   type IconifyInfo,
   type IconifyJSON,
   IconPackError,
+  iconSvg,
+  type ResolvedIcon,
+  readIconPack,
+  resolveIcon,
 } from './iconify';
 export {
   IconLibrary,
@@ -16,5 +20,7 @@ export {
   type IconSearchOptions,
   type IconSearchResult,
   type IconSource,
+  type IconSourceInfo,
   type IconSourceItem,
+  type IconSourceSearch,
 } from './registry';

@@ -14,8 +14,8 @@ import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-// In publish order: web depends on core, react on both.
-const RELEASED = ['core', 'web', 'react'] as const;
+// In publish order: web depends on core, react on both, icons-iconify on core.
+const RELEASED = ['core', 'web', 'react', 'icons-iconify'] as const;
 
 const root = join(import.meta.dirname, '..');
 const { values } = parseArgs({ options: { out: { type: 'string' }, tag: { type: 'string' } } });
