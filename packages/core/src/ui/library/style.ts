@@ -70,6 +70,30 @@ export const LIBRARY_STYLE = `
   font-weight: 500; color: var(--dv-label-2);
 }
 .devella-library-off:hover { background: var(--dv-fill) !important; }
+.devella-library-dropping { outline: 2px dashed var(--dv-accent, #5856d6); outline-offset: -6px; }
+.devella-library-made, .devella-library-add {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 2px 8px;
+}
+.devella-library-made .devella-library-note { flex-basis: 100%; margin: 2px; }
+.devella-library-add .devella-library-source { margin: 0 !important; }
+.devella-library-made .devella-library-source { margin: 0 !important; }
+.devella-library-name {
+  flex: 1 1 140px; min-width: 0; font: inherit; font-size: 12px; padding: 5px 8px; border-radius: 8px;
+  border: 0.5px solid var(--dv-line); background: var(--dv-fill); color: inherit;
+}
+.devella-library-pack {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 2px; font-size: 12px;
+}
+.devella-library-pack form { display: flex; flex: 1; gap: 4px; }
+.devella-library-pack .devella-library-note { flex-basis: 100%; margin: 2px; }
+.devella-library-pack-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.devella-library-pack .devella-library-off { margin-left: 0; }
+.devella-library-danger {
+  padding: 2px 8px !important; border-radius: 6px; font-size: 11px !important; font-weight: 600;
+  color: #fff !important; background: #ff3b30 !important;
+}
 .devella-library-note { font-size: 12px; color: var(--dv-label-2); line-height: 1.45; margin: 6px 4px; }
 .devella-library-info {
   font-size: 11px; color: var(--dv-label-2); padding: 6px 4px 0; border-top: 0.5px solid var(--dv-line);

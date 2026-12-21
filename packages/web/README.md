@@ -91,6 +91,10 @@ canvas.addEventListener('devella-change', (event) => {
 | `devella-restore` / `devella-save` | `{ key, document }` when autosave shows or stores a document. |
 | `devella-autosave-error` | `{ key, error, step }` when IndexedDB fails. |
 
+### Stored in this browser
+
+`<devella-canvas>` keeps picture files in the IndexedDB database `devella-assets`, and the icon packs users make in the Library in `devella-icon-packs`, shared by every canvas on the site. `indexedDbAssets()` and `indexedDbIconPacks()` give the same stores to `createEditor` from `@devella/core`.
+
 ## Browser support
 
 Chrome, Edge and other Blink browsers and Firefox and other Gecko browsers: last 2 versions. Safari and every browser on iPhone and iPad: 16.4 and later.

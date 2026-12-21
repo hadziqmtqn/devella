@@ -2,6 +2,19 @@
 
 export { createLibraryCommands, type LibraryCommands, type LibraryHost } from './api';
 export {
+  iconNameOf,
+  MAX_PACK_ICONS,
+  MAX_SVG_BYTES,
+  MAX_ZIP_BYTES,
+  type NamedBlob,
+  packFromSvgFiles,
+  packPrefixFor,
+  type SvgFileProblem,
+  type SvgPackOptions,
+  type SvgPackResult,
+  svgToIcon,
+} from './convert';
+export {
   type IconifyAlias,
   type IconifyIcon,
   type IconifyInfo,
@@ -12,6 +25,7 @@ export {
   readIconPack,
   resolveIcon,
 } from './iconify';
+export type { MakeIconPackResult, OwnPackCommands } from './own';
 export {
   IconLibrary,
   type IconPackInfo,
@@ -24,3 +38,4 @@ export {
   type IconSourceItem,
   type IconSourceSearch,
 } from './registry';
+export { type IconPackStore, memoryIconPacks } from './store';

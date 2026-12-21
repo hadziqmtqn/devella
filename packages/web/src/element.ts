@@ -6,6 +6,7 @@ import {
   type EditorChangeEvent,
   type FontSource,
   type Frozen,
+  type IconPackStore,
   type ImageProcessor,
   parseTheme,
   registerFonts,
@@ -18,6 +19,7 @@ import {
 import { Autosave, type AutosaveStep } from './autosave/autosave';
 import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
 import { browserClipboard } from './clipboard';
+import { indexedDbIconPacks } from './icon-packs';
 import { indexedDbAssets } from './images/assets';
 import { defaultSvgSanitizer } from './images/sanitize';
 import { imageWorker } from './images/worker';
@@ -40,6 +42,13 @@ let sharedImages: { assets: AssetStore; imageProcessor: ImageProcessor } | null 
 const images = () => {
   sharedImages ??= { assets: indexedDbAssets(), imageProcessor: imageWorker() };
   return sharedImages;
+};
+
+// The icon packs the user makes in the Library, kept for every editor on the page.
+let sharedIconPacks: IconPackStore | null = null;
+const iconPacks = () => {
+  sharedIconPacks ??= indexedDbIconPacks();
+  return sharedIconPacks;
 };
 
 const STYLE = `
@@ -207,6 +216,7 @@ export class DevellaCanvas extends Base {
       fonts: this.#fonts,
       clipboard: browserClipboard(),
       ...images(),
+      iconPacks: iconPacks(),
       // Read at each import, so a sanitizer set later still applies.
       svgSanitizer: (svg) => this.#svgSanitizer(svg),
       theme: parseTheme(this.getAttribute('theme')) ?? undefined,
