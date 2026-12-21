@@ -238,6 +238,28 @@ describe('the built-in toolbar', () => {
     expect(editor.getTool()).toBe('table');
   });
 
+  test('Library is in the Insert menu with its panel; ui.library false leaves them out (#259)', () => {
+    // Opening the panel and placing icons is covered in e2e/library.spec.ts.
+    const open = (options = {}) => {
+      const { root, slot, click } = mount(options);
+      click(slot('insert'));
+      const menu = root
+        .descendants()
+        .find((el) => el.getAttribute('role') === 'menu' && !isMore(el)) as FakeElement;
+      const library = menu.children.find((el) => el.getAttribute('data-item') === 'library');
+      const panel = root
+        .descendants()
+        .find((el) => (el as unknown as { className?: string }).className === 'devella-library');
+      return { library: library as FakeElement, panel };
+    };
+    const on = open();
+    expect(on.library.getAttribute('aria-disabled')).toBeNull();
+    expect(on.panel?.hidden).toBe(true);
+    const off = open({ ui: { library: false } });
+    expect(off.library.getAttribute('aria-disabled')).toBe('true');
+    expect(off.panel).toBeUndefined();
+  });
+
   test('Undo and Redo: dimmed with nothing to do; a press undoes or redoes (#149)', () => {
     vi.useFakeTimers();
     try {

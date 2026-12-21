@@ -109,7 +109,7 @@ export function mountLibraryPanel(
       b.setAttribute('tabindex', on ? '0' : '-1');
     }
     content.element.setAttribute('aria-labelledby', `${panelId}-${tab}-tab`);
-    content.render(tab, search.value, color());
+    content.render(tab, search.value ?? '', color());
     info.textContent = t('library.hint');
   };
   const setOpen = (next: boolean, refocus = false) => {
