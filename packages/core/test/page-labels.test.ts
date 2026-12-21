@@ -79,15 +79,14 @@ describe('page names', () => {
     expect(labels()).toHaveLength(1);
   });
 
-  test('a press clears the selection; a drag past 3 px moves the page, one undo step', () => {
+  test('a drag past 3 px moves the page, one undo step, and keeps the selection', () => {
     const { editor, first, label } = mount();
     editor.load({ ...editor.getDocument(), elements: [rect('a', 2000, 2000)] });
     editor.setSelection(['a']);
     vi.advanceTimersByTime(300);
     const name = label(first) as FakeElement;
     name.dispatch(event('pointerdown'));
-    expect(editor.getSelection()).toEqual([]);
-    // Showing its settings (and marking it) goes through a DOM event: see e2e/page-labels.spec.ts.
+    expect(editor.getSelection()).toEqual(['a']);
     const before = editor.getDocument().sheets.find((s) => s.id === first);
     const zoom = editor.getViewport().zoom;
     name.dispatch(event('pointermove', { clientX: 1, clientY: 1 }));
@@ -95,11 +94,23 @@ describe('page names', () => {
     name.dispatch(event('pointermove', { clientX: 40, clientY: 20 }));
     name.dispatch(event('pointermove', { clientX: 80, clientY: 40 }));
     name.dispatch(event('pointerup', { clientX: 80, clientY: 40 }));
+    expect(editor.getSelection()).toEqual(['a']);
     const after = editor.getDocument().sheets.find((s) => s.id === first);
     expect(after?.x).toBeCloseTo((before?.x ?? 0) + 80 / zoom);
     expect(after?.y).toBeCloseTo((before?.y ?? 0) + 40 / zoom);
     editor.undo();
     expect(editor.getDocument().sheets.find((s) => s.id === first)?.x).toBe(before?.x);
+  });
+
+  test('a tap clears the selection (and shows the page: e2e/page-labels.spec.ts)', () => {
+    const { editor, first, label } = mount();
+    editor.load({ ...editor.getDocument(), elements: [rect('a', 2000, 2000)] });
+    editor.setSelection(['a']);
+    vi.advanceTimersByTime(300);
+    const name = label(first) as FakeElement;
+    name.dispatch(event('pointerdown'));
+    name.dispatch(event('pointerup'));
+    expect(editor.getSelection()).toEqual([]);
   });
 
   test('a double click renames: Enter saves, Esc keeps the name', () => {
