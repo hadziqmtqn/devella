@@ -1,8 +1,9 @@
-// Page names above the pages (#172), as the prototype's: a press selects the page (blue name and
-// outline) and opens its settings; a drag moves it with its blocks, one undo step; a double click
-// renames it; reading mode hides the names; other tools ignore them.
+// Page names above the pages (#172): a tap or click selects the page (blue name and outline) and
+// opens its settings; a drag moves it with its blocks, one undo step, and opens nothing (#266; the
+// prototype selects on the press); a finger needs 10 px to drag; a double click renames it; a long
+// press opens the page menu only; reading mode hides the names; other tools ignore them.
 
-import { expect, type Page, test } from '@playwright/test';
+import { type CDPSession, expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
 
 const canvas = (page: Page) => page.locator('devella-canvas');
@@ -43,7 +44,7 @@ const sheetAt = (page: Page, id: string) =>
     id,
   );
 
-test('the names sit above each page; a press selects the page and opens its settings', async ({
+test('the names sit above each page; a click selects the page and opens its settings', async ({
   page,
 }) => {
   const name = label(page, 'Weekly journal');
@@ -77,6 +78,9 @@ test('dragging a name moves the page; one undo puts it back', async ({ page }) =
   const moved = await sheetAt(page, 's2');
   expect(moved?.x).toBeCloseTo(900 + 40 / 0.4, 0);
   expect(moved?.y).toBeCloseTo(80 / 0.4, 0);
+  // Moving a page opens nothing (#266).
+  await expect(label(page, 'Habits')).toHaveAttribute('aria-pressed', 'false');
+  await expect(canvas(page).locator('.devella-settings')).not.toContainText('Paper template');
   await page.keyboard.press('ControlOrMeta+z');
   const back = await sheetAt(page, 's2');
   expect([back?.x, back?.y]).toEqual([900, 0]);
@@ -110,4 +114,57 @@ test('other tools draw over the names; reading mode hides them', async ({ page }
   await expect(name).toHaveCSS('pointer-events', 'auto');
   await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.enterReadingMode());
   await expect(name).toBeHidden();
+});
+
+test.describe('with a finger', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'touch input by CDP: Chromium only');
+  test.use({ hasTouch: true });
+
+  const touch = (
+    cdp: CDPSession,
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    points: { x: number; y: number }[],
+  ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+
+  async function fingerOn(page: Page, name: string) {
+    const box = await label(page, name).boundingBox();
+    if (!box) throw new Error('no label');
+    const cdp = await page.context().newCDPSession(page);
+    return { cdp, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+
+  test('a tap that wobbles under 10 px selects the page and moves nothing', async ({ page }) => {
+    const { cdp, x, y } = await fingerOn(page, 'Habits');
+    await touch(cdp, 'touchStart', [{ x, y }]);
+    await touch(cdp, 'touchMove', [{ x: x + 4, y: y + 3 }]);
+    await touch(cdp, 'touchMove', [{ x: x + 6, y: y + 5 }]);
+    await touch(cdp, 'touchEnd', []);
+    await expect(label(page, 'Habits')).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas(page).locator('.devella-settings')).toContainText('Paper template');
+    const still = await sheetAt(page, 's2');
+    expect([still?.x, still?.y]).toEqual([900, 0]);
+  });
+
+  test('a drag moves the page and opens nothing', async ({ page }) => {
+    const { cdp, x, y } = await fingerOn(page, 'Habits');
+    await touch(cdp, 'touchStart', [{ x, y }]);
+    for (let i = 1; i <= 8; i += 1)
+      await touch(cdp, 'touchMove', [{ x: x + i * 5, y: y + i * 10 }]);
+    await touch(cdp, 'touchEnd', []);
+    const moved = await sheetAt(page, 's2');
+    expect(moved?.x).toBeCloseTo(900 + 40 / 0.4, 0);
+    expect(moved?.y).toBeCloseTo(80 / 0.4, 0);
+    await expect(label(page, 'Habits')).toHaveAttribute('aria-pressed', 'false');
+    await expect(canvas(page).locator('.devella-settings')).not.toContainText('Paper template');
+  });
+
+  test('a long press opens the page menu and not the settings', async ({ page }) => {
+    const { cdp, x, y } = await fingerOn(page, 'Habits');
+    await touch(cdp, 'touchStart', [{ x, y }]);
+    await expect(canvas(page).locator('.devella-ctx')).toHaveCount(1, { timeout: 2000 });
+    await touch(cdp, 'touchEnd', []);
+    await page.waitForTimeout(400);
+    await expect(label(page, 'Habits')).toHaveAttribute('aria-pressed', 'false');
+    await expect(canvas(page).locator('.devella-settings')).not.toContainText('Paper template');
+  });
 });

@@ -1,6 +1,6 @@
 // Page names on the canvas (the prototype's `.sheet-label`): each page's name above its top-left
-// corner, the same size at any zoom. With the select tool a press on a name selects the page and
-// opens its settings, a drag moves it, a double click renames it (gestures.ts, rename.ts). The page
+// corner, the same size at any zoom. With the select tool a tap or click on a name selects the page
+// and opens its settings, a drag moves it, a double click renames it (gestures.ts, rename.ts). The page
 // the settings panel shows is marked: its name turns blue and a blue outline goes around the paper.
 // On screen only: exports never draw them, and reading mode hides them with the rest of the UI.
 // Uses only the public editor API.
@@ -20,7 +20,7 @@ const LABEL_OFFSET = { x: -4, y: -26 };
 const OUTLINE_GAP = 3;
 
 export interface PageLabelHooks {
-  /** A name was pressed: show the page's settings. */
+  /** A name was tapped or clicked: show the page's settings. */
   select(sheet: string): void;
   /** The page the settings show, and changes of it. */
   shown(): string | null;
