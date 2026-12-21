@@ -254,7 +254,7 @@ describe('the built-in toolbar', () => {
     };
     const on = open();
     expect(on.library.getAttribute('aria-disabled')).toBeNull();
-    expect(on.panel?.hidden).toBe(true);
+    expect((on.panel as unknown as { hidden?: boolean } | undefined)?.hidden).toBe(true);
     const off = open({ ui: { library: false } });
     expect(off.library.getAttribute('aria-disabled')).toBe('true');
     expect(off.panel).toBeUndefined();
