@@ -17,7 +17,7 @@ pnpm dev                       # playground at http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Serves `apps/playground`, which mounts `<devella-canvas>` and reloads on change |
-| `pnpm build` | Builds `@devella/core`, `@devella/web` and `@devella/react` with tsdown |
+| `pnpm build` | Builds every package under `packages/` with tsdown |
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm test:e2e` | End-to-end tests (Playwright) in Chromium, Firefox and WebKit |
 | `pnpm typecheck` | TypeScript, every package |
@@ -64,7 +64,7 @@ pnpm --filter @devella/playground exec vite preview
 
 ## Releasing
 
-`@devella/core`, `@devella/web` and `@devella/react` are published to npm together, at one version, from `main`. pnpm, Yarn, Bun and Deno install from the same registry, so npm is the only place they are published. No npm token is stored anywhere: the Release workflow signs in to npm through trusted publishing (GitHub's OIDC token).
+`@devella/core`, `@devella/web`, `@devella/react` and `@devella/icons-iconify` are published to npm together, at one version, from `main`. pnpm, Yarn, Bun and Deno install from the same registry, so npm is the only place they are published. No npm token is stored anywhere: the Release workflow signs in to npm through trusted publishing (GitHub's OIDC token).
 
 ### Versions and dist-tags
 
@@ -79,7 +79,7 @@ A version is either stable, `X.Y.Z`, or a pre-release, `X.Y.Z-beta.N` or `X.Y.Z-
 
 The trusted publishers are set once per package and don't need to change for a new version or a new release: they name the repository, the workflow file `release.yml` and the environment `npm`, not the event that starts the workflow. Only a new package, or renaming the workflow file or the environment, needs them set again (see below).
 
-`pnpm check:pack` (after `pnpm build`) packs the three packages and checks the tarballs: no `workspace:` ranges or `@devella/source` condition left in the manifest, every export target and bundled font present, `README.md`, `LICENSE` and `NOTICE` included, one version for all three and its dist-tag; then it installs the tarballs into an empty project with npm, imports them in Node and renders `<DevellaCanvas>` on the server. CI repeats that install with pnpm, Yarn (Plug'n'Play), Bun and Deno: `node scripts/smoke-install.ts --dir <tarball folder> --pm <npm|pnpm|yarn|bun|deno>`. Deno installs through npm there, because a local tarball has no `npm:` specifier before the publish. Published `exports` come from each package's `publishConfig`, which `pnpm pack` applies.
+`pnpm check:pack` (after `pnpm build`) packs the packages and checks the tarballs: no `workspace:` ranges or `@devella/source` condition left in the manifest, every export target and bundled font present, `README.md`, `LICENSE` and `NOTICE` included, one version for all of them and its dist-tag; then it installs the tarballs into an empty project with npm, imports them in Node and renders `<DevellaCanvas>` on the server. CI repeats that install with pnpm, Yarn (Plug'n'Play), Bun and Deno: `node scripts/smoke-install.ts --dir <tarball folder> --pm <npm|pnpm|yarn|bun|deno>`. Deno installs through npm there, because a local tarball has no `npm:` specifier before the publish. Published `exports` come from each package's `publishConfig`, which `pnpm pack` applies.
 
 ### npm setup and the first release
 
@@ -102,6 +102,16 @@ A trusted publisher can only be added to a package that already exists on npm, s
 
    This needs the maintainer's own npm login: the workflow's OIDC token may publish but not change trusted publishers, so it cannot be automated without storing an npm token, which this project does not do.
 4. Publish the GitHub Release for `v0.1.0-beta.0` as in step 3 of "A release". The Release workflow finds the three versions already on npm, skips the publish, and completes the GitHub Release.
+
+### A new package
+
+A package added under `packages/` (such as `@devella/icons-iconify`) is released with the others, at their version, but npm only takes a trusted publisher for a package that exists. So its first version is published by hand, at the version of the release that first carries it (never an earlier one: it may need what that release adds to core):
+
+1. On the release commit, before publishing the GitHub Release, build and pack as in step 2 above and publish only the new package's tarball by hand (`--provenance=false`, with `--tag` for a pre-release).
+2. Add its trusted publisher (step 3 above).
+3. Publish the GitHub Release. The Release workflow publishes the other packages and skips the new one, already on npm. Every later version comes from the workflow.
+
+Until then the Release workflow cannot publish it and the release goes back to a draft. A new package is also added to `RELEASED` in `scripts/check-pack.ts` and to the tarball loops in `release.yml`.
 
 ## Rules the code must keep
 

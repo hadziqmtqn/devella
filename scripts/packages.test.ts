@@ -51,14 +51,15 @@ describe('package manifests', () => {
     expect(config.exports).toEqual(strip(pkg.exports as Record<string, unknown>));
   });
 
-  test('core and web are released at one version', () => {
+  test('every package is released at one version', () => {
     const version = (dir: string) => all.find(([d]) => d === dir)?.[1].version;
-    expect(version('packages/web')).toBe(version('packages/core'));
+    for (const [dir] of published) expect(version(dir)).toBe(version('packages/core'));
   });
 
   test('every package under packages/ is published', () => {
     expect(published.map(([dir]) => dir).sort()).toEqual([
       'packages/core',
+      'packages/icons-iconify',
       'packages/react',
       'packages/web',
     ]);

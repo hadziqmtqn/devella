@@ -1,7 +1,7 @@
 name: Release
 
 # Publishing a GitHub Release whose tag is vX.Y.Z (or vX.Y.Z-beta.N, vX.Y.Z-rc.N), on a commit
-# of main, publishes @devella/core, @devella/web and @devella/react at that version to npm, with
+# of main, publishes @devella/core, @devella/web, @devella/react and @devella/icons-iconify at that version to npm, with
 # provenance, then completes the GitHub Release: the three tarballs attached, notes filled in when
 # left empty, and the pre-release flag set from the version. A stable version goes to the npm
 # dist-tag `latest`; a pre-release goes to its own dist-tag (`beta`, `rc`). If the run fails, the
@@ -72,7 +72,7 @@ jobs:
         env:
           DIST_TAG: ${{ steps.pack.outputs.dist-tag }}
         run: |
-          for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react}-*.tgz; do
+          for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react,icons-iconify}-*.tgz; do
             npm publish "$tarball" --dry-run --provenance=false --tag "$DIST_TAG"
           done
 
@@ -94,7 +94,7 @@ jobs:
         env:
           DIST_TAG: ${{ steps.pack.outputs.dist-tag }}
         run: |
-          for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react}-*.tgz; do
+          for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react,icons-iconify}-*.tgz; do
             spec=$(tar -xzOf "$tarball" package/package.json | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`${p.name}@${p.version}`)')
             if npm view "$spec" version >/dev/null 2>&1; then
               echo "$spec is already on npm; skipping."

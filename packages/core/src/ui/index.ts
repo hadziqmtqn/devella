@@ -197,7 +197,14 @@ export function mountUi(
   if (picker) cleanups.push(picker.destroy);
   const library =
     tools && options.library !== false
-      ? mountLibraryPanel(root, container, editor, t, (listener) => state.onTogglePages(listener))
+      ? mountLibraryPanel(
+          root,
+          container,
+          editor,
+          t,
+          (listener) => state.onTogglePages(listener),
+          storage,
+        )
       : null;
   if (library) cleanups.push(library.destroy);
   if (tools) {

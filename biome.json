@@ -37,6 +37,7 @@
                 "paths": {
                   "@devella/web": "@devella/core must not import an adapter.",
                   "@devella/react": "@devella/core must not import an adapter.",
+                  "@devella/icons-iconify": "@devella/core must not import an extension.",
                   "react": "@devella/core is framework-free.",
                   "react-dom": "@devella/core is framework-free."
                 }
@@ -55,7 +56,8 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "@devella/react": "Adapters must not import each other."
+                  "@devella/react": "Adapters must not import each other.",
+                  "@devella/icons-iconify": "Adapters must not import extensions: the host registers them."
                 }
               }
             }

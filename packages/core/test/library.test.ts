@@ -281,4 +281,32 @@ describe('the editor', () => {
     expect(editor.getIconSources()).toEqual([]);
     editor.destroy();
   });
+
+  test('an online source is listed with its host, asked for the tab, and keeps the set id', async () => {
+    const editor = mount();
+    const asked: string[] = [];
+    editor.registerIconSource({
+      id: 'iconify',
+      label: 'Iconify',
+      online: 'api.iconify.design',
+      search: async (query, { kind }) => {
+        asked.push(kind);
+        return [
+          { id: `lucide:${query}`, name: query, pack: 'lucide', set: 'Lucide', license: 'ISC' },
+        ];
+      },
+      load: async () =>
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8"/></svg>',
+    });
+    expect(editor.getIconSources()).toEqual([
+      { id: 'iconify', label: 'Iconify', online: 'api.iconify.design' },
+    ]);
+    await editor.searchIconSource('iconify', 'house');
+    const [item] = await editor.searchIconSource('iconify', 'house', { kind: 'logos' });
+    expect(asked).toEqual(['icons', 'logos']);
+    const id = await editor.insertSourceIcon('iconify', item as never);
+    const el = editor.getDocument().elements.find((e) => e.id === id) as ImageElement;
+    expect(editor.getDocument().assets[el.assetId]?.source?.pack).toBe('lucide');
+    editor.destroy();
+  });
 });

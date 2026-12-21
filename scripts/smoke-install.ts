@@ -28,11 +28,12 @@ if (!MANAGERS.includes(pm)) throw new Error(`--pm must be one of ${MANAGERS.join
 const dir = resolve(values.dir);
 const tarballs: Record<string, string> = {};
 for (const file of readdirSync(dir)) {
-  const match = /^devella-(core|web|react)-.+\.tgz$/.exec(file);
+  const match = /^devella-(core|web|react|icons-iconify)-.+\.tgz$/.exec(file);
   if (match) tarballs[`@devella/${match[1]}`] = `file:${join(dir, file)}`;
 }
 if (Object.keys(tarballs).length === 0) throw new Error(`no devella-*.tgz in ${dir}`);
 const withReact = '@devella/react' in tarballs;
+const withIconify = '@devella/icons-iconify' in tarballs;
 
 const project = mkdtempSync(join(tmpdir(), `devella-smoke-${pm}-`));
 const run = (command: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
@@ -76,6 +77,12 @@ writeFileSync(
           "const { DevellaCanvas } = await import('@devella/react');",
           'const html = renderToString(createElement(DevellaCanvas, { id: "smoke" }));',
           `if (!html.startsWith('<div id="smoke"')) throw new Error(\`unexpected server HTML: \${html}\`);`,
+        ]
+      : []),
+    ...(withIconify
+      ? [
+          "const { iconifySource } = await import('@devella/icons-iconify');",
+          "if (iconifySource().online !== 'api.iconify.design') throw new Error('unexpected Iconify host');",
         ]
       : []),
     `console.log('smoke (${pm}): imported ${Object.keys(tarballs).join(', ')}; schema', SCHEMA_VERSION);`,

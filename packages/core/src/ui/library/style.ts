@@ -65,6 +65,11 @@ export const LIBRARY_STYLE = `
   display: block; margin: 8px auto 2px; padding: 5px 12px !important; border-radius: 8px;
   background: var(--dv-fill) !important; font-size: 12px !important; font-weight: 600;
 }
+.devella-library-off {
+  margin-left: auto; padding: 2px 8px !important; border-radius: 6px; font-size: 11px !important;
+  font-weight: 500; color: var(--dv-label-2);
+}
+.devella-library-off:hover { background: var(--dv-fill) !important; }
 .devella-library-note { font-size: 12px; color: var(--dv-label-2); line-height: 1.45; margin: 6px 4px; }
 .devella-library-info {
   font-size: 11px; color: var(--dv-label-2); padding: 6px 4px 0; border-top: 0.5px solid var(--dv-line);
