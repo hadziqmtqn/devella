@@ -11,6 +11,7 @@ import type { PreferenceStorage } from '../storage';
 import { icon } from '../toolbar/icons';
 import { LibraryContent, type LibraryTab } from './content';
 import { bindTileDrag } from './drag';
+import { gatherDrop } from './gather';
 
 export { LIBRARY_STYLE } from './style';
 
@@ -130,6 +131,36 @@ export function mountLibraryPanel(
       search.focus();
     } else if (refocus) editor.focus();
   };
+
+  // SVG files, a folder or a ZIP dropped on the panel make a pack (#260); the canvas below does
+  // not take them as pictures.
+  const carriesFiles = (event: DragEvent) =>
+    Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  panel.addEventListener('dragover', (event) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    panel.classList.add('devella-library-dropping');
+  });
+  panel.addEventListener('dragleave', (event) => {
+    if (!panel.contains(event.relatedTarget as Node | null)) {
+      panel.classList.remove('devella-library-dropping');
+    }
+  });
+  panel.addEventListener('drop', (event) => {
+    panel.classList.remove('devella-library-dropping');
+    if (!carriesFiles(event) || !event.dataTransfer || !editor.canInsertIcons()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const data = event.dataTransfer;
+    void gatherDrop(data).then((gathered) => {
+      tab = 'icons';
+      search.value = '';
+      render();
+      content.offerPack(gathered);
+    });
+  });
 
   tabs.addEventListener('click', (event) => {
     const b = (event.target as Element | null)?.closest?.('[role="tab"]');

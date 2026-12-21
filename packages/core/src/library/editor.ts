@@ -4,18 +4,27 @@
 import type { Images } from '../image/api';
 import type { ImageOptions } from '../image/mount';
 import { createLibraryCommands, type LibraryCommands } from './api';
+import { createOwnPacks, type OwnPackCommands } from './own';
 import { IconLibrary } from './registry';
+import { type IconPackStore, memoryIconPacks } from './store';
 
 export interface EditorLibrary {
-  readonly commands: LibraryCommands;
+  readonly commands: LibraryCommands & OwnPackCommands;
   onChange(listener: () => void): () => void;
 }
 
 export function createEditorLibrary(
   images: Images,
-  options: Pick<ImageOptions, 'svgSanitizer'>,
+  options: Pick<ImageOptions, 'svgSanitizer'> & { iconPacks?: IconPackStore },
+  /** The name a pack made without one gets. */
+  defaultPackName: () => string,
 ): EditorLibrary {
   const library = new IconLibrary();
+  const own = createOwnPacks(
+    { library, sanitize: options.svgSanitizer, store: options.iconPacks ?? memoryIconPacks() },
+    defaultPackName,
+  );
+  void own.load();
   const commands = createLibraryCommands({
     library,
     canImportSvg: () => images.ready && options.svgSanitizer !== undefined,
@@ -27,5 +36,8 @@ export function createEditorLibrary(
       return result.ids[0] ?? null;
     },
   });
-  return { commands, onChange: (listener) => library.onChange(listener) };
+  return {
+    commands: { ...commands, ...own.commands },
+    onChange: (listener) => library.onChange(listener),
+  };
 }

@@ -11,6 +11,7 @@ export {
   defineDevellaCanvas,
   TAG_NAME,
 } from './element';
+export { ICON_PACKS_DB, indexedDbIconPacks } from './icon-packs';
 export { ASSETS_DB, indexedDbAssets } from './images/assets';
 export {
   defaultSvgSanitizer,

@@ -186,6 +186,55 @@
   "library.online.turnOff": "Turn off",
   "library.online.turnOffLabel": "Turn off {source}",
   "library.online.turnOn": "Turn on {source}",
+  "library.own.cancel": "Cancel",
+  "library.own.confirm": "Remove “{name}”? Icons already placed stay in your notes.",
+  "library.own.create": "Create pack",
+  "library.own.defaultName": "My icons",
+  "library.own.dismiss": "OK",
+  "library.own.drop": "Or drop SVG files, a folder or a ZIP on this panel.",
+  "library.own.failed": "The pack could not be made.",
+  "library.own.files": "Add SVG files or ZIP",
+  "library.own.folder": "Add a folder",
+  "library.own.found": {
+    "one": "{count} file to turn into icons. Name the pack:",
+    "other": "{count} files to turn into icons. Name the pack:"
+  },
+  "library.own.limits": "Up to {icons} icons, {size} KB each.",
+  "library.own.made": {
+    "one": "Added {count} icon to “{name}”.",
+    "other": "Added {count} icons to “{name}”."
+  },
+  "library.own.making": "Making the pack…",
+  "library.own.name": "Pack name",
+  "library.own.none": "No SVG icons were found in what was added.",
+  "library.own.notSaved": "The pack could not be saved in this browser: it lasts until the page is closed.",
+  "library.own.problem.duplicate": {
+    "one": "{count} file left out: an icon of that name is already in the pack.",
+    "other": "{count} files left out: icons of those names are already in the pack."
+  },
+  "library.own.problem.not-svg": {
+    "one": "{count} file left out: not an SVG.",
+    "other": "{count} files left out: not SVGs."
+  },
+  "library.own.problem.too-large": {
+    "one": "{count} file left out: larger than {size} KB.",
+    "other": "{count} files left out: larger than {size} KB."
+  },
+  "library.own.problem.too-many": {
+    "one": "{count} file left out: a pack holds {icons} icons at most.",
+    "other": "{count} files left out: a pack holds {icons} icons at most."
+  },
+  "library.own.problem.unusable": {
+    "one": "{count} file left out: not an SVG that can be shown.",
+    "other": "{count} files left out: not SVGs that can be shown."
+  },
+  "library.own.remove": "Remove",
+  "library.own.removeLabel": "Remove {name}",
+  "library.own.rename": "Rename",
+  "library.own.renameLabel": "Rename {name}",
+  "library.own.save": "Save",
+  "library.own.title": "Your icon packs",
+  "library.own.truncated": "Only the first files were read: a pack holds {icons} icons at most.",
   "library.search": "Search icons",
   "library.source.failed": "{source} could not be reached.",
   "library.source.none": "Nothing found on {source}.",

@@ -20,6 +20,8 @@ export interface IconPackInfo {
   version?: string;
   author?: { name: string; url?: string };
   license?: { title: string; spdx?: string; url?: string };
+  /** Made by the user from their own SVG files (`makeIconPack`): can be renamed and removed. */
+  own?: boolean;
 }
 
 /** One icon found by `searchIcons`. */
@@ -110,7 +112,7 @@ export class IconLibrary {
   readonly #listeners = new Set<() => void>();
 
   /** Checks and adds `value` (IconifyJSON), replacing a pack with the same prefix. */
-  register(value: unknown, kind: IconPackKind = 'icons'): IconPackInfo {
+  register(value: unknown, kind: IconPackKind = 'icons', own = false): IconPackInfo {
     const pack = readIconPack(value);
     const index = indexPack(pack);
     const info: IconPackInfo = {
@@ -122,9 +124,26 @@ export class IconLibrary {
     if (pack.info?.version) info.version = pack.info.version;
     if (pack.info?.author) info.author = { ...pack.info.author };
     if (pack.info?.license) info.license = { ...pack.info.license };
+    if (own) info.own = true;
     this.#packs.set(pack.prefix, { pack, info, index });
     this.#changed();
     return { ...info };
+  }
+
+  /** Pack `prefix` as registered (a copy), or null. */
+  data(prefix: string): IconifyJSON | null {
+    const entry = this.#packs.get(prefix);
+    return entry ? structuredClone(entry.pack) : null;
+  }
+
+  /** Gives pack `prefix` the name `name`; false when there is no such pack. */
+  rename(prefix: string, name: string): boolean {
+    const entry = this.#packs.get(prefix);
+    if (!entry) return false;
+    entry.info.name = name;
+    entry.pack.info = { ...entry.pack.info, name };
+    this.#changed();
+    return true;
   }
 
   unregister(prefix: string): boolean {

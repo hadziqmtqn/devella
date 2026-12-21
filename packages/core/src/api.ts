@@ -23,6 +23,8 @@ import type { ViewCommands } from './input/api';
 import type { Viewport } from './input/viewport';
 import type { InsertCommands } from './insert/api';
 import type { LibraryCommands } from './library/api';
+import type { OwnPackCommands } from './library/own';
+import type { IconPackStore } from './library/store';
 import type { LineCommands } from './lines/api';
 import type { LineDefaults, LineKind } from './lines/commands';
 import type { LineToolOptions } from './lines/tool';
@@ -91,6 +93,12 @@ export interface EditorOptions extends ImageOptions {
    * Obsidian vault, where they are backed up and synced.
    */
   preferences?: PreferenceStorage;
+  /**
+   * Where the icon packs the user makes in the Library (from SVG files or a ZIP) are kept; packs
+   * in it are registered when the editor mounts. `@devella/web` keeps them in IndexedDB. Default:
+   * in memory, for this session.
+   */
+  iconPacks?: IconPackStore;
 }
 
 export interface EditorChangeEvent {
@@ -119,6 +127,7 @@ export interface Editor
     InsertCommands,
     StickerCommands,
     LibraryCommands,
+    OwnPackCommands,
     ArchiveCommands,
     ImageCommands,
     DrawingCommands,

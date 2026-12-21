@@ -7,6 +7,8 @@ import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import type { Point } from '../../model/geometry';
 import type { PreferenceStorage } from '../storage';
+import type { Gathered } from './gather';
+import { OwnPackSection } from './own-packs';
 import { SourceSections } from './sources';
 
 export type LibraryTab = 'icons' | 'logos' | 'mine';
@@ -35,6 +37,7 @@ export class LibraryContent {
   #shown = PAGE;
   #urls: string[] = [];
   readonly #sources: SourceSections;
+  readonly #own: OwnPackSection;
   #key = '';
   #last: [LibraryTab, string, string] = ['icons', '', ''];
 
@@ -52,16 +55,22 @@ export class LibraryContent {
     this.#editor = editor;
     this.#t = t;
     this.#doc = doc;
+    const rerender = () => {
+      const [tab, query, color] = this.#last;
+      this.render(tab, query, color);
+    };
+    this.#own = new OwnPackSection(editor, t, doc, {
+      note: (text) => this.#note(text),
+      button: (className, text) => this.#button(className, text),
+      rerender,
+    });
     this.#sources = new SourceSections(editor, t, doc, storage, {
       tile: (...args) => this.#tile(...args),
       grid: () => this.#grid(),
       note: (text) => this.#note(text),
       button: (className, text) => this.#button(className, text),
       image: svgDataUrl,
-      rerender: () => {
-        const [tab, query, color] = this.#last;
-        this.render(tab, query, color);
-      },
+      rerender,
     });
     this.element = doc.createElement('div');
     this.element.className = 'devella-library-body';
@@ -106,6 +115,11 @@ export class LibraryContent {
     this.element.querySelector<HTMLElement>('.devella-library-item')?.setAttribute('tabindex', '0');
   }
 
+  /** Offers files dropped on the panel for a new icon pack (shown under Icons). */
+  offerPack(gathered: Gathered): void {
+    this.#own.offer(gathered);
+  }
+
   /** Moves focus to the first tile; false when there is none. */
   focusFirst(): boolean {
     const first = this.element.querySelector<HTMLElement>('.devella-library-item');
@@ -121,7 +135,7 @@ export class LibraryContent {
   #icons(kind: 'icons' | 'logos', query: string, color: string): Node[] {
     const editor = this.#editor;
     const t = this.#t;
-    const parts: Node[] = [];
+    const parts: Node[] = kind === 'icons' ? this.#own.top() : [];
     const packs = editor.getIconPacks().filter((p) => p.kind === kind);
     const usable = editor.canInsertIcons();
     if (!usable) parts.push(this.#note(t('library.unavailable')));
@@ -156,6 +170,7 @@ export class LibraryContent {
       }
     }
     parts.push(...this.#sources.render(kind, query, color, usable));
+    if (kind === 'icons' && !query.trim()) parts.push(...this.#own.bottom(usable));
     return parts;
   }
 

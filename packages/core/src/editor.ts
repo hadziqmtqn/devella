@@ -103,7 +103,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     commit: () => editing.commit(),
   });
 
-  const library = createEditorLibrary(pictures.images, options);
+  const library = createEditorLibrary(pictures.images, options, () => t('library.own.defaultName'));
 
   editors += 1;
   const view = new SceneView(

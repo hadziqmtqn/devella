@@ -57,6 +57,12 @@ editor.registerIconPack(logos, { kind: 'logos' }); // shown under the Logos tab
 
 An inserted icon is sanitized with `svgSanitizer`, copied into the asset store with where it came from (`asset.source`: pack, icon, version, licence) and placed as a picture, so documents keep working when the pack is gone. Icons drawn in `currentColor` take the automatic ink: dark on paper, light on a dark canvas. `searchIcons(query)` and `insertIcon(pack, name, { at })` do the same from code; `registerIconSource` adds a source that searches elsewhere. A source that searches over the network (`online: host`) stays off in the Library until the user turns it on there, after being told where searches go. [`@devella/icons-iconify`](../icons-iconify/README.md) is one: it searches Iconify online, in the icon sets whose licence you allow.
 
+### The user's own packs
+
+Users can make packs from their own SVG files: in the Library they drop SVG files, a folder or a ZIP (or pick them), name the pack, and later rename or remove it. Each SVG is sanitized with `svgSanitizer` first; its file name becomes the icon's name, and one-colour icons follow the ink. A pack holds up to 2,000 icons of 256 KB each. `makeIconPack(files, { name })`, `renameIconPack` and `removeIconPack` do the same from code.
+
+Made packs are kept in the `iconPacks` option, any object with `list`, `get`, `put` and `delete` (`IconPackStore`), and registered again when an editor mounts. Without one they last for the session; `@devella/web` keeps them in IndexedDB.
+
 ### Icon licences
 
 Devella reads the format of [Iconify](https://iconify.design), an open-source icon framework, but bundles no icons from it: the packs you register, and the icons your users place, come under each icon set's own licence. Most sets are MIT, Apache 2.0, ISC or CC BY 4.0, but some need attribution (CC BY), ask that adapted work keep the same licence (CC BY-SA), or allow no commercial use at all (CC BY-NC). Check the licence of every set before you ship it, especially in a commercial product.
