@@ -22,6 +22,7 @@ import type { EditorActivity } from './input/activity';
 import type { ViewCommands } from './input/api';
 import type { Viewport } from './input/viewport';
 import type { InsertCommands } from './insert/api';
+import type { LibraryCommands } from './library/api';
 import type { LineCommands } from './lines/api';
 import type { LineDefaults, LineKind } from './lines/commands';
 import type { LineToolOptions } from './lines/tool';
@@ -117,6 +118,7 @@ export interface Editor
     RichTextCommands,
     InsertCommands,
     StickerCommands,
+    LibraryCommands,
     ArchiveCommands,
     ImageCommands,
     DrawingCommands,
@@ -223,6 +225,8 @@ export interface Editor
    * `setActiveTableCell`, a row or column taken away), with the cell, or null when there is none.
    */
   on(type: 'tablecellchange', listener: (cell: TableCell | null) => void): () => void;
+  /** Fires when icon packs or icon sources are registered or removed (the Library). */
+  on(type: 'librarychange', listener: () => void): () => void;
   /**
    * Fires when the user asks for a context menu: a right click or a long press on the canvas, or
    * Shift + F10 (or the menu key). What is under the pointer is selected first (a block inside the

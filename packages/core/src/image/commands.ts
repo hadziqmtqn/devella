@@ -126,6 +126,14 @@ export function setImageTint(draft: Draft, ids: Iterable<string>, color: string 
   return changed;
 }
 
+/**
+ * Gives the pictures among `ids` that can be tinted the automatic tint (`auto`: the ink of the
+ * surface under them, dark on paper and light on a dark canvas).
+ */
+export function autoTint(draft: Draft, ids: Iterable<string>): void {
+  setImageTint(draft, ids, 'auto');
+}
+
 /** Whether a picture of `asset` can be tinted: a one-colour SVG. */
 export function canTint(asset: Pick<Asset, 'kind' | 'monochrome'> | undefined): boolean {
   return asset?.kind === 'svg' && asset.monochrome === true;

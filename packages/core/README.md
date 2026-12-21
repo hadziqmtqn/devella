@@ -43,6 +43,20 @@ The container should have a size; the editor fills it. Useful options:
 
 Every change goes through one command queue, so `undo()`, `redo()` and the `change` event cover edits made through the API too.
 
+## Icon packs
+
+The Library panel (Insert → Library) ships empty: icons come from packs you register, in the [IconifyJSON](https://iconify.design/docs/types/iconify-json.html) format every `@iconify-json/*` package uses. Nothing is downloaded.
+
+```js
+import lucide from '@iconify-json/lucide/icons.json';
+import logos from '@iconify-json/logos/icons.json';
+
+editor.registerIconPack(lucide);
+editor.registerIconPack(logos, { kind: 'logos' }); // shown under the Logos tab
+```
+
+An inserted icon is sanitized with `svgSanitizer`, copied into the asset store with where it came from (`asset.source`: pack, icon, version, licence) and placed as a picture, so documents keep working when the pack is gone. Icons drawn in `currentColor` take the automatic ink: dark on paper, light on a dark canvas. `searchIcons(query)` and `insertIcon(pack, name, { at })` do the same from code; `registerIconSource` adds a source that searches elsewhere, asked only when the user searches it.
+
 ## Without a DOM
 
 The document model, commands, layout and export rendering run in Node and in Web Workers:

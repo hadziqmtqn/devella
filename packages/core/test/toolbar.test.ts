@@ -213,7 +213,7 @@ describe('the built-in toolbar', () => {
     expect(editor.getTool()).toBe('highlighter');
   });
 
-  test('the Insert menu picks the to-do, table and washi tools; Stickers opens the picker', () => {
+  test('the Insert menu picks the to-do, table and washi tools; Stickers and Library open panels', () => {
     const { editor, root, slot, click } = mount();
     click(slot('insert'));
     const menu = root
@@ -226,10 +226,12 @@ describe('the built-in toolbar', () => {
       'G',
       'I',
       null,
+      null,
       'W',
     ]);
     expect(item('image').getAttribute('aria-disabled')).toBe('true');
     expect(item('sticker').getAttribute('aria-disabled')).toBeNull();
+    expect(item('library').getAttribute('aria-disabled')).toBeNull();
     click(item('washi'));
     expect(editor.getTool()).toBe('washi');
     click(item('table'));

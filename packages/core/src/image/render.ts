@@ -8,7 +8,7 @@ import type { ImageElement } from '../model';
 import { centerOf, rotationOf } from '../model/geometry';
 import type { RenderContext } from '../render/scene';
 import { h, num, type SvgNode } from '../render/svg';
-import { shownStyle, textNode } from '../render/text';
+import { INK, shownStyle, textNode } from '../render/text';
 import type { Frozen } from '../store';
 import { UI_FONT } from '../text/measure';
 import { captionLayout, imageBox, pictureBox } from './layout';
@@ -30,7 +30,9 @@ export function renderImage(
   const nodes: SvgNode[] = [];
   if (href) {
     const filter = el.tint ? tintFilterId(ctx.idPrefix, el.id) : undefined;
-    if (filter && el.tint) nodes.push(tintFilter(filter, palette.ink(el.tint)));
+    if (filter && el.tint) {
+      nodes.push(tintFilter(filter, el.tint === 'auto' ? null : palette.ink(el.tint)));
+    }
     nodes.push(
       h('image', {
         'data-image': el.assetId,
@@ -56,10 +58,15 @@ export function renderImage(
   return h('g', { transform }, nodes);
 }
 
-// Paints everything the picture covers in `color`, keeping its edges' softness.
-function tintFilter(id: string, color: string): SvgNode {
+// Paints everything the picture covers in `color`, keeping its edges' softness; null is the
+// automatic ink of the surface under it (`--devella-ink`, as text has).
+function tintFilter(id: string, color: string | null): SvgNode {
+  const flood =
+    color === null
+      ? { style: `flood-color:var(--devella-ink,${INK.dark})` }
+      : { 'flood-color': color };
   return h('filter', { id, 'color-interpolation-filters': 'sRGB' }, [
-    h('feFlood', { 'flood-color': color }),
+    h('feFlood', flood),
     h('feComposite', { in2: 'SourceAlpha', operator: 'in' }),
   ]);
 }

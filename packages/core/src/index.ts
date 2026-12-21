@@ -33,6 +33,7 @@ export * from './ink';
 export * from './input';
 export type { EditorActivity } from './input/activity';
 export type { InsertCommands, InsertKind } from './insert/api';
+export * from './library';
 export * from './lines';
 export * from './model';
 export * from './outline';

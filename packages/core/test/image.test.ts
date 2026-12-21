@@ -369,6 +369,11 @@ describe('drawing pictures', () => {
     expect(svg).toContain('<feFlood flood-color="#e5484d"/>');
   });
 
+  test('the automatic tint paints in the ink of the surface under it (#259)', () => {
+    const svg = toSvgString(renderElement(image('p', 'a', { tint: 'auto' }), ctx('blob:x')));
+    expect(svg).toContain('<feFlood style="flood-color:var(--devella-ink,#2b2840)"/>');
+  });
+
   test('loading and missing files show the placeholder; its words only where files can load', () => {
     expect(toSvgString(renderElement(image('p', 'a'), ctx(undefined)))).toContain('image.loading');
     const missing = toSvgString(renderElement(image('p', 'a'), ctx(null)));
