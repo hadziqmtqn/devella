@@ -6,11 +6,12 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
+import { edgesOf, readBounds } from '../bounds';
 import type { StickerShelf } from './shelf';
 
 export const STICKER_PICKER_STYLE = `
 .devella-stickers {
-  position: absolute; z-index: 6; width: 312px; max-width: calc(100% - 16px); box-sizing: border-box;
+  position: absolute; z-index: 6; width: 312px; max-width: calc(100% - 16px - var(--dv-inset-x, 0px)); box-sizing: border-box;
   padding: 10px 12px 12px; border-radius: 16px;
   background: var(--dv-menu-solid); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow-menu);
   color: var(--dv-label); font: 13px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -144,14 +145,16 @@ export function mountStickerPicker(
     if (typeof root.getBoundingClientRect !== 'function') return;
     const box = root.getBoundingClientRect();
     const a = at.getBoundingClientRect();
+    const edges = edgesOf(readBounds(root));
+    const minX = edges.left + EDGE;
     const w = pop.offsetWidth;
     const h = pop.offsetHeight;
     const left = Math.min(
-      Math.max(EDGE, a.left - box.left + a.width / 2 - w / 2),
-      Math.max(EDGE, box.width - w - EDGE),
+      Math.max(minX, a.left - box.left + a.width / 2 - w / 2),
+      Math.max(minX, edges.right - w - EDGE),
     );
     let top = a.bottom - box.top + GAP;
-    if (top + h > box.height - EDGE) top = Math.max(EDGE, a.top - box.top - GAP - h);
+    if (top + h > edges.bottom - EDGE) top = Math.max(edges.top + EDGE, a.top - box.top - GAP - h);
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
   };

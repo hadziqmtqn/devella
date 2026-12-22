@@ -22,6 +22,7 @@ import type { EditorActivity } from './input/activity';
 import type { ViewCommands } from './input/api';
 import type { Viewport } from './input/viewport';
 import type { InsertCommands } from './insert/api';
+import type { InsetCommands } from './insets';
 import type { LibraryCommands } from './library/api';
 import type { OwnPackCommands } from './library/own';
 import type { IconPackStore } from './library/store';
@@ -73,7 +74,10 @@ export interface EditorOptions extends ImageOptions {
   theme?: ThemeSetting | 'auto';
   /** False hides the whole built-in UI. Default true. */
   toolbar?: boolean;
-  /** Hides parts of the built-in UI, for example `{ zoom: false }`. */
+  /**
+   * Hides parts of the built-in UI, for example `{ zoom: false }`, and says how much room it keeps
+   * clear at the edges (`insets`).
+   */
   ui?: UiOptions;
   /**
    * Fonts to add, or to use instead of a bundled font with the same name (Patrick Hand, Caveat,
@@ -135,6 +139,7 @@ export interface Editor
     FindCommands,
     ExportCommands,
     ThemeCommands,
+    InsetCommands,
     ReadingCommands,
     FavoriteColorCommands {
   /** Replaces the document; validates and migrates it first. Clears undo history. */

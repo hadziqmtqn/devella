@@ -7,7 +7,8 @@ import type { Translate } from '../../i18n';
 export const ARCHIVE_STYLE = `
 .devella-confirm-backdrop {
   position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
-  padding: 16px; box-sizing: border-box; background: var(--dv-backdrop);
+  padding: calc(16px + var(--dv-inset-top, 0px)) calc(16px + var(--dv-inset-right, 0px)) calc(16px + var(--dv-inset-bottom, 0px)) calc(16px + var(--dv-inset-left, 0px));
+  box-sizing: border-box; background: var(--dv-backdrop);
 }
 .devella-confirm {
   width: min(360px, 100%); box-sizing: border-box; padding: 18px 20px 16px; border-radius: 16px;

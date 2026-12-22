@@ -39,7 +39,6 @@ export interface ActionsBar {
 
 export function mountActionsBar(
   root: HTMLElement,
-  container: HTMLElement,
   editor: Editor,
   t: Translate,
   options: ActionsOptions,
@@ -128,7 +127,7 @@ export function mountActionsBar(
   // Page (an icon) and ⋯ stay, and ⋯'s menu has Export.
   const SIZES = { full: 'label', compact: 'icon', grouped: 'icon', mobile: 'mobile' } as const;
   offs.push(
-    watchSize(container, (size) => {
+    watchSize(root, (size) => {
       bar.setAttribute('data-size', SIZES[size]);
       menu?.setMobile(size === 'mobile');
     }),

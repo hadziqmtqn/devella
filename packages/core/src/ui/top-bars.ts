@@ -7,6 +7,7 @@
 // bars and scrolls sideways, as the prototype's mobile mode (11 Dec).
 
 import { onFontsLoaded } from '../fonts';
+import { edgesOf, readBounds } from './bounds';
 
 /** Room kept between two bars, px. */
 const GAP = 10;
@@ -93,10 +94,11 @@ function center(
   const o = root.getBoundingClientRect?.();
   const tw = toolbar.getBoundingClientRect?.().width ?? 0;
   if (!o || !(o.width > 0) || !(tw > 0)) return true;
+  const edges = edgesOf(readBounds(root));
   const b = shown(brand);
   const a = shown(actions);
-  const lo = b ? b.right - o.left + GAP : 0;
-  const hi = a ? a.left - o.left - GAP : o.width;
+  const lo = b ? b.right - o.left + GAP : edges.left;
+  const hi = a ? a.left - o.left - GAP : edges.right;
   if (hi - lo < tw) {
     if (toolbar.getAttribute('data-size') !== 'mobile') return false;
     toolbar.style.left = `${Math.round(lo)}px`;
@@ -105,7 +107,7 @@ function center(
     toolbar.setAttribute('data-scrolls', '');
     return true;
   }
-  const middle = o.width / 2 - tw / 2;
+  const middle = (edges.left + edges.right) / 2 - tw / 2;
   const left = Math.min(Math.max(middle, lo), hi - tw);
   if (Math.abs(left - middle) >= 0.5) {
     toolbar.style.left = `${Math.round(left)}px`;

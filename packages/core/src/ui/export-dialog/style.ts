@@ -6,7 +6,7 @@
 export const EXPORT_STYLE = `
 .devella-export-button {
   -webkit-tap-highlight-color: transparent; font: inherit; margin: 0; cursor: default;
-  position: absolute; top: 12px; right: 12px; height: 46px; box-sizing: border-box;
+  position: absolute; top: calc(12px + var(--dv-inset-top, 0px)); right: calc(12px + var(--dv-inset-right, 0px)); height: 46px; box-sizing: border-box;
   display: flex; align-items: center; gap: 6px; padding: 0 14px 0 11px; border-radius: 14px;
   background: var(--dv-surface); color: var(--dv-label);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
@@ -24,7 +24,8 @@ export const EXPORT_STYLE = `
 }
 .devella-export-backdrop {
   position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
-  padding: 16px; box-sizing: border-box; background: var(--dv-backdrop);
+  padding: calc(16px + var(--dv-inset-top, 0px)) calc(16px + var(--dv-inset-right, 0px)) calc(16px + var(--dv-inset-bottom, 0px)) calc(16px + var(--dv-inset-left, 0px));
+  box-sizing: border-box; background: var(--dv-backdrop);
 }
 .devella-export-backdrop[hidden] { display: none; }
 .devella-export {

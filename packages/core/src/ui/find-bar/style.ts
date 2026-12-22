@@ -3,10 +3,10 @@
 
 export const FIND_STYLE = `
 .devella-find {
-  position: absolute; top: 70px; left: 50%; transform: translateX(-50%); z-index: 1;
+  position: absolute; top: calc(70px + var(--dv-inset-top, 0px)); left: var(--dv-center-x, 50%); transform: translateX(-50%); z-index: 1;
   display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; box-sizing: border-box;
   border-radius: 14px; background: var(--dv-surface); color: var(--dv-label);
-  max-width: calc(100% - 16px); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
+  max-width: calc(100% - 16px - var(--dv-inset-x, 0px)); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   font: 14px/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 .devella-find[hidden] { display: none; }
@@ -33,7 +33,7 @@ export const FIND_STYLE = `
 .devella-find button:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: -2px; }
 .devella-find:focus-within { box-shadow: 0 0 0 2px var(--dv-sel), var(--dv-shadow); }
 @media (max-width: 560px) {
-  .devella-find { left: 8px; right: 8px; transform: none; }
+  .devella-find { left: calc(8px + var(--dv-inset-left, 0px)); right: calc(8px + var(--dv-inset-right, 0px)); transform: none; }
   .devella-find input { flex: 1; width: auto; }
 }
 `;

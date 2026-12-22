@@ -36,12 +36,31 @@ editor.destroy();
 The container should have a size; the editor fills it. Useful options:
 
 - `toolbar: false` hides the whole built-in UI; `ui: { zoom: false }` hides parts of it.
+- `ui: { insets: { bottom: 56 } }` keeps the built-in UI and the watermark clear of a bar you draw over the canvas (see below).
 - `fonts` adds fonts or replaces bundled ones: `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
 - `svgSanitizer` is required to import SVG files: without one, SVG imports are refused, never inserted unsanitized. `@devella/web` passes DOMPurify.
 - `assets` and `imageProcessor` store and re-encode imported pictures; `clipboard` connects Cut, Copy and Paste in the menu to the system clipboard.
 - `preferences` is where the built-in UI keeps what it remembers (saved stickers, recent colours, the theme picked in the UI, the settings panel's pin): any `{ getItem, setItem }` object, `localStorage` by default. Editors given the same one share saved stickers.
 
 Every change goes through one command queue, so `undo()`, `redo()` and the `change` event cover edits made through the API too.
+
+## Host bars and safe areas
+
+If your app draws its own bar over an edge of the editor, tell the editor how much room it takes, in CSS px. The toolbar, the corner bars, the panels, menus and the watermark move in by it; the canvas still fills the editor, so notes show under a translucent bar. Exports do not change.
+
+```js
+const editor = createEditor(container, { ui: { insets: { bottom: 56 } } });
+
+editor.setUiInsets({ bottom: 0 }); // the bar went away; edges left out are 0
+```
+
+The system's safe areas (`env(safe-area-inset-*)`: the home indicator on iPhone, Android's gesture bar) are added to the insets. They are 0 unless your page is drawn under the system's bars:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+```
+
+Pass `safeArea: false` when your insets already count the safe area (a bar that reaches the bottom of the screen usually does), or when the editor sits in the middle of such a page and does not reach the screen's edges.
 
 ## Icon packs
 
@@ -94,7 +113,7 @@ for (const group of shortcutGroups(createTranslator(), false)) {
 
 ## Watermark
 
-The canvas and every export carry a small Devella watermark at the bottom-right. It cannot be turned off through options.
+The canvas and every export carry a small Devella watermark at the bottom-right. It cannot be turned off through options; `ui.insets` moves it in from its corner, never out of the editor.
 
 ## License
 

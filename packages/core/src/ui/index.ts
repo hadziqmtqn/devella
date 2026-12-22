@@ -3,8 +3,10 @@
 
 import type { Editor, EditorOptions } from '../api';
 import type { Translate } from '../i18n';
+import { type ResolvedUiInsets, resolveInsets, type UiInsets } from '../insets';
 import { ACTIONS_STYLE, mountActionsBar } from './actions';
 import { ARCHIVE_STYLE, archiveActions } from './archive';
+import { applyInsets, BOUNDS_STYLE } from './bounds';
 import { BRAND_STYLE, mountBrandBar } from './brand';
 import { BAR_STYLE, mountBubble } from './bubble';
 import { MENU_STYLE, mountContextMenu, type PageMenuOpener } from './context-menu';
@@ -39,7 +41,7 @@ export {
   type SettingsRequest,
 } from './state';
 
-/** Parts of the built-in UI to show. Each is on unless set to false. */
+/** Parts of the built-in UI to show (each is on unless set to false), and the room it keeps clear. */
 export interface UiOptions {
   /** The tool toolbar, top centre (bottom on narrow screens). */
   tools?: boolean;
@@ -96,6 +98,12 @@ export interface UiOptions {
    * the `devella-export` event. Without it, `editor.export()` still works.
    */
   export?: boolean;
+  /**
+   * Room the built-in UI and the watermark keep clear at the editor's edges, px, for a host bar
+   * drawn over the canvas: `{ bottom: 56 }`. The canvas still fills the editor. The system's safe
+   * areas are added unless `safeArea` is false. Change it later with `setUiInsets`.
+   */
+  insets?: UiInsets;
 }
 
 // No backdrop blur: it is recomputed every frame while the canvas pans (see the spec, Performa).
@@ -105,6 +113,8 @@ const STYLE = `
 `;
 
 export interface MountedUi {
+  /** Moves everything placed against an edge in by `insets`. */
+  setInsets(insets: ResolvedUiInsets): void;
   destroy(): void;
 }
 
@@ -139,6 +149,7 @@ export function mountUi(
   style.textContent =
     THEME_STYLE +
     STYLE +
+    BOUNDS_STYLE +
     ZOOM_STYLE +
     READING_CHROME_STYLE +
     (reading ? READING_STYLE : '') +
@@ -157,6 +168,7 @@ export function mountUi(
     (exporting ? EXPORT_STYLE : '') +
     TOUCH_STYLE;
   root.append(style);
+  applyInsets(root, resolveInsets(options.insets));
   const nav = doc.defaultView?.navigator;
   const mac = isApple(nav?.platform || nav?.userAgent);
   const layout = new UiLayout(root);
@@ -221,7 +233,7 @@ export function mountUi(
   let topBars: { refit(): void } | null = null;
   const bar =
     pages || brand
-      ? mountBrandBar(root, container, editor, t, {
+      ? mountBrandBar(root, editor, t, {
           named: brand,
           pages,
           changed: () => topBars?.refit(),
@@ -243,7 +255,7 @@ export function mountUi(
   }
   const actions =
     pages || more || exporting
-      ? mountActionsBar(root, container, editor, t, {
+      ? mountActionsBar(root, editor, t, {
           page: pages,
           more,
           export: exporting,
@@ -304,8 +316,16 @@ export function mountUi(
   }
 
   container.append(root);
-  if (zoom) cleanups.push(keepZoomClearOfWatermark(root, container, zoom.bar));
+  const clearance = zoom ? keepZoomClearOfWatermark(root, container, zoom.bar) : null;
+  if (clearance) cleanups.push(clearance.stop);
   return {
+    setInsets(insets) {
+      applyInsets(root, insets);
+      // Insets that move from one edge to the other leave the sizes the observers watch as they were.
+      topBars?.refit();
+      clearance?.check();
+      layout.changed();
+    },
     destroy() {
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();
       root.remove();

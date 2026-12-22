@@ -4,8 +4,8 @@
 
 export const LIBRARY_STYLE = `
 .devella-library {
-  position: absolute; left: 12px; top: 70px; width: 300px; max-width: calc(100% - 24px);
-  max-height: min(560px, calc(100% - 152px)); box-sizing: border-box; display: flex;
+  position: absolute; left: calc(12px + var(--dv-inset-left, 0px)); top: calc(70px + var(--dv-inset-top, 0px)); width: 300px; max-width: calc(100% - 24px - var(--dv-inset-x, 0px));
+  max-height: min(560px, calc(100% - 152px - var(--dv-inset-y, 0px))); box-sizing: border-box; display: flex;
   flex-direction: column; gap: 8px; padding: 10px 8px 8px; border-radius: 16px;
   background: var(--dv-surface); color: var(--dv-label); border: 0.5px solid var(--dv-line);
   box-shadow: var(--dv-shadow); user-select: none; -webkit-user-select: none;

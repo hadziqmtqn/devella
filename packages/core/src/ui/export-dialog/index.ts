@@ -43,7 +43,7 @@ export function mountExportDialog(
   if (place) place(button);
   else root.append(button);
   // The corner buttons go to icons when the editor gets narrower, as the toolbar's steps say.
-  const unwatch = watchSize(container, (size) => {
+  const unwatch = watchSize(root, (size) => {
     button.setAttribute('data-size', size === 'full' ? 'label' : 'icon');
   });
 

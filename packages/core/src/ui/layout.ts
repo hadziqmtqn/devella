@@ -4,6 +4,7 @@
 // panel or the find bar does too), never once per frame while the canvas pans.
 
 import type { Box } from '../model/geometry';
+import { type Bounds, readInsets } from './bounds';
 
 /** The parts other UI keeps clear of, by class name. */
 const PARTS = {
@@ -22,27 +23,28 @@ export class UiLayout {
   readonly #observer: ResizeObserver | null;
   readonly #listeners = new Set<() => void>();
   readonly #watched = new Map<UiPart, Element>();
-  #host: { width: number; height: number } | null = null;
+  #host: Bounds | null = null;
   #boxes = new Map<UiPart, PartBox | null>();
 
   constructor(root: HTMLElement) {
     this.#root = root;
     const win = root.ownerDocument.defaultView;
-    this.#observer = win?.ResizeObserver
-      ? new win.ResizeObserver(() => {
-          this.#host = null;
-          this.#boxes = new Map();
-          for (const listener of [...this.#listeners]) listener();
-        })
-      : null;
+    this.#observer = win?.ResizeObserver ? new win.ResizeObserver(() => this.changed()) : null;
     this.#observer?.observe(root);
   }
 
-  /** The editor's size, px. */
-  host(): { width: number; height: number } {
+  /** Measures again and tells the listeners: a part moved, or changed size. */
+  changed(): void {
+    this.#host = null;
+    this.#boxes = new Map();
+    for (const listener of [...this.#listeners]) listener();
+  }
+
+  /** The editor's size and the insets kept clear at its edges, px. */
+  host(): Bounds {
     if (this.#host && this.#observer) return this.#host;
     const r = rectOf(this.#root);
-    this.#host = { width: r.width, height: r.height };
+    this.#host = { width: r.width, height: r.height, insets: readInsets(this.#root) };
     return this.#host;
   }
 

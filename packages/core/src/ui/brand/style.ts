@@ -5,7 +5,7 @@
 
 export const BRAND_STYLE = `
 .devella-brand {
-  position: absolute; top: 12px; left: 12px; height: 46px; box-sizing: border-box;
+  position: absolute; top: calc(12px + var(--dv-inset-top, 0px)); left: calc(12px + var(--dv-inset-left, 0px)); height: 46px; box-sizing: border-box;
   display: flex; align-items: center; gap: 12px; padding: 0 13px 0 13px;
   border-radius: 14px; background: var(--dv-surface); color: var(--dv-label);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);

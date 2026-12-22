@@ -3,9 +3,14 @@
 import { type DevellaCanvas as CanvasElement, defineDevellaCanvas, TAG_NAME } from '@devella/web';
 import type { DevellaCanvasProps } from './props';
 
-/** Options <devella-canvas> reads only when it joins the page. */
+/** Options <devella-canvas> reads only when it joins the page: not `ui.insets`, which apply at once. */
 export function uiKey(props: DevellaCanvasProps): string {
-  return JSON.stringify([props.toolbar !== false, props.ui ?? null]);
+  return JSON.stringify([props.toolbar !== false, { ...props.ui, insets: undefined }]);
+}
+
+/** The insets in `ui`, compared by value: hosts often write `ui` inline. */
+export function insetsKey(props: DevellaCanvasProps): string {
+  return JSON.stringify(props.ui?.insets ?? null);
 }
 
 /** A <devella-canvas> with `props`' options, not yet on the page. */

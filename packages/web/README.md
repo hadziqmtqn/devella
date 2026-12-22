@@ -80,6 +80,7 @@ canvas.addEventListener('devella-change', (event) => {
 | `document` | The current document, or a saved one to show. It is validated and migrated from older schema versions; undo history starts over. |
 | `fonts` | Extra fonts, or replacements for bundled ones: `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`. |
 | `svgSanitizer` | Cleans imported SVG files. DOMPurify with its SVG profile by default; it can be replaced but not turned off. |
+| `toolbar`, `ui` | `toolbar = false` hides the built-in UI, `ui = { zoom: false }` parts of it; read when the element joins the page. `ui = { insets: { bottom: 56 } }` keeps the UI and the watermark clear of a bar drawn over the canvas, and applies at once ([host bars and safe areas](../core/README.md#host-bars-and-safe-areas)). |
 | `editor` | The full editor API from `@devella/core` while the element is on the page, for example `await canvas.editor.export({ format: 'pdf' })`. |
 
 ### Events

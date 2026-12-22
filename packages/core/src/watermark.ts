@@ -6,6 +6,7 @@
 
 import { type Tone, toneOfColor } from './color';
 import { createTranslator, type Translate } from './i18n';
+import { insetCss, type ResolvedUiInsets, resolveInsets } from './insets';
 import type { Document } from './model';
 import type { Box } from './model/geometry';
 import { surfaceToneAt } from './render/surface';
@@ -128,12 +129,26 @@ a:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1
 @media (forced-colors: active) { a { color: LinkText; opacity: 1; } }
 `;
 
+// The least room the watermark needs in from the far edge, px, so that no inset pushes it out of
+// the editor (rule 8): about its width with "made with", and its height, plus the margin.
+const KEEP_WIDTH = 140;
+const KEEP_HEIGHT = 40;
+
+/** The rule that moves the watermark in from its corner by `insets`; it stays inside the editor. */
+export function watermarkPlace(insets: ResolvedUiInsets): string {
+  const at = (side: 'right' | 'bottom', keep: number) =>
+    `min(calc(${MARGIN}px + ${insetCss(insets, side)}), max(${MARGIN}px, calc(100% - ${keep}px)))`;
+  return `:host { inset: auto ${at('right', KEEP_WIDTH)} ${at('bottom', KEEP_HEIGHT)} auto !important; }`;
+}
+
 interface ScreenSize {
   width: number;
   height: number;
 }
 
 export interface MountedWatermark {
+  /** Moves it in from its corner by `insets` (a host's bar, the safe areas). */
+  setInsets(insets: ResolvedUiInsets): void;
   /**
    * Follows what is under the watermark: the topmost page's paper (or cover) at its spot on a
    * canvas of `size`, else the desk; while reading, page `readingId`'s paper. Cheap to call on
@@ -145,9 +160,9 @@ export interface MountedWatermark {
 }
 
 // Where the tone is read: about the middle of the watermark ("made with Devella" is about
-// 110 × 22 px), in px in from the canvas's right and bottom edges.
-const SAMPLE_RIGHT = MARGIN + 55;
-const SAMPLE_BOTTOM = MARGIN + 11;
+// 110 × 22 px), in px in from its own right and bottom edges.
+const SAMPLE_RIGHT = 55;
+const SAMPLE_BOTTOM = 11;
 
 /**
  * Puts the watermark over `canvas`, in `container`. Called by `createEditor`, so every adapter
@@ -159,6 +174,7 @@ export function mountWatermark(
   container: HTMLElement,
   canvas: SVGSVGElement,
   t: Translate,
+  insets: ResolvedUiInsets = resolveInsets(undefined),
 ): MountedWatermark {
   const doc = container.ownerDocument;
   const win = doc.defaultView;
@@ -183,7 +199,10 @@ export function mountWatermark(
   const name = doc.createElement('span');
   name.textContent = WATERMARK_NAME;
   link.append(label, name);
-  shadow.append(style, link);
+  // In the closed shadow root like the rest, where no host CSS reaches it.
+  const place = doc.createElement('style');
+  place.textContent = watermarkPlace(insets);
+  shadow.append(style, link, place);
   container.append(host);
 
   let tone: Tone | null = null;
@@ -209,6 +228,16 @@ export function mountWatermark(
   let shown: Frozen<Document> | null = null;
   let size: ScreenSize | null = null;
   let readingId: string | null = null;
+  // Its distance from the canvas's right and bottom edges, px; read again when they may have changed.
+  let corner = { right: MARGIN, bottom: MARGIN };
+  const readCorner = () => {
+    const at = win?.getComputedStyle?.(host);
+    const px = (value: string | undefined) => {
+      const n = Number.parseFloat(value ?? '');
+      return Number.isFinite(n) ? n : MARGIN;
+    };
+    corner = { right: px(at?.right), bottom: px(at?.bottom) };
+  };
   let seen: readonly unknown[] = [];
   const refresh = (force = false) => {
     const key = [
@@ -226,7 +255,10 @@ export function mountWatermark(
       setTone(deskTone);
       return;
     }
-    const screen = { x: size.width - SAMPLE_RIGHT, y: size.height - SAMPLE_BOTTOM };
+    const screen = {
+      x: size.width - corner.right - SAMPLE_RIGHT,
+      y: size.height - corner.bottom - SAMPLE_BOTTOM,
+    };
     setTone(surfaceToneAt(shown, { viewport: shown.viewport, screen, deskTone, readingId }));
   };
 
@@ -248,12 +280,18 @@ export function mountWatermark(
   observer?.observe(container, { childList: true });
 
   return {
+    setInsets(next) {
+      place.textContent = watermarkPlace(next);
+      readCorner();
+      refresh(true);
+    },
     update(document, canvasSize = null, reading = null) {
       if (document.canvas.color !== canvasColor) {
         canvasColor = document.canvas.color;
         readDesk();
       }
       shown = document;
+      if (canvasSize && canvasSize !== size) readCorner();
       size = canvasSize;
       readingId = reading;
       refresh();
