@@ -1,13 +1,14 @@
 // The panel's rows for pictures (the prototype's): Caption (None, or Caption, which starts typing
-// one), Tint for one-colour SVG files (Original colours or an ink), and Picture: Original shape
-// and Replace…. Pure.
+// one), Size for icons from a pack (32 / 48 / 64 px), Tint for one-colour SVG files (Original
+// colours or an ink), and Picture: Original shape and Replace…. Pure.
 
 import { INK_SWATCHES } from '../../../color';
 import type { ImageElement } from '../../../model';
 import type { Frozen } from '../../../store';
 import { shared } from '../../bubble/contents/chips';
+import { iconSizeChip } from '../../bubble/contents/image';
 import type { BarButton } from '../../bubble/model';
-import { type PanelRow, textChoices } from '../model';
+import { chipRow, type PanelRow, textChoices } from '../model';
 import { type PaletteContext, paletteRow } from '../palette/row';
 import type { SectionContext } from '.';
 
@@ -34,6 +35,8 @@ export function imageRows(
       },
     ),
   ];
+  const size = iconSizeChip(editor, t, ids, elements);
+  if (size) rows.push(chipRow(size));
   const assets = editor.getDocument().assets;
   if (
     elements.every((el) => assets[el.assetId]?.kind === 'svg' && assets[el.assetId]?.monochrome)

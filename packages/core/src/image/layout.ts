@@ -12,6 +12,8 @@ import { layoutText, type TextLayout } from '../text/layout';
 export const IMAGE_FIT = 480;
 /** A small icon is scaled up to this size, px. */
 export const ICON_SIZE = 96;
+/** The quick sizes of an icon used as a diagram node, px on its longest side (#262). */
+export const ICON_QUICK_SIZES = [32, 48, 64] as const;
 /** A picture placed on a page keeps this far from its edges, px. */
 export const PAGE_MARGIN = 24;
 /** Several pictures imported at once step down and right by this much each, px. */

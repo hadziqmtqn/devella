@@ -32,6 +32,9 @@ function mount(options: EditorOptions = {}, document?: Document): Editor {
   });
 }
 
+const ids = (entries: readonly BarEntry[]) =>
+  entries.map((e) => (e === 'sep' ? '|' : e.id)).join(' ');
+
 const pictures = (editor: Editor) =>
   editor.getDocument().elements.filter((el): el is ImageElement => el.type === 'image');
 
@@ -116,9 +119,6 @@ describe('the built-in UI for pictures', () => {
     return { editor, ids, elements };
   }
 
-  const ids = (entries: readonly BarEntry[]) =>
-    entries.map((e) => (e === 'sep' ? '|' : e.id)).join(' ');
-
   test('the bubble has Caption and Replace for one picture', async () => {
     const { editor, ids: selection, elements } = await selected();
     const entries = bubbleEntries({ editor, t, ids: selection, elements }, () => {});
@@ -166,5 +166,107 @@ describe('the built-in UI for pictures', () => {
     const insert = insertHere(context, false).submenu?.filter(isItem) as MenuItem[];
     expect(insert.map((i) => i.id)).toContain('insert-image');
     expect(insert.find((i) => i.id === 'insert-image')?.disabled).toBe(false);
+  });
+});
+
+describe('icon quick sizes (#262)', () => {
+  const icon = (id: string, extra: Partial<ImageElement> = {}): ImageElement => ({
+    id,
+    type: 'image',
+    parentId: null,
+    x: 100,
+    y: 100,
+    rotation: 0,
+    z: 1,
+    locked: false,
+    assetId: 'house',
+    width: 96,
+    height: 72,
+    ...extra,
+  });
+  function iconEditor(elements: ImageElement[]) {
+    const doc = createEmptyDocument('Icons');
+    doc.assets = {
+      house: {
+        id: 'house',
+        kind: 'svg',
+        mime: 'image/svg+xml',
+        width: 24,
+        height: 18,
+        bytes: 10,
+        name: 'house.svg',
+        store: 'local',
+        ref: 'house',
+        source: { pack: 'e2e', icon: 'house', version: '1', license: 'MIT' },
+      },
+      photo: {
+        id: 'photo',
+        kind: 'raster',
+        mime: 'image/webp',
+        width: 400,
+        height: 200,
+        bytes: 10,
+        name: 'photo.webp',
+        store: 'local',
+        ref: 'photo',
+      },
+    };
+    doc.elements = elements;
+    return mount({}, doc);
+  }
+  const el = (editor: Editor, id: string) => pictures(editor).find((p) => p.id === id);
+
+  test('setImageSize: the longest side, proportions and centre kept, one undo step', () => {
+    const editor = iconEditor([icon('a'), icon('b', { width: 30, height: 60, x: 0, y: 0 })]);
+    expect(editor.setImageSize(48, ['a', 'b'])).toBe(true);
+    expect(el(editor, 'a')).toMatchObject({ width: 48, height: 36, x: 124, y: 118 });
+    expect(el(editor, 'b')).toMatchObject({ width: 24, height: 48, x: 3, y: 6 });
+    // Already that size: nothing changes, no undo step.
+    expect(editor.setImageSize(48, ['a'])).toBe(false);
+    editor.undo();
+    expect(el(editor, 'a')).toMatchObject({ width: 96, height: 72, x: 100, y: 100 });
+    expect(el(editor, 'b')).toMatchObject({ width: 30, height: 60 });
+    expect(editor.setImageSize(0, ['a'])).toBe(false);
+  });
+
+  test('locked pictures keep their size', () => {
+    const editor = iconEditor([icon('a', { locked: true })]);
+    expect(editor.setImageSize(32, ['a'])).toBe(false);
+    expect(el(editor, 'a')).toMatchObject({ width: 96, height: 72 });
+  });
+
+  test('the bubble and the panel offer 32 / 48 / 64 for icons from a pack, not for photos', () => {
+    const editor = iconEditor([
+      icon('a', { width: 64, height: 48 }),
+      icon('p', { assetId: 'photo' }),
+    ]);
+    const memory = new PaletteMemory(null);
+    const palette = { editor, t, memory, notify: () => {}, changed: () => {} };
+    const of = (selection: string[]) => {
+      const elements = pictures(editor).filter((p) => selection.includes(p.id));
+      return {
+        bubble: bubbleEntries({ editor, t, ids: selection, elements }, () => {}),
+        panel: imageRows({ editor, t, ids: selection, elements }, palette),
+      };
+    };
+    const { bubble, panel } = of(['a']);
+    expect(ids(bubble)).toBe('caption replace | icon-size | delete | more');
+    const chip = bubble.find((e) => e !== 'sep' && e.id === 'icon-size');
+    if (chip === undefined || chip === 'sep' || chip.kind !== 'chip') throw new Error('no chip');
+    expect(chip.label).toBe('Size');
+    expect(chip.face).toEqual({ text: '64' });
+    expect(chip.choices.map((c) => [c.label, c.checked])).toEqual([
+      ['32 px', false],
+      ['48 px', false],
+      ['64 px', true],
+    ]);
+    chip.choices[0]?.run();
+    expect(el(editor, 'a')).toMatchObject({ width: 32, height: 24 });
+    expect(panel.map((r) => r.id)).toContain('icon-size');
+
+    expect(ids(of(['p']).bubble)).toBe('caption replace | delete | more');
+    expect(of(['p']).panel.map((r) => r.id)).not.toContain('icon-size');
+    // A photo among the icons: no sizes.
+    expect(ids(of(['a', 'p']).bubble)).not.toContain('icon-size');
   });
 });

@@ -22,6 +22,7 @@ import {
   replaceImageAsset,
   restoreImageShape,
   setImageCaption,
+  setImageSize,
   setImageTint,
 } from './commands';
 import { type ImageImportDeps, type ImageImportProblem, importImage } from './import';
@@ -72,6 +73,11 @@ export interface ImageCommands {
   setImageTint(color: string | null, ids?: Iterable<string>): boolean;
   /** "Original shape": the pictures among `ids` take their file's proportions again. */
   restoreImageShape(ids?: Iterable<string>): boolean;
+  /**
+   * Sizes the pictures among `ids` to `size` px on their longest side, keeping their proportions
+   * and centre (an icon's quick sizes 32 / 48 / 64). False when none changed.
+   */
+  setImageSize(size: number, ids?: Iterable<string>): boolean;
   /**
    * Places another picture of asset `assetId`, one this document already has (its `assets`), centred
    * on world point `at` (default: the middle of the screen), and selects it. Returns its id, or
@@ -134,6 +140,7 @@ export class Images {
       setImageCaption: (text, given) => change((d) => setImageCaption(d, ids(given), text)),
       setImageTint: (color, given) => change((d) => setImageTint(d, ids(given), color)),
       restoreImageShape: (given) => change((d) => restoreImageShape(d, ids(given))),
+      setImageSize: (size, given) => change((d) => setImageSize(d, ids(given), size)),
       insertAsset: (assetId, options) => {
         const asset = host.store.document.assets[assetId];
         if (!asset) return null;

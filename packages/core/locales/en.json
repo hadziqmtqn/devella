@@ -160,6 +160,8 @@
   "image.picture": "Picture",
   "image.replace": "Replace",
   "image.replaceTip": "Choose another picture",
+  "image.size": "Size",
+  "image.size.px": "{size} px",
   "image.tint": "Tint",
   "image.tint.original": "Original colors",
   "key.alt": "Alt",
