@@ -2,7 +2,7 @@ name: Release
 
 # Publishing a GitHub Release whose tag is vX.Y.Z (or vX.Y.Z-beta.N, vX.Y.Z-rc.N), on a commit
 # of main, publishes @devella/core, @devella/web, @devella/react and @devella/icons-iconify at that version to npm, with
-# provenance, then completes the GitHub Release: the three tarballs attached, notes filled in when
+# provenance, then completes the GitHub Release: the four tarballs attached, notes filled in when
 # left empty, and the pre-release flag set from the version. A stable version goes to the npm
 # dist-tag `latest`; a pre-release goes to its own dist-tag (`beta`, `rc`). If the run fails, the
 # GitHub Release goes back to a draft; publishing it again re-runs the release. Pushing a tag on
@@ -68,11 +68,19 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: pnpm check:pack --out "$RUNNER_TEMP/pack" ${TAG:+--tag "$TAG"}
 
+      # npm's dry run refuses a version that is already on npm, so such a package is skipped, as in
+      # ci.yml: a new package's first version, published by hand (CONTRIBUTING.md), or the packages
+      # a release that failed half-way has already published.
       - name: Dry-run publish
         env:
           DIST_TAG: ${{ steps.pack.outputs.dist-tag }}
         run: |
           for tarball in "$RUNNER_TEMP"/pack/devella-{core,web,react,icons-iconify}-*.tgz; do
+            spec=$(tar -xzOf "$tarball" package/package.json | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`${p.name}@${p.version}`)')
+            if [ -n "$(npm view "$spec" version 2>/dev/null)" ]; then
+              echo "::notice::$spec is already on npm; no dry run."
+              continue
+            fi
             npm publish "$tarball" --dry-run --provenance=false --tag "$DIST_TAG"
           done
 
