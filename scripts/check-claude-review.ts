@@ -14,9 +14,8 @@ if (file === undefined || commit === undefined || source === undefined) {
 const names = execFileSync('git', ['diff', '--name-only', 'HEAD^1', 'HEAD'], { encoding: 'utf8' });
 
 try {
-  const lines = readFileSync(file, 'utf8')
-    .split('\n')
-    .filter((line) => line !== '');
+  // Every message ends its line. What follows the last one was cut off.
+  const lines = readFileSync(file, 'utf8').split('\n').slice(0, -1);
   const session = lines.map((line) => JSON.parse(line) as SessionMessage);
   const review = readReview(session, names.trim().split('\n'));
   console.error(`This review would cost $${review.cost.toFixed(2)} at API prices.`);

@@ -16,6 +16,7 @@ export interface SessionMessage {
   summary?: string;
   status?: string;
   // The end of the session.
+  is_error?: boolean;
   result?: string;
   total_cost_usd?: number;
   subagent_stats?: {
@@ -48,7 +49,7 @@ const UNREAD = 'Could not read GitHub pull request';
 export function readReview(session: readonly SessionMessage[], files: readonly string[]): Review {
   const result = session.findLast(({ type }) => type === 'result');
   const text = result?.result?.trim();
-  if (!result || !text || !session.some(finishesReview)) {
+  if (!result || result.is_error || !text || !session.some(finishesReview)) {
     throw new Error(`Claude Code did not finish the review: ${text || 'it gave no answer.'}`);
   }
 
@@ -91,9 +92,9 @@ function toolOutputs({ message }: SessionMessage): string[] {
  * link to the files under the address `source`, the ones that Claude read.
  */
 export function reviewComment(review: Review, commit: string, source: string): string {
-  // `path/to/file.ts:12` becomes a link to that line.
+  // `path/to/file.ts:12` becomes a link to that line. A bare `file.ts:12` can be in any folder.
   const text = review.text.replace(
-    /`([\w@./-]+\.\w+):(\d+)`/g,
+    /`((?:[\w@.-]+\/)+[\w@.-]+):(\d+)`/g,
     (place, path, line) => `[${place}](${source}/${path}#L${line})`,
   );
   return `**Claude's review** of ${commit}

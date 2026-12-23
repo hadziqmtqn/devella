@@ -63,6 +63,7 @@ describe('readReview', () => {
     expect(() => read(diff, task('/code-review', 'failed'), limit)).toThrow(reason);
     expect(() => read(diff, task('Run the tests', 'completed'), limit)).toThrow(reason);
     expect(() => read(limit)).toThrow(reason);
+    expect(() => read(diff, finished, { ...limit, is_error: true })).toThrow(reason);
     expect(() => read(diff, finished, result(' '))).toThrow('it gave no answer');
     expect(() => read(diff)).toThrow('it gave no answer');
     expect(() => read()).toThrow('it gave no answer');
@@ -106,7 +107,8 @@ describe('reviewComment', () => {
   });
 
   test('leaves other code alone', () => {
-    expect(at('`color-scheme:only` and `a.ts`')).toContain('\n`color-scheme:only` and `a.ts`\n');
+    const code = '`color-scheme:only`, `a.ts:3`, `e2e/a.ts` and `/tmp/a.ts:3`';
+    expect(at(code)).toContain(`\n${code}\n`);
   });
 
   test('says how much of the pull request Claude read', () => {
