@@ -4,24 +4,30 @@ Guidance for Claude Code (and human contributors) working in this repository.
 
 ## What Devella is
 
-An aesthetic notes canvas: typed handwriting fonts first, freehand pen optional. Excalidraw-like infinite canvas with notebook pages (Goodnotes is the reference for the notebook feel). Ships as a framework-free core, a web component, a React wrapper and, later, an Obsidian plugin. License: MIT (see `LICENSE`; third-party notices in `NOTICE`).
+An aesthetic notes canvas: typed handwriting fonts first, freehand pen optional. Excalidraw-like infinite canvas with notebook pages (Goodnotes is the reference for the notebook feel). Ships as a framework-free core, a web component, a React wrapper and an Obsidian plugin. License: MIT (see `LICENSE`; third-party notices in `NOTICE`).
 
 ## Specification and tasks
 
-<!-- TODO: where the design spec, implementation plan and reference prototype live is still being decided. -->
-
+- The **design spec, implementation plan and reference prototype** are in the private repository `hadziqmtqn/devella-notes` (`spec/`, `prototype/`), for maintainers; clone it next to this one. Its README says how to set up a new machine. Without access, work from the issue and this file, and ask in the issue when the intended behaviour is unclear.
 - **Tasks** are GitHub Issues, grouped by milestone (M0–M6) and labelled by area. Work one issue at a time; reference it in the branch name and the PR (`m1/123-undo-history`, "Closes #123").
+- The [project board](https://github.com/users/hadziqmtqn/projects/9) shows what is next, across all Devella repositories. Look at In Progress first, then at Todo in the earliest open milestone. Work without an issue gets one first, and its card moves to In Progress when you start.
 - An issue's checklist is its definition of done. Do not close an issue with unchecked items; open a follow-up issue instead.
 - The **reference prototype** shows the intended behaviour. When the spec and the prototype disagree, the spec wins; when you deliberately differ from either, say so in the PR.
 
 ## Repository layout
 
 ```
-packages/core     @devella/core   model, commands, render (SVG), input, export, built-in UI
-packages/web      @devella/web    <devella-canvas> custom element, SVG sanitizer, asset stores
-packages/react    @devella/react  thin wrapper around @devella/web
-apps/playground   dev page that mounts <devella-canvas>
+packages/core            @devella/core            model, commands, render (SVG), input, export, built-in UI
+packages/web             @devella/web             <devella-canvas> custom element, SVG sanitizer, asset stores
+packages/react           @devella/react           thin wrapper around @devella/web
+packages/icons-iconify   @devella/icons-iconify   Iconify search for the Library, limited to allowed licenses
+apps/playground          dev page that mounts <devella-canvas>
 ```
+
+Two more repositories install `@devella/*` from npm, so a change here reaches them only after a release (see "Releasing" in [CONTRIBUTING.md](CONTRIBUTING.md)):
+
+- [devella-obsidian](https://github.com/hadziqmtqn/devella-obsidian): the Obsidian plugin.
+- [devella-site](https://github.com/hadziqmtqn/devella-site): landing page and documentation.
 
 pnpm workspaces only (no Turborepo). Build with tsdown, unit tests with Vitest, end-to-end tests with Playwright.
 
