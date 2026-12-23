@@ -10,9 +10,12 @@ interface Block {
 /** The parts of a session's messages that are read here. */
 export interface SessionMessage {
   type: string;
-  subtype?: string;
   message?: { content?: string | Block[] };
-  is_error?: boolean;
+  // A task that ended.
+  subtype?: string;
+  summary?: string;
+  status?: string;
+  // The end of the session.
   result?: string;
   total_cost_usd?: number;
   subagent_stats?: {
@@ -35,16 +38,18 @@ export interface Review {
 // The line that opens a file's part of a diff, whichever way Claude got the diff.
 const FILE_IN_DIFF = /\bdiff --git .* "?b\/(.+?)"?$/gm;
 
+// How /code-review starts its answer when it reviewed something else.
+const UNREAD = 'Could not read GitHub pull request';
+
 /**
- * The review in a session about a pull request that changes `files`. Throws, saying why, when the
- * session holds none.
+ * The review in a session about a pull request that changes `files`, the names as git prints them.
+ * Throws, saying why, when the session holds none.
  */
 export function readReview(session: readonly SessionMessage[], files: readonly string[]): Review {
-  const result = session.findLast((message) => message.type === 'result');
-  if (result === undefined) throw new Error('Claude Code ended without a result.');
-  const text = result.result?.trim() ?? '';
-  if (result.is_error || result.subtype !== 'success') {
-    throw new Error(`Claude Code stopped with an error: ${text || result.subtype}`);
+  const result = session.findLast(({ type }) => type === 'result');
+  const text = result?.result?.trim();
+  if (!result || !text || !session.some(finishesReview)) {
+    throw new Error(`Claude Code did not finish the review: ${text || 'it gave no answer.'}`);
   }
 
   const { spawned = 0, completed = 0, failed = 0, killed } = result.subagent_stats ?? {};
@@ -57,10 +62,18 @@ export function readReview(session: readonly SessionMessage[], files: readonly s
       .flatMap(toolOutputs)
       .flatMap((output) => [...output.matchAll(FILE_IN_DIFF)].map((line) => line[1])),
   );
-  const seen = files.filter((file) => shown.has(file)).length;
-  if (seen === 0) throw new Error(`Claude did not read the diff of the pull request: ${text}`);
-  if (text === '') throw new Error('Claude read the pull request and wrote nothing about it.');
+  // Git puts quotes around names that are not plain ASCII.
+  const seen = files.filter((file) => shown.has(file.replaceAll('"', ''))).length;
+  if (seen === 0 || text.startsWith(UNREAD)) {
+    throw new Error(`Claude did not read the diff of the pull request: ${text}`);
+  }
   return { text, files: files.length, seen, cost: result.total_cost_usd ?? 0 };
+}
+
+// /code-review is a task within the session. When it fails, at the usage limit for example, the
+// session still ends well, with the error as its answer.
+function finishesReview({ subtype, summary, status }: SessionMessage): boolean {
+  return subtype === 'task_notification' && summary === '/code-review' && status === 'completed';
 }
 
 // What the tools that Claude used gave it to read.

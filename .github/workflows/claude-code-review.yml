@@ -1,7 +1,7 @@
 name: Claude Code Review
 
 # Claude reviews every pull request with the review built into Claude Code, and the workflow puts
-# the result in one comment, which the next push replaces. `claude-review` is green when the review
+# the result in one comment, which the next review replaces. `claude-review` is green when the review
 # took place, whatever it found, and fails when it did not (#289).
 #
 # A review runs on the maintainer's Claude subscription (secret CLAUDE_CODE_OAUTH_TOKEN) and takes
@@ -34,7 +34,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm install --global --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@latest
+      # Pinned, because scripts/claude-review.ts reads details of its messages. A pull request that
+      # raises the version is reviewed by the new one, which tests it.
+      - run: npm install --global --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.357
 
       # Not through anthropics/claude-code-action: it stops Claude at its first answer, which can be
       # "I'll wait for the reviewers". What Claude does goes to a file, because this log is public.
