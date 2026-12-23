@@ -150,7 +150,7 @@ test('tucked away with the focus in it, it hands the keys back to the canvas', a
   await action(page, 'in').focus();
   // A press in the quick settings leaves the focus where it is: on a button that is now hidden.
   const quick = canvas(page).getByRole('toolbar', { name: 'Quick settings' });
-  await quick.click({ position: { x: 2, y: 2 } });
+  await quick.click({ position: { x: 40, y: 3 } });
   await expect(bar(page)).toBeHidden();
   await page.keyboard.press('Delete');
   await expect.poll(blocks).toBe(0);
