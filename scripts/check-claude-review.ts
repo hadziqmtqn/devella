@@ -1,21 +1,26 @@
 // Prints the review that a Claude Code session wrote, as the comment for its pull request. Fails when
-// the session holds no review. The Claude Code Review workflow runs it:
+// the session holds no review. The Claude Code Review workflow runs it where the pull request is
+// checked out as merged into its base:
 //
-//   node scripts/check-claude-review.ts <session.jsonl> <owner/repo> <commit>
+//   node scripts/check-claude-review.ts <session.jsonl> <commit> <address of the files>
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { readReview, reviewComment, type SessionMessage } from './claude-review.ts';
 
-const [file, repo, commit] = process.argv.slice(2);
-if (file === undefined || repo === undefined || commit === undefined) {
-  throw new Error('usage: check-claude-review.ts <session.jsonl> <owner/repo> <commit>');
+const [file, commit, source] = process.argv.slice(2);
+if (file === undefined || commit === undefined || source === undefined) {
+  throw new Error('usage: check-claude-review.ts <session.jsonl> <commit> <address of the files>');
 }
+const names = execFileSync('git', ['diff', '--name-only', 'HEAD^1', 'HEAD'], { encoding: 'utf8' });
 
 try {
   const lines = readFileSync(file, 'utf8')
     .split('\n')
     .filter((line) => line !== '');
   const session = lines.map((line) => JSON.parse(line) as SessionMessage);
-  process.stdout.write(reviewComment(readReview(session), repo, commit));
+  const review = readReview(session, names.trim().split('\n'));
+  console.error(`This review would cost $${review.cost.toFixed(2)} at API prices.`);
+  process.stdout.write(reviewComment(review, commit, source));
 } catch (error) {
   // One line, for GitHub to show on the pull request's checks.
   const reason = String((error as Error).message)
