@@ -120,9 +120,10 @@ const declarations = (tone: Tone) =>
 /**
  * The tokens as CSS, for the UI's stylesheet: light on the root, dark when it says
  * `data-theme="dark"`. `color-scheme` makes native controls (scrollbars, the colour picker)
- * match.
+ * match; `only` keeps a browser that darkens pages by itself (Android's dark mode) from changing
+ * the UI and the colour swatches in it.
  */
 export const THEME_STYLE: string = `
-.devella-ui { ${declarations('light')} color-scheme: light; }
-.devella-ui[data-theme='dark'] { ${declarations('dark')} color-scheme: dark; }
+.devella-ui { ${declarations('light')} color-scheme: only light; }
+.devella-ui[data-theme='dark'] { ${declarations('dark')} color-scheme: only dark; }
 `;

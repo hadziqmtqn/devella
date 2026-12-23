@@ -349,6 +349,16 @@ describe('editing existing blocks', () => {
     expect(editor.undo()).toBe(false);
   });
 
+  // `only` keeps a browser that darkens pages by itself from turning the ink (#282).
+  test.each([
+    ['#2b2840', 'only light'],
+    ['#ffffff', 'only dark'],
+  ])('text in %s is typed in the %s scheme', (color, scheme) => {
+    const { doubleClick, area } = mount([hello({ style: { ...style, color } })]);
+    doubleClick(310, 310);
+    expect(area()?.style).toMatchObject({ color, colorScheme: scheme });
+  });
+
   test('a double-click on empty canvas makes a text box', () => {
     const { doubleClick, area, added } = mount();
     doubleClick(50, 60);

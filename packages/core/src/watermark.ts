@@ -84,7 +84,9 @@ export function renderWatermark(
 }
 
 // Rules in a shadow root marked !important beat every rule outside it, inline styles included,
-// so host CSS cannot hide, move, shrink or fade the watermark.
+// so host CSS cannot hide, move, shrink or fade the watermark. `color-scheme: only light` does the
+// same for a browser that darkens pages by itself (Android's dark mode): the ink is picked for what
+// is under it, and turned light it would vanish on white paper.
 const STYLE = `
 :host {
   all: initial !important;
@@ -113,6 +115,7 @@ a {
   padding: ${PAD_Y}px ${PAD_X}px;
   border-radius: 6px;
   color: ${INK.light};
+  color-scheme: only light;
   opacity: ${OPACITY};
   font: 600 ${NAME_SIZE}px/1 ${HAND_FONT};
   text-decoration: none;
