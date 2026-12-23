@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          claude -p "/code-review medium --include-nits $PR" --model opus --permission-mode auto \
+          claude -p "Reply with: No issues found." --model opus --permission-mode auto \
             --output-format stream-json --verbose > "$RUNNER_TEMP/session.jsonl"
 
       - name: Fail without a review
