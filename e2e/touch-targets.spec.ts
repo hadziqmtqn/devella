@@ -2,6 +2,7 @@
 // bars to 54, with nothing overlapping at tablet widths and on a phone.
 
 import { expect, type Page, test } from '@playwright/test';
+import type { DevellaCanvas } from '../packages/web/src/element';
 
 const canvas = (page: Page) => page.locator('devella-canvas');
 const bar = (page: Page) => canvas(page).getByRole('toolbar', { name: 'Tools' });
@@ -67,4 +68,20 @@ test('on a phone the toolbar stays at the top, clear of the corner bars (#187)',
   expect(toolbar.height).toBe(54);
   expect(overlaps(toolbar, zoom)).toBe(false);
   expect(overlaps(toolbar, mark)).toBe(false);
+});
+
+test('the zoom bar’s tab at the left edge answers a finger 44 px in (#281)', async ({ page }) => {
+  await open(page, 390, 844);
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    const parent = el.parentElement;
+    el.remove();
+    el.ui = { zoom: 'collapsed' };
+    parent?.append(el);
+  });
+  // In its place: above the watermark's row, where the open bar goes.
+  await expect(canvas(page).locator('.devella-zoom[data-lifted]')).toBeAttached();
+  const tab = await size(page, '.devella-zoom-tab');
+  expect(tab.height).toBeGreaterThanOrEqual(44);
+  await page.touchscreen.tap(43, tab.y + tab.height / 2);
+  await expect(canvas(page).locator('.devella-zoom')).toBeVisible();
 });

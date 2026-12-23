@@ -47,6 +47,11 @@ export class BackgroundPopover {
     return this.#open;
   }
 
+  /** The popover, beside the zoom bar and not in it. */
+  get element(): HTMLElement {
+    return this.#pop;
+  }
+
   open(): void {
     if (this.#open) return;
     this.#open = true;
