@@ -40,11 +40,8 @@ export function databaseOpener(
       };
       request.onsuccess = () => {
         const opened = request.result;
-        // Another tab upgrading or deleting the database: let it, and reopen on the next call.
-        opened.onversionchange = () => {
-          opened.close();
-          db = null;
-        };
+        // Another tab upgrading or deleting the database: let it.
+        opened.onversionchange = () => opened.close();
         resolve(opened);
       };
       request.onerror = () => reject(request.error);
