@@ -482,6 +482,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       unbindKeys();
       unbindZoomKeys();
       clipboardEvents.stop();
+      library.destroy();
       pictures.destroy();
       ui?.destroy();
       reading.destroy();

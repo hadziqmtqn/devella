@@ -11,6 +11,7 @@ import { type IconPackStore, memoryIconPacks } from './store';
 export interface EditorLibrary {
   readonly commands: LibraryCommands & OwnPackCommands;
   onChange(listener: () => void): () => void;
+  destroy(): void;
 }
 
 export function createEditorLibrary(
@@ -39,5 +40,6 @@ export function createEditorLibrary(
   return {
     commands: { ...commands, ...own.commands },
     onChange: (listener) => library.onChange(listener),
+    destroy: () => own.destroy(),
   };
 }

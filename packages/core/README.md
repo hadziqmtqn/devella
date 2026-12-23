@@ -61,7 +61,7 @@ An inserted icon is sanitized with `svgSanitizer`, copied into the asset store w
 
 Users can make packs from their own SVG files: in the Library they drop SVG files, a folder or a ZIP (or pick them), name the pack, and later rename or remove it. Each SVG is sanitized with `svgSanitizer` first; its file name becomes the icon's name, and one-colour icons follow the ink. A pack holds up to 2,000 icons of 256 KB each. `makeIconPack(files, { name })`, `renameIconPack` and `removeIconPack` do the same from code.
 
-Made packs are kept in the `iconPacks` option, any object with `list`, `get`, `put` and `delete` (`IconPackStore`), and registered again when an editor mounts. Without one they last for the session; `@devella/web` keeps them in IndexedDB.
+Made packs are kept in the `iconPacks` option, any object with `list`, `get`, `put` and `delete` (`IconPackStore`), and registered again when an editor mounts. Without one they last for the session; `@devella/web` keeps them in IndexedDB. A store whose packs can change while an editor is open (another editor, sync, a pack the host makes) also has `onChange(listener)`: it calls the listener with the pack's prefix, and open editors read that pack again.
 
 ### Icon licences
 

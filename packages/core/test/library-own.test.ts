@@ -38,6 +38,34 @@ function mount(options: EditorOptions = {}): Editor {
   });
 }
 
+const icon = { body: '<path d="M0 0h1"/>' };
+
+/** A store shared by editors that tells them about every change. */
+function watchedPacks() {
+  const packs = memoryIconPacks();
+  const listeners = new Set<(prefix: string) => void>();
+  const tell = (prefix: string) => {
+    for (const listener of listeners) listener(prefix);
+  };
+  return {
+    ...packs,
+    listeners,
+    tell,
+    async put(pack) {
+      await packs.put(pack);
+      tell(pack.prefix);
+    },
+    async delete(prefix) {
+      await packs.delete(prefix);
+      tell(prefix);
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } satisfies IconPackStore & { listeners: unknown; tell: unknown };
+}
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('own icon packs', () => {
@@ -142,6 +170,71 @@ describe('own icon packs', () => {
       problems: [{ file: 'x.txt', problem: 'not-svg' }],
       saved: false,
     });
+    editor.destroy();
+  });
+
+  test('open editors follow the store: packs added, changed and removed elsewhere', async () => {
+    const iconPacks = watchedPacks();
+    const editor = mount({ iconPacks });
+    const other = mount({ iconPacks });
+    await settle();
+    const names = (e: Editor) => e.getIconPacks().map((p) => [p.name, p.total, p.own]);
+
+    // Made by the host, as from a folder's menu: the user's own pack in every open editor.
+    await iconPacks.put({ prefix: 'my-kit', info: { name: 'Kit' }, icons: { a: icon } });
+    await settle();
+    expect(names(editor)).toEqual([['Kit', 1, true]]);
+    expect(names(other)).toEqual([['Kit', 1, true]]);
+
+    // Made, renamed and removed in one editor: the other one follows.
+    await other.makeIconPack([file('b.svg', svg('M0 0h1'))], { name: 'Second' });
+    await other.renameIconPack('my-kit', 'Kit 2');
+    await settle();
+    expect(names(editor)).toEqual([
+      ['Kit 2', 1, true],
+      ['Second', 1, true],
+    ]);
+    await editor.removeIconPack('my-kit');
+    await settle();
+    expect(names(other)).toEqual([['Second', 1, true]]);
+
+    editor.destroy();
+    other.destroy();
+    expect(iconPacks.listeners.size).toBe(0);
+  });
+
+  test("a change in the store leaves unsaved packs and the host's packs alone", async () => {
+    const iconPacks = watchedPacks();
+    const editor = mount({
+      iconPacks: {
+        ...iconPacks,
+        put: async () => {
+          throw new Error('quota');
+        },
+      },
+    });
+    await editor.makeIconPack([file('a.svg', svg('M0 0h1'))], { name: 'Session' });
+    editor.registerIconPack({ prefix: 'lucide', info: { name: 'Lucide' }, icons: { a: icon } });
+    iconPacks.tell('my-session');
+    await iconPacks.put({ prefix: 'lucide', info: { name: 'Fake' }, icons: { a: icon } });
+    await iconPacks.delete('lucide');
+    await settle();
+    expect(editor.getIconPacks().map((p) => [p.name, p.own])).toEqual([
+      ['Session', true],
+      ['Lucide', undefined],
+    ]);
+    editor.destroy();
+  });
+
+  test('a pack kept under another prefix than its own is not registered', async () => {
+    const iconPacks: IconPackStore = {
+      ...memoryIconPacks(),
+      list: async () => ['my-file'],
+      get: async () => ({ prefix: 'lucide', icons: { a: icon } }),
+    };
+    const editor = mount({ iconPacks });
+    await settle();
+    expect(editor.getIconPacks()).toEqual([]);
     editor.destroy();
   });
 });
