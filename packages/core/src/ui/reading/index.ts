@@ -8,6 +8,7 @@
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import type { ReadingPage } from '../../reading';
+import { hasFocus } from '../focus';
 import { drawIcon, type IconShape } from '../toolbar/icons';
 
 export { READING_CHROME_STYLE, READING_STYLE } from './style';
@@ -134,6 +135,3 @@ export function mountReading(
     bar.remove();
   };
 }
-
-const hasFocus = (el: HTMLElement) =>
-  typeof el.matches === 'function' && el.matches(':focus-within');

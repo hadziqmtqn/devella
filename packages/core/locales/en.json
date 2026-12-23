@@ -715,5 +715,6 @@
   "zoom.label": "Zoom",
   "zoom.out": "Zoom out",
   "zoom.percent": "{percent}%",
-  "zoom.reset": "Actual size"
+  "zoom.reset": "Actual size",
+  "zoom.toggle": "Zoom controls"
 }

@@ -1,10 +1,10 @@
-// The zoom bar (#170): zoom out / in around the middle, 100%, Show all, the zoom keys, and the
-// Canvas background popover.
+// The zoom bar (#170): zoom out / in around the middle, 100%, Show all, the zoom keys, the Canvas
+// background popover, and the bar tucked into the left edge (#281).
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createEditor, createEmptyDocument } from '../src';
+import { createEditor, createEmptyDocument, type UiOptions } from '../src';
 import { viewAction } from '../src/shortcuts/view';
-import { type FakeElement, fakeContainer } from './fake-dom';
+import { type FakeElement, FakeEventTarget, fakeContainer } from './fake-dom';
 import { rect } from './fixtures';
 
 beforeEach(() => {
@@ -18,14 +18,22 @@ const classOf = (el: FakeElement) => (el as unknown as { className?: string }).c
 const click = (el: FakeElement | undefined) =>
   el?.dispatch({ type: 'click', detail: 1, preventDefault() {} });
 
-function mount() {
+function mount(ui?: UiOptions) {
   const { container, root } = fakeContainer();
+  const win = Object.assign(new FakeEventTarget(), {
+    clearTimeout,
+    setTimeout,
+    getComputedStyle: () => ({ position: 'relative', backgroundColor: '' }),
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  });
+  if (ui) root.ownerDocument.defaultView = win;
   const editor = createEditor(container, {
+    ...(ui ? { ui } : {}),
     document: { ...createEmptyDocument('Z'), id: 'doc_zoom', elements: [rect('a', 0, 0)] },
   });
   const find = (attr: string, value: string) =>
     root.descendants().find((el) => el.getAttribute(attr) === value);
-  return { editor, root, find };
+  return { editor, root, find, win };
 }
 
 const key = (key: string, code: string, mod = true) => ({
@@ -86,6 +94,100 @@ describe('the zoom bar', () => {
     expect(editor.getDocument().canvas.color).toBe('#2a2738');
     click(pop?.descendants().find((el) => el.getAttribute('data-auto') === ''));
     expect(editor.getDocument().canvas.color).toBeNull();
+  });
+});
+
+describe('the zoom bar tucked into the left edge', () => {
+  function collapsed() {
+    const mounted = mount({ zoom: 'collapsed' });
+    const part = (name: string) =>
+      mounted.root.descendants().find((el) => classOf(el) === name) as FakeElement;
+    const [bar, tab] = [part('devella-zoom'), part('devella-zoom-tab')];
+    const press = (...path: FakeElement[]) =>
+      mounted.win.dispatch({ type: 'pointerdown', composedPath: () => path });
+    const isOpen = () => {
+      const open = !bar.hasAttribute('data-collapsed');
+      expect(tab.getAttribute('aria-expanded')).toBe(String(open));
+      return open;
+    };
+    return { ...mounted, part, bar, tab, press, isOpen };
+  }
+
+  test('only when asked for: otherwise there is no tab', () => {
+    for (const ui of [{}, { zoom: true }, { zoom: false }]) {
+      const { root } = mount(ui);
+      expect(root.descendants().some((el) => classOf(el) === 'devella-zoom-tab')).toBe(false);
+      expect(root.find('data-collapsed')).toEqual([]);
+    }
+  });
+
+  test('the tab opens the bar and tucks it away; it comes before the bar for the Tab key', () => {
+    const { bar, tab, isOpen } = collapsed();
+    const siblings = bar.parentNode?.children ?? [];
+    expect(siblings.indexOf(bar) - siblings.indexOf(tab)).toBe(1);
+    expect(tab.getAttribute('aria-label')).toBe('Zoom controls');
+    expect(isOpen()).toBe(false);
+    click(tab);
+    expect(isOpen()).toBe(true);
+    click(tab);
+    expect(isOpen()).toBe(false);
+  });
+
+  test('a press outside tucks it away; one in the bar or in Canvas background does not', () => {
+    const { root, bar, tab, part, find, press, isOpen } = collapsed();
+    click(tab);
+    press(find('data-zoom-action', 'in') as FakeElement, bar, root);
+    press(tab, root);
+    click(find('data-zoom-action', 'background'));
+    press(part('devella-bg'), root);
+    expect(isOpen()).toBe(true);
+    press(root);
+    expect(isOpen()).toBe(false);
+    expect((part('devella-bg') as unknown as { hidden: boolean }).hidden).toBe(true);
+  });
+
+  test('Canvas background goes with it when the tab closes it, as Enter on the tab does', () => {
+    const { win, tab, part, find, isOpen } = collapsed();
+    const background = part('devella-bg') as unknown as { hidden: boolean };
+    click(tab);
+    click(find('data-zoom-action', 'background'));
+    expect(background.hidden).toBe(false);
+    click(tab);
+    expect(isOpen()).toBe(false);
+    expect(background.hidden).toBe(true);
+    expect(win.listeners.get('pointerdown')?.size ?? 0).toBe(0);
+  });
+
+  test('Esc in the bar tucks it away, and only then keeps the key', () => {
+    const { bar, tab, isOpen } = collapsed();
+    const esc = (el: FakeElement, name = 'Escape') => {
+      const event = {
+        type: 'keydown',
+        key: name,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      };
+      el.dispatch(event);
+      return event.stopPropagation.mock.calls.length > 0;
+    };
+    expect(esc(tab)).toBe(false);
+    click(tab);
+    expect(esc(bar, 'Enter')).toBe(false);
+    expect(isOpen()).toBe(true);
+    expect(esc(bar)).toBe(true);
+    expect(isOpen()).toBe(false);
+  });
+
+  test('the bar still works, and nothing is left listening after destroy', () => {
+    const { editor, root, win, tab, find } = collapsed();
+    editor.setViewport({ x: 0, y: 0, zoom: 1 });
+    click(tab);
+    click(find('data-zoom-action', 'in'));
+    expect(editor.getViewport().zoom).toBeCloseTo(1.2);
+    expect(win.listeners.get('pointerdown')?.size).toBeGreaterThan(0);
+    editor.destroy();
+    expect(win.listeners.get('pointerdown')?.size ?? 0).toBe(0);
+    expect(root.descendants().some((el) => classOf(el) === 'devella-zoom-tab')).toBe(false);
   });
 });
 

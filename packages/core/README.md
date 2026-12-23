@@ -36,6 +36,7 @@ editor.destroy();
 The container should have a size; the editor fills it. Useful options:
 
 - `toolbar: false` hides the whole built-in UI; `ui: { zoom: false }` hides parts of it.
+- `ui: { zoom: 'collapsed' }` starts the zoom bar tucked into the left edge as a small tab, for a phone or an app with a bar of its own at the bottom. A press on the tab opens it; a press outside it tucks it away again.
 - `ui: { insets: { bottom: 56 } }` keeps the built-in UI and the watermark clear of a bar you draw over the canvas (see below).
 - `fonts` adds fonts or replaces bundled ones: `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
 - `svgSanitizer` is required to import SVG files: without one, SVG imports are refused, never inserted unsanitized. `@devella/web` passes DOMPurify.

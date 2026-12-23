@@ -47,8 +47,12 @@ export interface UiOptions {
   tools?: boolean;
   /** Undo and Redo at the end of the toolbar. */
   history?: boolean;
-  /** The zoom bar, bottom-left. */
-  zoom?: boolean;
+  /**
+   * The zoom bar, bottom-left. `'collapsed'` starts it tucked into the left edge as a small tab,
+   * for a host with a bar of its own at the bottom (a phone): a press on the tab opens it, and a
+   * press outside it tucks it away again.
+   */
+  zoom?: boolean | 'collapsed';
   /**
    * Reading mode's book button (beside the zoom, or alone in its place without the zoom bar) and
    * its bar of Previous, the page, Next and Done. Without it, `enterReadingMode` still works, and
@@ -200,7 +204,8 @@ export function mountUi(
       }),
     );
   }
-  const zoom = options.zoom === false ? null : mountZoom(root, editor, t, mac);
+  const collapsed = options.zoom === 'collapsed';
+  const zoom = options.zoom === false ? null : mountZoom(root, editor, t, { mac, collapsed });
   if (zoom) cleanups.push(zoom.destroy);
   if (reading) cleanups.push(mountReading(root, editor, t, zoom ? zoom.placeReading : null));
   // The user's own stickers, kept in `storage`; placed from the sticker picker.

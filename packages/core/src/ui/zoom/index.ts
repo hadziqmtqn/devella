@@ -1,7 +1,7 @@
 // The zoom bar, bottom-left (the prototype's `.zoom`): Zoom out, the zoom (a press: 100%), Zoom
 // in, Show all, then the reading mode's book button (ui/reading/ puts it here), a divider and
-// Canvas background (background.ts). The keys are the editor's own (input/zoom-keys.ts); the
-// tooltips name them. Uses only the public editor API.
+// Canvas background (background.ts). It can start tucked into the left edge (collapse.ts). The keys
+// are the editor's own (input/zoom-keys.ts); the tooltips name them. Uses only the public editor API.
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
@@ -10,6 +10,7 @@ import { VIEW_SHORTCUTS } from '../../shortcuts/view';
 import { formatShortcut } from '../context-menu/shortcuts';
 import { type IconName, icon } from '../toolbar/icons';
 import { BackgroundPopover } from './background';
+import { collapseZoom } from './collapse';
 
 export { keepZoomClearOfWatermark } from './clearance';
 export { ZOOM_STYLE } from './style';
@@ -21,8 +22,20 @@ export interface ZoomBar {
   destroy(): void;
 }
 
-/** Puts the zoom bar in `root`. `mac` writes the keys in tooltips the Mac way. */
-export function mountZoom(root: HTMLElement, editor: Editor, t: Translate, mac = false): ZoomBar {
+export interface ZoomBarOptions {
+  /** Writes the keys in tooltips the Mac way. */
+  mac: boolean;
+  /** Starts the bar tucked into the left edge, behind a tab. */
+  collapsed: boolean;
+}
+
+/** Puts the zoom bar in `root`. */
+export function mountZoom(
+  root: HTMLElement,
+  editor: Editor,
+  t: Translate,
+  { mac, collapsed }: ZoomBarOptions,
+): ZoomBar {
   const doc = root.ownerDocument;
   const bar = doc.createElement('div');
   bar.className = 'devella-zoom';
@@ -58,6 +71,7 @@ export function mountZoom(root: HTMLElement, editor: Editor, t: Translate, mac =
   bar.append(out, label, into, fit, sep, canvas);
   root.append(bar);
   const background = new BackgroundPopover(root, canvas, editor, t);
+  const expand = collapsed ? collapseZoom(root, bar, background, editor, t) : null;
 
   let shown = '';
   const show = (zoom: number) => {
@@ -75,6 +89,7 @@ export function mountZoom(root: HTMLElement, editor: Editor, t: Translate, mac =
     },
     destroy() {
       off();
+      expand?.();
       background.destroy();
       bar.remove();
     },
