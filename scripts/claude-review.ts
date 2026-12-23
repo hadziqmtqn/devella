@@ -4,10 +4,7 @@
 
 interface Block {
   type: string;
-  id?: string;
-  input?: { command?: string };
-  tool_use_id?: string;
-  is_error?: boolean;
+  content?: string | { text?: string }[];
 }
 
 /** The parts of a session's messages that are read here. */
@@ -17,62 +14,79 @@ export interface SessionMessage {
   message?: { content?: string | Block[] };
   is_error?: boolean;
   result?: string;
-  subagent_stats?: { spawned: number; completed: number; failed: number };
+  total_cost_usd?: number;
+  subagent_stats?: {
+    spawned: number;
+    completed: number;
+    failed: number;
+    killed?: { parent: number };
+  };
 }
 
 export interface Review {
   text: string;
-  /** Commands Claude ran besides the one that shows the diff. */
-  commands: number;
+  /** How many files the pull request changes, and how many of them Claude saw the diff of. */
+  files: number;
+  seen: number;
+  /** What the session would cost at API prices, in US dollars. */
+  cost: number;
 }
 
-// How /code-review reads a pull request, and what its answer starts with when it could not.
-const DIFF = /\bgh pr diff\b|application\/vnd\.github\.(v3\.)?diff/;
-const UNREAD = 'Could not read GitHub pull request';
+// The line that opens a file's part of a diff, whichever way Claude got the diff.
+const FILE_IN_DIFF = /\bdiff --git .* "?b\/(.+?)"?$/gm;
 
-/** The review in a session. Throws, saying why, when the session holds none. */
-export function readReview(session: readonly SessionMessage[]): Review {
+/**
+ * The review in a session about a pull request that changes `files`. Throws, saying why, when the
+ * session holds none.
+ */
+export function readReview(session: readonly SessionMessage[], files: readonly string[]): Review {
   const result = session.findLast((message) => message.type === 'result');
-  const text = result?.result?.trim() ?? '';
   if (result === undefined) throw new Error('Claude Code ended without a result.');
+  const text = result.result?.trim() ?? '';
   if (result.is_error || result.subtype !== 'success') {
     throw new Error(`Claude Code stopped with an error: ${text || result.subtype}`);
   }
 
-  const agents = result.subagent_stats;
-  const unfinished = agents ? agents.spawned - agents.completed - agents.failed : 0;
-  if (unfinished > 0) {
-    throw new Error(`Claude ended with ${unfinished} of its agents still at work: ${text}`);
-  }
+  const { spawned = 0, completed = 0, failed = 0, killed } = result.subagent_stats ?? {};
+  // An agent that Claude stopped itself is done too.
+  const atWork = spawned - completed - failed - (killed?.parent ?? 0);
+  if (atWork > 0) throw new Error(`Claude ended with ${atWork} of its agents at work: ${text}`);
 
-  const blocks = session.flatMap(({ message }) =>
-    Array.isArray(message?.content) ? message.content : [],
+  const shown = new Set(
+    session
+      .flatMap(toolOutputs)
+      .flatMap((output) => [...output.matchAll(FILE_IN_DIFF)].map((line) => line[1])),
   );
-  const failed = new Set(blocks.filter((b) => b.is_error).map((b) => b.tool_use_id));
-  const calls = blocks.filter((b) => b.type === 'tool_use' && !failed.has(b.id));
-  const diffs = calls.filter((call) => DIFF.test(call.input?.command ?? ''));
-  if (diffs.length === 0 || text.startsWith(UNREAD)) {
-    throw new Error(`Claude did not read the diff of the pull request: ${text}`);
-  }
+  const seen = files.filter((file) => shown.has(file)).length;
+  if (seen === 0) throw new Error(`Claude did not read the diff of the pull request: ${text}`);
   if (text === '') throw new Error('Claude read the pull request and wrote nothing about it.');
-  return { text, commands: calls.length - diffs.length };
+  return { text, files: files.length, seen, cost: result.total_cost_usd ?? 0 };
 }
 
-/** The review as a comment on the pull request in `repo` whose last commit is `commit`. */
-export function reviewComment(review: Review, repo: string, commit: string): string {
+// What the tools that Claude used gave it to read.
+function toolOutputs({ message }: SessionMessage): string[] {
+  const blocks = Array.isArray(message?.content) ? message.content : [];
+  return blocks
+    .filter((block) => block.type === 'tool_result')
+    .flatMap(({ content = '' }) =>
+      typeof content === 'string' ? content : content.map(({ text = '' }) => text),
+    );
+}
+
+/**
+ * The review as a comment on the pull request whose last commit is `commit`. Places in the code
+ * link to the files under the address `source`, the ones that Claude read.
+ */
+export function reviewComment(review: Review, commit: string, source: string): string {
   // `path/to/file.ts:12` becomes a link to that line.
   const text = review.text.replace(
     /`([\w@./-]+\.\w+):(\d+)`/g,
-    (place, path, line) => `[${place}](https://github.com/${repo}/blob/${commit}/${path}#L${line})`,
+    (place, path, line) => `[${place}](${source}/${path}#L${line})`,
   );
-  const looked =
-    review.commands === 0
-      ? 'Claude read the diff and nothing else.'
-      : `Claude read the diff and ran ${review.commands} more commands.`;
   return `**Claude's review** of ${commit}
 
 ${text}
 
-<sub>${looked} A green check means that this review took place, not that it found nothing.</sub>
+<sub>Claude read the diff of ${review.seen} out of ${review.files} changed files. A green check means that this review took place, not that it found nothing.</sub>
 `;
 }

@@ -1,11 +1,12 @@
 name: Claude Code Review
 
 # Claude reviews every pull request with the review built into Claude Code, and the workflow puts
-# the result in one comment, which the next push replaces. Green means that the review took place,
-# whatever it found; without a review the check fails (#289).
+# the result in one comment, which the next push replaces. `claude-review` is green when the review
+# took place, whatever it found, and fails when it did not (#289).
 #
 # A review runs on the maintainer's Claude subscription (secret CLAUDE_CODE_OAUTH_TOKEN) and takes
-# one to two minutes. To review only when a pull request is opened, remove `synchronize`.
+# one to four minutes. The log says what it would cost at API prices. To review only when a pull
+# request is opened, remove `synchronize`.
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
@@ -20,33 +21,55 @@ jobs:
     # Skipped, not passed, on drafts and on pull requests from forks, which get no secrets.
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
-      pull-requests: write # the comment
-    env:
-      GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number }}
+      pull-requests: read
+    outputs:
+      comment: ${{ steps.check.outputs.comment }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the pull request as merged, and the commit it is merged into
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm install --global @anthropic-ai/claude-code@latest
+      - run: npm install --global --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@latest
 
       # Not through anthropics/claude-code-action: it stops Claude at its first answer, which can be
       # "I'll wait for the reviewers". What Claude does goes to a file, because this log is public.
       - name: Review
+        id: review
+        timeout-minutes: 15
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           claude -p "/code-review medium --include-nits $PR" --model opus --permission-mode auto \
             --output-format stream-json --verbose > "$RUNNER_TEMP/session.jsonl"
 
-      - name: Comment, or fail without a review
-        if: ${{ !cancelled() }}
+      - name: Fail without a review
+        id: check
+        if: ${{ !cancelled() && steps.review.outcome != 'skipped' }}
         env:
           COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
-          node scripts/check-claude-review.ts "$RUNNER_TEMP/session.jsonl" "$GITHUB_REPOSITORY" "$COMMIT" > "$RUNNER_TEMP/review.md"
-          gh pr comment "$PR" --edit-last --create-if-none --body-file "$RUNNER_TEMP/review.md"
+          node scripts/check-claude-review.ts "$RUNNER_TEMP/session.jsonl" "$COMMIT" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA" > "$RUNNER_TEMP/review.md"
+          echo "comment=$(jq --raw-input --slurp . "$RUNNER_TEMP/review.md")" >> "$GITHUB_OUTPUT"
+
+  # Apart from the review, so that Claude gets a token that can only read, and because GitHub does
+  # not pass on a job output that holds a secret.
+  comment:
+    needs: claude-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body "$COMMENT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMENT: ${{ fromJSON(needs.claude-review.outputs.comment) }}
