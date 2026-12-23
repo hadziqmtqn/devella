@@ -53,7 +53,7 @@ pnpm test:e2e
 
 CI runs the same checks on every pull request, on Linux: typecheck, lint (`biome ci` and the translation-key check), unit tests, build and a dry-run publish (`pnpm check:pack`, then `npm publish --dry-run`) in one job, an install of the packed tarballs with pnpm, Yarn, Bun and Deno, and Playwright in Chromium, Firefox and WebKit. All of them must pass before merge. Pull requests that only change Markdown skip the test jobs.
 
-`claude-review` is not one of them. Claude reads the pull request and leaves what it found in one comment, which the next push replaces. Its green check only means that the review took place, so read the comment before merging. Drafts and pull requests from forks are not reviewed, and show the check as skipped.
+`claude-review` is not one of them. Claude reads the pull request and leaves what it found in one comment, which the next review replaces. Its green check only means that the review took place, so read the comment before merging. Without a review, at the usage limit for example, it fails and says why. Drafts and pull requests from forks are not reviewed, and show the check as skipped.
 
 ## Preview deploys
 
