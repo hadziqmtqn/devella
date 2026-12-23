@@ -1,6 +1,7 @@
 // Lays the typing surface (the textarea, or the rich text surface) exactly over a block's text:
 // its place on screen at the zoom, font, size, line height, alignment, ink and turn.
 
+import { toneOfColor } from '../color';
 import type { Document, Element } from '../model';
 import { centerOf, localBox, rotationOf } from '../model/geometry';
 import { sheetOrigins } from '../pages';
@@ -37,6 +38,9 @@ export function placeOver(
   s.textAlign = style.align;
   s.whiteSpace = wrap ? 'pre-wrap' : 'pre';
   s.color = color;
+  // The scheme of what the ink is on, and only that: a browser that darkens pages by itself
+  // (Android's dark mode) would turn dark ink light on the paper.
+  s.colorScheme = toneOfColor(color) === 'dark' ? 'only light' : 'only dark';
   // Turned with the block, around the block's centre.
   const rotation = rotationOf(el);
   const c = centerOf(box);

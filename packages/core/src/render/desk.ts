@@ -58,6 +58,9 @@ export const DESK_STYLE: string =
   '.devella-canvas:focus{outline:none}' +
   // Glyphs at their exact size and position, unhinted (TEXT_RENDERING in text.ts).
   `.devella-canvas{text-rendering:${TEXT_RENDERING}}` +
+  // The theme is the editor's own, so a browser that darkens pages by itself (WebViews on Android
+  // in dark mode) leaves these colours alone.
+  '.devella-canvas{color-scheme:only light}.devella-canvas[data-theme=dark]{color-scheme:only dark}' +
   // One shape per letter (TEXT_LIGATURES in text.ts).
   `.devella-canvas{font-variant-ligatures:${TEXT_LIGATURES}}` +
   // A block being typed in shows its text in the editor's textarea instead.
