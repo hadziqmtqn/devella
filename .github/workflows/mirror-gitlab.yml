@@ -1,0 +1,48 @@
+name: Mirror to GitLab
+
+# Copies `main` and the tags to this repository's project on GitLab. One way: a commit made
+# directly on GitLab makes the run fail, it is never overwritten. The same file is in every Devella
+# repository, so change them together (hadziqmtqn/devella#273).
+#
+# Repository settings it needs (Settings → Secrets and variables → Actions):
+# - variable GITLAB_MIRROR_PATH: the GitLab project, as `group/project`. The job is skipped without it.
+# - secret GITLAB_MIRROR_KEY: the private half of an SSH deploy key with write access to that project.
+on:
+  push:
+    branches: [main]
+    tags: ["**"]
+  workflow_dispatch:
+
+# One run at a time. Every run pushes the latest state, so a waiting run may be replaced by a newer one.
+concurrency:
+  group: mirror-gitlab
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    name: Push main and tags
+    if: vars.GITLAB_MIRROR_PATH != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push to GitLab
+        env:
+          MIRROR_KEY: ${{ secrets.GITLAB_MIRROR_KEY }}
+          MIRROR_PATH: ${{ vars.GITLAB_MIRROR_PATH }}
+          # Published at https://docs.gitlab.com/user/gitlab_com/#ssh-known_hosts-entries
+          KNOWN_HOST: gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf
+        run: |
+          umask 077
+          printf '%s\n' "$MIRROR_KEY" > "$RUNNER_TEMP/mirror_key"
+          printf '%s\n' "$KNOWN_HOST" > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/mirror_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          git push "git@gitlab.com:$MIRROR_PATH.git" refs/remotes/origin/main:refs/heads/main --tags
