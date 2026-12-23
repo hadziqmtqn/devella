@@ -71,7 +71,7 @@ export function mountZoom(
   bar.append(out, label, into, fit, sep, canvas);
   root.append(bar);
   const background = new BackgroundPopover(root, canvas, editor, t);
-  const expand = collapsed ? collapseZoom(root, bar, [background.element], t) : null;
+  const expand = collapsed ? collapseZoom(root, bar, background, editor, t) : null;
 
   let shown = '';
   const show = (zoom: number) => {

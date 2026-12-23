@@ -118,6 +118,44 @@ test('Canvas background keeps the bar open; Esc closes it first', async ({ page 
   await expect(bar(page)).toBeHidden();
 });
 
+test('closed from the keyboard, it takes Canvas background along', async ({ page }) => {
+  await open(page);
+  await tab(page).click();
+  await action(page, 'background').click();
+  await expect(canvas(page).locator('.devella-bg')).toBeVisible();
+  await tab(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(bar(page)).toBeHidden();
+  await expect(canvas(page).locator('.devella-bg')).toBeHidden();
+  await expect(tab(page)).toBeFocused();
+});
+
+test('tucked away with the focus in it, it hands the keys back to the canvas', async ({ page }) => {
+  await open(page, 900);
+  const blocks = () =>
+    canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getDocument().elements.length);
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    const editor = el.editor;
+    if (!editor) throw new Error('no editor');
+    editor.load({ ...editor.getDocument(), elements: [], sheets: [] });
+    editor.setViewport({ x: 0, y: 0, zoom: 1 });
+    editor.setTool('note');
+  });
+  await page.mouse.click(400, 400);
+  await page.keyboard.type('A note');
+  await page.keyboard.press('Escape');
+  expect(await blocks()).toBe(1);
+
+  await tab(page).click();
+  await action(page, 'in').focus();
+  // A press in the quick settings leaves the focus where it is: on a button that is now hidden.
+  const quick = canvas(page).getByRole('toolbar', { name: 'Quick settings' });
+  await quick.click({ position: { x: 2, y: 2 } });
+  await expect(bar(page)).toBeHidden();
+  await page.keyboard.press('Delete');
+  await expect.poll(blocks).toBe(0);
+});
+
 test('reading mode hides the tab too, and it is back after Done', async ({ page }) => {
   await open(page);
   await canvas(page).evaluate((el: DevellaCanvas) => {
