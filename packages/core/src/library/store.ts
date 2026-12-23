@@ -13,6 +13,12 @@ export interface IconPackStore {
   /** Keeps `pack` under its prefix, replacing one there. */
   put(pack: IconifyJSON): Promise<void>;
   delete(prefix: string): Promise<void>;
+  /**
+   * Calls `listener` with a pack's prefix after that pack was put, changed or deleted, wherever
+   * that came from (another editor, the host, sync); open editors then read it again. Returns a
+   * function that stops it. Without it, packs are read once, when an editor mounts.
+   */
+  onChange?(listener: (prefix: string) => void): () => void;
 }
 
 /** A store that keeps packs in memory: they last as long as it does. */
