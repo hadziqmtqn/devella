@@ -6,7 +6,7 @@
 
 export const ACTIONS_STYLE = `
 .devella-actions {
-  position: absolute; top: 12px; right: 12px; height: 46px; box-sizing: border-box;
+  position: absolute; top: calc(12px + var(--dv-inset-top, 0px)); right: calc(12px + var(--dv-inset-right, 0px)); height: 46px; box-sizing: border-box;
   display: flex; align-items: center; gap: 4px; padding: 4px;
   border-radius: 14px; background: var(--dv-surface); color: var(--dv-label);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
@@ -64,7 +64,8 @@ export const ACTIONS_STYLE = `
 .devella-more button:hover, .devella-more button:focus { background: var(--dv-sel); color: #ffffff; outline: none; }
 .devella-keys-backdrop {
   position: absolute; inset: 0; z-index: 20; display: grid; place-items: center;
-  padding: 20px; box-sizing: border-box; background: rgba(20, 18, 30, 0.32);
+  padding: calc(20px + var(--dv-inset-top, 0px)) calc(20px + var(--dv-inset-right, 0px)) calc(20px + var(--dv-inset-bottom, 0px)) calc(20px + var(--dv-inset-left, 0px));
+  box-sizing: border-box; background: rgba(20, 18, 30, 0.32);
 }
 .devella-keys {
   position: relative; width: min(460px, 100%); max-height: calc(100% - 40px); box-sizing: border-box;

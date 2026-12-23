@@ -7,9 +7,9 @@
 
 export const TOOLBAR_STYLE = `
 .devella-toolbar {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  position: absolute; top: calc(12px + var(--dv-inset-top, 0px)); left: var(--dv-center-x, 50%); transform: translateX(-50%);
   height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 2px;
-  padding: 4px; border-radius: 14px; max-width: calc(100% - 24px);
+  padding: 4px; border-radius: 14px; max-width: calc(100% - 24px - var(--dv-inset-x, 0px));
   background: var(--dv-surface); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   color: var(--dv-label); user-select: none; -webkit-user-select: none;
   scrollbar-width: none;

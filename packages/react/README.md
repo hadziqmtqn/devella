@@ -51,10 +51,10 @@ The component renders a `<div>` that the editor fills, so give it a size. Passin
 | `fonts` | Extra fonts, or replacements for bundled ones. |
 | `svgSanitizer` | Cleans imported SVG files; DOMPurify by default, and it cannot be turned off. |
 | `toolbar` | `false` hides the whole built-in UI. |
-| `ui` | Hides parts of the built-in UI, for example `{ zoom: false }`. |
+| `ui` | Hides parts of the built-in UI, for example `{ zoom: false }`. `{ insets: { bottom: 56 } }` keeps it clear of a bar drawn over the canvas ([host bars and safe areas](../core/README.md#host-bars-and-safe-areas)). |
 | `className`, `style`, `id` | On the wrapping `<div>`. |
 
-Changing `toolbar` or `ui` rebuilds the editor with the current document (undo history starts over). The other props are applied as they change, without remounting.
+Changing `toolbar` or `ui` (except `ui.insets`) rebuilds the editor with the current document (undo history starts over). The other props are applied as they change, without remounting.
 
 ### Callbacks
 

@@ -6,6 +6,7 @@
 // size, and with it the bar's place, never depends on it.
 
 import type { Box } from '../../model/geometry';
+import type { Bounds } from '../bounds';
 import { pxStepper } from '../controls/px-stepper';
 import { favoriteRowElement } from './favorites';
 import { drawField } from './field';
@@ -165,11 +166,7 @@ export class SubBubble {
    * Places it for a bar at `origin` (px from the editor's top-left corner) whose main row is
    * `parent`, with its arrow at `chip`.
    */
-  place(
-    parent: Box,
-    chip: { x: number; width: number },
-    host: { width: number; height: number },
-  ): void {
+  place(parent: Box, chip: { x: number; width: number }, host: Bounds): void {
     const el = this.element;
     if (el.hidden) return;
     this.#size ??= { width: el.offsetWidth ?? 0, height: el.offsetHeight ?? 0 };

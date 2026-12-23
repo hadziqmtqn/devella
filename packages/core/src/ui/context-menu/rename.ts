@@ -3,6 +3,7 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
+import { readBounds } from '../bounds';
 import { placeMenu } from './placement';
 
 /** Opens the field for page `id` at point `at` of `root`. Returns a function that closes it. */
@@ -29,8 +30,7 @@ export function openRename(
   input.setAttribute('data-rename', id);
   box.append(input);
   root.append(box);
-  const bounds = root.getBoundingClientRect();
-  const place = placeMenu(at, box.getBoundingClientRect(), bounds);
+  const place = placeMenu(at, box.getBoundingClientRect(), readBounds(root));
   box.style.left = `${place.x}px`;
   box.style.top = `${place.y}px`;
 

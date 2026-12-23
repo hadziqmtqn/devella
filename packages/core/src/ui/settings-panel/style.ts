@@ -7,8 +7,8 @@
 
 export const SETTINGS_STYLE = `
 .devella-settings {
-  position: absolute; top: 64px; right: 12px; z-index: 2; box-sizing: border-box;
-  width: 252px; max-height: calc(100% - 136px); display: flex; flex-direction: column;
+  position: absolute; top: calc(64px + var(--dv-inset-top, 0px)); right: calc(12px + var(--dv-inset-right, 0px)); z-index: 2; box-sizing: border-box;
+  width: 252px; max-height: calc(100% - 136px - var(--dv-inset-y, 0px)); display: flex; flex-direction: column;
   border-radius: 16px; background: var(--dv-surface);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   color: var(--dv-label); user-select: none; -webkit-user-select: none;

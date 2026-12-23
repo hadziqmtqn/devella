@@ -15,7 +15,7 @@ import {
   useState,
 } from 'react';
 import { useClientLayoutEffect } from './client';
-import { listen, makeCanvas, setUi, uiKey } from './element';
+import { insetsKey, listen, makeCanvas, setUi, uiKey } from './element';
 import type { DevellaCanvasProps } from './props';
 
 export const DevellaCanvas: ForwardRefExoticComponent<
@@ -78,6 +78,11 @@ export const DevellaCanvas: ForwardRefExoticComponent<
     div.append(el);
     ready(el);
   }, [ui]);
+
+  // A host's bar changed size: the element moves its UI in without a rebuild.
+  useClientLayoutEffect(() => {
+    if (canvas.current) canvas.current.ui = latest.current.ui;
+  }, [insetsKey(props)]);
 
   useClientLayoutEffect(() => {
     const el = canvas.current;

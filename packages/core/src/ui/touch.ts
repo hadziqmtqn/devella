@@ -9,7 +9,7 @@ export const TOUCH_STYLE = `
   .devella-tool { width: 44px; height: 44px; }
   .devella-export-button { height: 54px; padding-left: 14px; }
   .devella-export-button[data-size='icon'] { width: 54px; padding: 0; }
-  .devella-pages, .devella-find, .devella-settings { top: 78px; }
+  .devella-pages, .devella-find, .devella-settings { top: calc(78px + var(--dv-inset-top, 0px)); }
   .devella-zoom { height: 46px; }
   .devella-zoom button, .devella-read-open { width: 40px; height: 40px; }
   .devella-zoom-label { height: 40px; min-width: 54px; }

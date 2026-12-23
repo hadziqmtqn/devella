@@ -5,6 +5,7 @@
 // sub-bubble goes, against the placed bubble. Pure.
 
 import { type Box, intersects } from '../../model/geometry';
+import { type Bounds, edgesOf } from '../bounds';
 
 /** Room between the selection and the bubble, px: clear of the handles and the + buttons. */
 export const BUBBLE_GAP = 38;
@@ -16,8 +17,8 @@ export interface BubblePlacement {
   box: Box;
   /** The bubble's size. */
   size: { width: number; height: number };
-  /** The editor's size. */
-  host: { width: number; height: number };
+  /** The editor's size, and the insets kept clear at its edges. */
+  host: Bounds;
   /** The bubble stays below this line (under the toolbar when it is at the top). */
   top: number;
   /** A panel open at the editor's left (Pages): the bubble moves right of it. */
@@ -41,20 +42,22 @@ export function placeBubble({
   const right = box.x + box.width;
   const bottom = box.y + box.height;
   if (right < 0 || bottom < 0 || box.x > host.width || box.y > host.height) return null;
+  const edges = edgesOf(host);
+  const maxX = edges.right - size.width - EDGE;
   let y = box.y - size.height - gap;
   if (y < top) y = bottom + gap;
-  if (y + size.height > host.height - EDGE) {
-    y = Math.min(Math.max(box.y + EDGE, top), host.height - size.height - EDGE);
+  if (y + size.height > edges.bottom - EDGE) {
+    y = Math.min(Math.max(box.y + EDGE, top), edges.bottom - size.height - EDGE);
   }
   const centre = box.x + box.width / 2;
-  let x = Math.min(Math.max(centre - size.width / 2, EDGE), host.width - size.width - EDGE);
+  let x = Math.min(Math.max(centre - size.width / 2, edges.left + EDGE), maxX);
   if (panel && intersects({ x, y, width: size.width, height: size.height }, panel)) {
-    x = Math.min(panel.x + panel.width + EDGE, host.width - size.width - EDGE);
+    x = Math.min(panel.x + panel.width + EDGE, maxX);
   }
   if (rightPanel && intersects({ x, y, width: size.width, height: size.height }, rightPanel)) {
     x = rightPanel.x - size.width - EDGE;
   }
-  return { x: Math.round(Math.max(EDGE, x)), y: Math.round(y) };
+  return { x: Math.round(Math.max(edges.left + EDGE, x)), y: Math.round(y) };
 }
 
 /** Room between the bubble and a sub-bubble, px. */
@@ -69,8 +72,8 @@ export interface SubPlacement {
   chip: { x: number; width: number };
   /** The sub-bubble's size. */
   size: { width: number; height: number };
-  /** The editor's size. */
-  host: { width: number; height: number };
+  /** The editor's size, and the insets kept clear at its edges. */
+  host: Bounds;
 }
 
 export interface SubAt {
@@ -88,14 +91,16 @@ export interface SubAt {
  * points at the chip's centre. Pure: the parent's own place never depends on it.
  */
 export function placeSub({ parent, chip, size, host }: SubPlacement): SubAt {
+  const edges = edgesOf(host);
+  const minX = edges.left + EDGE;
   const centre = chip.x + chip.width / 2;
   const x = Math.min(
-    Math.max(centre - size.width / 2, EDGE),
-    Math.max(EDGE, host.width - size.width - EDGE),
+    Math.max(centre - size.width / 2, minX),
+    Math.max(minX, edges.right - size.width - EDGE),
   );
   let y = parent.y + parent.height + SUB_GAP;
   let up = false;
-  if (y + size.height > host.height - EDGE) {
+  if (y + size.height > edges.bottom - EDGE) {
     y = parent.y - size.height - SUB_GAP;
     up = true;
   }

@@ -9,6 +9,7 @@ import type { Viewport } from '../../input/viewport';
 import type { Element } from '../../model';
 import type { Frozen } from '../../store';
 import type { ArchiveActions } from '../archive';
+import { type Bounds, readBounds } from '../bounds';
 import type { ExportRequest } from '../state';
 import { menuKey } from './keys';
 import { isItem, type MenuContext, type MenuEntry } from './model';
@@ -87,11 +88,8 @@ export class ContextMenu {
     const level = this.#push(entries, -1);
     const bounds = this.#bounds();
     const { width, height } = level.el.getBoundingClientRect();
-    const at = this.#clear({
-      ...placeMenu(event.screen, { width, height }, bounds),
-      width,
-      height,
-    });
+    const placed = placeMenu(event.screen, { width, height }, bounds);
+    const at = this.#clear({ ...placed, width, height }, bounds);
     level.el.style.left = `${at.x}px`;
     level.el.style.top = `${at.y}px`;
     this.#held = event.source === 'pointer' ? { ...event.screen, dragged: false } : null;
@@ -217,14 +215,13 @@ export class ContextMenu {
     return this.#levels.some((level) => path.includes(level.el));
   }
 
-  #bounds(): { width: number; height: number } {
-    const { width, height } = this.#host.root.getBoundingClientRect();
-    return { width, height };
+  #bounds(): Bounds {
+    return readBounds(this.#host.root);
   }
 
   // Where a menu placed at `rect` goes so that it keeps clear of the host's keep-out boxes.
-  #clear(rect: Rect): { x: number; y: number } {
-    return keepClear(rect, this.#host.keepOut?.() ?? []);
+  #clear(rect: Rect, bounds: Bounds): { x: number; y: number } {
+    return keepClear(rect, this.#host.keepOut?.() ?? [], bounds.insets);
   }
 
   // Highlights item `index` of `level` (-1: none); `focus` moves keyboard focus to it.
@@ -274,13 +271,14 @@ export class ContextMenu {
       height: r.height,
     });
     const { width, height } = sub.el.getBoundingClientRect();
+    const bounds = this.#bounds();
     const placed = placeSubmenu(
       rel(level.el.getBoundingClientRect()),
       rel(row.getBoundingClientRect()),
       { width, height },
-      this.#bounds(),
+      bounds,
     );
-    const at = this.#clear({ ...placed, width, height });
+    const at = this.#clear({ ...placed, width, height }, bounds);
     sub.el.style.left = `${at.x}px`;
     sub.el.style.top = `${at.y}px`;
     if (focusFirst) this.#activate(sub, first(sub.entries), true);

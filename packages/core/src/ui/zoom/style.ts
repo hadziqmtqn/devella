@@ -4,7 +4,7 @@
 
 export const ZOOM_STYLE = `
 .devella-zoom {
-  position: absolute; left: 12px; bottom: calc(12px + var(--dv-zoom-lift, 0px)); height: 40px; box-sizing: border-box;
+  position: absolute; left: calc(12px + var(--dv-inset-left, 0px)); bottom: calc(12px + var(--dv-inset-bottom, 0px) + var(--dv-zoom-lift, 0px)); height: 40px; box-sizing: border-box;
   display: flex; align-items: center; gap: 1px; padding: 3px; border-radius: 12px;
   background: var(--dv-surface); border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);
   color: var(--dv-label); user-select: none; -webkit-user-select: none;
@@ -32,7 +32,7 @@ export const ZOOM_STYLE = `
   outline: 2px solid var(--dv-sel); outline-offset: 1px;
 }
 .devella-bg {
-  position: absolute; left: 12px; bottom: calc(64px + var(--dv-zoom-lift, 0px)); width: 304px; box-sizing: border-box; z-index: 12;
+  position: absolute; left: calc(12px + var(--dv-inset-left, 0px)); bottom: calc(64px + var(--dv-inset-bottom, 0px) + var(--dv-zoom-lift, 0px)); width: 304px; box-sizing: border-box; z-index: 12;
   padding: 14px 14px 16px; border-radius: 16px; background: var(--dv-surface-solid);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow); color: var(--dv-label);
   font: 13px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -74,7 +74,7 @@ export const ZOOM_STYLE = `
   .devella-zoom { height: 46px; }
   .devella-zoom-button, .devella-read-open { width: 40px; height: 40px; }
   .devella-zoom-label { height: 40px; min-width: 54px; }
-  .devella-bg { bottom: calc(70px + var(--dv-zoom-lift, 0px)); }
+  .devella-bg { bottom: calc(70px + var(--dv-inset-bottom, 0px) + var(--dv-zoom-lift, 0px)); }
   .devella-bg-swatch { width: 36px; height: 36px; }
 }
 `;

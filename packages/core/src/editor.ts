@@ -25,6 +25,7 @@ import { InputController } from './input/controller';
 import { visibleWorld } from './input/viewport';
 import { bindZoomKeys } from './input/zoom-keys';
 import { createInsertCommands } from './insert/api';
+import { createInsetCommands, resolveInsets } from './insets';
 import { createEditorLibrary } from './library/editor';
 import { createLineCommands } from './lines/api';
 import { lineDefaults } from './lines/commands';
@@ -135,7 +136,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const findHighlights = new FindHighlights(view.world, view.overlay);
   let toolOverlay: ToolOverlay = {};
   // Always on (product rule): no option, style or API removes it.
-  const watermark = mountWatermark(container, svg, t);
+  const watermark = mountWatermark(container, svg, t, resolveInsets(options.ui?.insets));
   watermark.update(store.document, size);
 
   const activity = new Activity();
@@ -445,6 +446,10 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       files: pictures.archive,
       commit: () => editing.commit(),
       load: (doc) => editor.load(doc),
+    }),
+    ...createInsetCommands(options.ui?.insets, (insets) => {
+      watermark.setInsets(insets);
+      ui?.setInsets(insets);
     }),
     load(document) {
       opening.cancel();

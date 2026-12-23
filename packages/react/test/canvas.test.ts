@@ -82,6 +82,19 @@ describe('<DevellaCanvas>', () => {
     expect(element()?.fonts).toBe(fonts);
   });
 
+  test('ui.insets apply without rebuilding the editor', () => {
+    const { ref, rerender } = mount({ document: saved });
+    const first = ref.current;
+    rerender({ document: saved, ui: { insets: { bottom: 56 } } });
+    expect(ref.current).toBe(first);
+    expect(first?.getUiInsets()).toMatchObject({ bottom: 56, safeArea: true });
+    rerender({ document: saved, ui: { insets: { bottom: 40, safeArea: false } } });
+    expect(first?.getUiInsets()).toMatchObject({ bottom: 40, safeArea: false });
+    rerender({ document: saved });
+    expect(ref.current).toBe(first);
+    expect(first?.getUiInsets().bottom).toBe(0);
+  });
+
   test('toolbar false hides the built-in UI; changing it rebuilds the editor, keeping the document', () => {
     const onReady = vi.fn();
     const { element, ref, rerender } = mount({ document: saved, onReady });

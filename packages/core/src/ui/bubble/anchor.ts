@@ -5,6 +5,7 @@
 // of the editor or of a panel, or the block leaving where it was. Pure.
 
 import { type Box, intersects } from '../../model/geometry';
+import { type Bounds, edgesOf } from '../bounds';
 
 /** What the bubble was placed by; it stays put while all of this is the same. */
 export interface BubbleAnchor {
@@ -25,10 +26,11 @@ export function keepAnchor(
   key: string,
   box: Box,
   size: { width: number; height: number },
-  host: { width: number },
+  host: Pick<Bounds, 'width' | 'insets'>,
   edge: number,
 ): { x: number; y: number } | null {
   if (!anchor || anchor.key !== key || !intersects(anchor.box, box)) return null;
-  const x = Math.min(anchor.at.x, host.width - size.width - edge);
-  return { x: Math.max(edge, x), y: anchor.at.y };
+  const { left, right } = edgesOf({ ...host, height: 0 });
+  const x = Math.min(anchor.at.x, right - size.width - edge);
+  return { x: Math.max(left + edge, x), y: anchor.at.y };
 }

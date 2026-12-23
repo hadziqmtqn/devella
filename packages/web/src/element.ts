@@ -145,7 +145,8 @@ export class DevellaCanvas extends Base {
 
   /**
    * Hides parts of the built-in UI, for example `{ zoom: false }` (the `ui` option of
-   * `createEditor`). Read when the element joins the page, like `toolbar`.
+   * `createEditor`). Read when the element joins the page, like `toolbar`, except `insets` (the
+   * room kept clear for a host's bar): those apply at once.
    */
   get ui(): UiOptions | undefined {
     return this.#ui;
@@ -153,6 +154,7 @@ export class DevellaCanvas extends Base {
 
   set ui(value: UiOptions | undefined) {
     this.#ui = value ? { ...value } : undefined;
+    this.#editor?.setUiInsets(this.#ui?.insets ?? {});
   }
 
   load(document: unknown): void {

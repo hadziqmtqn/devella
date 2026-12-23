@@ -29,9 +29,9 @@ export const READING_STYLE = `
   stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
 .devella-read {
-  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2;
+  position: absolute; left: var(--dv-center-x, 50%); bottom: calc(18px + var(--dv-inset-bottom, 0px)); transform: translateX(-50%); z-index: 2;
   display: flex; align-items: center; gap: 4px; padding: 4px 6px; box-sizing: border-box;
-  max-width: calc(100% - 16px); border-radius: 14px; background: var(--dv-surface);
+  max-width: calc(100% - 16px - var(--dv-inset-x, 0px)); border-radius: 14px; background: var(--dv-surface);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow); color: var(--dv-label);
   user-select: none; -webkit-user-select: none;
   font: 13px/1.15 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;

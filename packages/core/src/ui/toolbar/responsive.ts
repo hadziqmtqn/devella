@@ -5,6 +5,8 @@
 // it does not fit there (top-bars.ts; the prototype's mobile mode, 11 Dec). The editor's own
 // width decides, not the window's, so an editor embedded in a narrow column shrinks too.
 
+import { edgesOf, readBounds } from '../bounds';
+
 export type ToolbarSize = 'full' | 'compact' | 'grouped' | 'mobile';
 
 /**
@@ -29,21 +31,23 @@ export function isGrouped(size: ToolbarSize): boolean {
 }
 
 /**
- * Watches `target`'s width and calls `changed` with the size, now and whenever it changes.
+ * Watches the width the UI's `root` has for its parts (less its side insets) and calls `changed`
+ * with the size, now and whenever it changes.
  * Returns a function that stops.
  */
-export function watchSize(target: HTMLElement, changed: (size: ToolbarSize) => void): () => void {
+export function watchSize(root: HTMLElement, changed: (size: ToolbarSize) => void): () => void {
   let size: ToolbarSize | null = null;
   const measure = () => {
-    const next = toolbarSize(target.getBoundingClientRect?.().width ?? 0);
+    const { left, right } = edgesOf(readBounds(root));
+    const next = toolbarSize(right - left);
     if (next === size) return;
     size = next;
     changed(next);
   };
   measure();
-  const Observer = target.ownerDocument.defaultView?.ResizeObserver;
+  const Observer = root.ownerDocument.defaultView?.ResizeObserver;
   if (!Observer) return () => {};
   const observer = new Observer(measure);
-  observer.observe(target);
+  observer.observe(root);
   return () => observer.disconnect();
 }

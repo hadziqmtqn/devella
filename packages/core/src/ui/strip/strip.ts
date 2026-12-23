@@ -6,6 +6,7 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
+import { edgesOf } from '../bounds';
 import { QuickBar } from '../bubble/bar';
 import { EDGE } from '../bubble/place';
 import type { UiLayout } from '../layout';
@@ -116,18 +117,20 @@ export class Strip {
     this.#size ??= { width: el.offsetWidth ?? 0, height: el.offsetHeight ?? 0 };
     const { width, height } = this.#size;
     const host = layout.host();
+    const edges = edgesOf(host);
+    const left = edges.left + EDGE;
     const bar = layout.toolbar();
-    const centre = bar ? bar.x + bar.width / 2 : host.width / 2;
-    let y = TOP;
+    const centre = bar ? bar.x + bar.width / 2 : (edges.left + edges.right) / 2;
+    let y = edges.top + TOP;
     if (bar) y = bar.y + bar.height + GAP;
     // The find bar opens under the toolbar too: the strip goes under it.
     const find = layout.box('find');
     if (find) y = Math.max(y, find.y + find.height + GAP);
-    let x = Math.max(EDGE, Math.min(centre - width / 2, host.width - width - EDGE));
+    let x = Math.max(left, Math.min(centre - width / 2, edges.right - width - EDGE));
     // The settings panel at the right: the strip moves left of it rather than under it.
     const panel = layout.box('settings');
     if (panel && x + width > panel.x - EDGE && y < panel.y + panel.height && y + height > panel.y) {
-      x = Math.max(EDGE, panel.x - width - EDGE);
+      x = Math.max(left, panel.x - width - EDGE);
     }
     const at = { x: Math.round(x), y: Math.round(y) };
     const transform = `translate(${at.x}px, ${at.y}px)`;

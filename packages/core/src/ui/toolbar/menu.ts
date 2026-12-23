@@ -4,6 +4,7 @@
 // an item's key picks it at once; Esc, Tab, a press outside or picking closes it, and Esc puts
 // focus back on the button.
 
+import { edgesOf, readBounds } from '../bounds';
 import { isItem, type MenuEntry } from '../context-menu/model';
 import { first, last, step } from '../context-menu/navigation';
 import { type IconName, icon } from './icons';
@@ -217,11 +218,15 @@ export class ToolMenu {
     const at = anchor.getBoundingClientRect?.();
     const bar = edge.getBoundingClientRect?.();
     if (!bounds || !at || !bar) return;
+    const edges = edgesOf(readBounds(root));
     const width = menu.offsetWidth;
     const centre = at.left - bounds.left + at.width / 2;
-    const x = Math.max(MARGIN, Math.min(centre - width / 2, bounds.width - MARGIN - width));
+    const x = Math.max(
+      edges.left + MARGIN,
+      Math.min(centre - width / 2, edges.right - MARGIN - width),
+    );
     const y = bar.bottom - bounds.top + GAP;
     menu.style.left = `${Math.round(x)}px`;
-    menu.style.top = `${Math.round(Math.max(MARGIN, y))}px`;
+    menu.style.top = `${Math.round(Math.max(edges.top + MARGIN, y))}px`;
   }
 }

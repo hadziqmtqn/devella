@@ -20,7 +20,7 @@ export const PAGES_STYLE = `
 }
 .devella-pages-toggle svg { width: 22px; height: 22px; }
 .devella-pages {
-  position: absolute; left: 12px; top: 70px; width: 284px; max-height: min(460px, calc(100% - 152px));
+  position: absolute; left: calc(12px + var(--dv-inset-left, 0px)); top: calc(70px + var(--dv-inset-top, 0px)); width: 284px; max-height: min(460px, calc(100% - 152px - var(--dv-inset-y, 0px)));
   box-sizing: border-box; display: flex; flex-direction: column; padding: 10px 8px 8px;
   border-radius: 16px; background: var(--dv-surface); color: var(--dv-label);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow);

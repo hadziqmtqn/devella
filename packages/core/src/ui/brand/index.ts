@@ -36,12 +36,11 @@ export interface BrandOptions {
 }
 
 /**
- * Puts the bar in `root`. `container` is the editor, whose width decides whether the bar shows
- * the wordmark and title.
+ * Puts the bar in `root`, the UI's layer, whose width decides whether the bar shows the wordmark
+ * and title.
  */
 export function mountBrandBar(
   root: HTMLElement,
-  container: HTMLElement,
   editor: Editor,
   t: Translate,
   { named, pages, changed = () => {} }: BrandOptions,
@@ -80,7 +79,7 @@ export function mountBrandBar(
     bar.hidden = !pages && size === 'mini';
   };
   offs.push(
-    watchSize(container, (size) => {
+    watchSize(root, (size) => {
       full = size === 'full';
       mobile = size === 'mobile';
       changed();

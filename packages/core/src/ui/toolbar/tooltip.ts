@@ -5,6 +5,8 @@
 // open (`aria-expanded="true"`, e.g. Shape▾ opened on hover) shows no tooltip: the menu sits
 // right where the tooltip would, and already names what it holds.
 
+import { edgesOf, readBounds } from '../bounds';
+
 const DELAY = 420;
 const QUICK = 40;
 const HIDE = 60;
@@ -45,10 +47,11 @@ export function mountTooltips(root: HTMLElement): () => void {
     const r = el.getBoundingClientRect();
     const t = tip.getBoundingClientRect();
     const a = root.getBoundingClientRect();
+    const edges = edgesOf(readBounds(root));
     let y = r.bottom + GAP - a.top;
-    if (y + t.height > a.height - MARGIN) y = r.top - t.height - GAP - a.top;
+    if (y + t.height > edges.bottom - MARGIN) y = r.top - t.height - GAP - a.top;
     const x = r.left + r.width / 2 - t.width / 2 - a.left;
-    tip.style.left = `${Math.round(Math.max(MARGIN, Math.min(x, a.width - t.width - MARGIN)))}px`;
+    tip.style.left = `${Math.round(Math.max(edges.left + MARGIN, Math.min(x, edges.right - t.width - MARGIN)))}px`;
     tip.style.top = `${Math.round(y)}px`;
   };
   const hide = () => {

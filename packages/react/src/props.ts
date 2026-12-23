@@ -36,10 +36,13 @@ export interface DevellaCanvasProps {
    * document; undo history starts over.
    */
   toolbar?: boolean;
-  /** Hides parts of the built-in UI, for example `{ zoom: false }`. */
+  /**
+   * Hides parts of the built-in UI, for example `{ zoom: false }`. Its `insets` (the room the UI
+   * keeps clear for a host's bar, `{ insets: { bottom: 56 } }`) change without a rebuild.
+   */
   ui?: UiOptions;
 
-  /** The editor is ready (again, after `toolbar` or `ui` changed). */
+  /** The editor is ready (again, after a `toolbar` or `ui` change rebuilt it). */
   onReady?: (editor: Editor) => void;
   /** After a burst of edits: save `event.document` from here. */
   onChange?: (event: EditorChangeEvent) => void;

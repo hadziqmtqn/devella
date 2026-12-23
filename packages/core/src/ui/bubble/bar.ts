@@ -5,6 +5,7 @@
 // draws the main row again, so the bar keeps its size and its place. Presses don't take focus from
 // the canvas (except the picker and the fields, which need it), so keys still reach the editor.
 
+import type { Bounds } from '../bounds';
 import { bubbleIcon } from './icons';
 import type { BarEntry, BarPicker, Face } from './model';
 import { SubBubble, type SubEntry } from './sub';
@@ -104,7 +105,7 @@ export class QuickBar {
   readonly #chips = new Map<string, HTMLElement>();
   /** Where the owner put the bar, and the editor's size, for placing the sub-bubble. */
   #at: { x: number; y: number } | null = null;
-  #host: { width: number; height: number } | null = null;
+  #host: Bounds | null = null;
   /** The main row's size and the open chip's place in it, measured once per draw. */
   #measured: { width: number; height: number; chipX: number; chipWidth: number } | null = null;
   /** A size slider in the sub-bubble is being dragged. */
@@ -186,7 +187,7 @@ export class QuickBar {
    * The owner placed the bar at `at` (px from the editor's top-left corner) in an editor of size
    * `host`: the open sub-bubble goes under or over it.
    */
-  moved(at: { x: number; y: number }, host: { width: number; height: number }): void {
+  moved(at: { x: number; y: number }, host: Bounds): void {
     this.#at = at;
     this.#host = host;
     this.#placeSub();
