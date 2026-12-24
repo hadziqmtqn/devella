@@ -1,10 +1,13 @@
 // Reading mode's look, from the prototype: the book button in the zoom bar, and a bar at the
 // bottom centre with Previous, the page's name and number, Next, and Done. While reading, the
-// rest of the built-in UI is hidden; the watermark is the editor's, outside it, and stays.
+// rest of the built-in UI is hidden, except for a short message, such as about a file that was
+// still being saved; the watermark is the editor's, outside it, and stays.
 
 /** Always in the UI's stylesheet: whatever parts are shown, they hide while reading. */
 export const READING_CHROME_STYLE = `
-.devella-ui[data-reading] > :not(.devella-read):not(style) { display: none !important; }
+.devella-ui[data-reading] > :not(.devella-read):not(.devella-toast):not(style) {
+  display: none !important;
+}
 `;
 
 export const READING_STYLE = `

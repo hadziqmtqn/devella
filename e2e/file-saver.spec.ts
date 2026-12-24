@@ -160,12 +160,12 @@ test('when the host fails, the dialog stays open, says so and can try again', as
 test('the canvas gets the focus back, but not from a field elsewhere on the page', async ({
   page,
 }) => {
-  // The editor in a host's pane that can have the focus, next to a field of the host's.
+  // The editor in a slot of a host's pane that can have the focus, next to a field of the host's.
   await canvas(page).evaluate((el) => {
     const pane = document.createElement('div');
-    pane.id = 'pane';
-    pane.tabIndex = -1;
     pane.style.height = '100%';
+    pane.attachShadow({ mode: 'open' }).innerHTML =
+      '<div id="pane" tabindex="-1" style="height: 100%"><slot></slot></div>';
     const field = document.createElement('input');
     field.id = 'search';
     field.style.cssText = 'position: fixed; left: 8px; bottom: 8px; z-index: 10';
@@ -191,6 +191,17 @@ test('the canvas gets the focus back, but not from a field elsewhere on the page
   await finish(page, 'saved');
   await expect(dialog(page)).toBeHidden();
   await expect(svg(page)).toBeFocused();
+});
+
+test('a save that fails while the user is reading is told too', async ({ page }) => {
+  await openDialog(page);
+  await go(page).click();
+  await expect.poll(() => received(page)).toHaveLength(1);
+  await page.keyboard.press('Escape');
+  await canvas(page).locator('.devella-read-open').click();
+  await expect(canvas(page).locator('.devella-read')).toBeVisible();
+  await finish(page, 'failed');
+  await expect(toast(page).filter({ hasText: 'Export failed.' })).toBeVisible();
 });
 
 test('Save as .devella file waits for the host too', async ({ page }) => {

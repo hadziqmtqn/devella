@@ -14,7 +14,10 @@ export function focusIsElsewhere(el: HTMLElement): boolean {
   let active = el.ownerDocument.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   if (!active || hasFocus(el)) return false;
+  // Up through the shadow roots, as shown on the page: the editor can be in a slot of the pane.
   let node: Node | null = el;
-  while (node && node !== active) node = node.parentNode ?? (node as ShadowRoot).host ?? null;
+  while (node && node !== active) {
+    node = (node as Element).assignedSlot ?? node.parentNode ?? (node as ShadowRoot).host ?? null;
+  }
   return node === null;
 }

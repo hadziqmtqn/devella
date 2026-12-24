@@ -8,6 +8,7 @@ import {
   createEmptyDocument,
   createTranslator,
   type EditorOptions,
+  EXPORT_EVENT,
   type FileSaver,
 } from '../src';
 import { archiveActions } from '../src/ui/archive';
@@ -190,6 +191,18 @@ describe('the export dialog', () => {
     expect(status()).toBe('');
     expect(go().textContent).toBe('Preparing…');
     host.saved(2);
+    await vi.waitFor(() => expect(isOpen()).toBe(false));
+  });
+
+  test('asked for again while it is open and saving, it goes on and then closes', async () => {
+    const host = slowHost();
+    const { root, press, isOpen, go } = openDialog({ fileSaver: host.fileSaver });
+    press('devella-export-go');
+    await vi.waitFor(() => expect(host.files).toHaveLength(1));
+    // Such as from a host's own Export button.
+    root.dispatch({ type: EXPORT_EVENT, detail: { scope: 'canvas' } });
+    expect(go().textContent).toBe('Preparing…');
+    host.saved();
     await vi.waitFor(() => expect(isOpen()).toBe(false));
   });
 

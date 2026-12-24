@@ -71,15 +71,15 @@ The export dialog (PNG, JPG, PDF, or a ZIP of pages) and **Save as .devella file
 ```js
 const editor = createEditor(container, {
   fileSaver: async (file) => {
-    const path = await freePath(file.name); // your app's own functions
-    await writeFile(path, await file.arrayBuffer());
+    // Your app's own function. It writes "notes 1.png" when there is a "notes.png" already.
+    await saveUnderFreeName(file.name, await file.arrayBuffer());
   },
 });
 ```
 
 It gets a `File` and may return a promise, which the UI waits for: the export dialog closes, and Save as .devella file says that the file is saved, once it resolves. When it rejects, the UI says that it failed, and the dialog stays open to try again. The error itself is not logged, and nobody is told once the editor is gone, so report it yourself where that matters.
 
-Look for a free name first. `file.name` repeats when a page is exported twice or two documents have the same title, and only a browser numbers its downloads by itself.
+Do not replace an older file: `file.name` repeats when a page is exported twice or two documents have the same title, and only a browser numbers its downloads by itself. Two saves can also be under way at the same time, with the same name.
 
 `downloadFile(document, file)` is what the UI does without the option, for a host that saves only some files itself. `editor.export()` and `editor.exportArchive()` give you the file directly, so they do not call `fileSaver`.
 

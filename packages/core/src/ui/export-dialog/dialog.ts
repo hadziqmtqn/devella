@@ -108,8 +108,12 @@ export class ExportDialog {
     return !this.#parts.backdrop.hidden;
   }
 
-  /** Opens on `request`'s scope, or on the one that fits what is selected and in view. */
+  /**
+   * Opens on `request`'s scope, or on the one that fits what is selected and in view. Does nothing
+   * while it is open and busy, so that what it is doing goes on.
+   */
   open(request: ExportRequest = {}): void {
+    if (this.isOpen && this.#busy) return;
     this.#openings += 1;
     this.#setBusy(false);
     const start = request.scope ? request : this.#editor.getExportScope();
