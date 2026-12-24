@@ -45,7 +45,7 @@ test('toolbar false hides the built-in UI and keeps the document', async ({ page
   await expect(toolbar(page)).toBeVisible();
 });
 
-test('what is typed right before the canvas is unmounted is in the document onChange sent', async ({
+test('what is typed right before a click that unmounts the canvas is in the document onChange sent', async ({
   page,
 }) => {
   await canvas(page).evaluate((el: DevellaCanvas) => {
@@ -54,12 +54,13 @@ test('what is typed right before the canvas is unmounted is in the document onCh
   });
   await page.keyboard.type('one ');
   await expect(page.getByTestId('changes')).not.toHaveText('0 changes');
-  // The rest and the unmount in one go: on a slow machine the change could be sent in between.
-  await page.getByRole('button', { name: 'Unmount canvas' }).evaluate((button: HTMLElement) => {
-    document.execCommand('insertText', false, 'hello world');
-    button.click();
-  });
+  // With the page's clock stopped, no change is sent for having waited long enough.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.keyboard.type('hello world');
+  await page.getByRole('button', { name: 'Unmount canvas' }).click();
   await expect(canvas(page)).toHaveCount(0);
+  await page.clock.resume();
   // Mounted again, it shows the document in React state.
   await page.getByRole('button', { name: 'Mount canvas', exact: true }).click();
   await expect(toolbar(page)).toBeVisible();

@@ -29,13 +29,18 @@ function Notes({ open, editor }: { open: boolean; editor: Ref<Editor | null> }) 
   return open ? createElement(DevellaCanvas, { document, onChange, ref: editor }) : null;
 }
 
-/** A host with one state for whichever note is open: `stored` has them all, a click opens B. */
+/**
+ * A host with one state for whichever note is open: `stored` has them all, and a click opens B, at
+ * once or when it is `loaded`.
+ */
 function TwoNotes({
   stored,
   editor,
+  loaded,
 }: {
   stored: Record<string, unknown>;
   editor: Ref<Editor | null>;
+  loaded?: Promise<void>;
 }) {
   const [id, setId] = useState('A');
   const [document, setDocument] = useState(stored.A);
@@ -43,7 +48,8 @@ function TwoNotes({
     setDocument(event.document);
     stored[id] = event.document;
   };
-  const openB = () => {
+  const openB = async () => {
+    if (loaded) await loaded;
     setId('B');
     setDocument(stored.B);
   };
@@ -234,35 +240,33 @@ describe('<DevellaCanvas>', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  test('what is typed right before an unmount is sent to onChange, once', () => {
+  test('what is typed right before a click that unmounts it is sent to onChange, once', () => {
     const onChange = vi.fn();
     const { ref, unmount } = mount({ document: saved, onChange });
     typeNote(ref.current, 'hello world');
     // It waits for the burst of edits to end.
     expect(onChange).not.toHaveBeenCalled();
+    fireEvent.pointerDown(document.body);
     unmount();
     expect(onChange).toHaveBeenCalledOnce();
     expect(onChange.mock.lastCall?.[0].document.elements).toMatchObject([{ text: 'hello world' }]);
   });
 
-  test('with autosave, how the save of that edit ends is told after the unmount', async () => {
-    const onAutosaveError = vi.fn();
-    const { unmount, ref } = mount({ document: saved, autosave: 'notes', onAutosaveError });
-    typeNote(ref.current, 'hello');
+  test('nothing is sent once the host unmounts it; until then the ref has the last edit', async () => {
+    const onChange = vi.fn();
+    const { ref, unmount } = mount({ document: saved, onChange });
+    typeNote(ref.current, 'hello world');
+    expect(ref.current?.getDocument().elements).toMatchObject([{ text: 'hello world' }]);
     unmount();
-    // jsdom has no IndexedDB, so it ends in an error.
-    await waitFor(() =>
-      expect(onAutosaveError).toHaveBeenCalledWith(
-        expect.objectContaining({ key: 'notes', step: 'save' }),
-      ),
-    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   test('a host that keeps the document in state shows the last edit when it mounts again', () => {
     const ref = createRef<Editor | null>();
     const { rerender } = render(createElement(Notes, { open: true, editor: ref }));
     typeNote(ref.current, 'hello world');
-    // onChange sets the host's state while React takes the canvas away.
+    fireEvent.pointerDown(document.body);
     rerender(createElement(Notes, { open: false, editor: ref }));
     expect(ref.current).toBeNull();
     rerender(createElement(Notes, { open: true, editor: ref }));
@@ -280,4 +284,30 @@ describe('<DevellaCanvas>', () => {
     expect(stored.A).toMatchObject({ title: 'Saved notes', elements: [{ text: 'hello world' }] });
     expect(editor.current?.getDocument()).toMatchObject({ title: 'B', elements: [] });
   });
+
+  test.each([
+    ['typing', (editor: Editor | null) => typeNote(editor, 'and more')],
+    ['a pan', (editor: Editor | null) => act(() => editor?.setViewport({ x: 40, y: 20, zoom: 1 }))],
+  ])(
+    '%s that goes on in a note while the next one loads never ends up in the next',
+    async (_, goOn) => {
+      const editor = createRef<Editor | null>();
+      const stored: Record<string, unknown> = { A: saved, B: { ...saved, title: 'B' } };
+      let show = () => {};
+      const loaded = new Promise<void>((resolve) => {
+        show = resolve;
+      });
+      const view = render(createElement(TwoNotes, { stored, editor, loaded }));
+      const button = view.getByText('Open B');
+      fireEvent.pointerDown(button);
+      fireEvent.click(button);
+      goOn(editor.current);
+      // The host shows B with that edit still waiting: no press or key comes before it.
+      await act(async () => show());
+      expect(editor.current?.getDocument()).toMatchObject({ title: 'B', elements: [] });
+      // Nor is B saved with A's content once the 250 ms are over.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+      expect(stored.B).toMatchObject({ title: 'B', elements: [] });
+    },
+  );
 });

@@ -52,7 +52,8 @@ export interface DevellaCanvasProps {
   onReady?: (editor: Editor) => void;
   /**
    * After a burst of edits, or at once when the user leaves the canvas: save `event.document` from
-   * here. An edit still waiting at an unmount, or at a `toolbar` or `ui` change, is sent then.
+   * here. Not called after an unmount: when your own code takes the canvas away within 250 ms of an
+   * edit, save `getDocument()` from the `ref` first.
    */
   onChange?: (event: EditorChangeEvent) => void;
   onThemeChange?: (event: ThemeChangeEvent) => void;
@@ -62,7 +63,7 @@ export interface DevellaCanvasProps {
   onViewportChange?: (viewport: Frozen<Viewport>) => void;
   /** Autosave showed the document stored under `autosave`. */
   onRestore?: (detail: AutosaveDocumentDetail) => void;
-  /** Autosave stored the document. For the last edit this can be after the unmount. */
+  /** Autosave stored the document. */
   onSave?: (detail: AutosaveDocumentDetail) => void;
   onAutosaveError?: (detail: AutosaveErrorDetail) => void;
 

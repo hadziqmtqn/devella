@@ -61,7 +61,9 @@ Changing `toolbar` or `ui` (except `ui.insets`) rebuilds the editor with the cur
 
 `onReady(editor)`, `onChange({ document, origin })`, `onThemeChange`, `onSelectionChange`, `onToolChange`, `onViewportChange`, and for autosave `onRestore`, `onSave` and `onAutosaveError`. The latest callback is always called; changing one does not re-subscribe anything.
 
-`onChange` is called once a burst of edits is over: 250 ms after the last one, or at once when the user turns to something outside the canvas. An edit still waiting when your code unmounts the component, or changes `toolbar` or `ui`, is sent then. With `autosave`, `onSave` or `onAutosaveError` tells how the save of that edit ended, also after the unmount.
+`onChange` is called once a burst of edits is over: 250 ms after the last one, or at once when the user turns to something outside the canvas, goes back in the browser, or uses a shortcut or Escape. So the last edit reaches you before your own click handler runs.
+
+After an unmount it is not called any more, because your code may be showing another note by then. When your code unmounts the component on its own, for example from a timer or at the end of a request, an edit from the last 250 ms is therefore not sent. To keep it, save `editor.current.getDocument()` first. `autosave` stores it either way.
 
 ### Several notes
 
@@ -86,7 +88,7 @@ function Note({ id }) {
 <Note key={id} id={id} />;
 ```
 
-The last edit of a note then stays in that note, even when `onChange` is called while your code is already showing the next one. With a single state for whichever note is open, that edit could replace the next note.
+`onChange` then always saves to the note it came from, also while you are loading the next one.
 
 ## Server rendering
 
