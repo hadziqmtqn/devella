@@ -25,8 +25,16 @@ function mount() {
   // How many blocks each document sent has.
   const sent: number[] = [];
   editor.on('change', ({ document }) => sent.push(document.elements.length));
+  const svg = root.children[0] as FakeElement;
+  Object.assign(svg, {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+  });
+  const mouse = { pointerId: 1, button: 0, preventDefault() {} };
   return {
-    ...{ editor, root, win, sent, svg: root.children[0] as FakeElement },
+    ...{ editor, root, win, sent, svg },
+    /** The mouse on the canvas; the window's own listeners are not called. */
+    mouse: (type: string, clientX: number, clientY: number) =>
+      svg.dispatch({ ...mouse, type, clientX, clientY }),
     addNote: () => editor.addBlock('note', { x: 0, y: 0 }),
     press: (...path: unknown[]) =>
       win.dispatch({ type: 'pointerdown', composedPath: () => [...path, win] }),
@@ -73,6 +81,7 @@ describe('an edit still waiting', () => {
     const { sent, addNote, key } = mount();
     addNote();
     key('a');
+    key('Escape');
     key('z', { ctrlKey: true, repeat: true });
     expect(sent).toEqual([]);
     key('j', { ctrlKey: true });
@@ -80,20 +89,25 @@ describe('an edit still waiting', () => {
     addNote();
     key('j', { metaKey: true });
     expect(sent).toEqual([1, 2]);
-    // These need no other key held: Escape closes the dialog a host may have the canvas in.
-    addNote();
-    key('Escape');
-    expect(sent).toEqual([1, 2, 3]);
-    addNote();
-    key('F2');
-    expect(sent).toEqual([1, 2, 3, 4]);
   });
 
-  test("is sent at the browser's Back", () => {
-    const { sent, win, addNote } = mount();
-    addNote();
-    win.dispatch({ type: 'popstate' });
+  test('waits on during a drag, which has the document half-way', () => {
+    const { editor, sent, addNote, key, mouse, press } = mount();
+    const id = addNote() ?? '';
+    vi.advanceTimersByTime(250);
     expect(sent).toEqual([1]);
+    const x = () => editor.getDocument().elements.find((el) => el.id === id)?.x ?? 0;
+    const before = x();
+    mouse('pointerdown', before + 20, 20);
+    mouse('pointermove', before + 120, 20);
+    expect(x()).not.toBe(before);
+    key('j', { ctrlKey: true });
+    // A second finger, next to the canvas.
+    press();
+    expect(sent).toEqual([1]);
+    mouse('pointerup', before + 120, 20);
+    key('j', { ctrlKey: true });
+    expect(sent).toEqual([1, 1]);
   });
 
   test('waits on at a character typed with AltGr or Option, and at Ctrl or Alt alone', () => {
@@ -153,7 +167,7 @@ describe('an edit still waiting', () => {
 test('nothing listens to the page after destroy', () => {
   const { editor, root, win } = mount();
   editor.destroy();
-  for (const type of ['pointerdown', 'keydown', 'popstate']) {
+  for (const type of ['pointerdown', 'keydown']) {
     expect(win.listeners.get(type)?.size ?? 0).toBe(0);
   }
   expect(root.listeners.get('focusout')?.size ?? 0).toBe(0);

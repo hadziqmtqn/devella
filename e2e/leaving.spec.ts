@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
     document.body.append(button);
     // Caught on its way down: keys typed in a text box go no further than that.
     const shortcut = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey && event.key === 'j') && event.key !== 'Escape') return;
+      if (!event.ctrlKey || event.key !== 'j') return;
       event.preventDefault();
       heard.push('shortcut');
     };
@@ -53,26 +53,39 @@ test('what was just typed is sent before the click', async ({ page }) => {
   expect(await heard(page)).toEqual([[''], ['hello'], 'click']);
 });
 
-// Escape closes the dialog a page may have the canvas in.
-for (const keys of ['Control+j', 'Escape']) {
-  test(`and before a shortcut of the page's own: ${keys}`, async ({ page }) => {
-    await type(page, 'hello');
-    await page.keyboard.press(keys);
-    expect(await heard(page)).toEqual([[''], ['hello'], 'shortcut']);
-  });
-}
-
-test("and before the page hears of the browser's Back", async ({ page }) => {
-  await page.evaluate(() => {
-    history.pushState(null, '', '#note');
-    window.addEventListener('popstate', () => (window as unknown as Heard).heard.push('back'));
-  });
+test("and before a shortcut of the page's own", async ({ page }) => {
   await type(page, 'hello');
-  await page.goBack();
-  await expect.poll(() => heard(page)).toEqual([[''], ['hello'], 'back']);
+  await page.keyboard.press('Control+j');
+  expect(await heard(page)).toEqual([[''], ['hello'], 'shortcut']);
 });
 
 test('so is the end of an empty text box, which goes as it loses focus', async ({ page }) => {
   await nextNote(page).click();
   expect(await heard(page)).toEqual([[''], [], 'click']);
+});
+
+test('a drag is sent once it is over, not half-way at a shortcut', async ({ page }) => {
+  const canvas = page.locator('devella-canvas');
+  const note = await canvas.evaluate((el: DevellaCanvas) => {
+    const id = el.editor?.addBlock('note', { x: 500, y: 200 });
+    return id ? el.editor?.getScreenBounds([id]) : null;
+  });
+  const at = await canvas.boundingBox();
+  if (!note || !at) throw new Error('No note to drag');
+  // The note is in, and the empty text box is gone.
+  await expect.poll(async () => (await heard(page)).at(-1)).toEqual(['']);
+  const before = await heard(page);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.mouse.move(at.x + note.x + note.width / 2, at.y + note.y + note.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + note.x + 200, at.y + note.y + 150, { steps: 4 });
+  expect(await canvas.evaluate((el: DevellaCanvas) => el.editor?.getActivity().dragging)).toBe(
+    true,
+  );
+  await page.keyboard.press('Control+j');
+  expect(await heard(page)).toEqual([...before, 'shortcut']);
+  await page.mouse.up();
+  await page.keyboard.press('Control+j');
+  expect(await heard(page)).toEqual([...before, 'shortcut', [''], 'shortcut']);
 });
