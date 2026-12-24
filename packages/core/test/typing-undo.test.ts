@@ -37,6 +37,10 @@ function typePlain(page: TypingPage, value: string) {
 
 const text = (id: string, extra = {}) => hello({ id, text: 'Hello', ...extra });
 const list = () => todo('td', 100, 100, 'Plan', [['Milk', false]]);
+const picture = (id: string): Element => ({
+  ...{ id, type: 'image', assetId: 'asset', parentId: null, x: 0, y: 0, z: 0 },
+  ...{ width: 200, height: 100, rotation: 0, locked: false },
+});
 const items = (page: TypingPage) =>
   (page.elements().find((el) => el.type === 'todo') as TodoElement).items.map((item) => item.text);
 
@@ -62,6 +66,7 @@ describe('an edit that ends with the text it began with', () => {
   test.each<[string, Element, (page: TypingPage) => void]>([
     ["a shape's first label", rect('el', 0, 0), ({ editor }) => editor.editText('el')],
     ["a line's first label", line('el', 0, 0, 90, 90), ({ editor }) => editor.editText('el')],
+    ["a picture's first caption", picture('el'), ({ editor }) => editor.editText('el')],
     ['a table cell', table('el', 0, 0), ({ editor }) => editor.editTableCell('el', 1, 0)],
     ['a to-do line', { ...list(), id: 'el' }, ({ editor }) => editor.editText('el', 0)],
     ['a to-do title', { ...list(), id: 'el' }, ({ editor }) => editor.editText('el', 'title')],
@@ -76,6 +81,16 @@ describe('an edit that ends with the text it began with', () => {
     textarea(page).dispatch({ type: 'blur' });
     expect(history(page)).toEqual(kept);
     expect(page.editor.getDocument()).toBe(before);
+  });
+
+  test('the same when Enter started a to-do item that is left empty', () => {
+    const page = undone([list()]);
+    page.editor.editText('td', 0);
+    typePlain(page, 'Milk\n');
+    expect(items(page)).toEqual(['Milk', '']);
+    textarea(page).dispatch({ type: 'blur' });
+    expect(items(page)).toEqual(['Milk']);
+    expect(history(page)).toEqual(kept);
   });
 
   test('the same when a word is started and cancelled while it is composed', () => {

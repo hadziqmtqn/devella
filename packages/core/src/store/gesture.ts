@@ -8,8 +8,9 @@ import type { ChangeOptions } from './store';
 export interface GestureOptions {
   /**
    * Calls in a row with the same `gesture` become one undo step: the first one starts it, the
-   * later ones extend it. Undo, redo, or any other change in between ends the run. Use a new value
-   * for each gesture (one per slider drag), so two drags stay two steps.
+   * later ones extend it, and it is gone when they end where they began. Undo, redo, or any other
+   * change in between ends the run. Use a new value for each gesture (one per slider drag), so two
+   * drags stay two steps.
    */
   gesture?: string;
 }
