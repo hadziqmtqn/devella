@@ -171,8 +171,10 @@ describe('a run that ends where it began', () => {
   // An attached line follows its text box, which is measured again once its font has loaded.
   test('is seen when what derived fields follow has changed since', () => {
     let measured = 100;
+    let from: number | undefined;
     const store = createDocumentStore(doc([rect('a', 0, 0), line('l', 0, 0, 50, 0)]), {
-      normalize(draft) {
+      normalize(draft, before) {
+        from = before?.elements.find((el) => el.id === 'a')?.x;
         const left = draft.element('a')?.x ?? 0;
         draft.updateElement('l', (el) => {
           el.x = left + measured;
@@ -185,6 +187,8 @@ describe('a run that ends where it began', () => {
     measured = 120;
     moveTo(store, 10, 'drag');
     expect(lineX()).toBe(130);
+    // The normalizer still learns what the change was: text on ruled paper needs that.
+    expect(from).toBe(0);
     moveTo(store, 0, 'drag');
     expect(history(store)).toEqual({ undo: false, redo: true });
     expect(lineX()).toBe(120);
@@ -197,6 +201,19 @@ describe('a run that ends where it began', () => {
     moveTo(store, 0.1 + 0.2 - 0.3, 'drag');
     expect(history(store)).toEqual({ undo: false, redo: true });
     expect(x(store)).toBe(0);
+    // Without a key, a small change is a change.
+    expect(moveTo(store, 1e-7)).toBe(true);
+    expect(x(store)).toBe(1e-7);
+  });
+
+  test('is seen at its first change too, which then is none', () => {
+    const store = undone();
+    const events: ChangeEvent[] = [];
+    store.on('change', (event) => events.push(event));
+    expect(moveTo(store, 0.1 + 0.2 - 0.3, 'drag')).toBe(false);
+    expect(history(store)).toEqual({ undo: false, redo: true });
+    expect(x(store)).toBe(0);
+    expect(events).toEqual([]);
   });
 
   test('is seen whatever the order of the properties', () => {
@@ -217,6 +234,50 @@ describe('a run that ends where it began', () => {
     });
     expect(store.canUndo).toBe(false);
   });
+});
+
+describe('hasStep', () => {
+  test('tells whether what was done under a key is still done', () => {
+    const store = undone();
+    moveTo(store, 10, 'edit');
+    expect(store.hasStep('edit')).toBe(true);
+    expect(store.hasStep('other')).toBe(false);
+    // Another step on top of it, and that one undone.
+    store.change((d) => d.set('title', 'Between'));
+    expect(store.hasStep('edit')).toBe(true);
+    store.undo();
+    expect(store.hasStep('edit')).toBe(true);
+    store.undo();
+    expect(store.hasStep('edit')).toBe(false);
+    store.redo();
+    expect(store.hasStep('edit')).toBe(true);
+    store.load(structuredClone(store.document) as Document);
+    expect(store.hasStep('edit')).toBe(false);
+  });
+
+  test('is false once a run is taken back, or back where it began', () => {
+    const store = undone();
+    moveTo(store, 10, 'edit');
+    store.discard('edit');
+    expect(store.hasStep('edit')).toBe(false);
+    moveTo(store, 10, 'edit');
+    moveTo(store, 0, 'edit');
+    expect(store.hasStep('edit')).toBe(false);
+  });
+});
+
+// The moves of a drag that change nothing (a table's column width, rounded) come one after another.
+test('a change that alters nothing works no derived fields out', () => {
+  let runs = 0;
+  const store = createDocumentStore(doc([rect('a', 0, 0)]), {
+    normalize: () => {
+      runs += 1;
+    },
+  });
+  runs = 0;
+  expect(moveTo(store, 0, 'drag')).toBe(false);
+  expect(moveTo(store, 0, 'drag')).toBe(false);
+  expect(runs).toBe(0);
 });
 
 describe('reachable', () => {

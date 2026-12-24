@@ -198,7 +198,7 @@ export class TextEditing {
     this.#host.setEditing(null);
     const { store } = this.#host;
     const found = this.#element(session.id, session.target);
-    const end = found?.target.end(found.el) ?? null;
+    const end = found?.target.end(found.el, store.hasStep(session.key)) ?? null;
     if (end) {
       store.change(
         (draft) => {

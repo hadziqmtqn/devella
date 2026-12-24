@@ -30,9 +30,9 @@ export interface StoreOptions {
   historyLimit?: number;
   /**
    * Runs on the draft after every change that changed something, before it is finished (part of
-   * the same change and undo step), with the document as it was before; and on the document a
-   * load or the store starts with, with null. For derived fields that follow other elements: the
-   * editor keeps attached lines on their blocks with it.
+   * the same change and undo step), with the document as it was before; and with null on the
+   * document that the store, a load or a run of same-key changes starts with. For derived fields
+   * that follow other elements: the editor keeps attached lines on their blocks with it.
    */
   normalize?: (draft: Draft, before: Frozen<Document> | null) => void;
 }
@@ -74,6 +74,12 @@ export interface DocumentStore {
    * not an open run with `key`.
    */
   discard(key: string, origin?: 'user' | 'api'): boolean;
+  /**
+   * Whether what was done under `key` is still done: false when nothing was, and once it is
+   * undone, taken back or cleared by a load. For an edit that ends, and has to know whether what
+   * was made for it is still there.
+   */
+  hasStep(key: string): boolean;
   undo(): boolean;
   redo(): boolean;
   /** Pan and zoom: saved with the document, but not an undo step, and kept by undo and redo. */
@@ -88,17 +94,24 @@ export interface DocumentStore {
 interface Step {
   before: Frozen<Document>;
   after: Frozen<Document>;
+  /** The key of the changes it is made of, if they had one. */
+  key?: string;
 }
 
 /** Same-key changes in a row, while the next one can still join them. */
 interface Run {
-  key: string;
   /** The undo step they make together. */
   step: Step;
   /** The history from before them, for when nothing is left of them. */
   past: Step[];
   future: Step[];
 }
+
+/**
+ * A run that ends less than this (a millionth of a pixel) from where it began is back there: a
+ * block resized and back can be left with a rounding error.
+ */
+const ROUNDING = 1e-6;
 
 /** Takes a valid schema-2 document (see `loadDocument`); it is copied, not frozen in place. */
 export function createDocumentStore(document: Document, options: StoreOptions = {}): DocumentStore {
@@ -186,15 +199,19 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
 
     change(recipe, { origin = 'api', key } = {}) {
       guard('change the document');
-      const run = open?.key === key ? open : null;
-      // A run starts from derived fields worked out anew, so that only its own changes tell its end
-      // from its start: an attached line follows text, whose font may have loaded since.
-      const before = run || key === undefined ? current : normalized(current);
-      const draft = new DocumentDraft(before);
+      const run = open?.step.key === key ? open : null;
+      const previous = current;
+      let before = current;
+      const draft = new DocumentDraft(current);
       busy = true;
       try {
         recipe(draft);
-        if (normalize && draft.finish()) normalize(draft, before);
+        if (normalize && draft.finish()) {
+          // A run starts from derived fields worked out anew, so that only its own changes tell its
+          // end from its start: an attached line follows text, whose font may have loaded since.
+          if (!run && key !== undefined) before = normalized(current);
+          normalize(draft, before);
+        }
       } finally {
         busy = false;
       }
@@ -204,14 +221,15 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       if (run) {
         run.step.after = next;
       } else {
-        const step = { before, after: next };
-        open = key === undefined ? null : { key, step, past, future };
+        const step = { before, after: next, key };
+        open = key === undefined ? null : { step, past, future };
         past = [...past, step];
         if (past.length > limit) past = past.slice(past.length - limit);
         future = [];
       }
       current = next;
-      if (run && same(withViewport(run.step.before), next)) takeBack(run);
+      if (open && same(withViewport(open.step.before), next, ROUNDING)) takeBack(open);
+      if (current === previous) return false;
       emit(origin);
       return true;
     },
@@ -252,10 +270,14 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
 
     discard(key, origin = 'api') {
       guard('discard changes');
-      if (open?.key !== key) return false;
+      if (open?.step.key !== key) return false;
       takeBack(open);
       emit(origin);
       return true;
+    },
+
+    hasStep(key) {
+      return open?.step.key === key || past.some((step) => step.key === key);
     },
 
     undo() {

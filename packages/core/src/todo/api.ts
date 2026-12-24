@@ -95,8 +95,8 @@ export class Todos {
     if (line !== 'title' && !(Number.isInteger(line) && line >= 0 && line < el.items.length)) {
       return false;
     }
-    const options = { title: host.t('todo.title'), added: added ? el.items.length : undefined };
-    return host.startEdit(id, todoLineTarget(line, options), key);
+    const title = host.t('todo.title');
+    return host.startEdit(id, todoLineTarget(line, { title, added }), key);
   }
 
   /** The line of `el` under world point `at`, for a double-click: undefined off its text. */

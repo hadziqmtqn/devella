@@ -179,19 +179,36 @@ describe('a new block left empty', () => {
     expect(history(page)).toEqual(kept);
   });
 
-  test('an item whose addition was undone meanwhile takes no other empty item with it', () => {
-    const page = mount([
-      todo('td', 100, 100, 'Plan', [
-        ['', false],
-        ['Milk', false],
-      ]),
-    ]);
-    page.editor.addTodoItem('td', { index: 0, edit: true });
+  // The edit stays open then, on the item that has its place now.
+  test.each<[string, number, (editor: TypingPage['editor']) => void, string[]]>([
+    ['undone', 0, (editor) => editor.undo(), ['', 'Milk']],
+    ['undone, with a task in its place', 1, (editor) => editor.undo(), ['', 'Milk']],
+    [
+      'undone, and the step before it too',
+      0,
+      (editor) => {
+        editor.undo();
+        editor.undo();
+      },
+      ['', 'Milk', 'Eggs'],
+    ],
+    [
+      'gone with a document loaded over it',
+      0,
+      (editor) => editor.load(structuredClone(editor.getDocument())),
+      ['', '', 'Milk'],
+    ],
+  ])('no older empty item goes in place of an added one that is %s', (_, index, change, left) => {
+    const lines: [string, boolean][] = ['', 'Milk', 'Eggs'].map((words) => [words, false]);
+    const page = mount([todo('td', 100, 100, 'Plan', lines)]);
+    page.editor.removeTodoItem('td', 2);
+    page.editor.addTodoItem('td', { index, edit: true });
     expect(items(page)).toEqual(['', '', 'Milk']);
-    page.editor.undo();
+    change(page.editor);
+    const before = history(page);
     textarea(page).dispatch({ type: 'blur' });
-    expect(items(page)).toEqual(['', 'Milk']);
-    expect(history(page)).toEqual(kept);
+    expect(items(page)).toEqual(left);
+    expect(history(page)).toEqual(before);
   });
 });
 
