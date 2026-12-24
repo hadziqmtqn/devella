@@ -1,8 +1,8 @@
 // The export dialog (spec, Ekspor, impor, dan lisensi): opened from the Export button top-right,
 // Ctrl/Cmd + Shift + E, or a `devella-export` event (ui/state.ts) that names a scope, as the
 // context menu's export items do. model.ts holds the choices and their rules, view.ts the
-// elements, dialog.ts the behaviour, download.ts saving the file. `ui: { export: false }` leaves
-// it out; `editor.export()` still works for a host's own UI.
+// elements, dialog.ts the behaviour. `ui: { export: false }` leaves it out; `editor.export()` still
+// works for a host's own UI.
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
@@ -10,7 +10,7 @@ import { navAction } from '../../shortcuts/navigation';
 import { EXPORT_EVENT, type ExportRequest } from '../state';
 import { icon } from '../toolbar/icons';
 import { watchSize } from '../toolbar/responsive';
-import { ExportDialog } from './dialog';
+import { ExportDialog, type ExportHost } from './dialog';
 
 export { EXPORT_STYLE } from './style';
 
@@ -23,11 +23,13 @@ export function mountExportDialog(
   container: HTMLElement,
   editor: Editor,
   t: Translate,
-  /** Puts the button in the actions bar; without one it floats top-right on its own. */
-  place?: (button: HTMLElement) => void,
+  host: ExportHost & {
+    /** Puts the button in the actions bar; without one it floats top-right on its own. */
+    place?: ((button: HTMLElement) => void) | undefined;
+  },
 ): () => void {
   const doc = root.ownerDocument;
-  const dialog = new ExportDialog(root, editor, t);
+  const dialog = new ExportDialog(root, editor, t, host);
 
   const button = doc.createElement('button');
   button.type = 'button';
@@ -40,7 +42,7 @@ export function mountExportDialog(
   label.textContent = t('export.button');
   button.append(icon(doc, 'export'), label);
   button.addEventListener('click', () => dialog.open());
-  if (place) place(button);
+  if (host.place) host.place(button);
   else root.append(button);
   // The corner buttons go to icons when the editor gets narrower, as the toolbar's steps say.
   const unwatch = watchSize(root, (size) => {

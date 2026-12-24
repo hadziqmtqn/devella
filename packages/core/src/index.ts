@@ -95,5 +95,6 @@ export {
   type ShortcutRow,
   shortcutGroups,
 } from './ui/actions/shortcut-list';
+export { downloadFile, type FileSaver } from './ui/file-saver';
 export type { PreferenceStorage } from './ui/storage';
 export { renderWatermark, WATERMARK_HREF, WATERMARK_NAME } from './watermark';

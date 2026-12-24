@@ -129,6 +129,19 @@ describe('<DevellaCanvas>', () => {
     expect(element()?.fonts).toBe(fonts);
   });
 
+  test('fileSaver is passed to the element and follows the prop, without a new editor', () => {
+    const first = () => {};
+    const second = () => {};
+    const { element, ref, rerender } = mount({ fileSaver: first });
+    const editor = ref.current;
+    expect(element()?.fileSaver).toBe(first);
+    rerender({ fileSaver: second });
+    expect(element()?.fileSaver).toBe(second);
+    rerender({});
+    expect(element()?.fileSaver).toBeUndefined();
+    expect(ref.current).toBe(editor);
+  });
+
   test('ui.insets apply without rebuilding the editor', () => {
     const { ref, rerender } = mount({ document: saved });
     const first = ref.current;

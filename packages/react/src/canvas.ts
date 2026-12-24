@@ -110,6 +110,10 @@ export const DevellaCanvas: ForwardRefExoticComponent<
     if (canvas.current) canvas.current.svgSanitizer = props.svgSanitizer;
   }, [props.svgSanitizer]);
 
+  useClientLayoutEffect(() => {
+    if (canvas.current) canvas.current.fileSaver = props.fileSaver;
+  }, [props.fileSaver]);
+
   // Events the element does not send: from the editor, which a `toolbar` or `ui` change replaces.
   useEffect(() => {
     if (!editor) return;

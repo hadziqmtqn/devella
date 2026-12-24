@@ -3,6 +3,7 @@
 import type {
   Editor,
   EditorChangeEvent,
+  FileSaver,
   FontSource,
   Frozen,
   SelectionChangeEvent,
@@ -31,6 +32,11 @@ export interface DevellaCanvasProps {
   fonts?: readonly FontSource[];
   /** Cleans imported SVG files; DOMPurify by default. It cannot be turned off. */
   svgSanitizer?: SvgSanitizer;
+  /**
+   * Saves the files the built-in UI makes (exports and `.devella` files), for example into the
+   * app's own storage. Without it the browser downloads them.
+   */
+  fileSaver?: FileSaver;
   /**
    * False hides the whole built-in UI. Changing it (or `ui`) rebuilds the editor with the current
    * document; undo history starts over.
