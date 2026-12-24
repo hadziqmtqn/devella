@@ -8,6 +8,7 @@ test.each<[string, unknown, unknown]>([
   ['another order of the properties', { a: 1, b: { c: [2, 3] } }, { b: { c: [2, 3] }, a: 1 }],
   ['an undefined property and a missing one', { a: 1, b: undefined }, { a: 1 }],
   ['copies of the same lists', [[0, 1], [{ x: 2 }]], [[0, 1], [{ x: 2 }]]],
+  ['numbers a rounding error apart', { x: 0.3 }, { x: 0.1 + 0.2 }],
 ])('the same: %s', (_, a, b) => {
   expect(same(a, b)).toBe(true);
   expect(same(b, a)).toBe(true);
@@ -15,6 +16,7 @@ test.each<[string, unknown, unknown]>([
 
 test.each<[string, unknown, unknown]>([
   ['another number', 1, 2],
+  ['a number a little larger', 1, 1.00001],
   ['a number and its digits', 1, '1'],
   ['null and a missing property', { a: null }, {}],
   ['null and an empty object', null, {}],

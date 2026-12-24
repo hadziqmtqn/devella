@@ -190,6 +190,15 @@ describe('a run that ends where it began', () => {
     expect(lineX()).toBe(120);
   });
 
+  // A resize works positions out from the opposite corner, which can cost them their last digit.
+  test('is seen past a rounding error, and leaves none', () => {
+    const store = undone();
+    moveTo(store, 10, 'drag');
+    moveTo(store, 0.1 + 0.2 - 0.3, 'drag');
+    expect(history(store)).toEqual({ undo: false, redo: true });
+    expect(x(store)).toBe(0);
+  });
+
   test('is seen whatever the order of the properties', () => {
     const end = { elementId: 'a', row: 1 };
     const store = createDocumentStore(

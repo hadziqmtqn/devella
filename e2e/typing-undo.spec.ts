@@ -251,6 +251,29 @@ test('a drag cancelled with Esc leaves nothing to undo, and keeps what could be 
   expect(await elements(page)).toEqual(saved.elements);
 });
 
+// The corner's place is worked out from the opposite one, which costs it its last digit.
+test('a block resized and back leaves nothing to undo', async ({ page }) => {
+  const odd = { ...shape, x: 300.1, y: 300.3, width: 200.7, height: 100.9 };
+  await canvas(page).evaluate(
+    (el: DevellaCanvas, d) => {
+      el.document = d;
+      el.editor?.setSelection(['shape']);
+      el.editor?.addSheet();
+      el.undo();
+    },
+    { ...saved, elements: [odd] },
+  );
+  await page.mouse.move(...(await at(page, 300, 300)));
+  await page.mouse.down();
+  await page.mouse.move(...(await at(page, 240, 260)), { steps: 4 });
+  expect((await elements(page))[0].width).toBeGreaterThan(250);
+  expect(await state(page)).toEqual({ pages: 0, undo: true, redo: false });
+  await page.mouse.move(...(await at(page, 300, 300)), { steps: 4 });
+  await page.mouse.up();
+  expect(await state(page)).toEqual(untouched);
+  expect(await elements(page)).toEqual([odd]);
+});
+
 test('a real change is one undo step', async ({ page }) => {
   await edit(page, 220, 215);
   await page.keyboard.type('x');
