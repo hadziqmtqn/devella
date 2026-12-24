@@ -1,6 +1,7 @@
 import type { Document } from '../model';
 import { DocumentDraft, type Draft } from './draft';
 import { deepFreeze, type Frozen } from './freeze';
+import { same } from './same';
 
 /** Who made a change. Undo and redo both report `undo`. */
 export type ChangeOrigin = 'user' | 'api' | 'undo';
@@ -11,7 +12,8 @@ export interface ChangeOptions {
   /**
    * Changes in a row with the same key become one undo step: the moves of one drag, the keystrokes
    * of one edit, or a slow result folded into the action that started it. Undo, redo or a change
-   * with another key ends the run.
+   * with another key ends the run. A run that is back where it began (a letter typed and deleted)
+   * leaves no step, and what could be redone before it can be redone again.
    */
   key?: string;
 }
@@ -60,15 +62,16 @@ export interface DocumentStore {
   /** Resolves when every task started so far has been applied or dropped. */
   idle(): Promise<void>;
   /**
-   * The document and every version of it undo or redo can bring back (with repeats). What
-   * a cleanup must keep: the files these versions show.
+   * The document and every version of it undo or redo can bring back (with repeats), also once an
+   * open run is taken back. What a cleanup must keep: the files these versions show.
    */
   reachable(): Frozen<Document>[];
   /**
    * Takes back a run of same-key changes that is still open (the last undo step, and nothing has
    * ended it): the document goes back to how it was before the run and the step is gone, as if
-   * it never happened. For a drag that is cancelled half-way. The viewport stays. Returns false,
-   * changing nothing, when the last step is not an open run with `key`.
+   * it never happened; what could be redone before it can be redone again. For a drag that is
+   * cancelled half-way. The viewport stays. Returns false, changing nothing, when the last step is
+   * not an open run with `key`.
    */
   discard(key: string, origin?: 'user' | 'api'): boolean;
   undo(): boolean;
@@ -85,27 +88,35 @@ export interface DocumentStore {
 interface Step {
   before: Frozen<Document>;
   after: Frozen<Document>;
-  key: string | undefined;
+}
+
+/** Same-key changes in a row, while the next one can still join them. */
+interface Run {
+  key: string;
+  /** The undo step they make together. */
+  step: Step;
+  /** The history from before them, for when nothing is left of them. */
+  past: Step[];
+  future: Step[];
 }
 
 /** Takes a valid schema-2 document (see `loadDocument`); it is copied, not frozen in place. */
 export function createDocumentStore(document: Document, options: StoreOptions = {}): DocumentStore {
   const limit = options.historyLimit ?? 150;
   const normalize = options.normalize;
-  // A loaded document as the normalizer leaves it (no history step: nothing came before it).
-  const loaded = (doc: Document): Frozen<Document> => {
-    const frozen = deepFreeze(structuredClone(doc));
-    if (!normalize) return frozen;
-    const draft = new DocumentDraft(frozen);
+  // `doc` as the normalizer leaves it.
+  const normalized = (doc: Frozen<Document>): Frozen<Document> => {
+    if (!normalize) return doc;
+    const draft = new DocumentDraft(doc);
     normalize(draft, null);
-    return draft.finish() ?? frozen;
+    return draft.finish() ?? doc;
   };
+  const loaded = (doc: Document) => normalized(deepFreeze(structuredClone(doc)));
   let current = loaded(document);
   let version = 0;
   let past: Step[] = [];
   let future: Step[] = [];
-  // The step the last change wrote to, while a run of same-key changes can still extend it.
-  let open: Step | null = null;
+  let open: Run | null = null;
   let busy = false;
   let destroyed = false;
   let queue: Promise<unknown> = Promise.resolve();
@@ -146,6 +157,14 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     return deepFreeze({ ...doc, viewport: current.viewport } as Document);
   }
 
+  // The document and its history as they were before `run`, except for the viewport.
+  function takeBack(run: Run): void {
+    current = withViewport(run.step.before);
+    past = run.past;
+    future = run.future;
+    open = null;
+  }
+
   function dropTasks(): void {
     for (const controller of tasks) controller.abort();
     tasks.clear();
@@ -167,26 +186,32 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
 
     change(recipe, { origin = 'api', key } = {}) {
       guard('change the document');
-      const draft = new DocumentDraft(current);
+      const run = open?.key === key ? open : null;
+      // A run starts from derived fields worked out anew, so that only its own changes tell its end
+      // from its start: an attached line follows text, whose font may have loaded since.
+      const before = run || key === undefined ? current : normalized(current);
+      const draft = new DocumentDraft(before);
       busy = true;
       try {
         recipe(draft);
-        if (normalize && draft.finish()) normalize(draft, current);
+        if (normalize && draft.finish()) normalize(draft, before);
       } finally {
         busy = false;
       }
       const next = draft.finish();
       if (!next) return false;
 
-      if (key !== undefined && open?.key === key) {
-        open.after = next;
+      if (run) {
+        run.step.after = next;
       } else {
-        open = { before: current, after: next, key };
-        past.push(open);
+        const step = { before, after: next };
+        open = key === undefined ? null : { key, step, past, future };
+        past = [...past, step];
         if (past.length > limit) past = past.slice(past.length - limit);
+        future = [];
       }
-      future = [];
       current = next;
+      if (run && same(withViewport(run.step.before), next)) takeBack(run);
       emit(origin);
       return true;
     },
@@ -221,17 +246,14 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     },
 
     reachable() {
-      const docs = [current];
-      for (const step of [...past, ...future]) docs.push(step.before, step.after);
-      return docs;
+      const steps = new Set([...past, ...future, ...(open?.past ?? []), ...(open?.future ?? [])]);
+      return [current, ...[...steps].flatMap((step) => [step.before, step.after])];
     },
 
     discard(key, origin = 'api') {
       guard('discard changes');
-      if (!open || open.key !== key || past.at(-1) !== open) return false;
-      past.pop();
-      current = withViewport(open.before);
-      open = null;
+      if (open?.key !== key) return false;
+      takeBack(open);
       emit(origin);
       return true;
     },

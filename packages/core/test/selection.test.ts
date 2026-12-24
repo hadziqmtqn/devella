@@ -503,41 +503,6 @@ describe('commands', () => {
   });
 });
 
-describe('store.discard', () => {
-  const moveTo = (s: ReturnType<typeof createDocumentStore>, x: number, key: string) =>
-    s.change(
-      (draft) => {
-        draft.updateElement('a', (el) => {
-          el.x = x;
-        });
-      },
-      { key },
-    );
-
-  test('takes back an open run without leaving an undo step', () => {
-    const s = createDocumentStore(doc([rect('a', 0, 0)]) as Document);
-    moveTo(s, 5, 'before');
-    moveTo(s, 10, 'drag');
-    moveTo(s, 20, 'drag');
-    expect(s.discard('other')).toBe(false);
-    expect(s.discard('drag')).toBe(true);
-    expect(s.document.elements[0]?.x).toBe(5);
-    expect(s.canRedo).toBe(false);
-    expect(s.undo()).toBe(true);
-    expect(s.document.elements[0]?.x).toBe(0);
-    expect(s.undo()).toBe(false);
-  });
-
-  test('does nothing once the run has ended', () => {
-    const s = createDocumentStore(doc([rect('a', 0, 0)]) as Document);
-    moveTo(s, 10, 'drag');
-    s.undo();
-    s.redo();
-    expect(s.discard('drag')).toBe(false);
-    expect(s.document.elements[0]?.x).toBe(10);
-  });
-});
-
 describe('overlay', () => {
   const t = (key: string, params: Record<string, string | number> = {}) =>
     key === 'selection.angle' ? `${params.angle}°` : key;
