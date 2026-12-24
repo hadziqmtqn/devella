@@ -6,12 +6,12 @@ import type { DevellaCanvas } from '../packages/web/src/element';
 
 type Heard = { heard: (string | (string | null)[])[] };
 
-/** What the page heard, in order: the texts in each document sent, and clicks on its button. */
+/** What the page heard, in order: the texts in each document sent, its button and its shortcut. */
 const heard = (page: Page) => page.evaluate(() => (window as unknown as Heard).heard);
 
 const nextNote = (page: Page) => page.getByRole('button', { name: 'Next note' });
 
-// A button of the page's own beside the canvas, and a new, empty text box being typed in.
+// A button and a shortcut of the page's own, and a new, empty text box being typed in.
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   const canvas = page.locator('devella-canvas');
@@ -27,19 +27,36 @@ test.beforeEach(async ({ page }) => {
     button.style.cssText = 'position: fixed; top: 50%; right: 8px';
     button.addEventListener('click', () => heard.push('click'));
     document.body.append(button);
+    // Caught on its way down: keys typed in a text box go no further than that.
+    const shortcut = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.key !== 'j') return;
+      event.preventDefault();
+      heard.push('shortcut');
+    };
+    document.addEventListener('keydown', shortcut, true);
     const id = el.editor?.addBlock('text', { x: 200, y: 200 });
     if (id) el.editor?.editText(id);
   });
   await expect.poll(() => heard(page)).toEqual([['']]);
 });
 
-test('what was just typed is sent before the click', async ({ page }) => {
-  // The page's clock stands still, so the change is not sent for having waited long enough.
+/** Types with the page's clock stopped, so that no change is sent for having waited long enough. */
+async function type(page: Page, text: string) {
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000);
-  await page.keyboard.type('hello');
+  await page.keyboard.type(text);
+}
+
+test('what was just typed is sent before the click', async ({ page }) => {
+  await type(page, 'hello');
   await nextNote(page).click();
   expect(await heard(page)).toEqual([[''], ['hello'], 'click']);
+});
+
+test("and before a shortcut of the page's own", async ({ page }) => {
+  await type(page, 'hello');
+  await page.keyboard.press('Control+j');
+  expect(await heard(page)).toEqual([[''], ['hello'], 'shortcut']);
 });
 
 test('so is the end of an empty text box, which goes as it loses focus', async ({ page }) => {

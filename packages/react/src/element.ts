@@ -43,7 +43,7 @@ export function listen(
   el: CanvasElement,
   latest: () => DevellaCanvasProps,
   shown: (document: unknown) => void,
-): () => void {
+): void {
   const handlers: { [K in keyof HTMLElementEventMap]?: (event: HTMLElementEventMap[K]) => void } = {
     'devella-change': ({ detail }) => {
       shown(detail.document);
@@ -59,7 +59,4 @@ export function listen(
   };
   const entries = Object.entries(handlers) as [string, EventListener][];
   for (const [type, handler] of entries) el.addEventListener(type, handler);
-  return () => {
-    for (const [type, handler] of entries) el.removeEventListener(type, handler);
-  };
 }

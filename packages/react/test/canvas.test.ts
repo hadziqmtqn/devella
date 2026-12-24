@@ -232,6 +232,19 @@ describe('<DevellaCanvas>', () => {
     expect(onChange.mock.lastCall?.[0].document.elements).toMatchObject([{ text: 'hello world' }]);
   });
 
+  test('with autosave, how the save of that edit ends is told after the unmount', async () => {
+    const onAutosaveError = vi.fn();
+    const { unmount, ref } = mount({ document: saved, autosave: 'notes', onAutosaveError });
+    typeNote(ref.current, 'hello');
+    unmount();
+    // jsdom has no IndexedDB, so it ends in an error.
+    await waitFor(() =>
+      expect(onAutosaveError).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'notes', step: 'save' }),
+      ),
+    );
+  });
+
   test('a host that keeps the document in state shows the last edit when it mounts again', () => {
     const ref = createRef<Editor | null>();
     const { rerender } = render(createElement(Notes, { open: true, editor: ref }));

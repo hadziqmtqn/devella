@@ -56,7 +56,7 @@ export interface DevellaCanvasProps {
   onViewportChange?: (viewport: Frozen<Viewport>) => void;
   /** Autosave showed the document stored under `autosave`. */
   onRestore?: (detail: AutosaveDocumentDetail) => void;
-  /** Autosave stored the document. */
+  /** Autosave stored the document. For the last edit this can be after the unmount. */
   onSave?: (detail: AutosaveDocumentDetail) => void;
   onAutosaveError?: (detail: AutosaveErrorDetail) => void;
 

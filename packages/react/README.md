@@ -60,7 +60,7 @@ Changing `toolbar` or `ui` (except `ui.insets`) rebuilds the editor with the cur
 
 `onReady(editor)`, `onChange({ document, origin })`, `onThemeChange`, `onSelectionChange`, `onToolChange`, `onViewportChange`, and for autosave `onRestore`, `onSave` and `onAutosaveError`. The latest callback is always called; changing one does not re-subscribe anything.
 
-`onChange` is called once a burst of edits is over: 250 ms after the last one, or at once when the user turns to something outside the canvas. An edit still waiting when your code unmounts the component, or changes `toolbar` or `ui`, is sent then.
+`onChange` is called once a burst of edits is over: 250 ms after the last one, or at once when the user turns to something outside the canvas. An edit still waiting when your code unmounts the component, or changes `toolbar` or `ui`, is sent then. With `autosave`, `onSave` or `onAutosaveError` tells how the save of that edit ended, also after the unmount.
 
 ### Several notes
 
@@ -77,6 +77,7 @@ function Note({ id }) {
         setDocument(event.document);
         save(id, event.document);
       }}
+      style={{ height: '100vh' }}
     />
   );
 }

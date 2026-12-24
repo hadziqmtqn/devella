@@ -91,8 +91,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   // Before the first drawing, so the desk, automatic ink and the watermark start in the theme.
   const theme = new ThemeController(svg, options.theme);
 
-  const changes = new SettledChanges(store, options.changeDelay ?? 250);
-  const unwatchLeaving = onLeaving(container, () => changes.flush());
+  const changes = new SettledChanges(store, options.changeDelay ?? 250, onLeaving(container));
   // Picture files load as the canvas first draws them; each one loaded draws its pictures again.
   const pictures = mountImages({
     ...{ store, container, svg, options, size: () => size },
@@ -476,10 +475,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     destroy() {
       unwatchFonts();
-      unwatchLeaving();
       editing.destroy();
-      changes.flush();
-      changes.clearListeners();
+      changes.destroy();
       tools.destroy();
       events.clear();
       richText.events.clear();

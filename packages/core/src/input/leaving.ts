@@ -3,26 +3,53 @@
 // document or by taking the canvas away, so an edit still waiting is sent first (store/settled.ts):
 // sent later, it could end up in the document that is shown by then.
 
-/** Calls `leaving` each time. Returns a function that stops. */
-export function onLeaving(container: HTMLElement, leaving: () => void): () => void {
-  const win = container.ownerDocument.defaultView;
-  const press = (event: PointerEvent) => {
-    if (!event.composedPath().includes(container)) leaving();
-  };
+const MODIFIERS: ReadonlySet<string> = new Set(['Control', 'Meta', 'Alt', 'AltGraph', 'Shift']);
+/** What Alt types: AltGr, or Option on a Mac (@, €, ø, an accent). A plain letter or digit is not. */
+const TYPED_WITH_ALT = /^([^a-z0-9]|Dead)$/iu;
+
+/** Whether a key may be a shortcut: held with Ctrl, Cmd or Alt, and typing nothing. */
+function isShortcut({
+  key,
+  ctrlKey,
+  metaKey,
+  altKey,
+  repeat,
+  isComposing,
+}: KeyboardEvent): boolean {
   // Not the repeats of a key held down: undoing step after step stays one burst.
-  const key = (event: KeyboardEvent) => {
-    if ((event.ctrlKey || event.metaKey || event.altKey) && !event.repeat) leaving();
-  };
-  // A microtask later, when the text edit that ends with the focus has stored its text.
-  const blur = (event: FocusEvent) => {
-    if (!container.contains(event.relatedTarget as Node | null)) queueMicrotask(leaving);
-  };
-  win?.addEventListener('pointerdown', press, true);
-  win?.addEventListener('keydown', key, true);
-  container.addEventListener('focusout', blur);
-  return () => {
-    win?.removeEventListener('pointerdown', press, true);
-    win?.removeEventListener('keydown', key, true);
-    container.removeEventListener('focusout', blur);
-  };
+  if (repeat || isComposing || MODIFIERS.has(key)) return false;
+  if (altKey && !metaKey && TYPED_WITH_ALT.test(key)) return false;
+  return ctrlKey || metaKey || altKey;
 }
+
+/** Calls `leaving` each time the user may be leaving `container`. Returns a function that stops. */
+export const onLeaving =
+  (container: HTMLElement) =>
+  (leaving: () => void): (() => void) => {
+    const win = container.ownerDocument.defaultView;
+    // Whether the last thing the user did was a press on the editor. Focus lost to nothing is then
+    // no leaving: Safari gives a pressed button none, and a panel that is drawn again before the
+    // press ends would miss the click.
+    let pressed = false;
+    const press = (event: PointerEvent) => {
+      pressed = event.composedPath().includes(container);
+      if (!pressed) leaving();
+    };
+    const key = (event: KeyboardEvent) => {
+      pressed = false;
+      if (isShortcut(event)) leaving();
+    };
+    // A microtask later, when the text edit that ends with the focus has stored its text.
+    const blur = (event: FocusEvent) => {
+      const to = event.relatedTarget as Node | null;
+      if (to ? !container.contains(to) : !pressed) queueMicrotask(leaving);
+    };
+    win?.addEventListener('pointerdown', press, true);
+    win?.addEventListener('keydown', key, true);
+    container.addEventListener('focusout', blur);
+    return () => {
+      win?.removeEventListener('pointerdown', press, true);
+      win?.removeEventListener('keydown', key, true);
+      container.removeEventListener('focusout', blur);
+    };
+  };

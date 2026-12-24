@@ -169,3 +169,30 @@ test('a script in a pack never runs, and My assets lists what the document has',
   await tiles(page).click();
   await expect(pictures(page)).toHaveCount(2);
 });
+
+test('a click on a picture in My assets right after typing places it, in Safari too', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await tiles(page).first().click();
+  await expect(pictures(page)).toHaveCount(1);
+  await panel(page).getByRole('tab', { name: 'My assets' }).click();
+  await expect(tiles(page)).toHaveCount(1);
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    // Safari gives a pressed button no focus: the text box loses it to nothing.
+    const root = el.shadowRoot;
+    root?.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      (root.activeElement as HTMLElement | null)?.blur();
+    });
+    const id = el.editor?.addBlock('text', { x: 500, y: 400 });
+    if (id) el.editor?.editText(id);
+  });
+  // The panel follows the document a moment after an edit: not while the clock stands still.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.keyboard.type('hello');
+  await tiles(page).click();
+  await page.clock.resume();
+  await expect(pictures(page)).toHaveCount(2);
+});

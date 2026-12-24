@@ -49,7 +49,7 @@ export const DevellaCanvas: ForwardRefExoticComponent<
     const el = makeCanvas(div.ownerDocument, latest.current);
     shown.current = latest.current.document;
     builtUi.current = uiKey(latest.current);
-    const off = listen(
+    listen(
       el,
       () => latest.current,
       (document) => {
@@ -60,10 +60,9 @@ export const DevellaCanvas: ForwardRefExoticComponent<
     div.append(el);
     ready(el);
     return () => {
-      // Leaving the page makes the editor send an edit still waiting for its delay, so stop
-      // listening only after that (#296).
+      // The host still hears what the element sends as it goes: an edit waiting for its delay, and
+      // how autosave's last save ended (#296).
       el.remove();
-      off();
       canvas.current = null;
       setEditor(null);
     };

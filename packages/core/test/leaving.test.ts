@@ -30,7 +30,7 @@ function mount() {
     addNote: () => editor.addBlock('note', { x: 0, y: 0 }),
     press: (...path: unknown[]) =>
       win.dispatch({ type: 'pointerdown', composedPath: () => [...path, win] }),
-    key: (key: string, held: { ctrlKey?: boolean; metaKey?: boolean; repeat?: boolean } = {}) =>
+    key: (key: string, held: Partial<KeyboardEvent> = {}) =>
       win.dispatch({ type: 'keydown', key, ...held }),
     focusMoves: async (to: FakeElement | null) => {
       root.dispatch({ type: 'focusout', relatedTarget: to });
@@ -52,7 +52,7 @@ describe('an edit still waiting', () => {
     expect(sent).toEqual([1]);
   });
 
-  test('is sent at a shortcut, which may be the host’s; not at other keys or a key held down', () => {
+  test("is sent at a shortcut, which may be the host's; not at other keys or a key held down", () => {
     const { sent, addNote, key } = mount();
     addNote();
     key('a');
@@ -62,6 +62,25 @@ describe('an edit still waiting', () => {
     expect(sent).toEqual([1]);
     addNote();
     key('j', { metaKey: true });
+    expect(sent).toEqual([1, 2]);
+  });
+
+  test('waits on at a character typed with AltGr or Option, and at Ctrl or Alt alone', () => {
+    const { sent, addNote, key } = mount();
+    addNote();
+    key('Control', { ctrlKey: true });
+    key('Alt', { altKey: true });
+    // AltGr can come as Ctrl + Alt (Windows); Option on a Mac is Alt.
+    key('@', { ctrlKey: true, altKey: true });
+    key('ø', { altKey: true });
+    key('Dead', { altKey: true });
+    key('k', { ctrlKey: true, isComposing: true });
+    expect(sent).toEqual([]);
+    // The browser's Back, and a letter that Alt does not change.
+    key('ArrowLeft', { altKey: true });
+    expect(sent).toEqual([1]);
+    addNote();
+    key('j', { altKey: true });
     expect(sent).toEqual([1, 2]);
   });
 
@@ -75,6 +94,19 @@ describe('an edit still waiting', () => {
     expect(sent).toEqual([1]);
     await focusMoves(null);
     expect(sent).toEqual([1, 0]);
+  });
+
+  test('waits on when a press on the editor takes the focus away', async () => {
+    const { sent, svg, root, addNote, press, key, focusMoves } = mount();
+    addNote();
+    // Safari gives a pressed button no focus. Sent now, the change could redraw the button's panel
+    // before the click.
+    press(svg, root);
+    await focusMoves(null);
+    expect(sent).toEqual([]);
+    key('a');
+    await focusMoves(null);
+    expect(sent).toEqual([1]);
   });
 
   test('waits on while focus moves within the editor', async () => {
