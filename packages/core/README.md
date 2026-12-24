@@ -33,7 +33,7 @@ stop();
 editor.destroy();
 ```
 
-`change` fires once a burst of edits is over: 250 ms after the last one (`changeDelay`), or at once when the user turns to something outside the editor or uses a shortcut. So what your page does next, such as opening another document, finds nothing left to save.
+`change` fires once a burst of edits is over: 250 ms after the last one (`changeDelay`), or at once when the user turns to something outside the editor, goes back in the browser, or uses a shortcut or Escape. So when a click handler of yours opens another document, the last edit has already been sent.
 
 The container should have a size; the editor fills it. Useful options:
 

@@ -52,6 +52,23 @@ describe('an edit still waiting', () => {
     expect(sent).toEqual([1]);
   });
 
+  test('in a closed shadow root is sent at a press next to the editor, not at one on it', () => {
+    const { sent, svg, root, win, addNote } = mount();
+    // <devella-canvas>, whose own root is open, in a closed root of the page's.
+    const page = { getRootNode: () => root.ownerDocument };
+    const canvas = { getRootNode: () => ({ mode: 'closed', host: page }) };
+    const elementFromPoint = (x: number) => (x < 100 ? svg : page);
+    Object.assign(root, { getRootNode: () => ({ mode: 'open', host: canvas, elementFromPoint }) });
+    // All the window sees is a press on the closed root's host.
+    const press = (clientX: number) =>
+      win.dispatch({ type: 'pointerdown', composedPath: () => [page, win], clientX, clientY: 10 });
+    addNote();
+    press(50);
+    expect(sent).toEqual([]);
+    press(150);
+    expect(sent).toEqual([1]);
+  });
+
   test("is sent at a shortcut, which may be the host's; not at other keys or a key held down", () => {
     const { sent, addNote, key } = mount();
     addNote();
@@ -63,6 +80,20 @@ describe('an edit still waiting', () => {
     addNote();
     key('j', { metaKey: true });
     expect(sent).toEqual([1, 2]);
+    // These need no other key held: Escape closes the dialog a host may have the canvas in.
+    addNote();
+    key('Escape');
+    expect(sent).toEqual([1, 2, 3]);
+    addNote();
+    key('F2');
+    expect(sent).toEqual([1, 2, 3, 4]);
+  });
+
+  test("is sent at the browser's Back", () => {
+    const { sent, win, addNote } = mount();
+    addNote();
+    win.dispatch({ type: 'popstate' });
+    expect(sent).toEqual([1]);
   });
 
   test('waits on at a character typed with AltGr or Option, and at Ctrl or Alt alone', () => {
@@ -122,7 +153,8 @@ describe('an edit still waiting', () => {
 test('nothing listens to the page after destroy', () => {
   const { editor, root, win } = mount();
   editor.destroy();
-  expect(win.listeners.get('pointerdown')?.size ?? 0).toBe(0);
-  expect(win.listeners.get('keydown')?.size ?? 0).toBe(0);
+  for (const type of ['pointerdown', 'keydown', 'popstate']) {
+    expect(win.listeners.get(type)?.size ?? 0).toBe(0);
+  }
   expect(root.listeners.get('focusout')?.size ?? 0).toBe(0);
 });

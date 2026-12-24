@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
     document.body.append(button);
     // Caught on its way down: keys typed in a text box go no further than that.
     const shortcut = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.key !== 'j') return;
+      if (!(event.ctrlKey && event.key === 'j') && event.key !== 'Escape') return;
       event.preventDefault();
       heard.push('shortcut');
     };
@@ -53,10 +53,23 @@ test('what was just typed is sent before the click', async ({ page }) => {
   expect(await heard(page)).toEqual([[''], ['hello'], 'click']);
 });
 
-test("and before a shortcut of the page's own", async ({ page }) => {
+// Escape closes the dialog a page may have the canvas in.
+for (const keys of ['Control+j', 'Escape']) {
+  test(`and before a shortcut of the page's own: ${keys}`, async ({ page }) => {
+    await type(page, 'hello');
+    await page.keyboard.press(keys);
+    expect(await heard(page)).toEqual([[''], ['hello'], 'shortcut']);
+  });
+}
+
+test("and before the page hears of the browser's Back", async ({ page }) => {
+  await page.evaluate(() => {
+    history.pushState(null, '', '#note');
+    window.addEventListener('popstate', () => (window as unknown as Heard).heard.push('back'));
+  });
   await type(page, 'hello');
-  await page.keyboard.press('Control+j');
-  expect(await heard(page)).toEqual([[''], ['hello'], 'shortcut']);
+  await page.goBack();
+  await expect.poll(() => heard(page)).toEqual([[''], ['hello'], 'back']);
 });
 
 test('so is the end of an empty text box, which goes as it loses focus', async ({ page }) => {
