@@ -12,6 +12,7 @@ import {
   textLayoutGeneration,
 } from '../src';
 import {
+  composeRich,
   type FakeElement,
   FakeEventTarget,
   fakeContainer,
@@ -103,6 +104,7 @@ function mount(initial: Element[] = []) {
   // Text boxes and notes are typed in the rich text surface.
   const area = () => richSurface(root);
   const type = (value: string) => typeRich(area() as FakeElement, value);
+  const compose = (value: string) => composeRich(area() as FakeElement, value);
   const words = () => richWords(area() as FakeElement);
   const areaKey = (k: string, extra: Record<string, unknown> = {}) => {
     const event = {
@@ -134,6 +136,7 @@ function mount(initial: Element[] = []) {
     key,
     area,
     type,
+    compose,
     words,
     areaKey,
     elements,
@@ -433,6 +436,99 @@ describe('editing existing blocks', () => {
     expect(area()).toBeDefined();
     editor.destroy();
     expect(root.children).toHaveLength(0);
+  });
+});
+
+// Phone keyboards and input methods show a word while it is being composed, and the browser says
+// when it is finished (`compositionend`). That comes after the blur when the window loses focus,
+// and never to a surface taken out of the page (#294).
+describe('a word still being composed', () => {
+  // A new text box at the end of `initial`, with "one " typed and "two" being composed.
+  const composing = (initial: Element[] = []) => {
+    const page = mount(initial);
+    page.key('t');
+    page.click(100, 200);
+    page.type('one ');
+    page.compose('one two');
+    return page;
+  };
+
+  test('is kept by a blur before compositionend, in the one undo step of the edit', () => {
+    const { editor, area, elements } = composing();
+    area()?.dispatch({ type: 'blur' });
+    expect(area()?.hidden).toBe(true);
+    expect(elements()).toMatchObject([{ text: 'one two' }]);
+    expect(editor.undo()).toBe(true);
+    expect(elements()).toHaveLength(0);
+    expect(editor.undo()).toBe(false);
+    expect(editor.redo()).toBe(true);
+    expect(elements()).toMatchObject([{ text: 'one two' }]);
+  });
+
+  test('is enough to keep a new text box', () => {
+    const { key, click, compose, area, elements } = mount();
+    key('t');
+    click(100, 200);
+    compose('one');
+    area()?.dispatch({ type: 'blur' });
+    expect(elements()).toMatchObject([{ text: 'one' }]);
+  });
+
+  test('is kept when the editor ends the edit itself, or is destroyed', () => {
+    const first = composing([hello()]);
+    first.editor.editText('hello');
+    expect(first.added()).toMatchObject({ text: 'one two' });
+
+    const second = composing();
+    const sent: Element[][] = [];
+    second.editor.on('change', ({ document }) => sent.push(document.elements as Element[]));
+    second.editor.destroy();
+    expect(sent.at(-1)).toMatchObject([{ text: 'one two' }]);
+  });
+
+  test('a compositionend that arrives after the edit changes nothing', () => {
+    // Typing in this list would number its items again.
+    const { editor, area } = composing([hello({ text: '1. one\n1. two' })]);
+    area()?.dispatch({ type: 'blur' });
+    const ended = editor.getDocument();
+    area()?.dispatch({ type: 'compositionend' });
+    expect(editor.getDocument()).toBe(ended);
+    // Nor when the next block is open in the surface by then.
+    editor.editText('hello');
+    const opened = editor.getDocument();
+    area()?.dispatch({ type: 'compositionend' });
+    expect(editor.getDocument()).toBe(opened);
+  });
+
+  test.each<[string, (page: ReturnType<typeof mount>) => void]>([
+    ['a blur', ({ area }) => area()?.dispatch({ type: 'blur' })],
+    [
+      'an undo that takes the block away',
+      ({ editor }) => {
+        editor.undo();
+        vi.advanceTimersByTime(20);
+      },
+    ],
+  ])('does not hold back what is typed next, after %s', (_, end) => {
+    const page = composing([hello()]);
+    end(page);
+    expect(page.area()?.hidden).toBe(true);
+    page.editor.editText('hello');
+    page.type('Hello you');
+    expect(page.elements()[0]).toMatchObject({ text: 'Hello you' });
+  });
+
+  test('is kept in a plain textarea too, which is read while composing', () => {
+    const { editor, root, elements } = mount([rect('r', 0, 0)]);
+    editor.editText('r');
+    const area = root.children.find((el) => el.tagName === 'textarea') as FakeElement & {
+      value: string;
+    };
+    area.dispatch({ type: 'compositionstart' });
+    area.value = 'two';
+    area.dispatch({ type: 'input', inputType: 'insertCompositionText', isComposing: true });
+    area.dispatch({ type: 'blur' });
+    expect(elements()).toMatchObject([{ label: { text: 'two' } }]);
   });
 });
 

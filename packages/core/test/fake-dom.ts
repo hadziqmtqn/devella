@@ -203,11 +203,9 @@ export function richSurface(root: FakeElement): (FakeElement & { hidden: boolean
   return root.find('data-devella-rich')[0] as (FakeElement & { hidden: boolean }) | undefined;
 }
 
-/**
- * Types `value` into the rich text surface as the browser leaves it after typing: a plain line
- * per block (marks it held are gone, as when they are typed over).
- */
-export function typeRich(surface: FakeElement, value: string): void {
+// Shows `value` in the rich text surface as the browser leaves it after typing: a plain line per
+// block (marks it held are gone, as when they are typed over).
+function showRich(surface: FakeElement, value: string): void {
   const doc = surface.ownerDocument;
   surface.replaceChildren(
     ...value.split('\n').map((line) => {
@@ -218,7 +216,23 @@ export function typeRich(surface: FakeElement, value: string): void {
       return block;
     }),
   );
+}
+
+/** Types `value` into the rich text surface: all its text from then on. */
+export function typeRich(surface: FakeElement, value: string): void {
+  showRich(surface, value);
   surface.dispatch({ type: 'input', inputType: 'insertText', data: value.slice(-1) || null });
+}
+
+/**
+ * Leaves the rich text surface in the middle of a word, as an input method or a phone's keyboard
+ * does: `value` shows, its last word is still being composed (no `compositionend` yet).
+ */
+export function composeRich(surface: FakeElement, value: string): void {
+  surface.dispatch({ type: 'compositionstart' });
+  showRich(surface, value);
+  const data = value.split(/\s/).at(-1);
+  surface.dispatch({ type: 'input', inputType: 'insertCompositionText', data, isComposing: true });
 }
 
 /** The words the rich text surface shows, a line per block. */

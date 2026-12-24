@@ -238,12 +238,13 @@ export class DevellaCanvas extends Base {
   }
 
   disconnectedCallback(): void {
-    if (!this.#editor) return;
     const editor = this.#editor;
-    this.#editor = null;
-    this.#document = editor.getDocument();
-    // Destroying sends a change still waiting for its delay, which autosave then queues.
+    if (!editor) return;
+    // Destroying ends what is being typed and sends a change still waiting for its delay, which
+    // autosave then queues. So the document to keep is read after it.
     editor.destroy();
+    this.#document = editor.getDocument();
+    this.#editor = null;
     this.#stopAutosave();
   }
 

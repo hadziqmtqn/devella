@@ -96,10 +96,7 @@ export class RichSurface {
     listen('compositionstart', () => {
       this.#composing = true;
     });
-    listen('compositionend', () => {
-      this.#composing = false;
-      this.#input(null);
-    });
+    listen('compositionend', () => this.finish());
     listen('paste', (event: ClipboardEvent) => this.#paste(event));
     listen('drop', (event: DragEvent) => event.preventDefault());
     listen('mousedown', (event: MouseEvent) => this.#mousedown(event));
@@ -144,6 +141,7 @@ export class RichSurface {
     this.#draw();
     this.#range = null;
     this.#touched = false;
+    this.#composing = false;
   }
 
   /** Puts the caret at the end, focused. */
@@ -173,6 +171,17 @@ export class RichSurface {
     const range = this.#selection();
     this.#draw();
     if (range) this.#select(range);
+  }
+
+  /**
+   * Reads a word still being composed, as the browser's `compositionend` makes it do. An edit can
+   * end before that event: it comes after the blur when the window loses focus, and never to a
+   * surface taken out of the page.
+   */
+  finish(): void {
+    if (!this.#composing) return;
+    this.#composing = false;
+    this.#input(null);
   }
 
   hide(): void {
