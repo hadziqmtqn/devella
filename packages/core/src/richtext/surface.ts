@@ -123,8 +123,9 @@ export class RichSurface {
   /** Shows `markdown` in `style`, the caret at the end (or `caret`, a character offset). */
   show(markdown: string, style: LayoutStyle, checkStyle?: string): void {
     this.#style = layoutStyle(style);
-    this.#markdown = markdown;
     this.#text = parseRichText(markdown);
+    // As the surface writes it, so that an input without a change passes nothing on.
+    this.#markdown = serializeRichText(this.#text);
     this.#history.reset();
     if (checkStyle) this.#root.setAttribute('data-check-style', checkStyle);
     else this.#root.removeAttribute('data-check-style');

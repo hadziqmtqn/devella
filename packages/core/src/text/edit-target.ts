@@ -38,11 +38,11 @@ export interface EditTarget {
    */
   ink(el: Frozen<Element>, palette: Palette): string | null;
   /**
-   * At the end of an edit: `remove` takes the block away (an empty text box), `discard` takes the
-   * edit back when the block was readied for it (a to-do item added for it and left empty), a
-   * function tidies it in the same undo step, null leaves it as it is.
+   * At the end of an edit, in the same undo step: `remove` takes the block away (an empty text
+   * box), a function tidies it, null leaves it as it is. `hasStep`: whether the edit has an undo
+   * step; false when nothing was done in it, or when that was undone meanwhile.
    */
-  end(el: Frozen<Element>): 'remove' | 'discard' | ((el: Element) => void) | null;
+  end(el: Frozen<Element>, hasStep: boolean): 'remove' | ((el: Element) => void) | null;
   /**
    * Typed as rich text (text boxes and sticky notes): the value is compact Markdown, typed in the
    * rich text surface instead of the textarea.

@@ -165,6 +165,37 @@ describe('text on the rules', () => {
     expect(el().y + blockLayout(el()).baseline).toBeCloseTo(rule as number);
   });
 
+  // Two rules up and down again: 8.1 - 32 + 32 is not 8.1 to the last digit.
+  test('a size changed there and back in one gesture leaves no undo step', () => {
+    const text = { id: 't', type: 'text', parentId: null, x: 100, y: 8.1, rotation: 0, z: 0 };
+    const store = createDocumentStore(
+      {
+        ...doc([], 'lined'),
+        elements: [
+          {
+            ...{ ...text, type: 'text', locked: false, text: 'Hello', width: 100, autoWidth: true },
+            style: { ...style, fontSize: 24, ruled: 32 },
+          },
+        ],
+      },
+      { normalize: keepOnRules },
+    );
+    const resize = (size: number) =>
+      store.change(
+        (draft) => {
+          draft.updateElement('t', (e) => {
+            if (e.type === 'text') e.style.fontSize = size;
+          });
+        },
+        { key: 'size' },
+      );
+    resize(44);
+    expect(store.document.elements[0]?.y).toBeCloseTo(8.1 - 32);
+    resize(24);
+    expect(store.document.elements[0]?.y).toBe(8.1);
+    expect(store.canUndo).toBe(false);
+  });
+
   test('text lets go of the rules when its page becomes Grid', () => {
     const { store, el } = place(doc([sheet('lined')]), { x: 1300, y: 400 });
     store.change((draft) => {

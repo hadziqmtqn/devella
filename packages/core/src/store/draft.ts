@@ -1,5 +1,6 @@
 import type { Asset, Document, Element, Sheet } from '../model';
 import { deepFreeze, type Frozen } from './freeze';
+import { same } from './same';
 
 /** Document fields a change can replace as a whole. The viewport is not one: see `setViewport`. */
 export type DocumentField = 'title' | 'layout' | 'canvas' | 'favColors';
@@ -58,8 +59,6 @@ function removeWhere<T extends { id: string }>(
   table.index = new Map(table.list.map((item, i) => [item.id as string, i]));
   return removed;
 }
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Copy-on-write editing of one frozen document. `finish` returns the new document, or null. */
 export class DocumentDraft implements Draft {

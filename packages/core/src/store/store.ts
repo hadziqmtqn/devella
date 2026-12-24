@@ -1,6 +1,7 @@
 import type { Document } from '../model';
 import { DocumentDraft, type Draft } from './draft';
 import { deepFreeze, type Frozen } from './freeze';
+import { same } from './same';
 
 /** Who made a change. Undo and redo both report `undo`. */
 export type ChangeOrigin = 'user' | 'api' | 'undo';
@@ -11,7 +12,8 @@ export interface ChangeOptions {
   /**
    * Changes in a row with the same key become one undo step: the moves of one drag, the keystrokes
    * of one edit, or a slow result folded into the action that started it. Undo, redo or a change
-   * with another key ends the run.
+   * with another key ends the run. A run that is back where it began (a letter typed and deleted)
+   * leaves no step, and what could be redone before it can be redone again.
    */
   key?: string;
 }
@@ -28,9 +30,9 @@ export interface StoreOptions {
   historyLimit?: number;
   /**
    * Runs on the draft after every change that changed something, before it is finished (part of
-   * the same change and undo step), with the document as it was before; and on the document a
-   * load or the store starts with, with null. For derived fields that follow other elements: the
-   * editor keeps attached lines on their blocks with it.
+   * the same change and undo step), with the document as it was before; and with null on the
+   * document that the store, a load or a run of same-key changes starts with. For derived fields
+   * that follow other elements: the editor keeps attached lines on their blocks with it.
    */
   normalize?: (draft: Draft, before: Frozen<Document> | null) => void;
 }
@@ -60,17 +62,24 @@ export interface DocumentStore {
   /** Resolves when every task started so far has been applied or dropped. */
   idle(): Promise<void>;
   /**
-   * The document and every version of it undo or redo can bring back (with repeats). What
-   * a cleanup must keep: the files these versions show.
+   * The document and every version of it undo or redo can bring back (with repeats), also once an
+   * open run is taken back. What a cleanup must keep: the files these versions show.
    */
   reachable(): Frozen<Document>[];
   /**
    * Takes back a run of same-key changes that is still open (the last undo step, and nothing has
    * ended it): the document goes back to how it was before the run and the step is gone, as if
-   * it never happened. For a drag that is cancelled half-way. The viewport stays. Returns false,
-   * changing nothing, when the last step is not an open run with `key`.
+   * it never happened; what could be redone before it can be redone again. For a drag that is
+   * cancelled half-way. The viewport stays. Returns false, changing nothing, when the last step is
+   * not an open run with `key`.
    */
   discard(key: string, origin?: 'user' | 'api'): boolean;
+  /**
+   * Whether what was done under `key` is still done: false when nothing was, and once it is
+   * undone, taken back or cleared by a load. For an edit that ends, and has to know whether what
+   * was made for it is still there.
+   */
+  hasStep(key: string): boolean;
   undo(): boolean;
   redo(): boolean;
   /** Pan and zoom: saved with the document, but not an undo step, and kept by undo and redo. */
@@ -85,27 +94,42 @@ export interface DocumentStore {
 interface Step {
   before: Frozen<Document>;
   after: Frozen<Document>;
-  key: string | undefined;
+  /** The key of the changes it is made of, if they had one. */
+  key?: string;
 }
+
+/** Same-key changes in a row, while the next one can still join them. */
+interface Run {
+  /** The undo step they make together. */
+  step: Step;
+  /** The history from before them, for when nothing is left of them. */
+  past: Step[];
+  future: Step[];
+}
+
+/**
+ * A run that ends less than this (a millionth of a pixel) from where it began is back there: a
+ * block resized and back can be left with a rounding error.
+ */
+const ROUNDING = 1e-6;
 
 /** Takes a valid schema-2 document (see `loadDocument`); it is copied, not frozen in place. */
 export function createDocumentStore(document: Document, options: StoreOptions = {}): DocumentStore {
   const limit = options.historyLimit ?? 150;
   const normalize = options.normalize;
-  // A loaded document as the normalizer leaves it (no history step: nothing came before it).
-  const loaded = (doc: Document): Frozen<Document> => {
-    const frozen = deepFreeze(structuredClone(doc));
-    if (!normalize) return frozen;
-    const draft = new DocumentDraft(frozen);
+  // `doc` as the normalizer leaves it.
+  const normalized = (doc: Frozen<Document>): Frozen<Document> => {
+    if (!normalize) return doc;
+    const draft = new DocumentDraft(doc);
     normalize(draft, null);
-    return draft.finish() ?? frozen;
+    return draft.finish() ?? doc;
   };
+  const loaded = (doc: Document) => normalized(deepFreeze(structuredClone(doc)));
   let current = loaded(document);
   let version = 0;
   let past: Step[] = [];
   let future: Step[] = [];
-  // The step the last change wrote to, while a run of same-key changes can still extend it.
-  let open: Step | null = null;
+  let open: Run | null = null;
   let busy = false;
   let destroyed = false;
   let queue: Promise<unknown> = Promise.resolve();
@@ -146,6 +170,14 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     return deepFreeze({ ...doc, viewport: current.viewport } as Document);
   }
 
+  // The document and its history as they were before `run`, except for the viewport.
+  function takeBack(run: Run): void {
+    current = withViewport(run.step.before);
+    past = run.past;
+    future = run.future;
+    open = null;
+  }
+
   function dropTasks(): void {
     for (const controller of tasks) controller.abort();
     tasks.clear();
@@ -167,26 +199,37 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
 
     change(recipe, { origin = 'api', key } = {}) {
       guard('change the document');
+      const run = open?.step.key === key ? open : null;
+      const previous = current;
+      let before = current;
       const draft = new DocumentDraft(current);
       busy = true;
       try {
         recipe(draft);
-        if (normalize && draft.finish()) normalize(draft, current);
+        if (normalize && draft.finish()) {
+          // A run starts from derived fields worked out anew, so that only its own changes tell its
+          // end from its start: an attached line follows text, whose font may have loaded since.
+          if (!run && key !== undefined) before = normalized(current);
+          normalize(draft, before);
+        }
       } finally {
         busy = false;
       }
       const next = draft.finish();
       if (!next) return false;
 
-      if (key !== undefined && open?.key === key) {
-        open.after = next;
+      if (run) {
+        run.step.after = next;
       } else {
-        open = { before: current, after: next, key };
-        past.push(open);
+        const step = { before, after: next, key };
+        open = key === undefined ? null : { step, past, future };
+        past = [...past, step];
         if (past.length > limit) past = past.slice(past.length - limit);
+        future = [];
       }
-      future = [];
       current = next;
+      if (open && same(withViewport(open.step.before), next, ROUNDING)) takeBack(open);
+      if (current === previous) return false;
       emit(origin);
       return true;
     },
@@ -221,19 +264,20 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     },
 
     reachable() {
-      const docs = [current];
-      for (const step of [...past, ...future]) docs.push(step.before, step.after);
-      return docs;
+      const steps = new Set([...past, ...future, ...(open?.past ?? []), ...(open?.future ?? [])]);
+      return [current, ...[...steps].flatMap((step) => [step.before, step.after])];
     },
 
     discard(key, origin = 'api') {
       guard('discard changes');
-      if (!open || open.key !== key || past.at(-1) !== open) return false;
-      past.pop();
-      current = withViewport(open.before);
-      open = null;
+      if (open?.step.key !== key) return false;
+      takeBack(open);
       emit(origin);
       return true;
+    },
+
+    hasStep(key) {
+      return open?.step.key === key || past.some((step) => step.key === key);
     },
 
     undo() {
