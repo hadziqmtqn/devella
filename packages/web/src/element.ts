@@ -2,8 +2,10 @@ import {
   type AssetStore,
   createEditor,
   type Document,
+  downloadFile,
   type Editor,
   type EditorChangeEvent,
+  type FileSaver,
   type FontSource,
   type Frozen,
   type IconPackStore,
@@ -76,6 +78,7 @@ export class DevellaCanvas extends Base {
   #mayRestore = true;
   #fonts: readonly FontSource[] | undefined;
   #svgSanitizer: SvgSanitizer = defaultSvgSanitizer;
+  #fileSaver: FileSaver | undefined;
   #toolbar = true;
   #ui: UiOptions | undefined;
 
@@ -128,6 +131,19 @@ export class DevellaCanvas extends Base {
 
   set svgSanitizer(value: SvgSanitizer | null | undefined) {
     this.#svgSanitizer = value ?? defaultSvgSanitizer;
+  }
+
+  /**
+   * Saves the files the built-in UI makes, exports and `.devella` files (the `fileSaver` option of
+   * `createEditor`), for example into the app's own storage. Without one the browser downloads
+   * them; setting null or undefined brings that back. Takes effect for files saved from then on.
+   */
+  get fileSaver(): FileSaver | undefined {
+    return this.#fileSaver;
+  }
+
+  set fileSaver(value: FileSaver | null | undefined) {
+    this.#fileSaver = value ?? undefined;
   }
 
   /**
@@ -221,6 +237,9 @@ export class DevellaCanvas extends Base {
       iconPacks: iconPacks(),
       // Read at each import, so a sanitizer set later still applies.
       svgSanitizer: (svg) => this.#svgSanitizer(svg),
+      // Read at each save, for the same reason.
+      fileSaver: (file) =>
+        this.#fileSaver ? this.#fileSaver(file) : downloadFile(this.ownerDocument, file),
       theme: parseTheme(this.getAttribute('theme')) ?? undefined,
       toolbar: this.#toolbar,
       ui: this.#ui,

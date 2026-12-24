@@ -54,6 +54,9 @@ export function buildDialog(
   const button = (className: string, text: string) => {
     const b = el('button', className, text);
     b.type = 'button';
+    // Safari gives a clicked button the focus only when it has a tabindex of its own. Without the
+    // focus in the dialog, its keys stop working.
+    b.tabIndex = 0;
     return b;
   };
 

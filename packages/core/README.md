@@ -42,6 +42,7 @@ The container should have a size; the editor fills it. Useful options:
 - `svgSanitizer` is required to import SVG files: without one, SVG imports are refused, never inserted unsanitized. `@devella/web` passes DOMPurify.
 - `assets` and `imageProcessor` store and re-encode imported pictures; `clipboard` connects Cut, Copy and Paste in the menu to the system clipboard.
 - `preferences` is where the built-in UI keeps what it remembers (saved stickers, recent colours, the theme picked in the UI, the settings panel's pin): any `{ getItem, setItem }` object, `localStorage` by default. Editors given the same one share saved stickers.
+- `fileSaver` saves the files the built-in UI makes; without it the browser downloads them (see below).
 
 Every change goes through one command queue, so `undo()`, `redo()` and the `change` event cover edits made through the API too.
 
@@ -62,6 +63,25 @@ The system's safe areas (`env(safe-area-inset-*)`: the home indicator on iPhone,
 ```
 
 Pass `safeArea: false` when your insets already count the safe area (a bar that reaches the bottom of the screen usually does), or when the editor sits in the middle of such a page and does not reach the screen's edges.
+
+## Saving files yourself
+
+The export dialog (PNG, JPG, PDF, or a ZIP of pages) and **Save as .devella file** in the context menu download their files. Pass `fileSaver` to put them somewhere else, or when your app runs in a web view that ignores downloads, as Obsidian does on Android:
+
+```js
+const editor = createEditor(container, {
+  fileSaver: async (file) => {
+    // Your app's own function. It writes "notes 1.png" when there is a "notes.png" already.
+    await saveUnderFreeName(file.name, await file.arrayBuffer());
+  },
+});
+```
+
+It gets a `File` and may return a promise, which the UI waits for: the export dialog closes, and Save as .devella file says that the file is saved, once it resolves. When it rejects, the UI says that the file could not be saved, and the dialog stays open to try again. The error itself is not logged, and nobody is told once the editor is gone, so report it yourself where that matters.
+
+Do not replace an older file: `file.name` repeats when a page is exported twice or two documents have the same title, and only a browser numbers its downloads by itself. Two saves can also be under way at the same time, with the same name.
+
+`downloadFile(document, file)` is what the UI does without the option, for a host that saves only some files itself. `editor.export()` and `editor.exportArchive()` give you the file directly, so they do not call `fileSaver`.
 
 ## Icon packs
 
