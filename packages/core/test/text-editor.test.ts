@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   createEditor,
   type Document,
+  type Editor,
   type Element,
   NOTE_COLORS,
   type NoteElement,
@@ -441,7 +442,7 @@ describe('editing existing blocks', () => {
 
 // Phone keyboards and input methods show a word while it is being composed, and the browser says
 // when it is finished (`compositionend`). That comes after the blur when the window loses focus,
-// and never to a surface taken out of the page (#294).
+// and never to a surface taken out of the page, so the letters are stored as they come (#294).
 describe('a word still being composed', () => {
   // A new text box at the end of `initial`, with "one " typed and "two" being composed.
   const composing = (initial: Element[] = []) => {
@@ -493,6 +494,7 @@ describe('a word still being composed', () => {
     const ended = editor.getDocument();
     area()?.dispatch({ type: 'compositionend' });
     expect(editor.getDocument()).toBe(ended);
+    expect(area()?.children).toHaveLength(0);
     // Nor when the next block is open in the surface by then.
     editor.editText('hello');
     const opened = editor.getDocument();
@@ -516,6 +518,48 @@ describe('a word still being composed', () => {
     page.editor.editText('hello');
     page.type('Hello you');
     expect(page.elements()[0]).toMatchObject({ text: 'Hello you' });
+  });
+
+  // The surface draws its text again, which breaks the word off without a compositionend.
+  test.each<[string, (editor: Editor) => unknown, string]>([
+    // The word at the caret, which the tests' DOM leaves behind "one".
+    ['formatted', (editor) => editor.formatText({ bold: true }), '**one** two'],
+    ['made larger', (editor) => editor.setTextStyle({ fontSize: 40 }), 'one two'],
+  ])('is kept when the text is %s in the middle of it, and the keys work again', (_, act, text) => {
+    const { editor, area, areaKey, elements } = composing();
+    act(editor);
+    vi.advanceTimersByTime(20);
+    expect(elements()).toMatchObject([{ text }]);
+    areaKey('Escape');
+    expect(area()?.hidden).toBe(true);
+    expect(elements()).toMatchObject([{ text }]);
+  });
+
+  test('is taken back by an undo in the middle of it, for good', () => {
+    const { editor, type, compose, area, elements } = mount([hello()]);
+    editor.editText('hello');
+    type('Hello one ');
+    compose('Hello one two');
+    editor.undo();
+    area()?.dispatch({ type: 'blur' });
+    expect(elements()).toMatchObject([{ text: '**Hello**' }]);
+    expect(editor.redo()).toBe(true);
+    expect(elements()).toMatchObject([{ text: 'Hello one two' }]);
+  });
+
+  test('is one step for Ctrl + Z while typing, however long it takes', () => {
+    const { editor, type, compose, area, areaKey, words, elements } = mount([hello()]);
+    editor.editText('hello');
+    type('Hello one ');
+    vi.advanceTimersByTime(5000);
+    compose('Hello one two');
+    vi.advanceTimersByTime(5000);
+    area()?.dispatch({ type: 'compositionend' });
+    areaKey('z', { ctrlKey: true });
+    expect(words()).toBe('Hello one ');
+    expect(elements()).toMatchObject([{ text: 'Hello one ' }]);
+    areaKey('z', { ctrlKey: true });
+    expect(words()).toBe('Hello');
   });
 
   test('is kept in a plain textarea too, which is read while composing', () => {

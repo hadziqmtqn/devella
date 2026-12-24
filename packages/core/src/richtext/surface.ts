@@ -2,9 +2,10 @@
 // note by the text editing (text/editing.ts), which places it like the textarea plain text uses.
 // Formatting shows as it is typed, without Markdown markers. The browser types the characters
 // (so input methods work); the surface reads its DOM back as rich text after each input and
-// redraws it when the browser left anything else than what `richHtml` draws. Line breaks,
-// Backspace at the start of a line, paste, undo and the format keys go through the rich text
-// operations in edit.ts instead.
+// redraws it when the browser left anything else than what `richHtml` draws, though never in the
+// middle of a word being composed (a phone's keyboard, Japanese input). Line breaks, Backspace at
+// the start of a line, paste, undo and the format keys go through the rich text operations in
+// edit.ts instead.
 
 import { textAction } from '../shortcuts/text';
 import type { LayoutStyle } from '../text/layout';
@@ -29,7 +30,7 @@ import {
   type TextFormatState,
   toggledFormat,
 } from './format';
-import { TypingHistory } from './history';
+import { type Snapshot, TypingHistory } from './history';
 import { parseRichText, serializeRichText } from './markdown';
 import { HEADING_SIZES, type RichBlock, type RichText } from './model';
 import { SURFACE_STYLE } from './surface-style';
@@ -61,7 +62,8 @@ export class RichSurface {
   #text: RichText = [{ kind: 'paragraph', runs: [] }];
   #markdown = '';
   #style: LayoutStyle = { font: '', fontSize: 24, lineHeight: 1.3 };
-  #composing = false;
+  // The state before the word being composed, or null when none is: a whole word is one undo step.
+  #composing: Snapshot | null = null;
   // The last selection inside the surface, for when the browser cannot report it.
   #range: RichRange | null = null;
   // The person has typed or moved the caret since the surface opened.
@@ -94,9 +96,14 @@ export class RichSurface {
     listen('beforeinput', (event: InputEvent) => this.#beforeInput(event));
     listen('input', (event: InputEvent) => this.#input(event));
     listen('compositionstart', () => {
-      this.#composing = true;
+      this.#composing = this.#snapshot();
     });
-    listen('compositionend', () => this.finish());
+    listen('compositionend', () => {
+      const before = this.#composing;
+      this.#composing = null;
+      // None when the edit ended first, as when the window loses focus.
+      if (before) this.#input(null, before);
+    });
     listen('paste', (event: ClipboardEvent) => this.#paste(event));
     listen('drop', (event: DragEvent) => event.preventDefault());
     listen('mousedown', (event: MouseEvent) => this.#mousedown(event));
@@ -141,7 +148,6 @@ export class RichSurface {
     this.#draw();
     this.#range = null;
     this.#touched = false;
-    this.#composing = false;
   }
 
   /** Puts the caret at the end, focused. */
@@ -173,18 +179,8 @@ export class RichSurface {
     if (range) this.#select(range);
   }
 
-  /**
-   * Reads a word still being composed, as the browser's `compositionend` makes it do. An edit can
-   * end before that event: it comes after the blur when the window loses focus, and never to a
-   * surface taken out of the page.
-   */
-  finish(): void {
-    if (!this.#composing) return;
-    this.#composing = false;
-    this.#input(null);
-  }
-
   hide(): void {
+    this.#composing = null;
     this.#root.hidden = true;
     this.#root.blur?.();
     this.#root.replaceChildren();
@@ -286,11 +282,16 @@ export class RichSurface {
     }
   }
 
-  #input(event: InputEvent | null): void {
-    if (this.#composing) return;
+  #input(event: InputEvent | null, before: Snapshot = this.#snapshot()): void {
     this.#touched = true;
-    const before = this.#snapshot();
     const text = readRich(this.#root);
+    if (this.#composing) {
+      // Passed on letter by letter, as the edit can end before the word does (#294), but not drawn
+      // or selected, which would break the word off.
+      this.#text = text;
+      this.#send();
+      return;
+    }
     const caret = this.#selection()?.end ?? wholeRange(text).end;
     let edit: RichEdit = { text, caret };
     if (event?.inputType === 'insertText' && event.data === ' ') {
@@ -338,7 +339,7 @@ export class RichSurface {
 
   // ---- state ----
 
-  #snapshot(): { markdown: string; caret: RichPos } {
+  #snapshot(): Snapshot {
     const caret = this.#range?.end ?? wholeRange(this.#text).end;
     return { markdown: this.#markdown, caret };
   }
@@ -352,14 +353,19 @@ export class RichSurface {
 
   #commit(edit: RichEdit, keep?: RichRange): void {
     this.#text = edit.text;
-    const markdown = serializeRichText(edit.text);
-    // Drawn again only when the browser left something else than the rich text's own drawing.
-    drawRich(this.#root, edit.text, this.#style);
+    // Drawn again only when the browser left something else than the rich text's own drawing. That
+    // breaks off a word being composed, and Chromium sends no `compositionend` for it.
+    if (drawRich(this.#root, edit.text, this.#style)) this.#composing = null;
     this.#select(keep ?? { start: edit.caret, end: edit.caret });
-    if (markdown !== this.#markdown) {
-      this.#markdown = markdown;
-      this.#host.changed(markdown);
-    }
+    this.#send();
+  }
+
+  // Passes the text on, when it changed.
+  #send(): void {
+    const markdown = serializeRichText(this.#text);
+    if (markdown === this.#markdown) return;
+    this.#markdown = markdown;
+    this.#host.changed(markdown);
   }
 
   #undo(redo: boolean): void {
@@ -370,6 +376,7 @@ export class RichSurface {
   }
 
   #draw(): void {
+    this.#composing = null;
     this.#root.replaceChildren();
     drawRich(this.#root, this.#text, this.#style);
   }

@@ -1,7 +1,7 @@
-// A word still being composed (a phone's keyboard, Japanese input) when its edit ends (#294). The
-// browser says that a word is finished with `compositionend`. That comes after the blur when the
-// window loses focus, and never to a text field taken out of the page, as when an Obsidian tab is
-// closed.
+// A word being composed (a phone's keyboard, Japanese input) is stored letter by letter (#294),
+// because its edit can end first. The browser says that a word is finished with `compositionend`.
+// That comes after the blur when the window loses focus, and never to a text field taken out of
+// the page, as when an Obsidian tab is closed.
 
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
@@ -67,13 +67,15 @@ async function edit(page: Page, id: string) {
   await expect(field(page)).toBeFocused();
 }
 
-// Leaves `word` unfinished at the caret: with Chromium's own input method, and elsewhere, where
-// Playwright has none, with what one does to the page.
+// Leaves `word` unfinished at the caret: with Chromium's own input method, letter by letter, and
+// elsewhere, where Playwright has none, with what one does to the page.
 async function compose(page: Page, browserName: string, word: string) {
   if (browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page);
-    const caret = { selectionStart: word.length, selectionEnd: word.length };
-    await cdp.send('Input.imeSetComposition', { text: word, ...caret });
+    for (let end = 1; end <= word.length; end += 1) {
+      const caret = { selectionStart: end, selectionEnd: end };
+      await cdp.send('Input.imeSetComposition', { text: word.slice(0, end), ...caret });
+    }
   } else {
     await field(page).evaluate((el, word) => {
       el.dispatchEvent(new CompositionEvent('compositionstart'));
@@ -96,12 +98,41 @@ async function takeOut(page: Page) {
   });
 }
 
+const show = (page: Page, document: unknown) =>
+  canvas(page).evaluate((el: DevellaCanvas, d) => {
+    el.document = d;
+  }, document);
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(svg(page)).toHaveCount(1);
-  await canvas(page).evaluate((el: DevellaCanvas, d) => {
-    el.document = d;
-  }, saved);
+  await show(page, saved);
+});
+
+test('storing the letters does not break the word off', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Playwright composes in Chromium only');
+  await edit(page, 'box');
+  const events = await field(page).evaluateHandle((el) => {
+    const seen: string[] = [];
+    for (const type of ['compositionstart', 'compositionend']) {
+      el.addEventListener(type, () => seen.push(type));
+    }
+    return seen;
+  });
+  await compose(page, browserName, 'two');
+  expect(await words(page)).toEqual(['one two', '']);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.insertText', { text: 'two' });
+  await page.keyboard.type('!');
+  expect(await words(page)).toEqual(['one two!', '']);
+  expect(await events.jsonValue()).toEqual(['compositionstart', 'compositionend']);
+});
+
+test('the text box grows with the word', async ({ page, browserName }) => {
+  await edit(page, 'box');
+  await compose(page, browserName, 'strawberries');
+  // None of the text is scrolled out of the surface.
+  expect(await field(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
 test('the word is kept when the canvas leaves the page, in one undo step', async ({
@@ -163,6 +194,43 @@ test('the word is kept when the editor ends the edit itself', async ({ page, bro
   // The rest goes to the block being typed in now.
   await page.keyboard.type('label');
   expect(await words(page)).toEqual(['one two', 'label']);
+});
+
+test('the word is kept when focus goes to another field, which gets the next keys', async ({
+  page,
+  browserName,
+}) => {
+  await page.evaluate(() => {
+    const input = document.createElement('input');
+    input.id = 'host-field';
+    input.style.cssText = 'position: fixed; left: 8px; bottom: 8px; z-index: 1';
+    document.body.append(input);
+  });
+  await edit(page, 'box');
+  await compose(page, browserName, 'two');
+  await page.locator('#host-field').focus();
+  await page.keyboard.type('host');
+  await expect(page.locator('#host-field')).toHaveValue('host');
+  expect(await words(page)).toEqual(['one two', '']);
+});
+
+test('the word is kept when a checklist box is ticked in the middle of it', async ({
+  page,
+  browserName,
+}) => {
+  const [box, ...rest] = saved.elements;
+  await show(page, { ...saved, elements: [{ ...box, text: '☐ one ' }, ...rest] });
+  await edit(page, 'box');
+  await compose(page, browserName, 'two');
+  await field(page)
+    .locator('[data-kind="check"]')
+    .click({ position: { x: 6, y: 14 } });
+  expect(await words(page)).toEqual(['☑ one two', '']);
+  // Typing goes on, and the surface's keys work again.
+  await page.keyboard.type(' three');
+  expect(await words(page)).toEqual(['☑ one two three', '']);
+  await page.keyboard.press('Escape');
+  await expect(field(page)).toHaveCount(0);
 });
 
 test('the word is kept in a plain textarea', async ({ page, browserName }) => {

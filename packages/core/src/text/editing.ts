@@ -188,8 +188,6 @@ export class TextEditing {
 
   /** Ends the edit: the text is kept, and an empty text box is removed. */
   commit(): void {
-    // Before the session closes: a word still being composed is part of the text.
-    if (this.#session?.target.rich) this.#rich.finish();
     const session = this.#session;
     if (!session) return;
     this.#session = null;
