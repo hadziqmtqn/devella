@@ -1,6 +1,6 @@
 {
   "name": "@devella/web",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The <devella-canvas> custom element for Devella.",
   "keywords": [
     "devella",
