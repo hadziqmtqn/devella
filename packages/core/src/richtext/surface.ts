@@ -8,17 +8,15 @@
 // edit.ts instead.
 
 import { textAction } from '../shortcuts/text';
-import type { LayoutStyle } from '../text/layout';
+import { type LayoutStyle, layoutStyle, sameLayoutStyle } from '../text/layout';
 import { domFromPos, drawRich, posFromDom, readRich } from './dom';
 import { domRange, type SurfaceSelection, selectDom, selectionOf } from './dom-selection';
 import {
   autoFormat,
   breakLine,
-  collapsed,
   insertText,
   keyDeletion,
   type RichEdit,
-  type RichPos,
   type RichRange,
   toggleCheck,
   wholeRange,
@@ -33,7 +31,7 @@ import {
 import { type Snapshot, TypingHistory } from './history';
 import { parseRichText, serializeRichText } from './markdown';
 import { HEADING_SIZES, type RichBlock, type RichText } from './model';
-import { SURFACE_STYLE } from './surface-style';
+import { surfaceElement } from './surface-style';
 
 export interface RichSurfaceHost {
   /** Where the surface goes (over the canvas). */
@@ -73,19 +71,8 @@ export class RichSurface {
 
   constructor(host: RichSurfaceHost) {
     this.#host = host;
-    const doc = host.container.ownerDocument;
-    const root = doc.createElement('div');
+    const { root, sheet } = surfaceElement(host.container);
     this.#root = root;
-    root.hidden = true;
-    root.contentEditable = 'true';
-    root.spellcheck = false;
-    root.setAttribute('role', 'textbox');
-    root.setAttribute('aria-multiline', 'true');
-    root.setAttribute('data-devella-text-editor', '');
-    root.setAttribute('data-devella-rich', '');
-    const sheet = doc.createElement('style');
-    sheet.textContent = SURFACE_STYLE;
-    host.container.append(sheet, root);
     this.#off.push(() => sheet.remove());
 
     const listen = (type: string, fn: (event: never) => void) => {
@@ -110,6 +97,7 @@ export class RichSurface {
     listen('keyup', () => this.#keepRange());
     listen('mouseup', () => this.#keepRange());
     listen('blur', (event: FocusEvent) => host.blur(event));
+    const doc = root.ownerDocument;
     const onDoc = (type: string, fn: () => void) => {
       doc.addEventListener?.(type, fn);
       this.#off.push(() => doc.removeEventListener?.(type, fn));
@@ -164,15 +152,7 @@ export class RichSurface {
 
   /** Redraws when the block's text size or font changed while typing. */
   restyle(style: LayoutStyle): void {
-    const s = this.#style;
-    if (
-      s.font === style.font &&
-      s.fontSize === style.fontSize &&
-      s.lineHeight === style.lineHeight &&
-      s.ruled === style.ruled
-    ) {
-      return;
-    }
+    if (sameLayoutStyle(this.#style, style)) return;
     this.#style = layoutStyle(style);
     const range = this.#selection();
     this.#draw();
@@ -410,12 +390,4 @@ export class RichSurface {
     const root = this.#root;
     selectDom(root, () => [domFromPos(root, range.start), domFromPos(root, range.end)]);
   }
-}
-
-// The fields of a text style that decide where its lines go.
-function layoutStyle(style: LayoutStyle): LayoutStyle {
-  const { font, fontSize, lineHeight, ruled } = style;
-  return ruled === undefined
-    ? { font, fontSize, lineHeight }
-    : { font, fontSize, lineHeight, ruled };
 }

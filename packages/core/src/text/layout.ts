@@ -16,6 +16,24 @@ export interface LayoutStyle {
   ruled?: number;
 }
 
+/** Only the fields of `style` that decide where its lines go. */
+export function layoutStyle(style: LayoutStyle): LayoutStyle {
+  const { font, fontSize, lineHeight, ruled } = style;
+  return ruled === undefined
+    ? { font, fontSize, lineHeight }
+    : { font, fontSize, lineHeight, ruled };
+}
+
+/** Whether text has its lines in the same places in `a` and in `b`. */
+export function sameLayoutStyle(a: LayoutStyle, b: LayoutStyle): boolean {
+  return (
+    a.font === b.font &&
+    a.fontSize === b.fontSize &&
+    a.lineHeight === b.lineHeight &&
+    a.ruled === b.ruled
+  );
+}
+
 export interface TextLine {
   text: string;
   /** Advance width of `text`, px. */
