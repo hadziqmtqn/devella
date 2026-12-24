@@ -128,6 +128,31 @@ test('storing the letters does not break the word off', async ({ page, browserNa
   expect(await events.jsonValue()).toEqual(['compositionstart', 'compositionend']);
 });
 
+test('Ctrl + Z takes the word back, and the caret to where it began', async ({
+  page,
+  browserName,
+}) => {
+  const [box, ...rest] = saved.elements;
+  await show(page, { ...saved, elements: [{ ...box, text: 'one three' }, ...rest] });
+  await edit(page, 'box');
+  for (let i = 0; i < 'three'.length; i += 1) await page.keyboard.press('ArrowLeft');
+  await compose(page, browserName, 'two ');
+  // The browser finishes the word.
+  if (browserName === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.insertText', { text: 'two ' });
+  } else {
+    await field(page).evaluate((el) => el.dispatchEvent(new CompositionEvent('compositionend')));
+  }
+  await page.keyboard.type('2');
+  expect(await words(page)).toEqual(['one two 2three', '']);
+  // Typed within a second: one step.
+  await page.keyboard.press('ControlOrMeta+z');
+  expect(await words(page)).toEqual(['one three', '']);
+  await page.keyboard.type('2');
+  expect(await words(page)).toEqual(['one 2three', '']);
+});
+
 test('the text box grows with the word', async ({ page, browserName }) => {
   await edit(page, 'box');
   await compose(page, browserName, 'strawberries');
@@ -226,9 +251,13 @@ test('the word is kept when a checklist box is ticked in the middle of it', asyn
     .locator('[data-kind="check"]')
     .click({ position: { x: 6, y: 14 } });
   expect(await words(page)).toEqual(['☑ one two', '']);
-  // Typing goes on, and the surface's keys work again.
+  // Typing goes on, and the surface's keys work again: each step can be taken back.
   await page.keyboard.type(' three');
   expect(await words(page)).toEqual(['☑ one two three', '']);
+  for (const text of ['☑ one two', '☐ one two', '☐ one ']) {
+    await page.keyboard.press('ControlOrMeta+z');
+    expect(await words(page)).toEqual([text, '']);
+  }
   await page.keyboard.press('Escape');
   await expect(field(page)).toHaveCount(0);
 });

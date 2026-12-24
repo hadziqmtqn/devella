@@ -60,8 +60,6 @@ export class RichSurface {
   #text: RichText = [{ kind: 'paragraph', runs: [] }];
   #markdown = '';
   #style: LayoutStyle = { font: '', fontSize: 24, lineHeight: 1.3 };
-  // The state before the word being composed, or null when none is: a whole word is one undo step.
-  #composing: Snapshot | null = null;
   // The last selection inside the surface, for when the browser cannot report it.
   #range: RichRange | null = null;
   // The person has typed or moved the caret since the surface opened.
@@ -82,14 +80,12 @@ export class RichSurface {
     listen('keydown', (event: KeyboardEvent) => this.#keydown(event));
     listen('beforeinput', (event: InputEvent) => this.#beforeInput(event));
     listen('input', (event: InputEvent) => this.#input(event));
-    listen('compositionstart', () => {
-      this.#composing = this.#snapshot();
-    });
+    listen('compositionstart', () => this.#history.startWord(this.#snapshot()));
     listen('compositionend', () => {
-      const before = this.#composing;
-      this.#composing = null;
-      // None when the edit ended first, as when the window loses focus.
-      if (before) this.#input(null, before);
+      // No word when the edit ended first, as when the window loses focus.
+      if (!this.#history.composing) return;
+      this.#history.endWord();
+      this.#input(null);
     });
     listen('paste', (event: ClipboardEvent) => this.#paste(event));
     listen('drop', (event: DragEvent) => event.preventDefault());
@@ -155,12 +151,13 @@ export class RichSurface {
     if (sameLayoutStyle(this.#style, style)) return;
     this.#style = layoutStyle(style);
     const range = this.#selection();
+    this.#history.endWord();
     this.#draw();
     if (range) this.#select(range);
   }
 
   hide(): void {
-    this.#composing = null;
+    this.#history.reset();
     this.#root.hidden = true;
     this.#root.blur?.();
     this.#root.replaceChildren();
@@ -208,7 +205,7 @@ export class RichSurface {
   #keydown(event: KeyboardEvent): void {
     // Typing never reaches the canvas's shortcuts (or the host page's).
     event.stopPropagation();
-    if (event.isComposing || this.#composing) return;
+    if (event.isComposing || this.#history.composing) return;
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     if (mod && !event.altKey) {
@@ -262,10 +259,11 @@ export class RichSurface {
     }
   }
 
-  #input(event: InputEvent | null, before: Snapshot = this.#snapshot()): void {
+  #input(event: InputEvent | null): void {
     this.#touched = true;
+    const before = this.#snapshot();
     const text = readRich(this.#root);
-    if (this.#composing) {
+    if (this.#history.composing) {
       // Passed on letter by letter, as the edit can end before the word does (#294), but not drawn
       // or selected, which would break the word off.
       this.#text = text;
@@ -281,7 +279,7 @@ export class RichSurface {
         kind.kind === 'heading' && HEADING_SIZES[kind.level ?? 1] === style.fontSize;
       edit = autoFormat(text, caret, skip) ?? edit;
     }
-    this.#history.record(before, edit.text === text, Date.now());
+    this.#history.record(before, edit.text === text);
     this.#commit(edit);
   }
 
@@ -333,9 +331,8 @@ export class RichSurface {
 
   #commit(edit: RichEdit, keep?: RichRange): void {
     this.#text = edit.text;
-    // Drawn again only when the browser left something else than the rich text's own drawing. That
-    // breaks off a word being composed, and Chromium sends no `compositionend` for it.
-    if (drawRich(this.#root, edit.text, this.#style)) this.#composing = null;
+    // Drawn again only when the browser left something else than the rich text's own drawing.
+    drawRich(this.#root, edit.text, this.#style);
     this.#select(keep ?? { start: edit.caret, end: edit.caret });
     this.#send();
   }
@@ -356,7 +353,6 @@ export class RichSurface {
   }
 
   #draw(): void {
-    this.#composing = null;
     this.#root.replaceChildren();
     drawRich(this.#root, this.#text, this.#style);
   }
