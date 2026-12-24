@@ -151,6 +151,7 @@ export function mountUi(
   const settings = options.settings !== false;
   const exporting = options.export !== false;
   const reading = options.reading !== false;
+  const toast = bubble || settings || menu || more || exporting;
   style.textContent =
     THEME_STYLE +
     STYLE +
@@ -166,7 +167,7 @@ export function mountUi(
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
     (bubble || settings ? PX_STEPPER_STYLE : '') +
-    (bubble || settings || menu ? TOAST_STYLE : '') +
+    (toast ? TOAST_STYLE : '') +
     (tools ? STICKER_PICKER_STYLE : '') +
     (tools && options.library !== false ? LIBRARY_STYLE : '') +
     (settings ? SETTINGS_STYLE : '') +
@@ -179,7 +180,8 @@ export function mountUi(
   const layout = new UiLayout(root);
   const state = new UiState(container);
   const storage = uiStorage(root, editorOptions.preferences);
-  const saveFile = uiFileSaver(root, editorOptions.fileSaver);
+  const save = uiFileSaver(root, editorOptions.fileSaver);
+  const notify = (text: string) => state.notify(text);
   const cleanups: (() => void)[] = [
     () => layout.destroy(),
     () => state.clear(),
@@ -267,7 +269,7 @@ export function mountUi(
           more,
           export: exporting,
           mac,
-          notify: (text) => state.notify(text),
+          notify,
         })
       : null;
   if (actions) cleanups.push(() => actions.destroy());
@@ -282,7 +284,7 @@ export function mountUi(
     cleanups.push(fitted.stop);
   }
   if (find) cleanups.push(mountFindBar(root, container, editor, t));
-  if (bubble || settings || menu || more) cleanups.push(mountToast(root, state));
+  if (toast) cleanups.push(mountToast(root, state));
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, { ...floating, storage }));
@@ -290,13 +292,13 @@ export function mountUi(
   if (settings) {
     // Link opens the link box of the bubble over the selection (or of the format bubble).
     const openLink = bubble || formatBubble ? () => state.requestLink() : undefined;
-    const notify = (text: string) => state.notify(text);
     const onPage = (sheet: string | null) => state.showPage(sheet);
     const host = { editor, t, layout, mac, notify, onPage, ...(openLink ? { openLink } : {}) };
     cleanups.push(mountSettingsPanel(root, container, host, storage));
   }
   if (exporting) {
-    cleanups.push(mountExportDialog(root, container, editor, t, saveFile, actions?.place));
+    const host = { save, notify, place: actions?.place };
+    cleanups.push(mountExportDialog(root, container, editor, t, host));
   }
   if (menu) {
     const openSettings = settings
@@ -312,8 +314,8 @@ export function mountUi(
       ...(shelf.available
         ? { saveSticker: (ids: readonly string[]) => saveSticker(editor, t, shelf, state, ids) }
         : {}),
-      archive: archiveActions(root, container, editor, t, (text) => state.notify(text), saveFile),
-      notify: (text) => state.notify(text),
+      archive: archiveActions(root, container, editor, t, notify, save),
+      notify,
     });
     pageMenu = contextMenu.openPage;
     cleanups.push(() => {

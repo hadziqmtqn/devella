@@ -62,20 +62,20 @@ function mount(options: EditorOptions = {}) {
   return { editor, container, root, downloads, files };
 }
 
-/** A host that notes the files it gets, and ends each save when the test says so. */
+/** A host that notes the files it gets, and ends the save of each when the test says so. */
 function slowHost() {
   const files: File[] = [];
-  let end: { resolve(): void; reject(error: Error): void } | undefined;
+  const ends: { resolve(): void; reject(error: Error): void }[] = [];
   const fileSaver: FileSaver = (file) =>
     new Promise((resolve, reject) => {
       files.push(file);
-      end = { resolve, reject };
+      ends.push({ resolve, reject });
     });
   return {
     files,
     fileSaver,
-    saved: () => end?.resolve(),
-    failed: () => end?.reject(new Error('disk full')),
+    saved: (at = 0) => ends[at]?.resolve(),
+    failed: (at = 0) => ends[at]?.reject(new Error('disk full')),
   };
 }
 
@@ -111,22 +111,28 @@ describe('the export dialog', () => {
       isOpen: () => !part('devella-export-backdrop').hidden,
       go: () => part('devella-export-go'),
       status: () => part('devella-export-status').textContent,
+      message: () => part('devella-toast').textContent,
     };
   }
 
   test('hands the file to the host, and closes once it is saved', async () => {
     const host = slowHost();
-    const { press, isOpen, go, status, downloads } = openDialog({ fileSaver: host.fileSaver });
+    const { editor, press, isOpen, go, status, downloads } = openDialog({
+      fileSaver: host.fileSaver,
+    });
+    const copyImage = vi.spyOn(editor, 'copyImage').mockResolvedValue(true);
     press('devella-export-go');
     await vi.waitFor(() => expect(host.files).toEqual([PICTURE]));
     expect(isOpen()).toBe(true);
     expect(go().textContent).toBe('Preparing…');
     expect(go().getAttribute('aria-disabled')).toBe('true');
-    // One save at a time.
+    // Nothing else starts meanwhile.
     press('devella-export-go');
+    press('devella-export-copy');
     host.saved();
     await vi.waitFor(() => expect(isOpen()).toBe(false));
     expect(host.files).toHaveLength(1);
+    expect(copyImage).not.toHaveBeenCalled();
     expect(go().textContent).toBe('Export');
     expect(go().getAttribute('aria-disabled')).toBe('false');
     expect(status()).toBe('');
@@ -149,18 +155,62 @@ describe('the export dialog', () => {
     expect(status()).toBe('');
   });
 
-  test('opened again while the host is still saving, it stays open', async () => {
+  test('when the host fails after it is closed, a message says so', async () => {
     const host = slowHost();
-    const { press, isOpen, go } = openDialog({ fileSaver: host.fileSaver });
+    const { press, isOpen, message } = openDialog({ fileSaver: host.fileSaver });
     press('devella-export-go');
     await vi.waitFor(() => expect(host.files).toHaveLength(1));
     press('devella-export-cancel');
     expect(isOpen()).toBe(false);
-    press('devella-export-button');
-    expect(go().textContent).toBe('Preparing…');
-    host.saved();
-    await vi.waitFor(() => expect(go().textContent).toBe('Export'));
+    expect(message()).toBe('');
+    host.failed();
+    await vi.waitFor(() => expect(message()).toBe('Export failed. Try a lower quality.'));
+    expect(isOpen()).toBe(false);
+  });
+
+  test('opened again while the host is still saving, it is ready for the next export', async () => {
+    const host = slowHost();
+    const { press, isOpen, go, status, message } = openDialog({ fileSaver: host.fileSaver });
+    // Three exports, each with the one before it still being saved.
+    for (const count of [1, 2, 3]) {
+      expect(go().textContent).toBe('Export');
+      expect(go().getAttribute('aria-disabled')).toBe('false');
+      press('devella-export-go');
+      await vi.waitFor(() => expect(host.files).toHaveLength(count));
+      if (count === 3) break;
+      press('devella-export-cancel');
+      press('devella-export-button');
+    }
+
+    // How the first two end is not about the export the dialog is now busy with.
+    host.saved(0);
+    host.failed(1);
+    await vi.waitFor(() => expect(message()).toBe('Export failed. Try a lower quality.'));
     expect(isOpen()).toBe(true);
+    expect(status()).toBe('');
+    expect(go().textContent).toBe('Preparing…');
+    host.saved(2);
+    await vi.waitFor(() => expect(isOpen()).toBe(false));
+  });
+
+  test('gives the focus back to the canvas, unless the user has gone on elsewhere', async () => {
+    const host = slowHost();
+    const { editor, root, press, isOpen } = openDialog({ fileSaver: host.fileSaver });
+    const focus = vi.spyOn(editor, 'focus');
+    press('devella-export-go');
+    await vi.waitFor(() => expect(host.files).toHaveLength(1));
+    host.saved(0);
+    await vi.waitFor(() => expect(isOpen()).toBe(false));
+    expect(focus).toHaveBeenCalledOnce();
+
+    press('devella-export-button');
+    press('devella-export-go');
+    await vi.waitFor(() => expect(host.files).toHaveLength(2));
+    const doc = root.ownerDocument;
+    Object.assign(doc, { activeElement: doc.createElement('input') });
+    host.saved(1);
+    await vi.waitFor(() => expect(isOpen()).toBe(false));
+    expect(focus).toHaveBeenCalledOnce();
   });
 
   test('without a host the browser downloads the file', async () => {

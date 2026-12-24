@@ -5,6 +5,7 @@
 /**
  * Saves a file the built-in UI made, for the `fileSaver` editor option: an export (PNG, JPG, PDF,
  * or a ZIP of pages) or a `.devella` file. `file.name` is the name it would be downloaded under.
+ * Names repeat, such as when a page is exported twice: do not replace the older file.
  *
  * The UI waits for the promise before it says that the file is saved. Throw or reject when it could
  * not be: the UI says so, and the export dialog stays open to try again.
@@ -20,7 +21,7 @@ export function uiFileSaver(root: HTMLElement, fileSaver: FileSaver | undefined)
  * Downloads `file` under its name, as the built-in UI does without a `fileSaver`. A page cannot
  * tell whether that worked: the web views of some apps ignore it.
  */
-export function downloadFile(doc: Document, file: File): void {
+export function downloadFile(doc: globalThis.Document, file: File): void {
   const win = doc.defaultView;
   if (!win) return;
   const url = win.URL.createObjectURL(file);

@@ -1,14 +1,16 @@
 // The export dialog's behaviour (spec, Ekspor, impor, dan lisensi): it opens on the scope that
 // fits (the selection, else the page most in view) or the one asked for, keeps the format,
 // quality and background between openings, shows a preview of the result, and exports, or copies
-// the picture where the browser allows it. It closes once the file is saved (ui/file-saver.ts);
-// Esc, Cancel, × or a click beside it close it too. Only the public editor API is used.
+// the picture where the browser allows it. It closes once the file is saved (ui/file-saver.ts).
+// Esc, Cancel, × or a click beside it close it too, but do not stop a save under way: if that
+// fails, a message says so. Only the public editor API is used.
 
 import type { Editor } from '../../api';
 import type { ExportScope } from '../../export/scope';
 import type { Translate } from '../../i18n';
 import { pageOrder } from '../../pages/layout';
 import type { FileSaver } from '../file-saver';
+import { focusIsElsewhere } from '../focus';
 import type { ExportRequest } from '../state';
 import {
   BACKGROUNDS,
@@ -29,23 +31,32 @@ import { buildDialog, type DialogParts } from './view';
 /** The longest side of the preview picture, px. */
 const PREVIEW_SIDE = 520;
 
+/** What the dialog asks of the UI around it. */
+export interface ExportHost {
+  /** Saves the exported file (ui/file-saver.ts). */
+  save: FileSaver;
+  /** Shows a short message: the export failed, but its dialog is closed. */
+  notify(text: string): void;
+}
+
 export class ExportDialog {
   readonly #editor: Editor;
   readonly #t: Translate;
-  readonly #save: FileSaver;
+  readonly #host: ExportHost;
   readonly #parts: DialogParts;
   #choice: ExportChoice = { ...FIRST_CHOICE };
   /** Counts previews asked for, so a late one does not replace a newer one. */
   #previewRun = 0;
   #previewUrl: string | null = null;
+  /** Exporting or copying, for this opening of the dialog. */
   #busy = false;
-  /** Counts openings, so a save that ends late does not close a dialog opened again meanwhile. */
+  /** Counts openings, so what ends late leaves a dialog opened again meanwhile alone. */
   #openings = 0;
 
-  constructor(root: HTMLElement, editor: Editor, t: Translate, save: FileSaver) {
+  constructor(root: HTMLElement, editor: Editor, t: Translate, host: ExportHost) {
     this.#editor = editor;
     this.#t = t;
-    this.#save = save;
+    this.#host = host;
     const doc = root.ownerDocument;
     const parts = buildDialog(
       doc,
@@ -100,6 +111,7 @@ export class ExportDialog {
   /** Opens on `request`'s scope, or on the one that fits what is selected and in view. */
   open(request: ExportRequest = {}): void {
     this.#openings += 1;
+    this.#setBusy(false);
     const start = request.scope ? request : this.#editor.getExportScope();
     this.#choice = { ...this.#choice, scope: start.scope ?? 'page' };
     if (start.sheet) this.#choice.sheet = start.sheet;
@@ -116,10 +128,12 @@ export class ExportDialog {
 
   close(): void {
     if (!this.isOpen) return;
+    // A save can end long after the click, while the user types somewhere else on the page.
+    const elsewhere = focusIsElsewhere(this.#parts.dialog);
     this.#parts.backdrop.hidden = true;
     this.#previewRun += 1;
     this.#setPreview(null);
-    this.#editor.focus();
+    if (!elsewhere) this.#editor.focus();
   }
 
   destroy(): void {
@@ -218,23 +232,29 @@ export class ExportDialog {
     const opening = this.#openings;
     this.#setBusy(true);
     this.#parts.status.textContent = '';
+    let failed = false;
     try {
-      const file = await this.#editor.export(exportOptions(this.#choice));
-      await this.#save(file);
-      this.#setBusy(false);
-      if (opening === this.#openings) this.close();
+      await this.#host.save(await this.#editor.export(exportOptions(this.#choice)));
     } catch {
-      this.#setBusy(false);
-      this.#parts.status.textContent = this.#t('export.failed');
+      failed = true;
     }
+    if (!this.isOpen || opening !== this.#openings) {
+      if (failed) this.#host.notify(this.#t('export.failed'));
+      return;
+    }
+    this.#setBusy(false);
+    if (failed) this.#parts.status.textContent = this.#t('export.failed');
+    else this.close();
   }
 
   // Not async before the write: Safari takes a clipboard write only inside the click.
   #copy(): Promise<void> {
     if (this.#busy) return Promise.resolve();
+    const opening = this.#openings;
     const copying = this.#editor.copyImage(exportOptions(this.#choice));
     this.#setBusy(true);
     return copying.then((ok) => {
+      if (opening !== this.#openings) return;
       this.#setBusy(false);
       this.#parts.status.textContent = this.#t(ok ? 'export.copied' : 'export.copyFailed');
     });

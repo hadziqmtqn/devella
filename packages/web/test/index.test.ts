@@ -42,7 +42,7 @@ test('passes DOMPurify by default; a host may set its own but cannot turn saniti
   expect(element.svgSanitizer).toBe(defaultSvgSanitizer);
 });
 
-test('keeps the host’s fileSaver; null or undefined brings the download back', () => {
+test('keeps the host’s fileSaver; null or undefined takes it away again', () => {
   const element = new DevellaCanvas();
   expect(element.fileSaver).toBeUndefined();
   const own = () => {};

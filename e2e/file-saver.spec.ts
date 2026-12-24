@@ -94,6 +94,7 @@ test('the export goes to the host, and the dialog closes once it is saved', asyn
   await expect(go(page)).toBeDisabled();
   await finish(page, 'saved');
   await expect(dialog(page)).toBeHidden();
+  await expect(svg(page)).toBeFocused();
 
   // Without the host, the browser downloads the next one, the first download there is.
   await canvas(page).evaluate((el: DevellaCanvas) => {
@@ -123,8 +124,33 @@ test('when the host fails, the dialog stays open, says so and can try again', as
   await expect(status(page)).toBeEmpty();
   await finish(page, 'failed');
   await expect(status(page)).toHaveText('Export failed. Try a lower quality.');
+
+  // Closed before the host is done: a message says that it failed.
+  await page.keyboard.press('Enter');
+  await expect.poll(() => received(page)).toHaveLength(3);
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
+  await expect(toast(page)).toBeEmpty();
+  await finish(page, 'failed');
+  await expect(toast(page)).toHaveText('Export failed. Try a lower quality.');
+});
+
+test('what is typed elsewhere on the page stays there when the save ends', async ({ page }) => {
+  await page.evaluate(() => {
+    const field = document.createElement('input');
+    field.id = 'search';
+    field.style.cssText = 'position: fixed; left: 8px; bottom: 8px; z-index: 10';
+    document.body.append(field);
+  });
+  await openDialog(page);
+  await go(page).click();
+  await expect.poll(() => received(page)).toHaveLength(1);
+  await page.locator('#search').click();
+  await page.keyboard.type('to');
+  await finish(page, 'saved');
+  await expect(dialog(page)).toBeHidden();
+  await page.keyboard.type('fu');
+  await expect(page.locator('#search')).toHaveValue('tofu');
 });
 
 test('Save as .devella file waits for the host too', async ({ page }) => {

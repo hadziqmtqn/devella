@@ -7,29 +7,29 @@
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { navAction } from '../../shortcuts/navigation';
-import type { FileSaver } from '../file-saver';
 import { EXPORT_EVENT, type ExportRequest } from '../state';
 import { icon } from '../toolbar/icons';
 import { watchSize } from '../toolbar/responsive';
-import { ExportDialog } from './dialog';
+import { ExportDialog, type ExportHost } from './dialog';
 
 export { EXPORT_STYLE } from './style';
 
 /**
  * Puts the Export button and the dialog in `root`; its key and its event are heard on `container`
- * (the editor's), and its files go to `save`. Returns a function that removes them.
+ * (the editor's). Returns a function that removes them.
  */
 export function mountExportDialog(
   root: HTMLElement,
   container: HTMLElement,
   editor: Editor,
   t: Translate,
-  save: FileSaver,
-  /** Puts the button in the actions bar; without one it floats top-right on its own. */
-  place?: (button: HTMLElement) => void,
+  host: ExportHost & {
+    /** Puts the button in the actions bar; without one it floats top-right on its own. */
+    place?: ((button: HTMLElement) => void) | undefined;
+  },
 ): () => void {
   const doc = root.ownerDocument;
-  const dialog = new ExportDialog(root, editor, t, save);
+  const dialog = new ExportDialog(root, editor, t, host);
 
   const button = doc.createElement('button');
   button.type = 'button';
@@ -42,7 +42,7 @@ export function mountExportDialog(
   label.textContent = t('export.button');
   button.append(icon(doc, 'export'), label);
   button.addEventListener('click', () => dialog.open());
-  if (place) place(button);
+  if (host.place) host.place(button);
   else root.append(button);
   // The corner buttons go to icons when the editor gets narrower, as the toolbar's steps say.
   const unwatch = watchSize(root, (size) => {
