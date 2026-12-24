@@ -1,15 +1,15 @@
 // The export dialog's behaviour (spec, Ekspor, impor, dan lisensi): it opens on the scope that
 // fits (the selection, else the page most in view) or the one asked for, keeps the format,
 // quality and background between openings, shows a preview of the result, and exports, or copies
-// the picture where the browser allows it. Esc, Cancel, × or a click beside it close it. Only the
-// public editor API is used.
+// the picture where the browser allows it. It closes once the file is saved (ui/file-saver.ts);
+// Esc, Cancel, × or a click beside it close it too. Only the public editor API is used.
 
 import type { Editor } from '../../api';
 import type { ExportScope } from '../../export/scope';
 import type { Translate } from '../../i18n';
 import { pageOrder } from '../../pages/layout';
+import type { FileSaver } from '../file-saver';
 import type { ExportRequest } from '../state';
-import { saveFile } from './download';
 import {
   BACKGROUNDS,
   copies,
@@ -32,16 +32,20 @@ const PREVIEW_SIDE = 520;
 export class ExportDialog {
   readonly #editor: Editor;
   readonly #t: Translate;
+  readonly #save: FileSaver;
   readonly #parts: DialogParts;
   #choice: ExportChoice = { ...FIRST_CHOICE };
   /** Counts previews asked for, so a late one does not replace a newer one. */
   #previewRun = 0;
   #previewUrl: string | null = null;
   #busy = false;
+  /** Counts openings, so a save that ends late does not close a dialog opened again meanwhile. */
+  #openings = 0;
 
-  constructor(root: HTMLElement, editor: Editor, t: Translate) {
+  constructor(root: HTMLElement, editor: Editor, t: Translate, save: FileSaver) {
     this.#editor = editor;
     this.#t = t;
+    this.#save = save;
     const doc = root.ownerDocument;
     const parts = buildDialog(
       doc,
@@ -95,6 +99,7 @@ export class ExportDialog {
 
   /** Opens on `request`'s scope, or on the one that fits what is selected and in view. */
   open(request: ExportRequest = {}): void {
+    this.#openings += 1;
     const start = request.scope ? request : this.#editor.getExportScope();
     this.#choice = { ...this.#choice, scope: start.scope ?? 'page' };
     if (start.sheet) this.#choice.sheet = start.sheet;
@@ -156,9 +161,9 @@ export class ExportDialog {
 
     const measure = this.#editor.measureExport(exportOptions(choice));
     parts.info.textContent = infoText(choice, measure, this.#t);
-    parts.go.disabled = !measure || this.#busy;
+    parts.go.disabled = !measure;
     parts.copy.hidden = !copies(choice) || !this.#editor.canCopyImage();
-    parts.copy.disabled = !measure || this.#busy;
+    parts.copy.disabled = !measure;
     const many = choice.scope === 'pages' && (measure?.pages ?? 0) > 1;
     parts.badge.hidden = !many;
     if (many) parts.badge.textContent = this.#t('export.pages', { count: measure?.pages ?? 0 });
@@ -199,22 +204,25 @@ export class ExportDialog {
     else this.#parts.preview.removeAttribute('src');
   }
 
+  // Not `disabled` while busy: the button just pressed would lose the focus, and the dialog its
+  // keys (Esc, Tab, Enter to try again). `#export` and `#copy` do nothing then.
   #setBusy(busy: boolean): void {
+    const { go, copy } = this.#parts;
     this.#busy = busy;
-    this.#parts.go.textContent = this.#t(busy ? 'export.preparing' : 'export.go');
-    this.#parts.go.disabled = busy;
-    this.#parts.copy.disabled = busy;
+    go.textContent = this.#t(busy ? 'export.preparing' : 'export.go');
+    for (const button of [go, copy]) button.setAttribute('aria-disabled', String(busy));
   }
 
   async #export(): Promise<void> {
     if (this.#busy) return;
+    const opening = this.#openings;
     this.#setBusy(true);
     this.#parts.status.textContent = '';
     try {
       const file = await this.#editor.export(exportOptions(this.#choice));
-      saveFile(this.#parts.dialog.ownerDocument, file);
+      await this.#save(file);
       this.#setBusy(false);
-      this.close();
+      if (opening === this.#openings) this.close();
     } catch {
       this.#setBusy(false);
       this.#parts.status.textContent = this.#t('export.failed');

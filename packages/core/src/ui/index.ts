@@ -14,6 +14,7 @@ import type { Rect } from './context-menu/placement';
 import { isApple } from './context-menu/shortcuts';
 import { PX_STEPPER_STYLE } from './controls/px-stepper';
 import { EXPORT_STYLE, mountExportDialog } from './export-dialog';
+import { uiFileSaver } from './file-saver';
 import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
 import { UiLayout } from './layout';
@@ -124,14 +125,14 @@ export interface MountedUi {
 
 /**
  * Puts the built-in UI over the canvas in `container`. Of the editor's options it reads `ui`,
- * whether the host set `theme` (which then wins over the user's stored choice) and `preferences`
- * (where what the UI remembers is kept).
+ * whether the host set `theme` (which then wins over the user's stored choice), `preferences`
+ * (where what the UI remembers is kept) and `fileSaver` (where the files it makes go).
  */
 export function mountUi(
   container: HTMLElement,
   editor: Editor,
   t: Translate,
-  editorOptions: Pick<EditorOptions, 'ui' | 'theme' | 'preferences'> = {},
+  editorOptions: Pick<EditorOptions, 'ui' | 'theme' | 'preferences' | 'fileSaver'> = {},
 ): MountedUi {
   const options = editorOptions.ui ?? {};
   const doc = container.ownerDocument;
@@ -178,6 +179,7 @@ export function mountUi(
   const layout = new UiLayout(root);
   const state = new UiState(container);
   const storage = uiStorage(root, editorOptions.preferences);
+  const saveFile = uiFileSaver(root, editorOptions.fileSaver);
   const cleanups: (() => void)[] = [
     () => layout.destroy(),
     () => state.clear(),
@@ -294,7 +296,7 @@ export function mountUi(
     cleanups.push(mountSettingsPanel(root, container, host, storage));
   }
   if (exporting) {
-    cleanups.push(mountExportDialog(root, container, editor, t, actions?.place));
+    cleanups.push(mountExportDialog(root, container, editor, t, saveFile, actions?.place));
   }
   if (menu) {
     const openSettings = settings
@@ -310,7 +312,7 @@ export function mountUi(
       ...(shelf.available
         ? { saveSticker: (ids: readonly string[]) => saveSticker(editor, t, shelf, state, ids) }
         : {}),
-      archive: archiveActions(root, container, editor, t, (text) => state.notify(text)),
+      archive: archiveActions(root, container, editor, t, (text) => state.notify(text), saveFile),
       notify: (text) => state.notify(text),
     });
     pageMenu = contextMenu.openPage;

@@ -53,6 +53,7 @@ import type { TodoCommands } from './todo/api';
 import type { TodoToolOptions } from './todo/tool';
 import type { InkToolId, ToolChangeEvent, ToolId } from './tools';
 import type { UiOptions } from './ui';
+import type { FileSaver } from './ui/file-saver';
 import type { PreferenceStorage } from './ui/storage';
 
 /** Options for `createEditor`. */
@@ -97,6 +98,12 @@ export interface EditorOptions extends ImageOptions {
    * Obsidian vault, where they are backed up and synced.
    */
   preferences?: PreferenceStorage;
+  /**
+   * Saves the files the built-in UI makes: an export, or Save as .devella file (see `FileSaver`).
+   * Default: the browser downloads them. A host passes its own to put them elsewhere, such as an
+   * Obsidian vault, or because the web view it runs in ignores downloads.
+   */
+  fileSaver?: FileSaver;
   /**
    * Where the icon packs the user makes in the Library (from SVG files or a ZIP) are kept; packs
    * in it are registered when the editor mounts. `@devella/web` keeps them in IndexedDB. Default:

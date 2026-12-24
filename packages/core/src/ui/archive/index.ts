@@ -1,18 +1,18 @@
 // Saving the document as a `.devella` file and opening one, from the canvas's context menu: the
-// file is downloaded as the export dialog's files are, and opened from the system file picker,
-// after asking (confirm.ts) when it would replace a document with something in it. A message
-// says how it went. Only the public editor API: `exportArchive`, `importArchive`.
+// file is saved as the export dialog's files are (ui/file-saver.ts), and opened from the system
+// file picker, after asking (confirm.ts) when it would replace a document with something in it. A
+// message says how it went. Only the public editor API: `exportArchive`, `importArchive`.
 
 import type { Editor } from '../../api';
 import { slugify } from '../../export/names';
 import type { Translate } from '../../i18n';
-import { saveFile } from '../export-dialog/download';
+import type { FileSaver } from '../file-saver';
 import { confirmOpen } from './confirm';
 
 export { ARCHIVE_STYLE } from './confirm';
 
 export interface ArchiveActions {
-  /** Downloads the document as a `.devella` file. */
+  /** Saves the document as a `.devella` file. */
   save(): void;
   /** Opens a `.devella` file from the file picker in place of the document. */
   open(): void;
@@ -48,15 +48,18 @@ export function archiveActions(
   editor: Editor,
   t: Translate,
   notify: (text: string) => void,
+  save: FileSaver,
 ): ArchiveActions {
+  const saveArchive = async (): Promise<string> => {
+    const blob = await editor.exportArchive();
+    const name = `${slugify(editor.getDocument().title) || 'untitled'}.devella`;
+    await save(new File([blob], name, { type: blob.type }));
+    return name;
+  };
   return {
     save() {
-      void editor.exportArchive().then(
-        (blob) => {
-          const name = `${slugify(editor.getDocument().title) || 'untitled'}.devella`;
-          saveFile(container.ownerDocument, new File([blob], name, { type: blob.type }));
-          notify(t('archive.saved', { name }));
-        },
+      void saveArchive().then(
+        (name) => notify(t('archive.saved', { name })),
         () => notify(t('archive.saveFailed')),
       );
     },

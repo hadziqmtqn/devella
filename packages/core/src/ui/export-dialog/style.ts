@@ -102,7 +102,8 @@ export const EXPORT_STYLE = `
   background: var(--dv-tint-strong); color: var(--dv-on-tint);
 }
 .devella-export-actions .devella-export-go:hover { background: var(--dv-tint-strong-hover); }
-.devella-export-actions button:disabled { opacity: 0.5; }
+.devella-export-actions button:disabled,
+.devella-export-actions button[aria-disabled='true'] { opacity: 0.5; }
 @media (max-width: 640px) {
   .devella-export-body { grid-template-columns: 1fr; }
 }

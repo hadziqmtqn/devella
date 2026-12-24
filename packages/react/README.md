@@ -50,6 +50,7 @@ The component renders a `<div>` that the editor fills, so give it a size. Passin
 | `theme` | `system` (default), `light` or `dark`. |
 | `fonts` | Extra fonts, or replacements for bundled ones. |
 | `svgSanitizer` | Cleans imported SVG files; DOMPurify by default, and it cannot be turned off. |
+| `fileSaver` | Saves the files the built-in UI makes (exports and `.devella` files): `(file) => …`, which may return a promise. Without it the browser downloads them ([saving files yourself](../core/README.md#saving-files-yourself)). |
 | `toolbar` | `false` hides the whole built-in UI. |
 | `ui` | Hides parts of the built-in UI, for example `{ zoom: false }`. `{ zoom: 'collapsed' }` tucks the zoom bar into the left edge. `{ insets: { bottom: 56 } }` keeps it clear of a bar drawn over the canvas ([host bars and safe areas](../core/README.md#host-bars-and-safe-areas)). |
 | `className`, `style`, `id` | On the wrapping `<div>`. |

@@ -22,6 +22,7 @@ export function makeCanvas(owner: Document, props: DevellaCanvasProps): CanvasEl
   el.style.height = '100%';
   if (props.fonts) el.fonts = props.fonts;
   if (props.svgSanitizer) el.svgSanitizer = props.svgSanitizer;
+  if (props.fileSaver) el.fileSaver = props.fileSaver;
   if (props.theme) el.theme = props.theme;
   if (props.autosave !== undefined) el.autosave = props.autosave;
   if (props.document !== undefined) el.document = props.document;
