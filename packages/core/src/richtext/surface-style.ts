@@ -1,12 +1,12 @@
-// The rich text surface's stylesheet: marks, links and list markers as they show while typing.
+// The rich text surface's element, and its stylesheet: marks, links and list markers as they show
+// while typing.
 
 import { CHECK_INK } from './highlights';
 
 const TICK =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.7 5.2l1.6 1.7 3.1-3.6' fill='none' stroke='%23fff' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
 
-/** The surface's stylesheet: marks, links and list markers. */
-export const SURFACE_STYLE: string = [
+const SURFACE_STYLE = [
   '[data-devella-rich]{white-space:pre-wrap;overflow-wrap:break-word;cursor:text}',
   '[data-devella-rich] [data-block]{position:relative;padding-left:var(--in,0)}',
   '[data-devella-rich] b{font-weight:700}',
@@ -20,3 +20,23 @@ export const SURFACE_STYLE: string = [
   `[data-devella-rich] [data-kind=check][data-checked]::before{background:${CHECK_INK} ${TICK} center/100% no-repeat;border-color:${CHECK_INK}}`,
   '[data-devella-rich] [data-kind=check][data-checked]{color:color-mix(in srgb,currentColor 50%,transparent)}',
 ].join('');
+
+/** Makes the surface's element in `container`, hidden, with its stylesheet before it. */
+export function surfaceElement(container: HTMLElement): {
+  root: HTMLDivElement;
+  sheet: HTMLStyleElement;
+} {
+  const doc = container.ownerDocument;
+  const root = doc.createElement('div');
+  root.hidden = true;
+  root.contentEditable = 'true';
+  root.spellcheck = false;
+  root.setAttribute('role', 'textbox');
+  root.setAttribute('aria-multiline', 'true');
+  root.setAttribute('data-devella-text-editor', '');
+  root.setAttribute('data-devella-rich', '');
+  const sheet = doc.createElement('style');
+  sheet.textContent = SURFACE_STYLE;
+  container.append(sheet, root);
+  return { root, sheet };
+}

@@ -133,6 +133,22 @@ test('bold and underline on selected words; literal markers are escaped', async 
   await expect(svg(page).locator('[data-text] tspan[font-weight="700"]')).toHaveText('bold');
 });
 
+test('undo while typing puts the caret back to where the typing began', async ({ page }) => {
+  await textBox(page);
+  const keys = page.keyboard;
+  await keys.type('one three');
+  await keys.press('Escape');
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    el.editor?.editText(el.getDocument()?.elements[0]?.id ?? '');
+  });
+  for (let i = 0; i < 5; i++) await keys.press('ArrowLeft');
+  await keys.type('two ');
+  expect(await texts(page)).toEqual(['one two three']);
+  await keys.press('ControlOrMeta+z');
+  await keys.type('2');
+  expect(await texts(page)).toEqual(['one 2three']);
+});
+
 test('highlights and links; Ctrl/Cmd + click on a page link shows that page', async ({ page }) => {
   await canvas(page).evaluate(
     (el: DevellaCanvas, sheets) => {

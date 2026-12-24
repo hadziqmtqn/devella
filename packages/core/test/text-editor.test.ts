@@ -4,22 +4,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   createEditor,
-  type Document,
-  type Element,
   NOTE_COLORS,
   type NoteElement,
   type TextElement,
   textLayoutGeneration,
 } from '../src';
-import {
-  type FakeElement,
-  FakeEventTarget,
-  fakeContainer,
-  richSurface,
-  richWords,
-  typeRich,
-} from './fake-dom';
+import { type FakeElement, FakeEventTarget, fakeContainer } from './fake-dom';
 import { line, rect, style, table, todo } from './fixtures';
+import { docWith, hello, mount } from './text-helpers';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -27,119 +19,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-function docWith(elements: Element[]): Document {
-  return {
-    schemaVersion: 2,
-    id: 'doc_text',
-    title: 'Text',
-    layout: { mode: 'free', notebookGap: 48 },
-    viewport: { x: 0, y: 0, zoom: 1 },
-    canvas: { color: null, template: 'blank' },
-    sheets: [],
-    elements,
-    assets: {},
-  };
-}
-
-const hello = (extra: Partial<TextElement> = {}): TextElement => ({
-  id: 'hello',
-  type: 'text',
-  parentId: null,
-  x: 300,
-  y: 300,
-  rotation: 0,
-  z: 0,
-  locked: false,
-  text: '**Hello**',
-  style,
-  width: 100,
-  autoWidth: false,
-  ...extra,
-});
-
-// An editor whose canvas sits at the page's top-left corner, so screen = world at zoom 1.
-function mount(initial: Element[] = []) {
-  const { container, root } = fakeContainer();
-  const editor = createEditor(container, { document: docWith(initial) });
-  const svg = root.children[0] as FakeElement & Record<string, unknown>;
-  const captured = new Set<number>();
-  Object.assign(svg, {
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-    setPointerCapture: (id: number) => captured.add(id),
-    releasePointerCapture: (id: number) => captured.delete(id),
-    hasPointerCapture: (id: number) => captured.has(id),
-  });
-  const mouse = { button: 0, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
-  const pointer = (type: string, x: number, y: number) =>
-    svg.dispatch({ type, clientX: x, clientY: y, pointerId: 1, ...mouse, preventDefault() {} });
-  const click = (x: number, y: number) => {
-    pointer('pointerdown', x, y);
-    pointer('pointerup', x, y);
-  };
-  const doubleClick = (x: number, y: number) => {
-    click(x, y);
-    click(x, y);
-    pointer('dblclick', x, y);
-  };
-  const drag = (from: [number, number], to: [number, number]) => {
-    pointer('pointerdown', ...from);
-    pointer('pointermove', ...to);
-    pointer('pointerup', ...to);
-  };
-  const key = (k: string, extra: Record<string, unknown> = {}) =>
-    root.dispatch({
-      type: 'keydown',
-      key: k,
-      ...mouse,
-      repeat: false,
-      defaultPrevented: false,
-      composedPath: () => [svg],
-      preventDefault() {
-        this.defaultPrevented = true;
-      },
-      ...extra,
-    });
-  // Text boxes and notes are typed in the rich text surface.
-  const area = () => richSurface(root);
-  const type = (value: string) => typeRich(area() as FakeElement, value);
-  const words = () => richWords(area() as FakeElement);
-  const areaKey = (k: string, extra: Record<string, unknown> = {}) => {
-    const event = {
-      type: 'keydown',
-      key: k,
-      ...mouse,
-      isComposing: false,
-      stopped: false,
-      defaultPrevented: false,
-      stopPropagation() {
-        this.stopped = true;
-      },
-      preventDefault() {
-        this.defaultPrevented = true;
-      },
-      ...extra,
-    };
-    return (area() as FakeElement).dispatch(event);
-  };
-  const elements = () => editor.getDocument().elements;
-  const added = () => elements().at(-1) as Element;
-  return {
-    editor,
-    root,
-    svg,
-    click,
-    doubleClick,
-    drag,
-    key,
-    area,
-    type,
-    words,
-    areaKey,
-    elements,
-    added,
-  };
-}
 
 describe('the text tool', () => {
   test('T picks it; a click makes a text box there and starts typing', () => {

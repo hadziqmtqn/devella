@@ -2,22 +2,21 @@
 // note by the text editing (text/editing.ts), which places it like the textarea plain text uses.
 // Formatting shows as it is typed, without Markdown markers. The browser types the characters
 // (so input methods work); the surface reads its DOM back as rich text after each input and
-// redraws it when the browser left anything else than what `richHtml` draws. Line breaks,
-// Backspace at the start of a line, paste, undo and the format keys go through the rich text
-// operations in edit.ts instead.
+// redraws it when the browser left anything else than what `richHtml` draws, though never in the
+// middle of a word being composed (a phone's keyboard, Japanese input). Line breaks, Backspace at
+// the start of a line, paste, undo and the format keys go through the rich text operations in
+// edit.ts instead.
 
 import { textAction } from '../shortcuts/text';
-import type { LayoutStyle } from '../text/layout';
+import { type LayoutStyle, layoutStyle, sameLayoutStyle } from '../text/layout';
 import { domFromPos, drawRich, posFromDom, readRich } from './dom';
 import { domRange, type SurfaceSelection, selectDom, selectionOf } from './dom-selection';
 import {
   autoFormat,
   breakLine,
-  collapsed,
   insertText,
   keyDeletion,
   type RichEdit,
-  type RichPos,
   type RichRange,
   toggleCheck,
   wholeRange,
@@ -29,10 +28,10 @@ import {
   type TextFormatState,
   toggledFormat,
 } from './format';
-import { TypingHistory } from './history';
+import { type Snapshot, TypingHistory } from './history';
 import { parseRichText, serializeRichText } from './markdown';
 import { HEADING_SIZES, type RichBlock, type RichText } from './model';
-import { SURFACE_STYLE } from './surface-style';
+import { surfaceElement } from './surface-style';
 
 export interface RichSurfaceHost {
   /** Where the surface goes (over the canvas). */
@@ -61,7 +60,6 @@ export class RichSurface {
   #text: RichText = [{ kind: 'paragraph', runs: [] }];
   #markdown = '';
   #style: LayoutStyle = { font: '', fontSize: 24, lineHeight: 1.3 };
-  #composing = false;
   // The last selection inside the surface, for when the browser cannot report it.
   #range: RichRange | null = null;
   // The person has typed or moved the caret since the surface opened.
@@ -71,19 +69,8 @@ export class RichSurface {
 
   constructor(host: RichSurfaceHost) {
     this.#host = host;
-    const doc = host.container.ownerDocument;
-    const root = doc.createElement('div');
+    const { root, sheet } = surfaceElement(host.container);
     this.#root = root;
-    root.hidden = true;
-    root.contentEditable = 'true';
-    root.spellcheck = false;
-    root.setAttribute('role', 'textbox');
-    root.setAttribute('aria-multiline', 'true');
-    root.setAttribute('data-devella-text-editor', '');
-    root.setAttribute('data-devella-rich', '');
-    const sheet = doc.createElement('style');
-    sheet.textContent = SURFACE_STYLE;
-    host.container.append(sheet, root);
     this.#off.push(() => sheet.remove());
 
     const listen = (type: string, fn: (event: never) => void) => {
@@ -93,11 +80,11 @@ export class RichSurface {
     listen('keydown', (event: KeyboardEvent) => this.#keydown(event));
     listen('beforeinput', (event: InputEvent) => this.#beforeInput(event));
     listen('input', (event: InputEvent) => this.#input(event));
-    listen('compositionstart', () => {
-      this.#composing = true;
-    });
+    listen('compositionstart', () => this.#history.startWord(this.#snapshot()));
     listen('compositionend', () => {
-      this.#composing = false;
+      // No word when the edit ended first, as when the window loses focus.
+      if (!this.#history.composing) return;
+      this.#history.endWord();
       this.#input(null);
     });
     listen('paste', (event: ClipboardEvent) => this.#paste(event));
@@ -106,6 +93,7 @@ export class RichSurface {
     listen('keyup', () => this.#keepRange());
     listen('mouseup', () => this.#keepRange());
     listen('blur', (event: FocusEvent) => host.blur(event));
+    const doc = root.ownerDocument;
     const onDoc = (type: string, fn: () => void) => {
       doc.addEventListener?.(type, fn);
       this.#off.push(() => doc.removeEventListener?.(type, fn));
@@ -160,22 +148,16 @@ export class RichSurface {
 
   /** Redraws when the block's text size or font changed while typing. */
   restyle(style: LayoutStyle): void {
-    const s = this.#style;
-    if (
-      s.font === style.font &&
-      s.fontSize === style.fontSize &&
-      s.lineHeight === style.lineHeight &&
-      s.ruled === style.ruled
-    ) {
-      return;
-    }
+    if (sameLayoutStyle(this.#style, style)) return;
     this.#style = layoutStyle(style);
     const range = this.#selection();
+    this.#history.endWord();
     this.#draw();
     if (range) this.#select(range);
   }
 
   hide(): void {
+    this.#history.reset();
     this.#root.hidden = true;
     this.#root.blur?.();
     this.#root.replaceChildren();
@@ -223,7 +205,7 @@ export class RichSurface {
   #keydown(event: KeyboardEvent): void {
     // Typing never reaches the canvas's shortcuts (or the host page's).
     event.stopPropagation();
-    if (event.isComposing || this.#composing) return;
+    if (event.isComposing || this.#history.composing) return;
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     if (mod && !event.altKey) {
@@ -278,10 +260,18 @@ export class RichSurface {
   }
 
   #input(event: InputEvent | null): void {
-    if (this.#composing) return;
     this.#touched = true;
     const before = this.#snapshot();
     const text = readRich(this.#root);
+    // The word goes on after a change of the surface's own that drew nothing again.
+    if (event?.isComposing && !this.#history.composing) this.#history.startWord(before);
+    if (this.#history.composing) {
+      // Passed on letter by letter, as the edit can end before the word does (#294), but not drawn
+      // or selected, which would break the word off.
+      this.#text = text;
+      this.#send();
+      return;
+    }
     const caret = this.#selection()?.end ?? wholeRange(text).end;
     let edit: RichEdit = { text, caret };
     if (event?.inputType === 'insertText' && event.data === ' ') {
@@ -291,7 +281,7 @@ export class RichSurface {
         kind.kind === 'heading' && HEADING_SIZES[kind.level ?? 1] === style.fontSize;
       edit = autoFormat(text, caret, skip) ?? edit;
     }
-    this.#history.record(before, edit.text === text, Date.now());
+    this.#history.record(before, edit.text === text);
     this.#commit(edit);
   }
 
@@ -329,7 +319,7 @@ export class RichSurface {
 
   // ---- state ----
 
-  #snapshot(): { markdown: string; caret: RichPos } {
+  #snapshot(): Snapshot {
     const caret = this.#range?.end ?? wholeRange(this.#text).end;
     return { markdown: this.#markdown, caret };
   }
@@ -343,14 +333,18 @@ export class RichSurface {
 
   #commit(edit: RichEdit, keep?: RichRange): void {
     this.#text = edit.text;
-    const markdown = serializeRichText(edit.text);
     // Drawn again only when the browser left something else than the rich text's own drawing.
     drawRich(this.#root, edit.text, this.#style);
     this.#select(keep ?? { start: edit.caret, end: edit.caret });
-    if (markdown !== this.#markdown) {
-      this.#markdown = markdown;
-      this.#host.changed(markdown);
-    }
+    this.#send();
+  }
+
+  // Passes the text on, when it changed.
+  #send(): void {
+    const markdown = serializeRichText(this.#text);
+    if (markdown === this.#markdown) return;
+    this.#markdown = markdown;
+    this.#host.changed(markdown);
   }
 
   #undo(redo: boolean): void {
@@ -394,12 +388,4 @@ export class RichSurface {
     const root = this.#root;
     selectDom(root, () => [domFromPos(root, range.start), domFromPos(root, range.end)]);
   }
-}
-
-// The fields of a text style that decide where its lines go.
-function layoutStyle(style: LayoutStyle): LayoutStyle {
-  const { font, fontSize, lineHeight, ruled } = style;
-  return ruled === undefined
-    ? { font, fontSize, lineHeight }
-    : { font, fontSize, lineHeight, ruled };
 }
