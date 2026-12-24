@@ -24,17 +24,19 @@ export interface TodoLineOptions {
   /** What an emptied title becomes when the edit ends. Default: it stays empty. */
   title?: string;
   /**
-   * The item was just added for this edit, under its undo key ("+ Add task"): left empty, it is
-   * taken out again, and nothing else is tidied, so that no undo step is left.
+   * For an item that was just added for this edit, under its undo key ("+ Add task"): how many
+   * items the list has with it. Left empty, it is taken out again, and nothing else is tidied, so
+   * that no undo step is left. When the number is another one by then, the item is gone already
+   * (undone), and the list stays as it is.
    */
-  added?: boolean;
+  added?: number;
 }
 
 const isTodo = (el: Frozen<Element> | Element): el is TodoElement => el.type === 'todo';
 
 /** How typing reads, places and stores line `field` of a to-do list. */
 export function todoLineTarget(field: TodoField, options: TodoLineOptions = {}): EditTarget {
-  const { title = '', added = false } = options;
+  const { title = '', added } = options;
   // Where the edit goes on: another line of the same list, in the same undo step.
   const go = (next: TodoField, caret?: number, change?: EditMove['change']): EditMove => ({
     target: todoLineTarget(next, { title }),
@@ -85,7 +87,8 @@ export function todoLineTarget(field: TodoField, options: TodoLineOptions = {}):
     ink: (el, palette) => todoInk(el as Frozen<TodoElement>, palette),
     end(el) {
       if (!isTodo(el)) return null;
-      if (added && field !== 'title' && !el.items[field]?.text.trim()) {
+      if (added !== undefined && field !== 'title' && !el.items[field]?.text.trim()) {
+        if (el.items.length !== added) return null;
         return (draft) => {
           if (isTodo(draft)) draft.items.splice(field, 1);
         };

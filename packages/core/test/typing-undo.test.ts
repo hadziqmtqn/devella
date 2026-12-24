@@ -178,6 +178,21 @@ describe('a new block left empty', () => {
     expect(items(page)).toEqual(['']);
     expect(history(page)).toEqual(kept);
   });
+
+  test('an item whose addition was undone meanwhile takes no other empty item with it', () => {
+    const page = mount([
+      todo('td', 100, 100, 'Plan', [
+        ['', false],
+        ['Milk', false],
+      ]),
+    ]);
+    page.editor.addTodoItem('td', { index: 0, edit: true });
+    expect(items(page)).toEqual(['', '', 'Milk']);
+    page.editor.undo();
+    textarea(page).dispatch({ type: 'blur' });
+    expect(items(page)).toEqual(['', 'Milk']);
+    expect(history(page)).toEqual(kept);
+  });
 });
 
 describe('an edit with a real change', () => {
