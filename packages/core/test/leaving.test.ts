@@ -1,0 +1,96 @@
+// The change event when the user turns from the canvas to the page around it (#296): an edit still
+// waiting for `changeDelay` is sent before the host can answer with another document.
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { createEditor } from '../src';
+import { type FakeElement, FakeEventTarget, fakeContainer, richSurface } from './fake-dom';
+import { docWith } from './text-helpers';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function mount() {
+  const { container, root } = fakeContainer();
+  const win = Object.assign(new FakeEventTarget(), {
+    getComputedStyle: () => ({ position: 'relative', backgroundColor: '' }),
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  });
+  root.ownerDocument.defaultView = win;
+  Object.assign(root, { contains: (el: FakeElement) => root.descendants().includes(el) });
+  const editor = createEditor(container, { document: docWith([]), toolbar: false });
+  // How many blocks each document sent has.
+  const sent: number[] = [];
+  editor.on('change', ({ document }) => sent.push(document.elements.length));
+  return {
+    ...{ editor, root, win, sent, svg: root.children[0] as FakeElement },
+    addNote: () => editor.addBlock('note', { x: 0, y: 0 }),
+    press: (...path: unknown[]) =>
+      win.dispatch({ type: 'pointerdown', composedPath: () => [...path, win] }),
+    key: (key: string, held: { ctrlKey?: boolean; metaKey?: boolean; repeat?: boolean } = {}) =>
+      win.dispatch({ type: 'keydown', key, ...held }),
+    focusMoves: async (to: FakeElement | null) => {
+      root.dispatch({ type: 'focusout', relatedTarget: to });
+      await Promise.resolve();
+    },
+  };
+}
+
+describe('an edit still waiting', () => {
+  test('is sent at a press outside the canvas, once; not at a press on it', () => {
+    const { sent, svg, root, addNote, press } = mount();
+    addNote();
+    press(svg, root);
+    expect(sent).toEqual([]);
+    press();
+    expect(sent).toEqual([1]);
+    press();
+    vi.advanceTimersByTime(1000);
+    expect(sent).toEqual([1]);
+  });
+
+  test('is sent at a shortcut, which may be the host’s; not at other keys or a key held down', () => {
+    const { sent, addNote, key } = mount();
+    addNote();
+    key('a');
+    key('z', { ctrlKey: true, repeat: true });
+    expect(sent).toEqual([]);
+    key('j', { ctrlKey: true });
+    expect(sent).toEqual([1]);
+    addNote();
+    key('j', { metaKey: true });
+    expect(sent).toEqual([1, 2]);
+  });
+
+  test('is sent as focus moves out, with what the end of the text edit changed', async () => {
+    const { editor, root, sent, focusMoves } = mount();
+    editor.editText(editor.addBlock('text', { x: 0, y: 0 }) ?? '');
+    vi.advanceTimersByTime(250);
+    expect(sent).toEqual([1]);
+    // Left empty, the text box goes as it loses focus.
+    richSurface(root)?.dispatch({ type: 'blur', relatedTarget: null });
+    expect(sent).toEqual([1]);
+    await focusMoves(null);
+    expect(sent).toEqual([1, 0]);
+  });
+
+  test('waits on while focus moves within the editor', async () => {
+    const { sent, svg, addNote, focusMoves } = mount();
+    addNote();
+    await focusMoves(svg);
+    expect(sent).toEqual([]);
+    vi.advanceTimersByTime(250);
+    expect(sent).toEqual([1]);
+  });
+});
+
+test('nothing listens to the page after destroy', () => {
+  const { editor, root, win } = mount();
+  editor.destroy();
+  expect(win.listeners.get('pointerdown')?.size ?? 0).toBe(0);
+  expect(win.listeners.get('keydown')?.size ?? 0).toBe(0);
+  expect(root.listeners.get('focusout')?.size ?? 0).toBe(0);
+});

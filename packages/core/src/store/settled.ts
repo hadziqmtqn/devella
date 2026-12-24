@@ -1,4 +1,5 @@
-// A burst of document changes, announced once it is over: `delay` ms after its last change,
+// A burst of document changes, announced once it is over: `delay` ms after its last change, or
+// sooner when the editor asks for it (`flush`: the user leaves the canvas, the editor goes away),
 // listeners get the document and that change's origin. The editor's `change` event, so a burst of
 // edits (typing, a drag) is saved once.
 

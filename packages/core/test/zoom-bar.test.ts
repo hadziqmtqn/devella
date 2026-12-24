@@ -149,13 +149,16 @@ describe('the zoom bar tucked into the left edge', () => {
   test('Canvas background goes with it when the tab closes it, as Enter on the tab does', () => {
     const { win, tab, part, find, isOpen } = collapsed();
     const background = part('devella-bg') as unknown as { hidden: boolean };
+    const listening = () => win.listeners.get('pointerdown')?.size ?? 0;
+    const before = listening();
     click(tab);
     click(find('data-zoom-action', 'background'));
     expect(background.hidden).toBe(false);
+    expect(listening()).toBeGreaterThan(before);
     click(tab);
     expect(isOpen()).toBe(false);
     expect(background.hidden).toBe(true);
-    expect(win.listeners.get('pointerdown')?.size ?? 0).toBe(0);
+    expect(listening()).toBe(before);
   });
 
   test('Esc in the bar tucks it away, and only then keeps the key', () => {

@@ -63,7 +63,10 @@ export interface EditorOptions extends ImageOptions {
   locale?: TranslatorOptions['locale'];
   /** Translations for `locale`; keys without one fall back to English. */
   messages?: TranslatorOptions['messages'];
-  /** Quiet time (ms) before `change` fires, so a burst of edits is saved once. Default 250. */
+  /**
+   * Quiet time (ms) before `change` fires, so a burst of edits is saved once. Default 250. A burst
+   * also ends when the user leaves the canvas.
+   */
   changeDelay?: number;
   /**
    * The theme of the canvas and the built-in UI: `system` (the default) follows the system's light
@@ -198,7 +201,11 @@ export interface Editor
    * being dragged (moving, resizing, rotating, drawing; a pan is not a drag).
    */
   getActivity(): Readonly<EditorActivity>;
-  /** Fires after a burst of changes, `changeDelay` ms after the last one. Save from here. */
+  /**
+   * Fires after a burst of changes: `changeDelay` ms after the last one, or at once when the user
+   * leaves the canvas (a press outside it, focus moving out) or uses a shortcut, so before the host
+   * acts on it. Save from here.
+   */
   on(type: 'change', listener: (event: EditorChangeEvent) => void): () => void;
   /** Fires at most once per frame, when the viewport was drawn at a new pan or zoom. */
   on(type: 'viewport', listener: (viewport: Frozen<Viewport>) => void): () => void;

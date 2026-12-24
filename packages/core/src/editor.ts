@@ -22,6 +22,7 @@ import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
+import { onLeaving } from './input/leaving';
 import { visibleWorld } from './input/viewport';
 import { bindZoomKeys } from './input/zoom-keys';
 import { createInsertCommands } from './insert/api';
@@ -91,6 +92,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const theme = new ThemeController(svg, options.theme);
 
   const changes = new SettledChanges(store, options.changeDelay ?? 250);
+  const unwatchLeaving = onLeaving(container, () => changes.flush());
   // Picture files load as the canvas first draws them; each one loaded draws its pictures again.
   const pictures = mountImages({
     ...{ store, container, svg, options, size: () => size },
@@ -474,6 +476,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     },
     destroy() {
       unwatchFonts();
+      unwatchLeaving();
       editing.destroy();
       changes.flush();
       changes.clearListeners();

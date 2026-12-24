@@ -60,7 +60,31 @@ Changing `toolbar` or `ui` (except `ui.insets`) rebuilds the editor with the cur
 
 `onReady(editor)`, `onChange({ document, origin })`, `onThemeChange`, `onSelectionChange`, `onToolChange`, `onViewportChange`, and for autosave `onRestore`, `onSave` and `onAutosaveError`. The latest callback is always called; changing one does not re-subscribe anything.
 
-`onChange` is called once a burst of edits is over, or as the component is unmounted if that comes first.
+`onChange` is called once a burst of edits is over: 250 ms after the last one, or at once when the user turns to something outside the canvas. An edit still waiting when your code unmounts the component, or changes `toolbar` or `ui`, is sent then.
+
+### Several notes
+
+Give each note a component of its own, with its own state and a `key`:
+
+```jsx
+function Note({ id }) {
+  const [document, setDocument] = useState(() => load(id));
+
+  return (
+    <DevellaCanvas
+      document={document}
+      onChange={(event) => {
+        setDocument(event.document);
+        save(id, event.document);
+      }}
+    />
+  );
+}
+
+<Note key={id} id={id} />;
+```
+
+The last edit of a note then stays in that note, even when `onChange` is called while your code is already showing the next one. With a single state for whichever note is open, that edit could replace the next note.
 
 ## Server rendering
 

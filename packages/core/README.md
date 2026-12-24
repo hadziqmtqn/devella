@@ -33,6 +33,8 @@ stop();
 editor.destroy();
 ```
 
+`change` fires once a burst of edits is over: 250 ms after the last one (`changeDelay`), or at once when the user turns to something outside the editor or uses a shortcut. So what your page does next, such as opening another document, finds nothing left to save.
+
 The container should have a size; the editor fills it. Useful options:
 
 - `toolbar: false` hides the whole built-in UI; `ui: { zoom: false }` hides parts of it.

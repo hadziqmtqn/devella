@@ -3,8 +3,8 @@
 // Canvas 2D, so text is measured by estimate; nothing here depends on it.
 import { createEmptyDocument, type Editor, type EditorChangeEvent } from '@devella/core';
 import type { DevellaCanvas as CanvasElement } from '@devella/web';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { createElement, createRef, type Ref, StrictMode, useState } from 'react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { createElement, createRef, Fragment, type Ref, StrictMode, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { DevellaCanvas, type DevellaCanvasProps } from '../src/index';
 
@@ -27,6 +27,32 @@ function Notes({ open, editor }: { open: boolean; editor: Ref<Editor | null> }) 
   const [document, setDocument] = useState<unknown>(saved);
   const onChange = (event: EditorChangeEvent) => setDocument(event.document);
   return open ? createElement(DevellaCanvas, { document, onChange, ref: editor }) : null;
+}
+
+/** A host with one state for whichever note is open: `stored` has them all, a click opens B. */
+function TwoNotes({
+  stored,
+  editor,
+}: {
+  stored: Record<string, unknown>;
+  editor: Ref<Editor | null>;
+}) {
+  const [id, setId] = useState('A');
+  const [document, setDocument] = useState(stored.A);
+  const onChange = (event: EditorChangeEvent) => {
+    setDocument(event.document);
+    stored[id] = event.document;
+  };
+  const openB = () => {
+    setId('B');
+    setDocument(stored.B);
+  };
+  return createElement(
+    Fragment,
+    null,
+    createElement('button', { type: 'button', onClick: openB }, 'Open B'),
+    createElement(DevellaCanvas, { key: id, document, onChange, ref: editor }),
+  );
 }
 
 /** Types `text` into a new sticky note of `editor`, leaving the edit open. */
@@ -215,5 +241,17 @@ describe('<DevellaCanvas>', () => {
     expect(ref.current).toBeNull();
     rerender(createElement(Notes, { open: true, editor: ref }));
     expect(ref.current?.getDocument().elements).toMatchObject([{ text: 'hello world' }]);
+  });
+
+  test('what is typed right before a click on another note stays in its own note', () => {
+    const editor = createRef<Editor | null>();
+    const stored: Record<string, unknown> = { A: saved, B: { ...saved, title: 'B' } };
+    const view = render(createElement(TwoNotes, { stored, editor }));
+    typeNote(editor.current, 'hello world');
+    const button = view.getByText('Open B');
+    fireEvent.pointerDown(button);
+    fireEvent.click(button);
+    expect(stored.A).toMatchObject({ title: 'Saved notes', elements: [{ text: 'hello world' }] });
+    expect(editor.current?.getDocument()).toMatchObject({ title: 'B', elements: [] });
   });
 });
