@@ -22,6 +22,7 @@ import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
+import { onLeaving } from './input/leaving';
 import { visibleWorld } from './input/viewport';
 import { bindZoomKeys } from './input/zoom-keys';
 import { createInsertCommands } from './insert/api';
@@ -90,7 +91,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   // Before the first drawing, so the desk, automatic ink and the watermark start in the theme.
   const theme = new ThemeController(svg, options.theme);
 
-  const changes = new SettledChanges(store, options.changeDelay ?? 250);
+  const activity = new Activity();
+  const leaving = onLeaving(container, () => activity.state.dragging);
+  const changes = new SettledChanges(store, options.changeDelay ?? 250, leaving);
   // Picture files load as the canvas first draws them; each one loaded draws its pictures again.
   const pictures = mountImages({
     ...{ store, container, svg, options, size: () => size },
@@ -139,7 +142,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const watermark = mountWatermark(container, svg, t, resolveInsets(options.ui?.insets));
   watermark.update(store.document, size);
 
-  const activity = new Activity();
   const events = new EditorEvents(
     {
       change: (listener) => changes.on(listener),
@@ -475,8 +477,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     destroy() {
       unwatchFonts();
       editing.destroy();
-      changes.flush();
-      changes.clearListeners();
+      changes.destroy();
       tools.destroy();
       events.clear();
       richText.events.clear();

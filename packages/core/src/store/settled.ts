@@ -1,6 +1,7 @@
-// A burst of document changes, announced once it is over: `delay` ms after its last change,
-// listeners get the document and that change's origin. The editor's `change` event, so a burst of
-// edits (typing, a drag) is saved once.
+// A burst of document changes, announced once it is over: `delay` ms after its last change, or
+// sooner when it must not wait (the user leaves the canvas, the editor goes away), listeners get
+// the document and that change's origin. The editor's `change` event, so a burst of edits (typing,
+// a drag) is saved once.
 
 import type { Document } from '../model';
 import type { Frozen } from './freeze';
@@ -19,10 +20,13 @@ export class SettledChanges {
   readonly #listeners = new Set<(event: SettledChange) => void>();
   #pending: ChangeOrigin | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
+  readonly #stop: (() => void) | undefined;
 
-  constructor(store: DocumentStore, delay: number) {
+  /** `hurry` calls its listener when a burst must not wait any longer (input/leaving.ts). */
+  constructor(store: DocumentStore, delay: number, hurry?: (listener: () => void) => () => void) {
     this.#store = store;
     this.#delay = delay;
+    this.#stop = hurry?.(() => this.flush());
   }
 
   /** The document changed: the burst goes on for `delay` ms more. */
@@ -47,7 +51,10 @@ export class SettledChanges {
     return () => this.#listeners.delete(listener);
   }
 
-  clearListeners(): void {
+  /** Announces a burst still waiting, for the last time. */
+  destroy(): void {
+    this.#stop?.();
+    this.flush();
     this.#listeners.clear();
   }
 }

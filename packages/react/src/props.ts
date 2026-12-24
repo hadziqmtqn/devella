@@ -50,7 +50,11 @@ export interface DevellaCanvasProps {
 
   /** The editor is ready (again, after a `toolbar` or `ui` change rebuilt it). */
   onReady?: (editor: Editor) => void;
-  /** After a burst of edits: save `event.document` from here. */
+  /**
+   * After a burst of edits, or at once when the user leaves the canvas: save `event.document` from
+   * here. Not called after an unmount: when your own code takes the canvas away within 250 ms of an
+   * edit, save `getDocument()` from the `ref` first.
+   */
   onChange?: (event: EditorChangeEvent) => void;
   onThemeChange?: (event: ThemeChangeEvent) => void;
   onSelectionChange?: (event: SelectionChangeEvent) => void;

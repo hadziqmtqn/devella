@@ -61,6 +61,35 @@ Changing `toolbar` or `ui` (except `ui.insets`) rebuilds the editor with the cur
 
 `onReady(editor)`, `onChange({ document, origin })`, `onThemeChange`, `onSelectionChange`, `onToolChange`, `onViewportChange`, and for autosave `onRestore`, `onSave` and `onAutosaveError`. The latest callback is always called; changing one does not re-subscribe anything.
 
+`onChange` is called once a burst of edits is over: 250 ms after the last one, or at once when the user presses something outside the canvas, moves the focus out of it, or uses a shortcut with Ctrl, Cmd or Alt. So the last edit reaches you before your own click handler runs.
+
+After an unmount it is not called any more, because your code may be showing another note by then. An edit from the last 250 ms is therefore not sent when your code unmounts the component without such a press or shortcut: from a timer, at the end of a request, at a plain key such as Escape, or when the user goes back in the browser. To keep it, save `editor.current.getDocument()` first. `autosave` stores it either way.
+
+### Several notes
+
+Give each note a component of its own, with its own state and a `key`:
+
+```jsx
+function Note({ id }) {
+  const [document, setDocument] = useState(() => load(id));
+
+  return (
+    <DevellaCanvas
+      document={document}
+      onChange={(event) => {
+        setDocument(event.document);
+        save(id, event.document);
+      }}
+      style={{ height: '100vh' }}
+    />
+  );
+}
+
+<Note key={id} id={id} />;
+```
+
+`onChange` then always saves to the note it came from, also while you are loading the next one.
+
 ## Server rendering
 
 On the server the component renders only its empty `<div>`. The custom element is defined and the editor mounted in the browser, after hydration. The package is marked `'use client'`, so it can be imported from Next.js server components too, without a dynamic import.

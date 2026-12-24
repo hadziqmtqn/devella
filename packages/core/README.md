@@ -33,6 +33,10 @@ stop();
 editor.destroy();
 ```
 
+`change` fires once a burst of edits is over: 250 ms after the last one (`changeDelay`), or at once when the user presses something outside the editor, moves the focus out of it, or uses a shortcut with Ctrl, Cmd or Alt. So when a click handler of yours opens another document, the last edit has already been sent.
+
+That order is not promised everywhere. Plain keys (J, Escape) and Alt with a symbol do not count, and a capturing listener on `window` that you added before the editor runs first. Where you have to be sure, save `editor.getDocument()` yourself before you show something else. As before, a document can have a text edit in it that is still open, and so an empty text box.
+
 The container should have a size; the editor fills it. Useful options:
 
 - `toolbar: false` hides the whole built-in UI; `ui: { zoom: false }` hides parts of it.

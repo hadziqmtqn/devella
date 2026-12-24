@@ -169,3 +169,72 @@ test('a script in a pack never runs, and My assets lists what the document has',
   await tiles(page).click();
   await expect(pictures(page)).toHaveCount(2);
 });
+
+test('a click on a picture in My assets right after typing places it, in Safari too', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await tiles(page).first().click();
+  await expect(pictures(page)).toHaveCount(1);
+  await panel(page).getByRole('tab', { name: 'My assets' }).click();
+  await expect(tiles(page)).toHaveCount(1);
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    // Safari gives a pressed button no focus: the text box loses it to nothing.
+    const root = el.shadowRoot;
+    root?.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      (root.activeElement as HTMLElement | null)?.blur();
+    });
+    const id = el.editor?.addBlock('text', { x: 500, y: 400 });
+    if (id) el.editor?.editText(id);
+  });
+  // The panel follows the document a moment after an edit: not while the clock stands still.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.keyboard.type('hello');
+  await tiles(page).click();
+  await page.clock.resume();
+  await expect(pictures(page)).toHaveCount(2);
+});
+
+test('and one with the editor inside a closed shadow root of the page', async ({ page }) => {
+  await openLibrary(page);
+  await tiles(page).first().click();
+  await expect(pictures(page)).toHaveCount(1);
+  const editor = await canvas(page).evaluateHandle((el: DevellaCanvas) => el);
+  await editor.evaluate((el) => {
+    const host = document.createElement('div');
+    // The page's styles do not reach into a closed root.
+    host.style.height = el.style.height = '100%';
+    document.body.append(host);
+    host.attachShadow({ mode: 'closed' }).append(el);
+    // Nor do locators: the editor, built again on the move, is asked itself.
+    const click = (selector: string, text = '') =>
+      [...(el.shadowRoot?.querySelectorAll<HTMLElement>(selector) ?? [])]
+        .find((found) => found.textContent?.includes(text))
+        ?.click();
+    click('[data-slot="insert"]');
+    click('[role="menuitem"]', 'Library');
+    click('.devella-library [role="tab"]', 'My assets');
+  });
+  const count = () =>
+    editor.evaluate((el) => el.shadowRoot?.querySelectorAll('svg image[data-image]').length);
+  await expect.poll(count).toBe(1);
+  const tile = () =>
+    editor.evaluate((el) => {
+      const box = el.shadowRoot?.querySelector('.devella-library-item')?.getBoundingClientRect();
+      return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+    });
+  await expect.poll(tile).not.toBeNull();
+  await editor.evaluate((el) => {
+    const id = el.editor?.addBlock('text', { x: 500, y: 400 });
+    if (id) el.editor?.editText(id);
+  });
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.keyboard.type('hello');
+  const { x, y } = (await tile()) ?? { x: 0, y: 0 };
+  await page.mouse.click(x, y);
+  await page.clock.resume();
+  await expect.poll(count).toBe(2);
+});

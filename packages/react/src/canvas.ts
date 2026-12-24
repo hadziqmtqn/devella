@@ -60,6 +60,8 @@ export const DevellaCanvas: ForwardRefExoticComponent<
     div.append(el);
     ready(el);
     return () => {
+      // Off first: the element sends an edit still waiting as it goes, and by now the host may show
+      // another note, which that edit would replace (#296).
       off();
       el.remove();
       canvas.current = null;

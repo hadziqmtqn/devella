@@ -88,7 +88,7 @@ canvas.addEventListener('devella-change', (event) => {
 
 | Event | `detail` |
 | --- | --- |
-| `devella-change` | `{ document, origin }` after a burst of edits (`origin` is `user`, `api` or `undo`). |
+| `devella-change` | `{ document, origin }` after a burst of edits, or at once when the user leaves the canvas (`origin` is `user`, `api` or `undo`). |
 | `devella-themechange` | `{ theme, resolved }`: the setting and the tone it gives now (`light` or `dark`). |
 | `devella-restore` / `devella-save` | `{ key, document }` when autosave shows or stores a document. |
 | `devella-autosave-error` | `{ key, error, step }` when IndexedDB fails. |

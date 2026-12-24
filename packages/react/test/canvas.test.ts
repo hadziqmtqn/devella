@@ -3,8 +3,8 @@
 // Canvas 2D, so text is measured by estimate; nothing here depends on it.
 import { createEmptyDocument, type Editor, type EditorChangeEvent } from '@devella/core';
 import type { DevellaCanvas as CanvasElement } from '@devella/web';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { createElement, createRef, StrictMode } from 'react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { createElement, createRef, Fragment, type Ref, StrictMode, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { DevellaCanvas, type DevellaCanvasProps } from '../src/index';
 
@@ -20,6 +20,59 @@ function mount(props: DevellaCanvasProps = {}) {
   const rerender = (next: DevellaCanvasProps) =>
     view.rerender(createElement(DevellaCanvas, { ...next, ref }));
   return { ...view, ref, element, rerender };
+}
+
+/** A host that keeps the document in state, and stays while the canvas goes and comes back. */
+function Notes({ open, editor }: { open: boolean; editor: Ref<Editor | null> }) {
+  const [document, setDocument] = useState<unknown>(saved);
+  const onChange = (event: EditorChangeEvent) => setDocument(event.document);
+  return open ? createElement(DevellaCanvas, { document, onChange, ref: editor }) : null;
+}
+
+/**
+ * A host with one state for whichever note is open: `stored` has them all, and a click opens B, at
+ * once or when it is `loaded`.
+ */
+function TwoNotes({
+  stored,
+  editor,
+  loaded,
+}: {
+  stored: Record<string, unknown>;
+  editor: Ref<Editor | null>;
+  loaded?: Promise<void>;
+}) {
+  const [id, setId] = useState('A');
+  const [document, setDocument] = useState(stored.A);
+  const onChange = (event: EditorChangeEvent) => {
+    setDocument(event.document);
+    stored[id] = event.document;
+  };
+  const openB = async () => {
+    if (loaded) await loaded;
+    setId('B');
+    setDocument(stored.B);
+  };
+  return createElement(
+    Fragment,
+    null,
+    createElement('button', { type: 'button', onClick: openB }, 'Open B'),
+    createElement(DevellaCanvas, { key: id, document, onChange, ref: editor }),
+  );
+}
+
+/** Types `text` into a new sticky note of `editor`, leaving the edit open. */
+function typeNote(editor: Editor | null, text: string) {
+  act(() => {
+    const id = editor?.addBlock('note', { x: 100, y: 100 });
+    if (id) editor?.editText(id);
+    const canvas = document.querySelector('devella-canvas');
+    const note = canvas?.shadowRoot?.querySelector('[data-devella-rich]');
+    if (!note) throw new Error('No note is being typed in');
+    // What the browser leaves behind; jsdom does not type.
+    note.textContent = text;
+    note.dispatchEvent(new InputEvent('input', { inputType: 'insertText' }));
+  });
 }
 
 describe('<DevellaCanvas>', () => {
@@ -110,7 +163,8 @@ describe('<DevellaCanvas>', () => {
 
   test('toolbar false hides the built-in UI; changing it rebuilds the editor, keeping the document', () => {
     const onReady = vi.fn();
-    const { element, ref, rerender } = mount({ document: saved, onReady });
+    const onChange = vi.fn();
+    const { element, ref, rerender } = mount({ document: saved, onReady, onChange });
     const ui = () => element()?.shadowRoot?.querySelector('.devella-toolbar');
     expect(ui()).toBeTruthy();
     const first = ref.current;
@@ -118,15 +172,18 @@ describe('<DevellaCanvas>', () => {
       first?.addSheet();
     });
 
-    rerender({ document: saved, onReady, toolbar: false });
+    rerender({ document: saved, onReady, onChange, toolbar: false });
     expect(element()?.toolbar).toBe(false);
     expect(ui()).toBeFalsy();
     expect(ref.current).not.toBe(first);
     expect(ref.current?.getDocument().sheets).toHaveLength(1);
     expect(onReady).toHaveBeenCalledTimes(2);
+    // The edit was still waiting to be sent.
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(onChange.mock.lastCall?.[0].document.sheets).toHaveLength(1);
 
     // The same options again (a new but equal `ui` object) rebuild nothing.
-    rerender({ document: saved, onReady, toolbar: false, ui: undefined });
+    rerender({ document: saved, onReady, onChange, toolbar: false, ui: undefined });
     expect(onReady).toHaveBeenCalledTimes(2);
   });
 
@@ -160,22 +217,97 @@ describe('<DevellaCanvas>', () => {
 
   test('in StrictMode (effects run twice) one element and one working editor remain', () => {
     const ref = createRef<Editor | null>();
-    const { container } = render(
-      createElement(StrictMode, null, createElement(DevellaCanvas, { document: saved, ref })),
-    );
+    const onChange = vi.fn();
+    const canvas = createElement(DevellaCanvas, { document: saved, onChange, ref });
+    const { container } = render(createElement(StrictMode, null, canvas));
     const elements = container.querySelectorAll('devella-canvas');
     expect(elements).toHaveLength(1);
     expect(ref.current).toBe((elements[0] as CanvasElement).editor);
     expect(ref.current?.getDocument().title).toBe('Saved notes');
+    // Taking the first one away again is not a change.
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   test('unmounting takes the element and its editor away', () => {
-    const { element, ref, unmount, container } = mount();
+    const onChange = vi.fn();
+    const { element, ref, unmount, container } = mount({ onChange });
     const el = element();
     expect(el?.editor).toBeTruthy();
     unmount();
     expect(container.querySelector('devella-canvas')).toBeNull();
     expect(el?.editor).toBeNull();
     expect(ref.current).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
   });
+
+  test('what is typed right before a click that unmounts it is sent to onChange, once', () => {
+    const onChange = vi.fn();
+    const { ref, unmount } = mount({ document: saved, onChange });
+    typeNote(ref.current, 'hello world');
+    // It waits for the burst of edits to end.
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.pointerDown(document.body);
+    unmount();
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(onChange.mock.lastCall?.[0].document.elements).toMatchObject([{ text: 'hello world' }]);
+  });
+
+  test('nothing is sent once the host unmounts it; until then the ref has the last edit', async () => {
+    const onChange = vi.fn();
+    const { ref, unmount } = mount({ document: saved, onChange });
+    typeNote(ref.current, 'hello world');
+    expect(ref.current?.getDocument().elements).toMatchObject([{ text: 'hello world' }]);
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('a host that keeps the document in state shows the last edit when it mounts again', () => {
+    const ref = createRef<Editor | null>();
+    const { rerender } = render(createElement(Notes, { open: true, editor: ref }));
+    typeNote(ref.current, 'hello world');
+    fireEvent.pointerDown(document.body);
+    rerender(createElement(Notes, { open: false, editor: ref }));
+    expect(ref.current).toBeNull();
+    rerender(createElement(Notes, { open: true, editor: ref }));
+    expect(ref.current?.getDocument().elements).toMatchObject([{ text: 'hello world' }]);
+  });
+
+  test('what is typed right before a click on another note stays in its own note', () => {
+    const editor = createRef<Editor | null>();
+    const stored: Record<string, unknown> = { A: saved, B: { ...saved, title: 'B' } };
+    const view = render(createElement(TwoNotes, { stored, editor }));
+    typeNote(editor.current, 'hello world');
+    const button = view.getByText('Open B');
+    fireEvent.pointerDown(button);
+    fireEvent.click(button);
+    expect(stored.A).toMatchObject({ title: 'Saved notes', elements: [{ text: 'hello world' }] });
+    expect(editor.current?.getDocument()).toMatchObject({ title: 'B', elements: [] });
+  });
+
+  test.each([
+    ['typing', (editor: Editor | null) => typeNote(editor, 'and more')],
+    ['a pan', (editor: Editor | null) => act(() => editor?.setViewport({ x: 40, y: 20, zoom: 1 }))],
+  ])(
+    '%s that goes on in a note while the next one loads never ends up in the next',
+    async (_, goOn) => {
+      const editor = createRef<Editor | null>();
+      const stored: Record<string, unknown> = { A: saved, B: { ...saved, title: 'B' } };
+      let show = () => {};
+      const loaded = new Promise<void>((resolve) => {
+        show = resolve;
+      });
+      const view = render(createElement(TwoNotes, { stored, editor, loaded }));
+      const button = view.getByText('Open B');
+      fireEvent.pointerDown(button);
+      fireEvent.click(button);
+      goOn(editor.current);
+      // The host shows B with that edit still waiting: no press or key comes before it.
+      await act(async () => show());
+      expect(editor.current?.getDocument()).toMatchObject({ title: 'B', elements: [] });
+      // Nor is B saved with A's content once the 250 ms are over.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+      expect(stored.B).toMatchObject({ title: 'B', elements: [] });
+    },
+  );
 });
