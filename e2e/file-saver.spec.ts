@@ -133,14 +133,44 @@ test('when the host fails, the dialog stays open, says so and can try again', as
   await expect(toast(page)).toBeEmpty();
   await finish(page, 'failed');
   await expect(toast(page)).toHaveText('Export failed. Try a lower quality.');
+
+  // The same with the dialog open again: the message is in front of it.
+  await openDialog(page);
+  await go(page).click();
+  await expect.poll(() => received(page)).toHaveLength(4);
+  await page.keyboard.press('Escape');
+  await openDialog(page);
+  await expect(toast(page)).toBeEmpty();
+  await finish(page, 'failed');
+  await expect
+    .poll(() =>
+      toast(page).evaluate((el) => {
+        el.style.pointerEvents = 'auto';
+        const { left, top, width, height } = el.getBoundingClientRect();
+        const root = el.getRootNode() as ShadowRoot;
+        const inFront = root.elementFromPoint(left + width / 2, top + height / 2) === el;
+        return inFront && el.textContent;
+      }),
+    )
+    .toBe('Export failed. Try a lower quality.');
+  await expect(dialog(page)).toBeVisible();
+  await expect(status(page)).toBeEmpty();
 });
 
-test('what is typed elsewhere on the page stays there when the save ends', async ({ page }) => {
-  await page.evaluate(() => {
+test('the canvas gets the focus back, but not from a field elsewhere on the page', async ({
+  page,
+}) => {
+  // The editor in a host's pane that can have the focus, next to a field of the host's.
+  await canvas(page).evaluate((el) => {
+    const pane = document.createElement('div');
+    pane.id = 'pane';
+    pane.tabIndex = -1;
+    pane.style.height = '100%';
     const field = document.createElement('input');
     field.id = 'search';
     field.style.cssText = 'position: fixed; left: 8px; bottom: 8px; z-index: 10';
-    document.body.append(field);
+    el.replaceWith(pane);
+    pane.append(el, field);
   });
   await openDialog(page);
   await go(page).click();
@@ -151,6 +181,16 @@ test('what is typed elsewhere on the page stays there when the save ends', async
   await expect(dialog(page)).toBeHidden();
   await page.keyboard.type('fu');
   await expect(page.locator('#search')).toHaveValue('tofu');
+
+  // A click in the dialog, beside its buttons, puts the focus on the pane.
+  await openDialog(page);
+  await go(page).click();
+  await expect.poll(() => received(page)).toHaveLength(2);
+  await dialog(page).locator('h2').click();
+  await expect(page.locator('#pane')).toBeFocused();
+  await finish(page, 'saved');
+  await expect(dialog(page)).toBeHidden();
+  await expect(svg(page)).toBeFocused();
 });
 
 test('Save as .devella file waits for the host too', async ({ page }) => {

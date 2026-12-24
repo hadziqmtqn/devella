@@ -5,8 +5,16 @@
 export const hasFocus = (el: HTMLElement): boolean =>
   typeof el.matches === 'function' && el.matches(':focus-within');
 
-/** Whether something outside `el` has the focus. The page's body does not count: that is nowhere. */
+/**
+ * Whether the user has gone on somewhere else than `el`, such as in a field of the host's page. What
+ * `el` is in does not count: a click beside the buttons in `el` puts the focus on the page's body,
+ * or on a pane around the editor that can have it.
+ */
 export function focusIsElsewhere(el: HTMLElement): boolean {
-  const { activeElement, body } = el.ownerDocument;
-  return Boolean(activeElement) && activeElement !== body && !hasFocus(el);
+  let active = el.ownerDocument.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  if (!active || hasFocus(el)) return false;
+  let node: Node | null = el;
+  while (node && node !== active) node = node.parentNode ?? (node as ShadowRoot).host ?? null;
+  return node === null;
 }

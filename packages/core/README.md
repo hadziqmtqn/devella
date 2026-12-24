@@ -77,7 +77,7 @@ const editor = createEditor(container, {
 });
 ```
 
-It gets a `File` and may return a promise, which the UI waits for: the export dialog closes, and Save as .devella file says that the file is saved, once it resolves. When it rejects, the UI says that it failed, and the dialog stays open to try again. The error itself is not logged.
+It gets a `File` and may return a promise, which the UI waits for: the export dialog closes, and Save as .devella file says that the file is saved, once it resolves. When it rejects, the UI says that it failed, and the dialog stays open to try again. The error itself is not logged, and nobody is told once the editor is gone, so report it yourself where that matters.
 
 Look for a free name first. `file.name` repeats when a page is exported twice or two documents have the same title, and only a browser numbers its downloads by itself.
 

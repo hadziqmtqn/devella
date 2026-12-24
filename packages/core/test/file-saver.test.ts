@@ -207,10 +207,22 @@ describe('the export dialog', () => {
     press('devella-export-go');
     await vi.waitFor(() => expect(host.files).toHaveLength(2));
     const doc = root.ownerDocument;
-    Object.assign(doc, { activeElement: doc.createElement('input') });
+    const pane = doc.createElement('div');
+    const field = doc.createElement('input');
+    pane.append(field, root);
+    Object.assign(doc, { activeElement: field });
     host.saved(1);
     await vi.waitFor(() => expect(isOpen()).toBe(false));
     expect(focus).toHaveBeenCalledOnce();
+
+    // A pane around the editor that can have the focus is not somewhere else.
+    press('devella-export-button');
+    press('devella-export-go');
+    await vi.waitFor(() => expect(host.files).toHaveLength(3));
+    Object.assign(doc, { activeElement: pane });
+    host.saved(2);
+    await vi.waitFor(() => expect(isOpen()).toBe(false));
+    expect(focus).toHaveBeenCalledTimes(2);
   });
 
   test('without a host the browser downloads the file', async () => {
