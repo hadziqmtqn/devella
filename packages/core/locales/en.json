@@ -120,6 +120,7 @@
   "export.preparing": "Preparing…",
   "export.preview": "Preview",
   "export.quality": "Quality",
+  "export.saveFailed": "Could not save the file.",
   "export.scale": "{scale}×",
   "export.scope": "Scope",
   "export.scope.canvas": "Whole canvas",

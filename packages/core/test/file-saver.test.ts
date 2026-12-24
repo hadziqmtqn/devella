@@ -144,7 +144,7 @@ describe('the export dialog', () => {
     const fileSaver = vi.fn(fail);
     const { press, isOpen, status, downloads } = openDialog({ fileSaver });
     press('devella-export-go');
-    await vi.waitFor(() => expect(status()).toBe('Export failed. Try a lower quality.'));
+    await vi.waitFor(() => expect(status()).toBe('Could not save the file.'));
     expect(isOpen()).toBe(true);
     expect(downloads).toEqual([]);
 
@@ -165,7 +165,7 @@ describe('the export dialog', () => {
     expect(isOpen()).toBe(false);
     expect(message()).toBe('');
     host.failed();
-    await vi.waitFor(() => expect(message()).toBe('Export failed. Try a lower quality.'));
+    await vi.waitFor(() => expect(message()).toBe('Could not save the file.'));
     expect(isOpen()).toBe(false);
   });
 
@@ -186,7 +186,7 @@ describe('the export dialog', () => {
     // How the first two end is not about the export the dialog is now busy with.
     host.saved(0);
     host.failed(1);
-    await vi.waitFor(() => expect(message()).toBe('Export failed. Try a lower quality.'));
+    await vi.waitFor(() => expect(message()).toBe('Could not save the file.'));
     expect(isOpen()).toBe(true);
     expect(status()).toBe('');
     expect(go().textContent).toBe('Preparing…');
@@ -236,6 +236,16 @@ describe('the export dialog', () => {
     host.saved(2);
     await vi.waitFor(() => expect(isOpen()).toBe(false));
     expect(focus).toHaveBeenCalledTimes(2);
+  });
+
+  test('an export that fails has a text of its own, and the host gets nothing', async () => {
+    const host = slowHost();
+    const { editor, press, isOpen, status } = openDialog({ fileSaver: host.fileSaver });
+    vi.mocked(editor.export).mockRejectedValue(new Error('too large'));
+    press('devella-export-go');
+    await vi.waitFor(() => expect(status()).toBe('Export failed. Try a lower quality.'));
+    expect(isOpen()).toBe(true);
+    expect(host.files).toEqual([]);
   });
 
   test('without a host the browser downloads the file', async () => {

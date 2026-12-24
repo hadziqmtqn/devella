@@ -115,7 +115,7 @@ test('when the host fails, the dialog stays open, says so and can try again', as
   await page.keyboard.press('Enter');
   await expect.poll(() => received(page)).toHaveLength(1);
   await finish(page, 'failed');
-  await expect(status(page)).toHaveText('Export failed. Try a lower quality.');
+  await expect(status(page)).toHaveText('Could not save the file.');
   await expect(dialog(page)).toBeVisible();
 
   // The keyboard is still in the dialog.
@@ -123,7 +123,7 @@ test('when the host fails, the dialog stays open, says so and can try again', as
   await expect.poll(() => received(page)).toHaveLength(2);
   await expect(status(page)).toBeEmpty();
   await finish(page, 'failed');
-  await expect(status(page)).toHaveText('Export failed. Try a lower quality.');
+  await expect(status(page)).toHaveText('Could not save the file.');
 
   // Closed before the host is done: a message says that it failed.
   await page.keyboard.press('Enter');
@@ -132,7 +132,7 @@ test('when the host fails, the dialog stays open, says so and can try again', as
   await expect(dialog(page)).toBeHidden();
   await expect(toast(page)).toBeEmpty();
   await finish(page, 'failed');
-  await expect(toast(page)).toHaveText('Export failed. Try a lower quality.');
+  await expect(toast(page)).toHaveText('Could not save the file.');
 
   // The same with the dialog open again: the message is in front of it.
   await openDialog(page);
@@ -152,7 +152,7 @@ test('when the host fails, the dialog stays open, says so and can try again', as
         return inFront && el.textContent;
       }),
     )
-    .toBe('Export failed. Try a lower quality.');
+    .toBe('Could not save the file.');
   await expect(dialog(page)).toBeVisible();
   await expect(status(page)).toBeEmpty();
 });
@@ -201,7 +201,7 @@ test('a save that fails while the user is reading is told too', async ({ page })
   await canvas(page).locator('.devella-read-open').click();
   await expect(canvas(page).locator('.devella-read')).toBeVisible();
   await finish(page, 'failed');
-  await expect(toast(page).filter({ hasText: 'Export failed.' })).toBeVisible();
+  await expect(toast(page).filter({ hasText: 'Could not save the file.' })).toBeVisible();
 });
 
 test('Save as .devella file waits for the host too', async ({ page }) => {

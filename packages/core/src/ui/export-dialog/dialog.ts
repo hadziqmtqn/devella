@@ -35,7 +35,7 @@ const PREVIEW_SIDE = 520;
 export interface ExportHost {
   /** Saves the exported file (ui/file-saver.ts). */
   save: FileSaver;
-  /** Shows a short message: the export failed, but its dialog is closed. */
+  /** Shows a short message: an export failed after its dialog was closed. */
   notify(text: string): void;
 }
 
@@ -236,19 +236,29 @@ export class ExportDialog {
     const opening = this.#openings;
     this.#setBusy(true);
     this.#parts.status.textContent = '';
-    let failed = false;
-    try {
-      await this.#host.save(await this.#editor.export(exportOptions(this.#choice)));
-    } catch {
-      failed = true;
-    }
+    const problem = await this.#save();
     if (!this.isOpen || opening !== this.#openings) {
-      if (failed) this.#host.notify(this.#t('export.failed'));
+      if (problem) this.#host.notify(problem);
       return;
     }
     this.#setBusy(false);
-    if (failed) this.#parts.status.textContent = this.#t('export.failed');
+    if (problem) this.#parts.status.textContent = problem;
     else this.close();
+  }
+
+  /** Makes the file and has it saved. Returns what to tell the user when that fails. */
+  async #save(): Promise<string | undefined> {
+    let file: File;
+    try {
+      file = await this.#editor.export(exportOptions(this.#choice));
+    } catch {
+      return this.#t('export.failed');
+    }
+    try {
+      await this.#host.save(file);
+    } catch {
+      return this.#t('export.saveFailed');
+    }
   }
 
   // Not async before the write: Safari takes a clipboard write only inside the click.
