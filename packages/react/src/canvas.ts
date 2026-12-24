@@ -60,8 +60,10 @@ export const DevellaCanvas: ForwardRefExoticComponent<
     div.append(el);
     ready(el);
     return () => {
-      off();
+      // Leaving the page makes the editor send an edit still waiting for its delay, so stop
+      // listening only after that (#296).
       el.remove();
+      off();
       canvas.current = null;
       setEditor(null);
     };

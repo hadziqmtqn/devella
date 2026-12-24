@@ -1,5 +1,6 @@
 // @devella/react in a real browser (#125): the playground's React page keeps the document in
-// state, passes it back as the `document` prop, and switches the theme and the toolbar.
+// state, passes it back as the `document` prop, switches the theme and the toolbar, and unmounts
+// the canvas.
 
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
@@ -19,6 +20,7 @@ test.beforeEach(async ({ page }) => {
 
 test('one canvas, and an edit kept in React state stays undoable', async ({ page }) => {
   await expect(canvas(page)).toHaveCount(1); // StrictMode mounts once in the end
+  await expect(page.getByTestId('changes')).toHaveText('0 changes'); // and that is no change
   const before = (await editorState(page)).sheets ?? 0;
   await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.addSheet());
   await expect(page.getByTestId('changes')).not.toHaveText('0 changes');
@@ -41,4 +43,28 @@ test('toolbar false hides the built-in UI and keeps the document', async ({ page
   expect((await editorState(page)).sheets).toBe(sheets);
   await page.getByRole('button', { name: 'Show toolbar' }).click();
   await expect(toolbar(page)).toBeVisible();
+});
+
+test('what is typed right before the canvas is unmounted is in the document onChange sent', async ({
+  page,
+}) => {
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    const id = el.editor?.addBlock('text', { x: 200, y: 200 });
+    if (id) el.editor?.editText(id);
+  });
+  await page.keyboard.type('one ');
+  await expect(page.getByTestId('changes')).not.toHaveText('0 changes');
+  // The rest and the unmount in one go: on a slow machine the change could be sent in between.
+  await page.getByRole('button', { name: 'Unmount canvas' }).evaluate((button: HTMLElement) => {
+    document.execCommand('insertText', false, 'hello world');
+    button.click();
+  });
+  await expect(canvas(page)).toHaveCount(0);
+  // Mounted again, it shows the document in React state.
+  await page.getByRole('button', { name: 'Mount canvas', exact: true }).click();
+  await expect(toolbar(page)).toBeVisible();
+  const texts = await canvas(page).evaluate((el: DevellaCanvas) =>
+    el.getDocument()?.elements.map((block) => ('text' in block ? block.text : null)),
+  );
+  expect(texts).toEqual(['one hello world']);
 });

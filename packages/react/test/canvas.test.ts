@@ -4,7 +4,7 @@
 import { createEmptyDocument, type Editor, type EditorChangeEvent } from '@devella/core';
 import type { DevellaCanvas as CanvasElement } from '@devella/web';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { createElement, createRef, StrictMode } from 'react';
+import { createElement, createRef, type Ref, StrictMode, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { DevellaCanvas, type DevellaCanvasProps } from '../src/index';
 
@@ -20,6 +20,27 @@ function mount(props: DevellaCanvasProps = {}) {
   const rerender = (next: DevellaCanvasProps) =>
     view.rerender(createElement(DevellaCanvas, { ...next, ref }));
   return { ...view, ref, element, rerender };
+}
+
+/** A host that keeps the document in state, and stays while the canvas goes and comes back. */
+function Notes({ open, editor }: { open: boolean; editor: Ref<Editor | null> }) {
+  const [document, setDocument] = useState<unknown>(saved);
+  const onChange = (event: EditorChangeEvent) => setDocument(event.document);
+  return open ? createElement(DevellaCanvas, { document, onChange, ref: editor }) : null;
+}
+
+/** Types `text` into a new sticky note of `editor`, leaving the edit open. */
+function typeNote(editor: Editor | null, text: string) {
+  act(() => {
+    const id = editor?.addBlock('note', { x: 100, y: 100 });
+    if (id) editor?.editText(id);
+    const canvas = document.querySelector('devella-canvas');
+    const note = canvas?.shadowRoot?.querySelector('[data-devella-rich]');
+    if (!note) throw new Error('No note is being typed in');
+    // What the browser leaves behind; jsdom does not type.
+    note.textContent = text;
+    note.dispatchEvent(new InputEvent('input', { inputType: 'insertText' }));
+  });
 }
 
 describe('<DevellaCanvas>', () => {
@@ -97,7 +118,8 @@ describe('<DevellaCanvas>', () => {
 
   test('toolbar false hides the built-in UI; changing it rebuilds the editor, keeping the document', () => {
     const onReady = vi.fn();
-    const { element, ref, rerender } = mount({ document: saved, onReady });
+    const onChange = vi.fn();
+    const { element, ref, rerender } = mount({ document: saved, onReady, onChange });
     const ui = () => element()?.shadowRoot?.querySelector('.devella-toolbar');
     expect(ui()).toBeTruthy();
     const first = ref.current;
@@ -105,15 +127,18 @@ describe('<DevellaCanvas>', () => {
       first?.addSheet();
     });
 
-    rerender({ document: saved, onReady, toolbar: false });
+    rerender({ document: saved, onReady, onChange, toolbar: false });
     expect(element()?.toolbar).toBe(false);
     expect(ui()).toBeFalsy();
     expect(ref.current).not.toBe(first);
     expect(ref.current?.getDocument().sheets).toHaveLength(1);
     expect(onReady).toHaveBeenCalledTimes(2);
+    // The edit was still waiting to be sent.
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(onChange.mock.lastCall?.[0].document.sheets).toHaveLength(1);
 
     // The same options again (a new but equal `ui` object) rebuild nothing.
-    rerender({ document: saved, onReady, toolbar: false, ui: undefined });
+    rerender({ document: saved, onReady, onChange, toolbar: false, ui: undefined });
     expect(onReady).toHaveBeenCalledTimes(2);
   });
 
@@ -147,22 +172,48 @@ describe('<DevellaCanvas>', () => {
 
   test('in StrictMode (effects run twice) one element and one working editor remain', () => {
     const ref = createRef<Editor | null>();
-    const { container } = render(
-      createElement(StrictMode, null, createElement(DevellaCanvas, { document: saved, ref })),
-    );
+    const onChange = vi.fn();
+    const canvas = createElement(DevellaCanvas, { document: saved, onChange, ref });
+    const { container } = render(createElement(StrictMode, null, canvas));
     const elements = container.querySelectorAll('devella-canvas');
     expect(elements).toHaveLength(1);
     expect(ref.current).toBe((elements[0] as CanvasElement).editor);
     expect(ref.current?.getDocument().title).toBe('Saved notes');
+    // Taking the first one away again is not a change.
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   test('unmounting takes the element and its editor away', () => {
-    const { element, ref, unmount, container } = mount();
+    const onChange = vi.fn();
+    const { element, ref, unmount, container } = mount({ onChange });
     const el = element();
     expect(el?.editor).toBeTruthy();
     unmount();
     expect(container.querySelector('devella-canvas')).toBeNull();
     expect(el?.editor).toBeNull();
     expect(ref.current).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('what is typed right before an unmount is sent to onChange, once', () => {
+    const onChange = vi.fn();
+    const { ref, unmount } = mount({ document: saved, onChange });
+    typeNote(ref.current, 'hello world');
+    // It waits for the burst of edits to end.
+    expect(onChange).not.toHaveBeenCalled();
+    unmount();
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(onChange.mock.lastCall?.[0].document.elements).toMatchObject([{ text: 'hello world' }]);
+  });
+
+  test('a host that keeps the document in state shows the last edit when it mounts again', () => {
+    const ref = createRef<Editor | null>();
+    const { rerender } = render(createElement(Notes, { open: true, editor: ref }));
+    typeNote(ref.current, 'hello world');
+    // onChange sets the host's state while React takes the canvas away.
+    rerender(createElement(Notes, { open: false, editor: ref }));
+    expect(ref.current).toBeNull();
+    rerender(createElement(Notes, { open: true, editor: ref }));
+    expect(ref.current?.getDocument().elements).toMatchObject([{ text: 'hello world' }]);
   });
 });

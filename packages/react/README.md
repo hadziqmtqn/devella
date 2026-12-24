@@ -60,6 +60,8 @@ Changing `toolbar` or `ui` (except `ui.insets`) rebuilds the editor with the cur
 
 `onReady(editor)`, `onChange({ document, origin })`, `onThemeChange`, `onSelectionChange`, `onToolChange`, `onViewportChange`, and for autosave `onRestore`, `onSave` and `onAutosaveError`. The latest callback is always called; changing one does not re-subscribe anything.
 
+`onChange` is called once a burst of edits is over, or as the component is unmounted if that comes first.
+
 ## Server rendering
 
 On the server the component renders only its empty `<div>`. The custom element is defined and the editor mounted in the browser, after hydration. The package is marked `'use client'`, so it can be imported from Next.js server components too, without a dynamic import.
