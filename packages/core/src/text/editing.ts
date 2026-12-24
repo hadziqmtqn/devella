@@ -2,11 +2,12 @@
 // exactly over the text, with its font, size, colour, alignment, turn and the zoom (placement.ts).
 // Text boxes and sticky notes are typed as rich text in a contenteditable surface
 // (richtext/surface.ts); the others, plain text, in a <textarea>. Every keystroke is a store change
-// under one undo key, so making a block and typing into it is one undo step. Esc or a click
-// outside ends the edit; a text box left empty is removed. Each kind of block says how its text is read, placed and stored
-// (an `EditTarget`, see edit-target.ts and targets.ts); a target can also move the edit within its
-// block: on Tab (a table's next cell), or on keys and line breaks it takes itself (a to-do list's
-// next item). Other blocks leave Tab to the host (a shape or note adds a connected block).
+// under one undo key, so making a block and typing into it is one undo step, and none when nothing
+// is left of it. Esc or a click outside ends the edit; a text box left empty is removed. Each kind
+// of block says how its text is read, placed and stored (an `EditTarget`, see edit-target.ts and
+// targets.ts); a target can also move the edit within its block: on Tab (a table's next cell), or
+// on keys and line breaks it takes itself (a to-do list's next item). Other blocks leave Tab to the
+// host (a shape or note adds a connected block).
 
 import { toneOfColor } from '../color';
 import type { Translate } from '../i18n';
@@ -56,10 +57,12 @@ interface Session {
   key: string;
   /** How this edit reads, places and stores the text. */
   target: EditTarget;
-  /** The block was made for this edit: an empty one is taken back without an undo step. */
+  /** The block was made for this edit, in the same undo step. */
   created: boolean;
   /** The text as it was, and its words: unchanged words keep any Markdown it had. */
   before: EditText;
+  /** What the surface began with: back at that, the text is stored as it was. */
+  opened?: string;
   /** Readies the block for its first keystroke (a shape gets its label). */
   prepare?: (el: Element) => void;
 }
@@ -196,20 +199,14 @@ export class TextEditing {
     const { store } = this.#host;
     const found = this.#element(session.id, session.target);
     const end = found?.target.end(found.el) ?? null;
-    if (end === 'remove') {
-      if (!(session.created && store.discard(session.key, 'user'))) {
-        store.change((draft) => draft.removeElements([session.id]), {
-          origin: 'user',
-          key: session.key,
-        });
-      }
-    } else if (end === 'discard') {
-      if (session.created) store.discard(session.key, 'user');
-    } else if (end) {
-      store.change((draft) => draft.updateElement(session.id, end), {
-        origin: 'user',
-        key: session.key,
-      });
+    if (end) {
+      store.change(
+        (draft) => {
+          if (end === 'remove') draft.removeElements([session.id]);
+          else draft.updateElement(session.id, end);
+        },
+        { origin: 'user', key: session.key },
+      );
     }
     this.#host.ended(session.id, found !== undefined && end !== 'remove');
   }
@@ -280,6 +277,7 @@ export class TextEditing {
       el,
       target.label?.(this.#host.t) ?? this.#host.t('text.editor'),
     );
+    session.opened = this.#surfaces.value(rich);
     this.#host.setEditing(id, target.part);
     this.position();
     this.#surfaces.focus(rich, () => this.#session === session, caret);
@@ -336,11 +334,12 @@ export class TextEditing {
     if (!session) return;
     const found = this.#element(session.id, session.target);
     if (!found) return;
+    const text = value === session.opened ? session.before.text : value;
     this.#host.store.change(
       (draft) => {
         draft.updateElement(session.id, (el) => {
           session.prepare?.(el);
-          found.target.write(el, value, session.before);
+          found.target.write(el, text, session.before);
         });
       },
       { origin: 'user', key: session.key },

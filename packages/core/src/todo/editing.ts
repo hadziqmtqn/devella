@@ -24,8 +24,8 @@ export interface TodoLineOptions {
   /** What an emptied title becomes when the edit ends. Default: it stays empty. */
   title?: string;
   /**
-   * The item was just added for this edit, under its undo key ("+ Add task"): left empty, the
-   * edit is taken back and leaves no undo step.
+   * The item was just added for this edit, under its undo key ("+ Add task"): left empty, it is
+   * taken out again, and nothing else is tidied, so that no undo step is left.
    */
   added?: boolean;
 }
@@ -85,7 +85,11 @@ export function todoLineTarget(field: TodoField, options: TodoLineOptions = {}):
     ink: (el, palette) => todoInk(el as Frozen<TodoElement>, palette),
     end(el) {
       if (!isTodo(el)) return null;
-      if (added && field !== 'title' && !el.items[field]?.text.trim()) return 'discard';
+      if (added && field !== 'title' && !el.items[field]?.text.trim()) {
+        return (draft) => {
+          if (isTodo(draft)) draft.items.splice(field, 1);
+        };
+      }
       return (draft) => {
         if (!isTodo(draft)) return;
         draft.items = draft.items.filter((item) => item.text.trim() !== '');
