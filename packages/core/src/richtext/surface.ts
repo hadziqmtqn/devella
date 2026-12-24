@@ -263,6 +263,8 @@ export class RichSurface {
     this.#touched = true;
     const before = this.#snapshot();
     const text = readRich(this.#root);
+    // The word goes on after a change of the surface's own that drew nothing again.
+    if (event?.isComposing && !this.#history.composing) this.#history.startWord(before);
     if (this.#history.composing) {
       // Passed on letter by letter, as the edit can end before the word does (#294), but not drawn
       // or selected, which would break the word off.

@@ -66,8 +66,10 @@ describe('a word still being composed', () => {
     area()?.dispatch({ type: 'blur' });
     const ended = editor.getDocument();
     area()?.dispatch({ type: 'compositionend' });
-    expect(editor.getDocument()).toBe(ended);
     expect(area()?.children).toHaveLength(0);
+    // Firefox sends one more input after it.
+    area()?.dispatch({ type: 'input', inputType: 'insertCompositionText', isComposing: false });
+    expect(editor.getDocument()).toBe(ended);
     // Nor when the next block is open in the surface by then.
     editor.editText('hello');
     const opened = editor.getDocument();
@@ -155,6 +157,18 @@ describe('a word still being composed', () => {
       seen.push(text());
     }
     expect(seen).toEqual(texts);
+  });
+
+  test('goes on when a change of the surface drew nothing again', () => {
+    const { editor, area, elements } = composing();
+    // It is not bold as it is, so the input method keeps the word: no new compositionstart.
+    editor.formatText({ bold: false });
+    const line = area()?.children[0] as FakeElement;
+    line.append(line.ownerDocument.createTextNode('s'));
+    area()?.dispatch({ type: 'input', inputType: 'insertCompositionText', isComposing: true });
+    expect(elements()).toMatchObject([{ text: 'one twos' }]);
+    // Drawing the line again would break the word off.
+    expect(area()?.children[0]).toBe(line);
   });
 
   test('leaves nothing to redo', () => {
