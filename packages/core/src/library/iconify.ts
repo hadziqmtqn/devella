@@ -1,8 +1,8 @@
 // Icon packs in the IconifyJSON format (spec, "Ikon, logo, dan Pustaka": no format of our own;
-// every Iconify set ships as `@iconify-json/{prefix}` in this shape). Checks a pack a host
-// registers, resolves an icon or alias to its body and box, and draws it as SVG text. Runs
-// without a DOM. The text is not trusted: it goes through the host's sanitizer before it is kept
-// (library/api.ts), and the panel shows it only as an image.
+// every Iconify set ships in it as `@iconify-json/{prefix}`, with `info` in a file of its own).
+// Checks a pack a host registers, resolves an icon or alias to its body and box, and draws it as
+// SVG text. Runs without a DOM. The text is not trusted: it goes through the host's sanitizer
+// before it is kept (library/api.ts), and the panel shows it only as an image.
 
 /** An icon's box and transforms, as IconifyJSON writes them. Width and height default to 16. */
 export interface IconifyDimensions {
@@ -43,10 +43,11 @@ export interface IconifyInfo {
   category?: string;
 }
 
-/** An icon set: `@iconify-json/{prefix}`'s `icons.json`. */
+/** An icon set: `@iconify-json/{prefix}`'s `icons.json`, with its `info.json` as `info`. */
 export interface IconifyJSON extends IconifyDimensions {
   /** The set's id, for example `lucide`: letters, digits and dashes. */
   prefix: string;
+  /** Name, author and license. Without it the pack is named after its prefix and has no license. */
   info?: IconifyInfo;
   icons: Record<string, IconifyIcon>;
   aliases?: Record<string, IconifyAlias>;

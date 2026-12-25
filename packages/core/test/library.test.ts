@@ -172,6 +172,44 @@ describe('the editor', () => {
     editor.destroy();
   });
 
+  test('an @iconify-json package: `icons.json` has no license, `info.json` brings it (#306)', async () => {
+    // The two files as published: `info` is not in `icons.json`.
+    const icons = {
+      prefix: 'lucide',
+      icons: { house: { body: '<path d="M3 9l9-7 9 7" stroke="currentColor"/>' } },
+      aliases: {},
+      lastModified: 1766000000,
+      width: 24,
+      height: 24,
+    };
+    const info = {
+      prefix: 'lucide',
+      name: 'Lucide',
+      total: 1,
+      author: { name: 'Lucide Contributors', url: 'https://github.com/lucide-icons/lucide' },
+      license: { title: 'ISC', spdx: 'ISC' },
+      samples: ['house'],
+      height: 24,
+      category: 'UI 24px',
+      palette: false,
+    };
+    const place = async (pack: unknown) => {
+      const editor = mount();
+      const { name, license } = editor.registerIconPack(pack);
+      const id = await editor.insertIcon('lucide', 'house');
+      const doc = editor.getDocument();
+      const el = doc.elements.find((e) => e.id === id) as ImageElement;
+      editor.destroy();
+      return { name, license: license?.spdx, kept: doc.assets[el.assetId]?.source?.license };
+    };
+    expect(await place(icons)).toEqual({ name: 'lucide', license: undefined, kept: '' });
+    expect(await place({ ...icons, info })).toEqual({
+      name: 'Lucide',
+      license: 'ISC',
+      kept: 'ISC',
+    });
+  });
+
   test('a bad pack throws IconPackError', () => {
     const editor = mount();
     expect(() => editor.registerIconPack({ prefix: 'x' })).toThrow(IconPackError);

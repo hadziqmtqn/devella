@@ -20,9 +20,11 @@ import type {
 
 export interface LibraryCommands {
   /**
-   * Adds icon pack `pack`, an IconifyJSON object (such as `@iconify-json/lucide`'s `icons.json`),
-   * shown under `kind`'s tab (default `icons`); a pack with the same prefix is replaced. Throws an
-   * `IconPackError` when it is not a pack this build can read.
+   * Adds icon pack `pack`, an IconifyJSON object, shown under `kind`'s tab (default `icons`); a
+   * pack with the same prefix is replaced. An `@iconify-json/*` package keeps the name, author and
+   * license apart from the icons, so pass both files: `{ ...icons, info }`, from its `icons.json`
+   * and `info.json`. Without `info` the Library shows no license, and placed icons keep none.
+   * Throws an `IconPackError` when it is not a pack this build can read.
    */
   registerIconPack(pack: unknown, options?: { kind?: IconPackKind }): IconPackInfo;
   /** Removes pack `prefix`. Icons already placed stay: their files are in the asset store. */
