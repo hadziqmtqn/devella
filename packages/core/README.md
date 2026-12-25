@@ -93,11 +93,15 @@ The Library panel (Insert → Library) ships empty: icons come from packs you re
 
 ```js
 import lucide from '@iconify-json/lucide/icons.json';
+import lucideInfo from '@iconify-json/lucide/info.json';
 import logos from '@iconify-json/logos/icons.json';
+import logosInfo from '@iconify-json/logos/info.json';
 
-editor.registerIconPack(lucide);
-editor.registerIconPack(logos, { kind: 'logos' }); // shown under the Logos tab
+editor.registerIconPack({ ...lucide, info: lucideInfo });
+editor.registerIconPack({ ...logos, info: logosInfo }, { kind: 'logos' }); // shown under the Logos tab
 ```
+
+Pass both files: in these packages `icons.json` holds only the drawings, and the set's name, author and license are in `info.json`. Without `info` the pack is named after its prefix, the Library cannot show the license, and placed icons do not keep it. Some sets also give their version in `info.json`. For the others, Lucide and Logos among them, `asset.source.version` stays empty.
 
 An inserted icon is sanitized with `svgSanitizer`, copied into the asset store with where it came from (`asset.source`: pack, icon, version, licence) and placed as a picture, so documents keep working when the pack is gone. Icons drawn in `currentColor` take the automatic ink: dark on paper, light on a dark canvas. `searchIcons(query)` and `insertIcon(pack, name, { at })` do the same from code; `registerIconSource` adds a source that searches elsewhere. A source that searches over the network (`online: host`) stays off in the Library until the user turns it on there, after being told where searches go. [`@devella/icons-iconify`](../icons-iconify/README.md) is one: it searches Iconify online, in the icon sets whose licence you allow.
 
