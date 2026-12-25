@@ -238,3 +238,25 @@ test('and one with the editor inside a closed shadow root of the page', async ({
   await page.clock.resume();
   await expect.poll(count).toBe(2);
 });
+
+test('`ui: { library: false }` leaves no trace of it in Insert (#305)', async ({ page }) => {
+  await page.goto('/');
+  const insert = bar(page).locator('[data-slot="insert"]');
+  // The tooltip's text.
+  await expect(insert).toHaveAttribute('data-tip', /library/);
+  // The option is read when the element joins the page.
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    const parent = el.parentElement;
+    el.remove();
+    el.ui = { library: false };
+    parent?.append(el);
+  });
+  await expect(insert).toHaveAttribute(
+    'data-tip',
+    'Insert: to-do list, table, image, stickers, washi tape',
+  );
+  await insert.click();
+  const items = canvas(page).locator('.devella-tool-menu').getByRole('menuitem');
+  await expect(items).toHaveText([/^To-do list/, /^Table/, /^Image/, /^Stickers/, /^Washi tape/]);
+  await expect(panel(page)).toHaveCount(0);
+});

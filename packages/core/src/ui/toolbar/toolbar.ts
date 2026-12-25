@@ -15,6 +15,7 @@ import { GroupMemory, type GroupPress, groupClick } from './groups';
 import { type HistoryButtons, historyButtons } from './history';
 import { HoverMenus } from './hover';
 import { icon } from './icons';
+import { insertItems, insertTip } from './insert';
 import { ToolMenu, type ToolMenuItem } from './menu';
 import {
   type GroupSlot,
@@ -50,7 +51,7 @@ export interface ToolbarOptions {
   history?: boolean;
   /** Opens the sticker picker by the Insert button; without it, Stickers is disabled. */
   stickers?: (anchor: HTMLElement) => void;
-  /** Opens or closes the Library panel; without it, Library is disabled. */
+  /** Opens or closes the Library panel; without it, Insert has no Library item. */
   library?: () => void;
 }
 
@@ -239,7 +240,7 @@ class Toolbar {
     const button = this.#button(slot.id);
     const label = t(slot.label);
     button.setAttribute('aria-label', label);
-    button.setAttribute('data-tip', t('toolbar.insertTip'));
+    button.setAttribute('data-tip', insertTip(t, this.#options.library !== undefined));
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-expanded', 'false');
     button.append(icon(this.#root.ownerDocument, 'insert'));
@@ -334,7 +335,6 @@ class Toolbar {
   #items(id: string): ToolMenuItem[] | null {
     const t = this.#t;
     const editor = this.#editor;
-    const soon = t('toolbar.soon');
     const group = this.#groups.get(id);
     if (group) {
       const shown = this.#shown(group.slot).tool;
@@ -345,45 +345,21 @@ class Toolbar {
         key: spec.key,
         checked: spec.tool === shown,
         disabled: !editor.hasTool(spec.tool),
-        note: soon,
+        note: t('toolbar.soon'),
         run: () => this.#pick(spec),
       }));
     }
     const slot = SLOTS.find((s): s is InsertSlot => s !== 'separator' && s.kind === 'insert');
     if (!slot || slot.id !== id) return null;
-    // Image opens the file picker, Stickers the sticker picker and Library its panel: they are
-    // inserted, not drawn with a tool.
     const { stickers, library } = this.#options;
-    const ready = (id: string) =>
-      id === 'image'
-        ? editor.canInsertImages()
-        : id === 'sticker'
-          ? stickers !== undefined
-          : id === 'library'
-            ? library !== undefined
-            : editor.hasTool(id);
-    return slot.items.map((item) => ({
-      id: item.id,
-      label: t(item.label),
-      icon: item.icon,
-      key: item.key,
-      disabled: !ready(item.id),
-      note: soon,
-      run: () => {
-        if (!ready(item.id)) return;
-        if (item.id === 'sticker') {
-          if (this.#insertButton) stickers?.(this.#insertButton);
-          return;
-        }
-        if (item.id === 'library') {
-          library?.();
-          return;
-        }
-        if (item.id === 'image') editor.pickImages();
-        else pickTool(editor, item.id);
-        editor.focus();
-      },
-    }));
+    const anchor = this.#insertButton;
+    return insertItems(slot, {
+      editor,
+      t,
+      pick: (tool) => pickTool(editor, tool),
+      stickers: stickers && anchor ? () => stickers(anchor) : undefined,
+      library,
+    });
   }
 
   #resize(size: ToolbarSize): void {

@@ -88,7 +88,8 @@ export interface UiOptions {
   formatBubble?: boolean;
   /**
    * The Library panel (icon packs, logos and the document's pictures), opened from Insert →
-   * Library in the toolbar. Packs come from `registerIconPack`.
+   * Library in the toolbar. Packs come from `registerIconPack`. Without it, Insert has no Library
+   * item.
    */
   library?: boolean;
   /** The strip of settings under the toolbar for drawing tools. */

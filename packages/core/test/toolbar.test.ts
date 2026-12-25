@@ -242,21 +242,27 @@ describe('the built-in toolbar', () => {
     // Opening the panel and placing icons is covered in e2e/library.spec.ts.
     const open = (options = {}) => {
       const { root, slot, click } = mount(options);
+      const tip = slot('insert').getAttribute('data-tip');
       click(slot('insert'));
       const menu = root
         .descendants()
         .find((el) => el.getAttribute('role') === 'menu' && !isMore(el)) as FakeElement;
+      const items = menu.children.map((el) => el.getAttribute('data-item'));
       const library = menu.children.find((el) => el.getAttribute('data-item') === 'library');
       const panel = root
         .descendants()
         .find((el) => (el as unknown as { className?: string }).className === 'devella-library');
-      return { library: library as FakeElement, panel };
+      return { items, library, panel, tip };
     };
     const on = open();
-    expect(on.library.getAttribute('aria-disabled')).toBeNull();
+    expect(on.items).toEqual(['todo', 'table', 'image', 'sticker', 'library', 'washi']);
+    expect(on.library?.getAttribute('aria-disabled')).toBeNull();
+    expect(on.tip).toBe('Insert: to-do list, table, image, stickers, library, washi tape');
     expect((on.panel as unknown as { hidden?: boolean } | undefined)?.hidden).toBe(true);
     const off = open({ ui: { library: false } });
-    expect(off.library.getAttribute('aria-disabled')).toBe('true');
+    // Not even dimmed as "Coming soon" (#305).
+    expect(off.items).toEqual(['todo', 'table', 'image', 'sticker', 'washi']);
+    expect(off.tip).toBe('Insert: to-do list, table, image, stickers, washi tape');
     expect(off.panel).toBeUndefined();
   });
 
