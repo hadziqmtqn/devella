@@ -688,6 +688,7 @@
   "toolbar.insert.todo": "To-do list",
   "toolbar.insert.washi": "Washi tape",
   "toolbar.insertTip": "Insert: to-do list, table, image, stickers, library, washi tape",
+  "toolbar.insertTipNoLibrary": "Insert: to-do list, table, image, stickers, washi tape",
   "toolbar.label": "Tools",
   "toolbar.redo": "Redo",
   "toolbar.soon": "Coming soon",
