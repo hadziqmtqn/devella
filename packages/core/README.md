@@ -101,7 +101,7 @@ editor.registerIconPack({ ...lucide, info: lucideInfo });
 editor.registerIconPack({ ...logos, info: logosInfo }, { kind: 'logos' }); // shown under the Logos tab
 ```
 
-Pass both files: in these packages `icons.json` holds only the drawings, and the set's name, author and license are in `info.json`. Without `info` the pack is named after its prefix, the Library cannot show the license, and placed icons do not keep it.
+Pass both files: in these packages `icons.json` holds only the drawings, and the set's name, author and license are in `info.json`. Without `info` the pack is named after its prefix, the Library cannot show the license, and placed icons do not keep it. Neither file has the set's version, so `asset.source.version` stays empty unless you add it: `info: { ...lucideInfo, version }`, with the version from the package's `package.json`.
 
 An inserted icon is sanitized with `svgSanitizer`, copied into the asset store with where it came from (`asset.source`: pack, icon, version, licence) and placed as a picture, so documents keep working when the pack is gone. Icons drawn in `currentColor` take the automatic ink: dark on paper, light on a dark canvas. `searchIcons(query)` and `insertIcon(pack, name, { at })` do the same from code; `registerIconSource` adds a source that searches elsewhere. A source that searches over the network (`online: host`) stays off in the Library until the user turns it on there, after being told where searches go. [`@devella/icons-iconify`](../icons-iconify/README.md) is one: it searches Iconify online, in the icon sets whose licence you allow.
 
