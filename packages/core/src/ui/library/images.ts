@@ -66,7 +66,7 @@ export class TileImages {
     return img;
   }
 
-  /** What `img` shows. One that still waits is drawn now: its tile is being dragged. */
+  /** What `img` shows. One that still waits is drawn now: its tile is pressed. */
   source(img: HTMLImageElement): string {
     const at = this.#waiting.findIndex((waiting) => waiting.img === img);
     const [next] = at < 0 ? [] : this.#waiting.splice(at, 1);

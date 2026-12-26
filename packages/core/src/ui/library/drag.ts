@@ -26,7 +26,7 @@ export interface TileDragOptions {
 export function bindTileDrag(grid: HTMLElement, options: TileDragOptions): () => void {
   const { container, ui, editor } = options;
   const doc = grid.ownerDocument;
-  let press: { tile: HTMLElement; id: number; x: number; y: number } | null = null;
+  let press: { tile: HTMLElement; src: string; id: number; x: number; y: number } | null = null;
   let ghost: HTMLImageElement | null = null;
   // The click that follows a drag is not a click on the tile.
   let swallowClick = false;
@@ -41,7 +41,9 @@ export function bindTileDrag(grid: HTMLElement, options: TileDragOptions): () =>
     if (event.button !== 0 || !event.isPrimary) return;
     const tile = options.tileAt(event.target);
     if (!tile || tile.getAttribute('aria-disabled') === 'true') return;
-    press = { tile, id: event.pointerId, x: event.clientX, y: event.clientY };
+    // Its picture now: once the panel is drawn again, a new tile has it.
+    const src = options.picture(tile);
+    press = { tile, src, id: event.pointerId, x: event.clientX, y: event.clientY };
     // Moves keep coming here once the pointer leaves the panel.
     tile.setPointerCapture?.(event.pointerId);
   };
@@ -49,11 +51,10 @@ export function bindTileDrag(grid: HTMLElement, options: TileDragOptions): () =>
     if (!press || event.pointerId !== press.id) return;
     if (!ghost) {
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START) return;
-      const src = options.picture(press.tile);
       ghost = doc.createElement('img');
       ghost.className = 'devella-library-ghost';
       ghost.alt = '';
-      if (src) ghost.src = src;
+      if (press.src) ghost.src = press.src;
       ui.append(ghost);
     }
     ghost.style.left = `${event.clientX}px`;
