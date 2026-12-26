@@ -184,6 +184,76 @@ test('this page as JPG at 1×', async ({ page }) => {
   expect(jpegSize(bytes)).toEqual({ width: 400, height: 300 });
 });
 
+/** Notes every picture that is encoded from here on: by a canvas, or handed to a worker for it. */
+async function watchEncodes(page: Page) {
+  await page.evaluate(() => {
+    const encodes: string[] = [];
+    Object.assign(window, { encodes });
+    const { toBlob } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.toBlob = function (done, type, quality) {
+      encodes.push(`canvas: ${this.width} × ${this.height} ${type}`);
+      toBlob.call(this, done, type, quality);
+    };
+    const { postMessage } = Worker.prototype;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const { bitmap, type } = args[0] as { bitmap?: ImageBitmap; type?: string };
+      if (bitmap) encodes.push(`worker: ${bitmap.width} × ${bitmap.height} ${type}`);
+      Reflect.apply(postMessage, this, args);
+    };
+  });
+  return () => page.evaluate(() => (window as unknown as { encodes: string[] }).encodes);
+}
+
+// Chromium's `toBlob` encodes in idle time. On a slow phone there is little of it: the export waited
+// for many seconds, longer still next to previews that were encoded too (#311).
+test('Export right after changing options encodes its own picture only', async ({ page }) => {
+  const encodes = await watchEncodes(page);
+  await openDialog(page);
+  const preview = dialog(page).locator('.devella-export-preview img');
+  await expect(preview).toHaveJSProperty('naturalWidth', 520);
+  await expect(preview).toHaveJSProperty('naturalHeight', 390);
+  expect(await encodes()).toEqual([]);
+
+  // In one go, so that no preview is ready before the next change or before Export.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog(page).evaluate((el) => {
+      const click = (selector: string) => el.querySelector<HTMLElement>(selector)?.click();
+      const choose = (row: string, value: string) =>
+        click(`[data-row="${row}"] [data-value="${value}"]`);
+      choose('scope', 'canvas');
+      choose('format', 'jpg');
+      choose('scale', '3');
+      choose('scope', 'page');
+      choose('format', 'png');
+      choose('scale', '1');
+      click('.devella-export-go');
+    }),
+  ]);
+  expect(download.suggestedFilename()).toBe('project-plan-page-1.png');
+  expect(pngSize(await readFile(await download.path()))).toEqual({ width: 400, height: 300 });
+  await expect(dialog(page)).toBeHidden();
+  expect(await encodes()).toEqual(['worker: 400 × 300 image/png']);
+});
+
+test('where the page allows no workers, the canvas encodes the export', async ({ page }) => {
+  const encodes = await watchEncodes(page);
+  await page.evaluate(() => {
+    // As with a content security policy without `worker-src blob:`.
+    window.Worker = class {
+      constructor() {
+        throw new DOMException('Not allowed', 'SecurityError');
+      }
+    } as unknown as typeof Worker;
+  });
+  await openDialog(page);
+  await segment(page, 'format', 'jpg').click();
+  const { download, bytes } = await exportFile(page);
+  expect(download.suggestedFilename()).toBe('project-plan-page-1.jpg');
+  expect(jpegSize(bytes)).toEqual({ width: 800, height: 600 });
+  expect(await encodes()).toEqual(['canvas: 800 × 600 image/jpeg']);
+});
+
 test('all pages as one PDF, a page each', async ({ page }) => {
   await openDialog(page);
   await segment(page, 'scope', 'pages').click();

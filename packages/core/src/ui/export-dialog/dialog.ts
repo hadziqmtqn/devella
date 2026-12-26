@@ -188,7 +188,9 @@ export class ExportDialog {
     void this.#preview(choice, measure);
   }
 
-  // A small picture of the result: for all pages, the first page.
+  // A small picture of the result: for all pages, the first page. It is the SVG that `export` would
+  // draw, shown as it is: a picture made of it for every option changed takes a slow phone seconds,
+  // and keeps the export itself waiting (#311).
   async #preview(choice: ExportChoice, measure: ReturnType<Editor['measureExport']>) {
     const run = ++this.#previewRun;
     if (!measure) {
@@ -203,21 +205,21 @@ export class ExportDialog {
     }
     const scale = Math.min(2, PREVIEW_SIDE / Math.max(measure.width, measure.height, 1));
     try {
-      const file = await this.#editor.export({
-        ...options,
-        format: choice.format === 'jpg' ? 'jpg' : 'png',
-        scale,
-      });
-      if (run === this.#previewRun) this.#setPreview(file);
+      const [svg] = await this.#editor.exportSvg({ ...options, scale });
+      if (run !== this.#previewRun) return;
+      this.#setPreview(svg ?? null);
+      // Only a PNG can be see-through: the others get white under them (export/raster.ts).
+      this.#parts.preview.style.background = choice.format === 'png' ? '' : '#ffffff';
     } catch {
       if (run === this.#previewRun) this.#setPreview(null);
     }
   }
 
-  #setPreview(file: Blob | null): void {
+  #setPreview(svg: string | null): void {
     const win = this.#parts.preview.ownerDocument.defaultView;
     if (this.#previewUrl) win?.URL.revokeObjectURL(this.#previewUrl);
-    this.#previewUrl = file && win ? win.URL.createObjectURL(file) : null;
+    this.#previewUrl =
+      svg && win ? win.URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : null;
     if (this.#previewUrl) this.#parts.preview.src = this.#previewUrl;
     else this.#parts.preview.removeAttribute('src');
   }

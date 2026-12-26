@@ -2,6 +2,8 @@
 // a window (the editor's). Everything before this step (scope, SVG, fonts, PDF, ZIP) runs without
 // a DOM.
 
+import { encodeCanvas } from './encode';
+
 export type RasterType = 'image/png' | 'image/jpeg';
 
 /** JPEG quality, as the prototype's. */
@@ -59,9 +61,8 @@ export async function rasterize(win: Window, svg: string, options: RasterOptions
   // has them: paint once more then.
   await nextFrame(win);
   paint();
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, options.type, options.type === 'image/jpeg' ? JPEG_QUALITY : undefined),
-  );
+  const quality = options.type === 'image/jpeg' ? JPEG_QUALITY : undefined;
+  const blob = await encodeCanvas(win, canvas, options.type, quality);
   if (!blob) throw new Error('export: the picture is too large');
   return { blob, width, height };
 }

@@ -62,6 +62,10 @@ export const EXPORT_STYLE = `
   box-shadow: 0 1px 4px rgba(28, 25, 48, 0.18);
 }
 .devella-export-preview img:not([src]) { visibility: hidden; }
+/* In the system's scheme, not the editor's, as an export is drawn: it picks the version that an SVG
+   with a dark one of its own shows (as render/desk.ts does for pictures on the canvas). */
+.devella-export-preview img { color-scheme: only light; }
+@media (prefers-color-scheme: dark) { .devella-export-preview img { color-scheme: only dark; } }
 .devella-export-badge {
   position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 6px;
   background: var(--dv-badge); color: var(--dv-on-badge); font-size: 11.5px; font-weight: 600;
