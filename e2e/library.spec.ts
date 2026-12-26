@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type JSHandle, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
 
 // The Library (#259): Insert → Library opens the panel at the left; search finds icons by name
@@ -121,6 +121,8 @@ test('an icon dragged onto the canvas lands where it is let go', async ({ page }
   await page.mouse.down();
   await page.mouse.move(to.x - 100, to.y - 50, { steps: 5 });
   await page.mouse.move(to.x, to.y, { steps: 5 });
+  // Its picture follows the pointer.
+  await expect(canvas(page).locator('.devella-library-ghost')).toHaveJSProperty('naturalWidth', 24);
   await page.mouse.up();
   await expect(pictures(page)).toHaveCount(1);
   const [placed] = await elements(page);
@@ -170,6 +172,18 @@ test('a script in a pack never runs, and My assets lists what the document has',
   await expect(pictures(page)).toHaveCount(2);
 });
 
+/**
+ * Adds a text and starts typing in it. Its `change` comes first: sent later, by a timer from before
+ * the clock is stopped, it would draw My assets again at any time, also between a press and its click.
+ */
+const editNewText = (editor: JSHandle<DevellaCanvas>) =>
+  editor.evaluate(async (el) => {
+    const changed = new Promise<void>((resolve) => el.editor?.on('change', () => resolve()));
+    const id = el.editor?.addBlock('text', { x: 500, y: 400 });
+    await changed;
+    if (id) el.editor?.editText(id);
+  });
+
 test('a click on a picture in My assets right after typing places it, in Safari too', async ({
   page,
 }) => {
@@ -185,9 +199,8 @@ test('a click on a picture in My assets right after typing places it, in Safari 
       event.preventDefault();
       (root.activeElement as HTMLElement | null)?.blur();
     });
-    const id = el.editor?.addBlock('text', { x: 500, y: 400 });
-    if (id) el.editor?.editText(id);
   });
+  await editNewText(await canvas(page).evaluateHandle((el: DevellaCanvas) => el));
   // The panel follows the document a moment after an edit: not while the clock stands still.
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000);
@@ -226,10 +239,7 @@ test('and one with the editor inside a closed shadow root of the page', async ({
       return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
     });
   await expect.poll(tile).not.toBeNull();
-  await editor.evaluate((el) => {
-    const id = el.editor?.addBlock('text', { x: 500, y: 400 });
-    if (id) el.editor?.editText(id);
-  });
+  await editNewText(editor);
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000);
   await page.keyboard.type('hello');
@@ -360,4 +370,87 @@ test('what a source finds after the panel closed shows when it opens again (#312
         .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
     )
     .toBe(24);
+});
+
+test('in a narrow panel the icons stay inside their tiles (#312)', async ({ page }) => {
+  await openLibrary(page);
+  const sizes = () =>
+    tiles(page).evaluateAll((all) =>
+      all.map((tile) => {
+        const img = tile.querySelector('img')?.getBoundingClientRect();
+        const { width } = tile.getBoundingClientRect();
+        return { tile: width, width: img?.width ?? 0, height: img?.height ?? 0 };
+      }),
+    );
+  expect((await sizes()).every(({ width, height }) => width === 27 && height === 27)).toBe(true);
+  await canvas(page).evaluate((el) => {
+    el.style.width = '220px';
+  });
+  await expect.poll(async () => (await sizes())[0]?.tile ?? 0).toBeLessThan(27);
+  for (const { tile, width, height } of await sizes()) {
+    expect(width).toBeGreaterThan(8);
+    // 7px of padding at each side.
+    expect(width).toBeLessThanOrEqual(tile - 13);
+    expect(height).toBeCloseTo(width, 2);
+  }
+});
+
+test('My assets keeps its pictures while the document changes (#312)', async ({ page }) => {
+  await openLibrary(page);
+  await tiles(page).nth(0).click();
+  await tiles(page).nth(1).click();
+  await expect(pictures(page)).toHaveCount(2);
+  await panel(page).getByRole('tab', { name: 'My assets' }).click();
+  const shown = panel(page).locator('.devella-library-item img[src]');
+  await expect(shown).toHaveCount(2);
+  await tiles(page).evaluateAll((all) => {
+    for (const tile of all) {
+      tile.setAttribute('data-old', '');
+      tile.querySelector('img')?.setAttribute('data-kept', '');
+    }
+  });
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    el.editor?.addBlock('text', { x: 500, y: 400 });
+  });
+  // The tiles are new ones; the pictures are not.
+  await expect(panel(page).locator('[data-old]')).toHaveCount(0);
+  await expect(shown).toHaveCount(2);
+  await expect(tiles(page).locator('img[data-kept]')).toHaveCount(2);
+});
+
+test('a picture that could not be loaded is tried again (#312)', async ({ page }) => {
+  let online = false;
+  await page.route('**/remote-icon.svg', (route) =>
+    online
+      ? route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="9"/></svg>',
+        })
+      : route.abort(),
+  );
+  await openLibrary(page);
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    el.editor?.registerIconSource({
+      id: 'remote',
+      label: 'Remote',
+      search: async () => [{ id: '1', name: 'zebra', preview: '/remote-icon.svg' }],
+      load: async () => '<svg/>',
+    });
+  });
+  const search = panel(page).getByRole('searchbox', { name: 'Search icons' });
+  await search.fill('zebra');
+  await panel(page).locator('[data-source="remote"]').click();
+  const width = () =>
+    tiles(page)
+      .locator('img')
+      .evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : -1));
+  await expect(tiles(page)).toHaveCount(1);
+  await expect.poll(width).toBe(0);
+  online = true;
+  await search.fill('');
+  await expect(tiles(page)).toHaveCount(3);
+  await search.fill('zebra');
+  await panel(page).locator('[data-source="remote"]').click();
+  await expect(tiles(page)).toHaveCount(1);
+  await expect.poll(width).toBe(24);
 });

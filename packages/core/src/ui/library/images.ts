@@ -7,6 +7,13 @@
 const TURN_MS = 24;
 /** Pictures kept for later when no tile shows them: clearing a search brings its icons back. */
 const KEPT = 240;
+/** How long a turn waits for a frame, ms: a hidden window has none, nor one closed meanwhile. */
+const FRAME_MS = 250;
+
+interface Waiting {
+  img: HTMLImageElement;
+  src: string;
+}
 
 export class TileImages {
   readonly #doc: Document;
@@ -15,7 +22,7 @@ export class TileImages {
   /** The pictures drawn, by source: of the tiles shown now, and of earlier ones, newest last. */
   #drawn = new Map<string, HTMLImageElement>();
   readonly #before = new Map<string, HTMLImageElement>();
-  #waiting: { img: HTMLImageElement; src: string }[] = [];
+  #waiting: Waiting[] = [];
   /** The turns going on, or null; replaced ones end by themselves. */
   #turns: symbol | null = null;
 
@@ -27,7 +34,8 @@ export class TileImages {
   /** New tiles take the place of the ones shown: what still waited is not drawn any more. */
   renew(): void {
     const before = this.#before;
-    for (const [src, img] of this.#drawn) {
+    // The first rows go in last: they are the ones a cleared search shows again.
+    for (const [src, img] of [...this.#drawn].reverse()) {
       before.delete(src);
       before.set(src, img);
     }
@@ -51,14 +59,19 @@ export class TileImages {
     const img = this.#doc.createElement('img');
     img.alt = '';
     img.draggable = false;
-    if (src) this.draw(img, src);
+    if (src) {
+      this.#waiting.push({ img, src });
+      if (!this.#turns) void this.#draw();
+    }
     return img;
   }
 
-  /** Draws `src` in `img` when its turn comes. */
-  draw(img: HTMLImageElement, src: string): void {
-    this.#waiting.push({ img, src });
-    if (!this.#turns) void this.#draw();
+  /** What `img` shows. One that still waits is drawn now: its tile is being dragged. */
+  source(img: HTMLImageElement): string {
+    const at = this.#waiting.findIndex((waiting) => waiting.img === img);
+    const [next] = at < 0 ? [] : this.#waiting.splice(at, 1);
+    if (next) this.#put(next);
+    return img.src;
   }
 
   /** Draws nothing more until new pictures are asked for: the panel closed. */
@@ -75,8 +88,7 @@ export class TileImages {
       do {
         const next = this.#waiting.shift();
         if (!next) break;
-        next.img.src = next.src;
-        this.#drawn.set(next.src, next.img);
+        this.#put(next);
         // The browser loads the picture right after this step, before the next one: so the clock
         // counts it.
         await null;
@@ -87,4 +99,27 @@ export class TileImages {
     }
     this.#turns = null;
   }
+
+  #put({ img, src }: Waiting): void {
+    // One that cannot be loaded (an address, offline) is not kept: it is tried again next time.
+    const forget = () => {
+      for (const kept of [this.#drawn, this.#before]) {
+        if (kept.get(src) === img) kept.delete(src);
+      }
+    };
+    img.addEventListener('error', forget, { once: true });
+    img.src = src;
+    this.#drawn.set(src, img);
+  }
+}
+
+/** Waits for `win`'s next frame, but not for good when none comes. */
+export function nextFrame(win: Window | null): Promise<void> {
+  return new Promise((resolve) => {
+    const late = setTimeout(resolve, win?.requestAnimationFrame ? FRAME_MS : 16);
+    win?.requestAnimationFrame?.(() => {
+      clearTimeout(late);
+      resolve();
+    });
+  });
 }

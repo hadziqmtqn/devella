@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { TileImages } from '../src/ui/library/images';
+import { nextFrame, TileImages } from '../src/ui/library/images';
 
 // The Library's pictures (#312): drawn in short turns, in the order of the tiles; what a new
 // search replaced is not drawn; what was drawn is used again.
@@ -14,14 +14,18 @@ let drawn: string[] = [];
 /** Ends the pause the turns are in. */
 let resume: () => void = () => {};
 
-const doc = {
-  createElement: () => ({
-    set src(value: string) {
-      now += cost;
-      drawn.push(value);
-    },
-  }),
-} as unknown as Document;
+class FakeImage extends EventTarget {
+  #src = '';
+  get src() {
+    return this.#src;
+  }
+  set src(value: string) {
+    this.#src = value;
+    now += cost;
+    drawn.push(value);
+  }
+}
+const doc = { createElement: () => new FakeImage() } as unknown as Document;
 
 const make = () =>
   new TileImages(
@@ -80,7 +84,7 @@ describe('the pictures of the Library', () => {
     expect(drawn).toEqual([...names(2), 'icon-0']);
   });
 
-  test('of an earlier search come back at once, the newest 240 of them', async () => {
+  test('of an earlier search come back at once, 240 of them, the first rows first', async () => {
     cost = 0; // One turn draws them all.
     const images = make();
     const first = names(200).map((name) => images.image(name));
@@ -92,9 +96,37 @@ describe('the pictures of the Library', () => {
     drawn = [];
     const again = names(200).map((name) => images.image(name));
     await settle();
-    // 300 were drawn: the 60 oldest are gone.
-    expect(drawn).toEqual(names(60));
-    expect(again.slice(60)).toEqual(first.slice(60));
+    // 300 were drawn: the last 60 of the older ones are gone.
+    expect(drawn).toEqual(names(200).slice(140));
+    expect(again.slice(0, 140)).toEqual(first.slice(0, 140));
+  });
+
+  test('that could not be loaded are tried again', async () => {
+    const images = make();
+    const [failed, kept] = names(2).map((name) => images.image(name));
+    await settle();
+    failed?.dispatchEvent(new Event('error'));
+    images.renew();
+    expect(images.image('icon-0')).not.toBe(failed);
+    expect(images.image('icon-1')).toBe(kept);
+    // Also when it fails after another search took its tile.
+    images.renew();
+    kept?.dispatchEvent(new Event('error'));
+    expect(images.image('icon-1')).not.toBe(kept);
+  });
+
+  test('of a tile that is dragged are drawn at once', async () => {
+    const images = make();
+    const made = names(8).map((name) => images.image(name));
+    await settle();
+    expect(images.source(made[6] as HTMLImageElement)).toBe('icon-6');
+    expect(images.source(made[0] as HTMLImageElement)).toBe('icon-0');
+    expect(images.source(images.image(''))).toBe('');
+    expect(drawn).toEqual([...names(3), 'icon-6']);
+    resume();
+    await settle();
+    // Each once.
+    expect(drawn).toEqual([...names(3), 'icon-6', 'icon-3', 'icon-4', 'icon-5']);
   });
 
   test('that were not drawn yet are asked for again', async () => {
@@ -125,6 +157,30 @@ describe('the pictures of the Library', () => {
     images.image('new');
     await settle();
     expect(drawn).toEqual([...names(3), 'new']);
+  });
+
+  test('go on in a window that has no frames (hidden, or closed)', async () => {
+    const hidden = { requestAnimationFrame: () => 1 } as unknown as Window;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const paused = nextFrame(hidden);
+      await vi.advanceTimersByTimeAsync(250);
+      await paused;
+      // A frame that comes ends the pause, and leaves no timer.
+      let frame = () => {};
+      const win = {
+        requestAnimationFrame: (run: () => void) => {
+          frame = run;
+          return 1;
+        },
+      } as unknown as Window;
+      const short = nextFrame(win);
+      frame();
+      await short;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('of a tile without one are left empty', async () => {

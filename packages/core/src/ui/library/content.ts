@@ -8,7 +8,7 @@ import type { Translate } from '../../i18n';
 import type { Point } from '../../model/geometry';
 import type { PreferenceStorage } from '../storage';
 import type { Gathered } from './gather';
-import { TileImages } from './images';
+import { nextFrame, TileImages } from './images';
 import { OwnPackSection } from './own-packs';
 import { SourceSections } from './sources';
 
@@ -64,14 +64,8 @@ export class LibraryContent {
       const [tab, query, color] = this.#last;
       this.render(tab, query, color);
     };
-    this.#images = new TileImages(doc, () => {
-      // The window the panel is in now: a host may have moved it to another one.
-      const win = this.element.ownerDocument.defaultView;
-      return new Promise((resolve) => {
-        if (win?.requestAnimationFrame) win.requestAnimationFrame(() => resolve());
-        else setTimeout(resolve, 16);
-      });
-    });
+    // The window the panel is in now: a host may have moved it to another one.
+    this.#images = new TileImages(doc, () => nextFrame(this.element.ownerDocument.defaultView));
     this.#own = new OwnPackSection(editor, t, doc, {
       note: (text) => this.#note(text),
       button: (className, text) => this.#button(className, text),
@@ -104,6 +98,12 @@ export class LibraryContent {
   tileAt(target: EventTarget | null): HTMLElement | null {
     const el = (target as Element | null)?.closest?.('.devella-library-item');
     return el && this.element.contains(el) ? (el as HTMLElement) : null;
+  }
+
+  /** The source of `tile`'s picture, or '' while it has none. */
+  picture(tile: HTMLElement): string {
+    const img = tile.querySelector('img');
+    return img ? this.#images.source(img) : '';
   }
 
   /** Places the item of `tile` at world point `at`. */
@@ -225,7 +225,7 @@ export class LibraryContent {
         if (asset.kind === 'svg' && asset.monochrome) {
           const text = await file.text();
           if (this.element.contains(tile) && !this.#resting)
-            this.#images.draw(img, svgDataUrl(text, color));
+            tile.replaceChildren(this.#images.image(svgDataUrl(text, color)));
           return;
         }
         if (!this.element.contains(tile)) return;

@@ -100,6 +100,7 @@ export function mountLibraryPanel(
     ui: root,
     editor,
     tileAt: (target) => content.tileAt(target),
+    picture: (tile) => content.picture(tile),
     drop: (tile, at) => content.drop(tile, at),
   });
 
@@ -127,7 +128,9 @@ export function mountLibraryPanel(
     open = next;
     panel.hidden = !open;
     if (open) {
-      // Focus lays the panel out, so it comes before the tiles: they are laid out with the frame.
+      // Focus lays the panel out, so it comes before the tiles, and after the ones from last time
+      // are gone: the new ones are laid out with the frame.
+      content.element.replaceChildren();
       search.focus();
       render();
     } else {

@@ -16,6 +16,8 @@ export interface TileDragOptions {
   editor: Editor;
   /** The tile under a press, or null when it is not on a tile. */
   tileAt(target: EventTarget | null): HTMLElement | null;
+  /** The source of the tile's picture, or '' while it has none. */
+  picture(tile: HTMLElement): string;
   /** Places the tile's item at world point `at`. */
   drop(tile: HTMLElement, at: Point): void;
 }
@@ -47,11 +49,11 @@ export function bindTileDrag(grid: HTMLElement, options: TileDragOptions): () =>
     if (!press || event.pointerId !== press.id) return;
     if (!ghost) {
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START) return;
-      const img = press.tile.querySelector('img');
+      const src = options.picture(press.tile);
       ghost = doc.createElement('img');
       ghost.className = 'devella-library-ghost';
       ghost.alt = '';
-      if (img?.src) ghost.src = img.src;
+      if (src) ghost.src = src;
       ui.append(ghost);
     }
     ghost.style.left = `${event.clientX}px`;
