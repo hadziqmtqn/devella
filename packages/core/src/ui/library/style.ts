@@ -1,6 +1,8 @@
 // The Library panel's look: docked top-left like the Pages panel (which it takes the place of),
 // tabs, a search field, a six-column grid of icon tiles and a line about the icon under the
 // pointer. No backdrop blur: the canvas pans under the panel (spec, Performa).
+// A tile's picture has a size in px: with one in percent, Chromium lays out the whole panel again
+// for every picture that comes in (#312).
 
 export const LIBRARY_STYLE = `
 .devella-library {
@@ -47,7 +49,7 @@ export const LIBRARY_STYLE = `
 }
 .devella-library-body::-webkit-scrollbar { width: 8px; }
 .devella-library-body::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.45); border-radius: 4px; }
-.devella-library-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.devella-library-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .devella-library-item {
   width: 100%; aspect-ratio: 1; border-radius: 9px; padding: 7px !important; box-sizing: border-box;
   display: grid; place-items: center; touch-action: none;
@@ -55,7 +57,7 @@ export const LIBRARY_STYLE = `
 .devella-library-item:hover { background: var(--dv-fill); }
 .devella-library-item[aria-disabled='true'] { opacity: 0.45; }
 .devella-library-item img {
-  width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none;
+  width: 27px; height: 27px; object-fit: contain; display: block; pointer-events: none;
 }
 .devella-library-section {
   font-size: 11px; font-weight: 600; color: var(--dv-label-2); margin: 10px 2px 6px;

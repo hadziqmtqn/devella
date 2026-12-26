@@ -127,9 +127,13 @@ export function mountLibraryPanel(
     open = next;
     panel.hidden = !open;
     if (open) {
-      render();
+      // Focus lays the panel out, so it comes before the tiles: they are laid out with the frame.
       search.focus();
-    } else if (refocus) editor.focus();
+      render();
+    } else {
+      content.rest();
+      if (refocus) editor.focus();
+    }
   };
 
   // SVG files, a folder or a ZIP dropped on the panel make a pack (#260); the canvas below does

@@ -260,3 +260,104 @@ test('`ui: { library: false }` leaves no trace of it in Insert (#305)', async ({
   await expect(items).toHaveText([/^To-do list/, /^Table/, /^Image/, /^Stickers/, /^Washi tape/]);
   await expect(panel(page)).toHaveCount(0);
 });
+
+test('every icon gets its picture, and keeps it when the panel is drawn again (#312)', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  // More icons than the first page shows.
+  const register = (prefix: string, count: number) =>
+    canvas(page).evaluate(
+      (el: DevellaCanvas, { prefix, count }) => {
+        const icons = Object.fromEntries(
+          Array.from({ length: count }, (_, i) => [
+            `${prefix}-${i}`,
+            { body: `<path fill="currentColor" d="M2 2h${4 + (i % 16)}v${4 + (i >> 4)}H2z"/>` },
+          ]),
+        );
+        el.editor?.registerIconPack({ prefix, width: 24, height: 24, icons });
+      },
+      { prefix, count },
+    );
+  await register('many', 150);
+  await expect(tiles(page)).toHaveCount(120);
+  const complete = () =>
+    tiles(page)
+      .locator('img')
+      .evaluateAll(
+        (imgs: HTMLImageElement[]) => imgs.filter((i) => i.complete && i.naturalWidth > 0).length,
+      );
+  await expect.poll(complete).toBe(120);
+  // The tiles fit the panel: no scrolling sideways.
+  const sideways = await panel(page)
+    .locator('.devella-library-body')
+    .evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(sideways).toBe(0);
+
+  // Another pack comes in: the pictures are the ones already there, not drawn again.
+  await tiles(page)
+    .locator('img')
+    .evaluateAll((imgs) => {
+      for (const img of imgs) img.setAttribute('data-kept', '');
+    });
+  await register('more', 5);
+  await expect(panel(page).locator('img[data-kept]')).toHaveCount(120);
+  expect(await complete()).toBe(120);
+
+  // Closed and opened again, and after a search and back: every picture is there.
+  await panel(page).getByRole('button', { name: 'Close library' }).click();
+  await bar(page).locator('[data-slot="insert"]').click();
+  await canvas(page)
+    .locator('.devella-tool-menu')
+    .getByRole('menuitem', { name: /^Library/ })
+    .click();
+  await expect.poll(complete).toBe(120);
+  const search = panel(page).getByRole('searchbox', { name: 'Search icons' });
+  await search.pressSequentially('many 14');
+  await expect(tiles(page)).toHaveCount(11);
+  await expect.poll(complete).toBe(11);
+  await search.fill('');
+  await expect(tiles(page)).toHaveCount(120);
+  await expect.poll(complete).toBe(120);
+});
+
+test('what a source finds after the panel closed shows when it opens again (#312)', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    const preview =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="9"/></svg>';
+    el.editor?.registerIconSource({
+      id: 'slow',
+      label: 'Slow',
+      search: () =>
+        new Promise((resolve) => {
+          (window as unknown as { __found: () => void }).__found = () =>
+            resolve([{ id: '1', name: 'zebra', preview }]);
+        }),
+      load: async () => preview,
+    });
+  });
+  await panel(page).getByRole('searchbox', { name: 'Search icons' }).fill('zebra');
+  await panel(page).locator('[data-source="slow"]').click();
+  await panel(page).getByRole('button', { name: 'Close library' }).click();
+  await page.evaluate(() => (window as unknown as { __found: () => void }).__found());
+  await frame(page);
+  await frame(page);
+  await expect(tiles(page)).toHaveCount(0);
+
+  await bar(page).locator('[data-slot="insert"]').click();
+  await canvas(page)
+    .locator('.devella-tool-menu')
+    .getByRole('menuitem', { name: /^Library/ })
+    .click();
+  await expect(tiles(page)).toHaveCount(1);
+  await expect
+    .poll(() =>
+      tiles(page)
+        .locator('img')
+        .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
+    )
+    .toBe(24);
+});
