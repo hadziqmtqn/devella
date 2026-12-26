@@ -5,6 +5,8 @@
 
 /** How long a turn may keep the window busy, ms. The picture it is at is finished first. */
 const TURN_MS = 24;
+/** The most a turn draws: Safari and Firefox load a picture later, so the clock does not see it. */
+const TURN_PICTURES = 10;
 /** Pictures kept for later when no tile shows them: clearing a search brings its icons back. */
 const KEPT = 240;
 /** How long a turn waits for a frame, ms: a hidden window has none, nor one closed meanwhile. */
@@ -13,15 +15,18 @@ const FRAME_MS = 250;
 interface Waiting {
   img: HTMLImageElement;
   src: string;
+  key: string;
 }
 
 export class TileImages {
   readonly #doc: Document;
   /** Waits until the window had a chance to react and to paint. */
   readonly #pause: () => Promise<void>;
-  /** The pictures drawn, by source: of the tiles shown now, and of earlier ones, newest last. */
+  /** The pictures drawn, by key: of the tiles shown now, and of earlier ones, newest last. */
   #drawn = new Map<string, HTMLImageElement>();
   readonly #before = new Map<string, HTMLImageElement>();
+  /** How many tiles shown now have the same source: each has a picture, and a key, of its own. */
+  readonly #same = new Map<string, number>();
   #waiting: Waiting[] = [];
   /** The turns going on, or null; replaced ones end by themselves. */
   #turns: symbol | null = null;
@@ -35,32 +40,36 @@ export class TileImages {
   renew(): void {
     const before = this.#before;
     // The first rows go in last: they are the ones a cleared search shows again.
-    for (const [src, img] of [...this.#drawn].reverse()) {
-      before.delete(src);
-      before.set(src, img);
+    for (const [key, img] of [...this.#drawn].reverse()) {
+      before.delete(key);
+      before.set(key, img);
     }
     let over = before.size - Math.max(KEPT, this.#drawn.size);
-    for (const src of before.keys()) {
+    for (const key of before.keys()) {
       if (over-- <= 0) break;
-      before.delete(src);
+      before.delete(key);
     }
     this.#drawn = new Map();
+    this.#same.clear();
     this.stop();
   }
 
   /** The picture of `src`: the one drawn before, or a new one that is drawn when its turn comes. */
   image(src: string): HTMLImageElement {
-    const before = this.#before.get(src);
+    const same = this.#same.get(src) ?? 0;
+    this.#same.set(src, same + 1);
+    const key = same ? `${same} ${src}` : src;
+    const before = this.#before.get(key);
     if (before) {
-      this.#before.delete(src);
-      this.#drawn.set(src, before);
+      this.#before.delete(key);
+      this.#drawn.set(key, before);
       return before;
     }
     const img = this.#doc.createElement('img');
     img.alt = '';
     img.draggable = false;
     if (src) {
-      this.#waiting.push({ img, src });
+      this.#waiting.push({ img, src, key });
       if (!this.#turns) void this.#draw();
     }
     return img;
@@ -85,31 +94,33 @@ export class TileImages {
     this.#turns = turns;
     while (this.#waiting.length > 0) {
       const until = performance.now() + TURN_MS;
+      let left = TURN_PICTURES;
       do {
         const next = this.#waiting.shift();
         if (!next) break;
         this.#put(next);
-        // The browser loads the picture right after this step, before the next one: so the clock
+        // Chromium loads the picture right after this step, before the next one: so the clock
         // counts it.
         await null;
         if (this.#turns !== turns) return;
-      } while (performance.now() < until);
+        left -= 1;
+      } while (left > 0 && performance.now() < until);
       await this.#pause();
       if (this.#turns !== turns) return;
     }
     this.#turns = null;
   }
 
-  #put({ img, src }: Waiting): void {
+  #put({ img, src, key }: Waiting): void {
     // One that cannot be loaded (an address, offline) is not kept: it is tried again next time.
     const forget = () => {
       for (const kept of [this.#drawn, this.#before]) {
-        if (kept.get(src) === img) kept.delete(src);
+        if (kept.get(key) === img) kept.delete(key);
       }
     };
     img.addEventListener('error', forget, { once: true });
     img.src = src;
-    this.#drawn.set(src, img);
+    this.#drawn.set(key, img);
   }
 }
 

@@ -62,6 +62,20 @@ describe('the pictures of the Library', () => {
     expect(drawn).toEqual(names(8));
   });
 
+  test('are ten to a turn at most, where loading them takes no time on the clock', async () => {
+    cost = 0;
+    const images = make();
+    for (const name of names(25)) images.image(name);
+    await settle();
+    expect(drawn).toEqual(names(10));
+    resume();
+    await settle();
+    expect(drawn).toEqual(names(20));
+    resume();
+    await settle();
+    expect(drawn).toEqual(names(25));
+  });
+
   test('that still waited are not drawn once new tiles replace them', async () => {
     const images = make();
     for (const name of names(8)) images.image(name);
@@ -79,23 +93,35 @@ describe('the pictures of the Library', () => {
     await settle();
     images.renew();
     expect(names(2).map((name) => images.image(name))).toEqual(before);
-    expect(images.image('icon-0')).not.toBe(before[0]);
+    const twin = images.image('icon-0');
+    expect(twin).not.toBe(before[0]);
     await settle();
     expect(drawn).toEqual([...names(2), 'icon-0']);
+    // Two tiles that look the same both keep theirs.
+    images.renew();
+    expect([images.image('icon-0'), images.image('icon-0')]).toEqual([before[0], twin]);
+    await settle();
+    expect(drawn).toHaveLength(3);
   });
 
   test('of an earlier search come back at once, 240 of them, the first rows first', async () => {
-    cost = 0; // One turn draws them all.
+    cost = 0;
     const images = make();
+    const all = async () => {
+      for (let turns = 0; turns < 20; turns += 1) {
+        await settle();
+        resume();
+      }
+    };
     const first = names(200).map((name) => images.image(name));
-    await settle();
+    await all();
     images.renew();
     for (let i = 0; i < 100; i += 1) images.image(`found-${i}`);
-    await settle();
+    await all();
     images.renew();
     drawn = [];
     const again = names(200).map((name) => images.image(name));
-    await settle();
+    await all();
     // 300 were drawn: the last 60 of the older ones are gone.
     expect(drawn).toEqual(names(200).slice(140));
     expect(again.slice(0, 140)).toEqual(first.slice(0, 140));

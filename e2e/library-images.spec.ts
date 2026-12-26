@@ -213,7 +213,12 @@ test('a picture in My assets that comes in after the press follows the pointer',
   page,
 }) => {
   await openLibrary(page);
+  // Its `change` first: later, it would draw My assets again at any time, also during the press.
+  const changed = canvas(page).evaluate(
+    (el: DevellaCanvas) => new Promise<void>((resolve) => el.editor?.on('change', () => resolve())),
+  );
   await tiles(page).nth(1).click();
+  await changed;
   await expect(pictures(page)).toHaveCount(1);
   await canvas(page).evaluate((el: DevellaCanvas) => {
     const { editor } = el;
