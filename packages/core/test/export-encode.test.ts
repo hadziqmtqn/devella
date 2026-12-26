@@ -104,6 +104,12 @@ describe('encoding an export', () => {
     // The next page does not wait for one again.
     expect(await encodeCanvas(win, canvas, 'image/png')).toBe(PLAIN);
     expect(sent).toHaveLength(1);
+    // A later export tries again.
+    await vi.advanceTimersByTimeAsync(300_000);
+    const later = encodeCanvas(win, canvas, 'image/png');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await later).toBe(PLAIN);
+    expect(sent).toHaveLength(2);
   });
 
   test('a picture the worker did not take is let go', async () => {
