@@ -127,6 +127,17 @@ describe("the export dialog's preview", () => {
     expect(page.files.size).toBe(0);
   });
 
+  test('is empty when the browser cannot draw the SVG', async () => {
+    const { image, files, shown, choose } = openDialog();
+    await vi.waitFor(() => expect(shown()).toBeDefined());
+    Object.assign(image, { removeAttribute: () => delete image.src });
+    image.dispatch({ type: 'error' });
+    expect(image.src).toBeUndefined();
+    expect(files.size).toBe(0);
+    choose('format', 'jpg');
+    await vi.waitFor(() => expect(shown()).toBeDefined());
+  });
+
   test('has white behind it for the formats that cannot be see-through', async () => {
     const { image, choose } = openDialog();
     await vi.waitFor(() => expect(image.style.background).toBe(''));

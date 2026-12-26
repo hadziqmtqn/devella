@@ -254,6 +254,26 @@ test('where the page allows no workers, the canvas encodes the export', async ({
   expect(await encodes()).toEqual(['canvas: 800 × 600 image/jpeg']);
 });
 
+test('an SVG the browser cannot draw leaves the preview empty', async ({ page }) => {
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    if (!el.editor) return;
+    // Not a character XML knows, so the SVG cannot be read.
+    el.editor.exportSvg = async () => ['<svg xmlns="http://www.w3.org/2000/svg">\u000b</svg>'];
+  });
+  const preview = dialog(page).locator('.devella-export-preview img');
+  const seen = await preview.evaluateHandle((img) => {
+    const seen = { failed: false };
+    img.addEventListener('error', () => {
+      seen.failed = true;
+    });
+    return seen;
+  });
+  await openDialog(page);
+  await expect.poll(() => seen.evaluate((s) => s.failed)).toBe(true);
+  await expect(preview).not.toHaveAttribute('src');
+  await expect(preview).toHaveCSS('visibility', 'hidden');
+});
+
 test('all pages as one PDF, a page each', async ({ page }) => {
   await openDialog(page);
   await segment(page, 'scope', 'pages').click();

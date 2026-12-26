@@ -10,11 +10,15 @@ const WORKER = `onmessage = async ({ data: { bitmap, type, quality } }) => {
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    bitmap.close();
     postMessage(await canvas.convertToBlob({ type, quality }));
   } catch {
     postMessage(null);
   }
 };`;
+
+/** How long a worker may take, ms. One the browser ended (too little memory) may never say so. */
+const WORKER_MS = 30_000;
 
 /** `canvas` as a file, or null when the browser cannot make one (the picture is too large). */
 export async function encodeCanvas(
@@ -37,23 +41,32 @@ async function encodeInWorker(
   if (!win.Worker || !win.OffscreenCanvas || !win.createImageBitmap) return null;
   const url = win.URL.createObjectURL(new win.Blob([WORKER], { type: 'text/javascript' }));
   let worker: Worker | undefined;
+  let bitmap: ImageBitmap | undefined;
+  let late: ReturnType<typeof setTimeout> | undefined;
   try {
-    const bitmap = await win.createImageBitmap(canvas);
     const made = new win.Worker(url);
     worker = made;
-    return await new Promise<Blob | null>((resolve) => {
+    const answer = new Promise<Blob | null>((resolve) => {
       made.onmessage = (event: MessageEvent<Blob | null>) => resolve(event.data);
       made.onmessageerror = () => resolve(null);
       made.onerror = (event) => {
         event.preventDefault();
         resolve(null);
       };
-      made.postMessage({ bitmap, type, quality }, [bitmap]);
     });
+    bitmap = await win.createImageBitmap(canvas);
+    made.postMessage({ bitmap, type, quality }, [bitmap]);
+    const tooLate = new Promise<null>((resolve) => {
+      late = setTimeout(() => resolve(null), WORKER_MS);
+    });
+    return await Promise.race([answer, tooLate]);
   } catch {
     return null;
   } finally {
+    clearTimeout(late);
     worker?.terminate();
+    // Does nothing once the worker has it.
+    bitmap?.close();
     win.URL.revokeObjectURL(url);
   }
 }

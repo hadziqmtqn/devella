@@ -102,6 +102,8 @@ export class ExportDialog {
       if (event.target === parts.backdrop) this.close();
     });
     parts.dialog.addEventListener('keydown', (event) => this.#key(event));
+    // An SVG that cannot be drawn: an empty preview, not the browser's broken picture.
+    parts.preview.addEventListener('error', () => this.#setPreview(null));
   }
 
   get isOpen(): boolean {

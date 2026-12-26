@@ -1,6 +1,6 @@
 // Exports are encoded in a worker (#311), and by the canvas itself where there is none for them.
 
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { encodeCanvas } from '../src/export/encode';
 
 const MADE = new Blob(['worker'], { type: 'image/png' });
@@ -18,7 +18,7 @@ function page(answer: Answer) {
   const sent: { message: unknown; transfer: unknown }[] = [];
   const urls = new Set<string>();
   const running = new Set<unknown>();
-  const bitmap = { width: 8, height: 6 };
+  const bitmap = { width: 8, height: 6, close: vi.fn() };
   const win = {
     Blob,
     OffscreenCanvas: class {},
@@ -53,6 +53,8 @@ function page(answer: Answer) {
   return { win: win as unknown as Window, canvas, toBlob, sent, bitmap, left };
 }
 
+afterEach(() => void vi.useRealTimers());
+
 describe('encoding an export', () => {
   test('a worker gets the picture; the canvas is not asked', async () => {
     const { win, canvas, toBlob, sent, bitmap, left } = page((w) => w.onmessage?.({ data: MADE }));
@@ -85,6 +87,34 @@ describe('encoding an export', () => {
     };
     Object.assign(win, { Worker });
     expect(await encodeCanvas(win, canvas, 'image/png')).toBe(PLAIN);
+    expect(left()).toBe(0);
+    // No copy of the picture was made for it.
+    expect(win).toHaveProperty('createImageBitmap.mock.calls.length', 0);
+  });
+
+  test('the canvas does it when the worker never answers', async () => {
+    vi.useFakeTimers();
+    const { win, canvas, toBlob, left } = page(() => {});
+    const file = encodeCanvas(win, canvas, 'image/png');
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(toBlob).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await file).toBe(PLAIN);
+    expect(left()).toBe(0);
+  });
+
+  test('a picture the worker did not take is let go', async () => {
+    const { win, canvas, bitmap, left } = page(() => {});
+    const { Worker } = win as unknown as { Worker: new (url: string) => FakeWorker };
+    Object.assign(win, {
+      Worker: class extends Worker {
+        postMessage() {
+          throw new Error('DataCloneError');
+        }
+      },
+    });
+    expect(await encodeCanvas(win, canvas, 'image/png')).toBe(PLAIN);
+    expect(bitmap.close).toHaveBeenCalled();
     expect(left()).toBe(0);
   });
 
