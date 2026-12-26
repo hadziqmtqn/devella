@@ -112,6 +112,23 @@ describe('encoding an export', () => {
     expect(sent).toHaveLength(2);
   });
 
+  test('the canvas does it when the copy for the worker never comes', async () => {
+    vi.useFakeTimers();
+    const { win, canvas, sent, bitmap, left } = page(() => {});
+    let copied: (bitmap: unknown) => void = () => {};
+    const createImageBitmap = () => new Promise((resolve) => (copied = resolve));
+    Object.assign(win, { createImageBitmap });
+    const file = encodeCanvas(win, canvas, 'image/png');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await file).toBe(PLAIN);
+    expect(left()).toBe(0);
+    // One that comes after all is let go.
+    copied(bitmap);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(bitmap.close).toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
   test('a picture the worker did not take is let go', async () => {
     const { win, canvas, bitmap, left } = page(() => {});
     const { Worker } = win as unknown as { Worker: new (url: string) => FakeWorker };

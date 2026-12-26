@@ -17,7 +17,7 @@ const WORKER = `onmessage = async ({ data: { bitmap, type, quality } }) => {
   }
 };`;
 
-/** How long a worker may take, ms. One the browser ended (too little memory) may never say so. */
+/** How long it may take with a worker, ms. One the browser ended (too little memory) may never say so. */
 const WORKER_MS = 30_000;
 /** How long a window then goes without, ms: the other pages of an export do not wait as well. */
 const PAUSE_MS = 300_000;
@@ -46,9 +46,15 @@ async function encodeInWorker(
   if (Date.now() < (without.get(win) ?? 0)) return null;
   const url = win.URL.createObjectURL(new win.Blob([WORKER], { type: 'text/javascript' }));
   let worker: Worker | undefined;
-  let bitmap: ImageBitmap | undefined;
   let late: ReturnType<typeof setTimeout> | undefined;
-  try {
+  let over = false;
+  const tooLate = new Promise<null>((resolve) => {
+    late = setTimeout(() => {
+      without.set(win, Date.now() + PAUSE_MS);
+      resolve(null);
+    }, WORKER_MS);
+  });
+  const encode = async (): Promise<Blob | null> => {
     const made = new win.Worker(url);
     worker = made;
     const answer = new Promise<Blob | null>((resolve) => {
@@ -59,22 +65,24 @@ async function encodeInWorker(
         resolve(null);
       };
     });
-    bitmap = await win.createImageBitmap(canvas);
-    made.postMessage({ bitmap, type, quality }, [bitmap]);
-    const tooLate = new Promise<null>((resolve) => {
-      late = setTimeout(() => {
-        without.set(win, Date.now() + PAUSE_MS);
-        resolve(null);
-      }, WORKER_MS);
-    });
-    return await Promise.race([answer, tooLate]);
+    const bitmap = await win.createImageBitmap(canvas);
+    try {
+      if (over) return null;
+      made.postMessage({ bitmap, type, quality }, [bitmap]);
+    } finally {
+      // Lets go of a copy that the worker did not take; does nothing to one that it has.
+      bitmap.close();
+    }
+    return answer;
+  };
+  try {
+    return await Promise.race([encode(), tooLate]);
   } catch {
     return null;
   } finally {
+    over = true;
     clearTimeout(late);
     worker?.terminate();
-    // Does nothing once the worker has it.
-    bitmap?.close();
     win.URL.revokeObjectURL(url);
   }
 }
