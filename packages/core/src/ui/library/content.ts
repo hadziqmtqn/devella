@@ -8,6 +8,7 @@ import type { Translate } from '../../i18n';
 import type { Point } from '../../model/geometry';
 import type { PreferenceStorage } from '../storage';
 import type { Gathered } from './gather';
+import { nextFrame, TileImages } from './images';
 import { OwnPackSection } from './own-packs';
 import { SourceSections } from './sources';
 
@@ -38,6 +39,9 @@ export class LibraryContent {
   #urls: string[] = [];
   readonly #sources: SourceSections;
   readonly #own: OwnPackSection;
+  readonly #images: TileImages;
+  /** The panel is closed: what comes in meanwhile shows when it opens again. */
+  #resting = false;
   #key = '';
   #last: [LibraryTab, string, string] = ['icons', '', ''];
 
@@ -56,9 +60,12 @@ export class LibraryContent {
     this.#t = t;
     this.#doc = doc;
     const rerender = () => {
+      if (this.#resting) return;
       const [tab, query, color] = this.#last;
       this.render(tab, query, color);
     };
+    // The window the panel is in now: a host may have moved it to another one.
+    this.#images = new TileImages(doc, () => nextFrame(this.element.ownerDocument.defaultView));
     this.#own = new OwnPackSection(editor, t, doc, {
       note: (text) => this.#note(text),
       button: (className, text) => this.#button(className, text),
@@ -93,6 +100,12 @@ export class LibraryContent {
     return el && this.element.contains(el) ? (el as HTMLElement) : null;
   }
 
+  /** The source of `tile`'s picture, or '' while it has none. */
+  picture(tile: HTMLElement): string {
+    const img = tile.querySelector('img');
+    return img ? this.#images.source(img) : '';
+  }
+
   /** Places the item of `tile` at world point `at`. */
   drop(tile: HTMLElement, at: Point): void {
     this.#tiles.get(tile)?.place(at);
@@ -109,10 +122,18 @@ export class LibraryContent {
     this.#last = [tab, query, color];
     for (const url of this.#urls) URL.revokeObjectURL?.(url);
     this.#urls = [];
+    this.#images.renew();
+    this.#resting = false;
     const parts = tab === 'mine' ? this.#assets(query, color) : this.#icons(tab, query, color);
     this.element.replaceChildren(...parts);
     // One tile takes Tab; arrows move from there.
     this.element.querySelector<HTMLElement>('.devella-library-item')?.setAttribute('tabindex', '0');
+  }
+
+  /** The panel closed: nothing is drawn until it opens again (`render`). */
+  rest(): void {
+    this.#resting = true;
+    this.#images.stop();
   }
 
   /** Offers files dropped on the panel for a new icon pack (shown under Icons). */
@@ -129,6 +150,7 @@ export class LibraryContent {
 
   destroy(): void {
     this.#sources.destroy();
+    this.#images.stop();
     for (const url of this.#urls) URL.revokeObjectURL?.(url);
   }
 
@@ -198,11 +220,12 @@ export class LibraryContent {
       grid.append(tile);
       const img = tile.querySelector('img');
       void editor.getAssetFile(asset.id).then(async (file) => {
-        if (!file || !img) return;
+        if (!file || !img || this.#resting) return;
         // A one-colour SVG is drawn in the panel's colour, as the icons are.
         if (asset.kind === 'svg' && asset.monochrome) {
           const text = await file.text();
-          if (this.element.contains(tile)) img.src = svgDataUrl(text, color);
+          if (this.element.contains(tile) && !this.#resting)
+            tile.replaceChildren(this.#images.image(svgDataUrl(text, color)));
           return;
         }
         if (!this.element.contains(tile)) return;
@@ -226,11 +249,7 @@ export class LibraryContent {
     button.title = label;
     button.tabIndex = -1;
     if (disabled) button.setAttribute('aria-disabled', 'true');
-    const img = this.#doc.createElement('img');
-    img.alt = '';
-    img.draggable = false;
-    if (src) img.src = src;
-    button.append(img);
+    button.append(this.#images.image(src));
     this.#tiles.set(button, { place, info });
     return button;
   }
