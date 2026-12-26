@@ -208,3 +208,33 @@ test('an icon dragged as the panel is drawn again still shows its picture', asyn
   await expect(canvas(page).locator('.devella-library-ghost')).toHaveJSProperty('naturalWidth', 24);
   await page.mouse.up();
 });
+
+test('a picture in My assets that comes in after the press follows the pointer', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await tiles(page).nth(1).click();
+  await expect(pictures(page)).toHaveCount(1);
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    const { editor } = el;
+    if (!editor) return;
+    const read = editor.getAssetFile.bind(editor);
+    const wait = new Promise<void>((resolve) => Object.assign(window, { __read: resolve }));
+    editor.getAssetFile = async (id) => {
+      await wait;
+      return read(id);
+    };
+  });
+  await panel(page).getByRole('tab', { name: 'My assets' }).click();
+  await expect(tiles(page)).toHaveCount(1);
+  const from = await tiles(page).boundingBox();
+  if (!from) throw new Error('no layout');
+  await page.mouse.move(from.x + 10, from.y + 10);
+  await page.mouse.down();
+  await expect(tiles(page).locator('img[src]')).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { __read: () => void }).__read());
+  await expect(tiles(page).locator('img')).toHaveJSProperty('naturalWidth', 24);
+  await page.mouse.move(from.x + 22, from.y + 22, { steps: 3 });
+  await expect(canvas(page).locator('.devella-library-ghost')).toHaveJSProperty('naturalWidth', 24);
+  await page.mouse.up();
+});

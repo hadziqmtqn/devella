@@ -54,7 +54,9 @@ export function bindTileDrag(grid: HTMLElement, options: TileDragOptions): () =>
       ghost = doc.createElement('img');
       ghost.className = 'devella-library-ghost';
       ghost.alt = '';
-      if (press.src) ghost.src = press.src;
+      // A picture of the document may have come in since the press.
+      const src = press.src || options.picture(press.tile);
+      if (src) ghost.src = src;
       ui.append(ghost);
     }
     ghost.style.left = `${event.clientX}px`;
