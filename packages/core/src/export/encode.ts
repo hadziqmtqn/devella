@@ -19,6 +19,8 @@ const WORKER = `onmessage = async ({ data: { bitmap, type, quality } }) => {
 
 /** How long a worker may take, ms. One the browser ended (too little memory) may never say so. */
 const WORKER_MS = 30_000;
+/** The windows where one did not: no other picture waits for a worker there. */
+const silent = new WeakSet<Window>();
 
 /** `canvas` as a file, or null when the browser cannot make one (the picture is too large). */
 export async function encodeCanvas(
@@ -38,7 +40,7 @@ async function encodeInWorker(
   type: RasterType,
   quality?: number,
 ): Promise<Blob | null> {
-  if (!win.Worker || !win.OffscreenCanvas || !win.createImageBitmap) return null;
+  if (!win.Worker || !win.OffscreenCanvas || !win.createImageBitmap || silent.has(win)) return null;
   const url = win.URL.createObjectURL(new win.Blob([WORKER], { type: 'text/javascript' }));
   let worker: Worker | undefined;
   let bitmap: ImageBitmap | undefined;
@@ -57,7 +59,10 @@ async function encodeInWorker(
     bitmap = await win.createImageBitmap(canvas);
     made.postMessage({ bitmap, type, quality }, [bitmap]);
     const tooLate = new Promise<null>((resolve) => {
-      late = setTimeout(() => resolve(null), WORKER_MS);
+      late = setTimeout(() => {
+        silent.add(win);
+        resolve(null);
+      }, WORKER_MS);
     });
     return await Promise.race([answer, tooLate]);
   } catch {

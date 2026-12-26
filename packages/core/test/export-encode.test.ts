@@ -94,13 +94,16 @@ describe('encoding an export', () => {
 
   test('the canvas does it when the worker never answers', async () => {
     vi.useFakeTimers();
-    const { win, canvas, toBlob, left } = page(() => {});
+    const { win, canvas, toBlob, sent, left } = page(() => {});
     const file = encodeCanvas(win, canvas, 'image/png');
     await vi.advanceTimersByTimeAsync(29_000);
     expect(toBlob).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1000);
     expect(await file).toBe(PLAIN);
     expect(left()).toBe(0);
+    // The next page does not wait for one again.
+    expect(await encodeCanvas(win, canvas, 'image/png')).toBe(PLAIN);
+    expect(sent).toHaveLength(1);
   });
 
   test('a picture the worker did not take is let go', async () => {
