@@ -100,6 +100,7 @@ export function mountLibraryPanel(
     ui: root,
     editor,
     tileAt: (target) => content.tileAt(target),
+    picture: (tile) => content.picture(tile),
     drop: (tile, at) => content.drop(tile, at),
   });
 
@@ -127,9 +128,15 @@ export function mountLibraryPanel(
     open = next;
     panel.hidden = !open;
     if (open) {
-      render();
+      // Focus lays the panel out, so it comes before the tiles, and after the ones from last time
+      // are gone: the new ones are laid out with the frame.
+      content.element.replaceChildren();
       search.focus();
-    } else if (refocus) editor.focus();
+      render();
+    } else {
+      content.rest();
+      if (refocus) editor.focus();
+    }
   };
 
   // SVG files, a folder or a ZIP dropped on the panel make a pack (#260); the canvas below does
