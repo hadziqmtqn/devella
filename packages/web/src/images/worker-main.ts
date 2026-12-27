@@ -1,13 +1,11 @@
 // What runs inside the image worker. The function is turned into the worker's source text
 // (worker.ts), so it must not use anything from outside its own body: no imports, no helpers.
 
-/** A request to the worker. */
-export interface WorkerRequest {
-  id: number;
-  op: 'hash' | 'process';
-  file: Blob;
-  maxSide?: number;
-}
+/** A request to the worker. `ping` only asks whether it is there, and gets null back. */
+export type WorkerRequest =
+  | { id: number; op: 'hash'; file: Blob }
+  | { id: number; op: 'process'; file: Blob; maxSide: number }
+  | { id: number; op: 'ping' };
 
 /** The worker's answer to request `id`. */
 export type WorkerResponse =
@@ -49,9 +47,12 @@ export function imageWorkerMain(): void {
     return { blob, mime: blob.type, width, height };
   };
   scope.onmessage = async (event) => {
-    const { id, op, file, maxSide } = event.data;
+    const request = event.data;
+    const { id } = request;
     try {
-      const result = op === 'hash' ? await hash(file) : await process(file, maxSide ?? 2560);
+      let result: unknown = null;
+      if (request.op === 'hash') result = await hash(request.file);
+      else if (request.op === 'process') result = await process(request.file, request.maxSide);
       scope.postMessage({ id, ok: true, result });
     } catch (error) {
       scope.postMessage({ id, ok: false, error: String((error as Error)?.message ?? error) });

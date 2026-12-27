@@ -19,7 +19,11 @@ export interface ProcessedImage {
   height: number;
 }
 
-/** The work an import hands to a Web Worker. */
+/**
+ * The work an import hands to a Web Worker. Every request must end: imports are applied in order,
+ * and an export waits for them. One that could not be done here rejects with an `ImageImportError`
+ * `no-processor`; any other error counts as a file that cannot be read.
+ */
 export interface ImageProcessor {
   /** SHA-256 of `file`'s bytes, as 64 lower-case hex digits. */
   hash(file: Blob): Promise<string>;

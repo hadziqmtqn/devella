@@ -180,7 +180,7 @@ export class Images {
     const result: ImageImportResult = { ids: [], failed: [], skipped: all.length - taken.length };
     if (!this.ready || taken.length === 0) {
       if (!this.ready)
-        result.failed = taken.map((f) => ({ name: nameOf(f), problem: 'unreadable' }));
+        result.failed = taken.map((f) => ({ name: nameOf(f), problem: 'no-processor' }));
       return result;
     }
     host.commit();
