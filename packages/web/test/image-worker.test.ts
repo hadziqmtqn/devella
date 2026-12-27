@@ -1,6 +1,6 @@
 // The image worker's wrapper (#317): every request ends, also when the worker cannot start, breaks
 // or falls silent, and the next one gets a new worker. The fake workers here run the real worker's
-// source, in a scope of their own.
+// source, in a scope of their own; what the browser gives them are this file's globals.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { imageWorker } from '../src/images/worker';
@@ -61,6 +61,18 @@ const file = () => new Blob(['abc'], { type: 'image/png' });
 const ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
 const noProcessor = { name: 'ImageImportError', problem: 'no-processor' };
 
+/** The parts of a browser that `process` needs and Node lacks; the picture is 20 × 10. */
+const browser = (context: object | null = { drawImage() {} }) => {
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 20, height: 10, close() {} }));
+  vi.stubGlobal(
+    'OffscreenCanvas',
+    class {
+      getContext = () => context;
+      convertToBlob = async ({ type }: { type: string }) => new Blob(['small'], { type });
+    },
+  );
+};
+
 beforeEach(() => {
   kind = 'works';
   made = [];
@@ -88,13 +100,47 @@ describe('the image worker', () => {
   });
 
   test('a file it cannot read is the file’s own failure; the worker stays', async () => {
+    browser();
     const images = imageWorker();
-    // Node has no createImageBitmap, so the worker's `process` throws, as for a broken picture.
-    const error = await images.process(file(), 100).catch((e) => e);
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toMatchObject({ problem: expect.anything() });
+    expect(await images.process(file(), 10)).toMatchObject({ width: 10, height: 5 });
+    // The browser's own error, and a throw that is no error at all: both are answered.
+    for (const thrown of [new Error('The source image could not be decoded.'), undefined]) {
+      vi.stubGlobal('createImageBitmap', () => Promise.reject(thrown));
+      const error = await images.process(file(), 100).catch((e) => e);
+      expect(error).toEqual(new Error(thrown?.message ?? 'undefined'));
+      expect(error).not.toHaveProperty('problem');
+    }
     expect(await images.hash(file())).toBe(ABC);
     expect(made).toHaveLength(1);
+  });
+
+  test.each([
+    ['crypto.subtle, on a page without HTTPS', 'hash', () => vi.stubGlobal('crypto', {})],
+    [
+      'createImageBitmap',
+      'process',
+      () => {
+        browser();
+        vi.stubGlobal('createImageBitmap', undefined);
+      },
+    ],
+    [
+      'OffscreenCanvas',
+      'process',
+      () => {
+        browser();
+        vi.stubGlobal('OffscreenCanvas', undefined);
+      },
+    ],
+    ['a 2D context', 'process', () => browser(null)],
+  ] as const)('a browser without %s: the file is not blamed', async (_what, op, lacking) => {
+    lacking();
+    const images = imageWorker();
+    const ask = () => (op === 'hash' ? images.hash(file()) : images.process(file(), 100));
+    await expect(ask()).rejects.toMatchObject(noProcessor);
+    await expect(ask()).rejects.toMatchObject(noProcessor);
+    // The worker itself is fine.
+    expect(made.map((w) => w.ended)).toEqual([false]);
   });
 
   test('one that cannot start fails every request, however often it is tried', async () => {

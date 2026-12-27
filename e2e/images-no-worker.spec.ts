@@ -1,5 +1,6 @@
-// Pictures on a page whose Content Security Policy does not let the image worker start (#317):
-// an import fails each time it is tried, and never holds up an export, which waits for imports.
+// Pictures on a page where the image worker cannot do its work (#317): its Content Security Policy
+// does not let the worker start, or it has no HTTPS, so the worker cannot hash. An import fails each
+// time it is tried, without blaming the file, and never holds up an export, which waits for imports.
 
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
@@ -58,22 +59,17 @@ const exported = (page: Page) =>
     return Promise.race([file, late]);
   });
 
-test.beforeEach(async ({ page }) => {
-  await page.route('/', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      headers: { ...response.headers(), 'content-security-policy': POLICY },
-    });
-  });
-  await page.goto('/');
+/** Opens the playground at `url` with the note on its canvas. */
+const open = async (page: Page, url: string) => {
+  await page.goto(url);
   await expect(canvas(page).locator('svg.devella-canvas')).toHaveCount(1);
   await canvas(page).evaluate((el: DevellaCanvas, doc) => {
     el.document = doc;
   }, note);
-});
+};
 
-test('without its worker, every import fails and exports go on working', async ({ page }) => {
+/** Imports three pictures, one after the other, with an export after each. */
+const importsFail = async (page: Page) => {
   for (const name of ['first.png', 'second.png', 'third.png']) {
     expect(await insert(page, name)).toEqual({
       ids: [],
@@ -84,4 +80,31 @@ test('without its worker, every import fails and exports go on working', async (
   }
   const elements = await canvas(page).evaluate((el: DevellaCanvas) => el.getDocument()?.elements);
   expect(elements).toHaveLength(1);
+};
+
+test('where no worker may start, every import fails and exports go on working', async ({
+  page,
+}) => {
+  await page.route('/', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), 'content-security-policy': POLICY },
+    });
+  });
+  await open(page, '/');
+  await importsFail(page);
+});
+
+test('without HTTPS, every import fails and exports go on working', async ({ page, baseURL }) => {
+  // The dev server under an address that is not localhost, which browsers do not count as secure.
+  // One kept for documentation, not a made-up name: Firefox looks a name up before the route.
+  const site = 'http://192.0.2.1';
+  await page.route(`${site}/**`, async (route) => {
+    const path = route.request().url().slice(site.length);
+    await route.fulfill({ response: await route.fetch({ url: `${baseURL}${path}` }) });
+  });
+  await open(page, `${site}/`);
+  expect(await page.evaluate(() => isSecureContext)).toBe(false);
+  await importsFail(page);
 });

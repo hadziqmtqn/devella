@@ -73,8 +73,12 @@ export function imageWorker(): ImageProcessor {
       if (!pending) return;
       waiting.delete(answer.id);
       if (waiting.size === 0) rest();
-      if (answer.ok) pending.resolve(answer.result);
-      else pending.reject(new Error(answer.error));
+      if (answer.ok) {
+        pending.resolve(answer.result);
+        return;
+      }
+      const error = new Error(answer.error);
+      pending.reject(answer.unable ? new ImageImportError('no-processor', error) : error);
     };
     // It could not start (a Content Security Policy without `worker-src blob:`), or broke later.
     made.onerror = (event) => {

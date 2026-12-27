@@ -13,7 +13,8 @@ import { isMonochrome, type SvgSanitizer, svgSize } from './svg';
  * Why a file was not imported. `svg-unusable`: the sanitizer left no SVG to show (not an `<svg>`
  * root, or nothing drawn once the unsafe parts were removed). `no-processor`: nothing here could
  * process it, and the file itself may be fine: the host passed no image processor, or its worker
- * could not start (a Content Security Policy without `worker-src blob:`) or stopped.
+ * could not start (a Content Security Policy without `worker-src blob:`), stopped, or lacks what it
+ * needs in this browser (`crypto.subtle` on a page that is neither HTTPS nor localhost).
  */
 export type ImageImportProblem =
   | 'format'
