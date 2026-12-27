@@ -17,6 +17,7 @@ import { EXPORT_STYLE, mountExportDialog } from './export-dialog';
 import { uiFileSaver } from './file-saver';
 import { FIND_STYLE, mountFindBar } from './find-bar';
 import { mountFormatBubble } from './format-bubble';
+import { showImageProblems } from './image-problems';
 import { UiLayout } from './layout';
 import { LIBRARY_STYLE, mountLibraryPanel } from './library';
 import { mountPageLabels, PAGE_LABEL_STYLE } from './page-labels';
@@ -152,7 +153,6 @@ export function mountUi(
   const settings = options.settings !== false;
   const exporting = options.export !== false;
   const reading = options.reading !== false;
-  const toast = bubble || settings || menu || more || exporting;
   style.textContent =
     THEME_STYLE +
     STYLE +
@@ -168,7 +168,7 @@ export function mountUi(
     (find ? FIND_STYLE : '') +
     (bubble || strip || formatBubble || settings ? BAR_STYLE : '') +
     (bubble || settings ? PX_STEPPER_STYLE : '') +
-    (toast ? TOAST_STYLE : '') +
+    TOAST_STYLE +
     (tools ? STICKER_PICKER_STYLE : '') +
     (tools && options.library !== false ? LIBRARY_STYLE : '') +
     (settings ? SETTINGS_STYLE : '') +
@@ -226,6 +226,7 @@ export function mountUi(
           t,
           (listener) => state.onTogglePages(listener),
           storage,
+          notify,
         )
       : null;
   if (library) cleanups.push(library.destroy);
@@ -285,7 +286,8 @@ export function mountUi(
     cleanups.push(fitted.stop);
   }
   if (find) cleanups.push(mountFindBar(root, container, editor, t));
-  if (toast) cleanups.push(mountToast(root, state));
+  // Whatever parts are shown: pictures can be dropped and pasted without any of them.
+  cleanups.push(mountToast(root, state), showImageProblems(editor, t, notify));
   const floating = { editor, t, layout, state };
   if (bubble) cleanups.push(mountBubble(root, floating));
   if (strip) cleanups.push(mountStrip(root, { ...floating, storage }));

@@ -10,10 +10,8 @@ import { canvasRect } from '../render/canvas';
 import type { Frozen } from '../store';
 import { imageFormat } from './processor';
 
-/** The image files in `data` (a drop's or a paste's). */
-export function imageFiles(data: DataTransfer | null | undefined): File[] {
-  return Array.from(data?.files ?? []).filter((file) => imageFormat(file) !== null);
-}
+// The files in `data` (a drop's or a paste's), pictures or not: the import says which it left out.
+const filesOf = (data: DataTransfer | null | undefined): File[] => Array.from(data?.files ?? []);
 
 const hasFiles = (event: DragEvent) =>
   Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -44,7 +42,7 @@ export function bindImageDrop(host: DropHost): () => void {
     leave();
     if (!hasFiles(event) || !host.ready()) return;
     event.preventDefault();
-    const files = imageFiles(event.dataTransfer);
+    const files = filesOf(event.dataTransfer);
     if (files.length === 0) return;
     const rect = canvasRect(svg);
     const screen = { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -63,7 +61,8 @@ export function bindImageDrop(host: DropHost): () => void {
 
 /**
  * `handlers` with pasted picture files imported first: a paste carrying image files imports them
- * (`insert`), any other paste goes to `handlers`.
+ * (`insert`), any other paste goes to `handlers`. Files that are no pictures go to `insert` too,
+ * which says so, unless `handlers` paste the text that came with them.
  */
 export function withImagePaste(
   handlers: ClipboardEventHandlers,
@@ -74,14 +73,14 @@ export function withImagePaste(
     // A paste event may carry files the editor's own copy knows nothing of.
     wants: (action) => (action === 'paste' && ready()) || handlers.wants(action),
     run(action, data) {
-      if (action === 'paste' && ready()) {
-        const files = imageFiles(data);
-        if (files.length > 0) {
-          insert(files);
-          return true;
-        }
-      }
-      return handlers.run(action, data);
+      const files = action === 'paste' && ready() ? filesOf(data) : [];
+      if (files.length === 0) return handlers.run(action, data);
+      // Without text, `handlers` would paste the blocks copied before these files.
+      const text = data?.getData('text/plain') ?? '';
+      const pictures = files.some((file) => imageFormat(file) !== null);
+      if (!pictures && text !== '' && handlers.run(action, data)) return true;
+      insert(files);
+      return true;
     },
   };
 }

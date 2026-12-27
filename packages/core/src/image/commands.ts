@@ -53,6 +53,11 @@ export function addImages(draft: Draft, assets: readonly Asset[], at: Point): st
   return ids;
 }
 
+/** Whether `el` is a picture whose file can be replaced: one that is not locked. */
+export const isReplaceable = <T extends { type: string; locked: boolean }>(
+  el: T | undefined,
+): el is Extract<T, { type: 'image' }> => el?.type === 'image' && !el.locked;
+
 /**
  * Shows `asset` in picture `id` instead of its file: it keeps its place, width, caption, tint and
  * turn, and its height follows the new picture's proportions. Metadata no block uses any more
@@ -60,7 +65,7 @@ export function addImages(draft: Draft, assets: readonly Asset[], at: Point): st
  */
 export function replaceImageAsset(draft: Draft, id: string, asset: Asset): boolean {
   const el = draft.element(id);
-  if (el?.type !== 'image' || el.locked) return false;
+  if (!isReplaceable(el)) return false;
   const before = el.assetId;
   draft.setAsset(asset);
   draft.updateElement(id, (edit) => {

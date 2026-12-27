@@ -48,7 +48,8 @@ export interface LibraryCommands {
   /**
    * Places icon `name` of pack `pack` centred on world point `at` (default: the middle of the
    * screen) and selects it, as one undo step. Resolves to the new image block's id, or null when
-   * there is no such icon or it could not be imported.
+   * there is no such icon or it could not be imported; why it could not comes with the
+   * `imageproblem` event.
    */
   insertIcon(pack: string, name: string, options?: { at?: Point }): Promise<string | null>;
   /** Adds an icon source (see `IconSource`). Returns a function that removes it. */
@@ -64,7 +65,7 @@ export interface LibraryCommands {
     query: string,
     options?: { signal?: AbortSignal; kind?: IconPackKind },
   ): Promise<IconSourceItem[]>;
-  /** Places `item` from source `id`, as `insertIcon`. */
+  /** Places `item` from source `id`, as `insertIcon`. Rejects when the source fails. */
   insertSourceIcon(
     id: string,
     item: IconSourceItem,

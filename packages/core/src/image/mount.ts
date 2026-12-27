@@ -109,7 +109,7 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     commit: host.commit,
     pick: (multiple) => pickImageFiles(container, multiple),
   });
-  const insert = (files: File[], at?: Point) => void images.insert(files, at, 'user');
+  const insert = (files: File[], at?: Point) => void images.add(files, at);
   const unbindDrop = bindImageDrop({
     svg,
     document: () => store.document,
@@ -149,6 +149,7 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     destroy() {
       unbindDrop();
       unwatch();
+      images.problems.clear();
       cache.destroy();
     },
   };

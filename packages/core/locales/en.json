@@ -159,6 +159,36 @@
   "image.originalShape": "Original shape",
   "image.originalShapeTip": "Restore the picture’s own proportions",
   "image.picture": "Picture",
+  "image.problem.empty": "Could not add “{name}”. It has nothing to show.",
+  "image.problem.emptyCount": {
+    "one": "Could not add {count} file. It has nothing to show.",
+    "other": "Could not add {count} files. They have nothing to show."
+  },
+  "image.problem.format": "Could not add “{name}”. Use PNG, JPEG, WebP, GIF or SVG.",
+  "image.problem.formats": {
+    "one": "{count} file left out: not PNG, JPEG, WebP, GIF or SVG.",
+    "other": "{count} files left out: not PNG, JPEG, WebP, GIF or SVG."
+  },
+  "image.problem.limit": {
+    "one": "{count} file left out: {max} pictures can be added at a time.",
+    "other": "{count} files left out: {max} pictures can be added at a time."
+  },
+  "image.problem.mixed": {
+    "one": "Could not add {count} file.",
+    "other": "Could not add {count} files."
+  },
+  "image.problem.noProcessor": "Pictures can’t be added on this page.",
+  "image.problem.noSanitizer": "SVG pictures can’t be added here.",
+  "image.problem.notStored": "Could not save “{name}”. The storage may be full.",
+  "image.problem.notStoredCount": {
+    "one": "Could not save {count} file. The storage may be full.",
+    "other": "Could not save {count} files. The storage may be full."
+  },
+  "image.problem.unreadable": "Could not add “{name}”. The file may be damaged.",
+  "image.problem.unreadableCount": {
+    "one": "Could not add {count} file. It may be damaged.",
+    "other": "Could not add {count} files. They may be damaged."
+  },
   "image.replace": "Replace",
   "image.replaceTip": "Choose another picture",
   "image.size": "Size",

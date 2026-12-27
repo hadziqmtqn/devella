@@ -155,6 +155,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       readingchange: (listener) => reading.mode.on(listener),
       tablecellchange: (listener) => activeCell.on(listener),
       librarychange: (listener) => library.onChange(listener),
+      imageproblem: (listener) => pictures.images.problems.on(listener),
     },
     store.document.viewport,
   );

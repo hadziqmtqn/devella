@@ -87,6 +87,28 @@ Do not replace an older file: `file.name` repeats when a page is exported twice 
 
 `downloadFile(document, file)` is what the UI does without the option, for a host that saves only some files itself. `editor.export()` and `editor.exportArchive()` give you the file directly, so they do not call `fileSaver`.
 
+## Pictures that could not be imported
+
+The built-in UI says so in a short message, whether the picture came from the picker, a drop, a paste, Replace or the Library. With `toolbar: false` nothing shows, and the `imageproblem` event tells you instead, once per import that left files out:
+
+```js
+editor.on('imageproblem', ({ files }) => {
+  for (const { name, problem } of files) console.log(name, problem); // notes.pdf format
+});
+```
+
+| `problem` | Why |
+| --- | --- |
+| `format` | Not PNG, JPEG, WebP, GIF or SVG |
+| `limit` | Past the 12 files one import takes |
+| `unreadable` | The file could not be read |
+| `svg-unusable` | Nothing to show was left of the SVG once it was sanitized |
+| `no-sanitizer` | An SVG, and the editor has no `svgSanitizer` |
+| `no-processor` | Nothing on this page can process pictures; the file may be fine |
+| `not-stored` | The asset store could not keep the file, for example because it is full |
+
+`insertImages` does not fire the event: its result has the same reasons in `failed`, and counts the files of the first two rows in `skipped`.
+
 ## Icon packs
 
 The Library panel (Insert → Library) ships empty: icons come from packs you register, in the [IconifyJSON](https://iconify.design/docs/types/iconify-json.html) format every `@iconify-json/*` package uses. Nothing is downloaded.

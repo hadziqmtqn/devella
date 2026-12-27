@@ -31,6 +31,8 @@ export interface SourceKit {
   image(svg: string, color: string): string;
   /** Draws the Library again (a search finished, a source was turned on or off). */
   rerender(): void;
+  /** Shows a short message. */
+  notify(text: string): void;
 }
 
 export class SourceSections {
@@ -160,7 +162,10 @@ export class SourceSections {
       if (item.attribution) details.push(t('library.attribution'));
       grid.append(
         kit.tile(item.name, src, details.join(' · '), !usable, (at) => {
-          void this.#editor.insertSourceIcon(source.id, item, at ? { at } : {});
+          // An icon that came but could not be imported is told of by `imageproblem`.
+          this.#editor
+            .insertSourceIcon(source.id, item, at ? { at } : {})
+            .catch(() => kit.notify(t('library.source.failed', vars)));
         }),
       );
     }
