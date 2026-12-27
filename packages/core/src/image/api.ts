@@ -26,6 +26,7 @@ import {
   setImageTint,
 } from './commands';
 import { type ImageImportDeps, type ImageImportProblem, importImage } from './import';
+import { type ImageProblem, ImageProblems, leftOut, nameOf } from './problems';
 import { acceptedImages, type ImageProcessor } from './processor';
 import type { SvgSanitizer } from './svg';
 
@@ -52,13 +53,14 @@ export interface ImageCommands {
   insertImages(files: Iterable<Blob>, options?: { at?: Point }): Promise<ImageImportResult>;
   /**
    * Opens the system file picker and imports the files picked, as `insertImages`; with `replace`,
-   * one file that replaces picture `replace`'s (as `replaceImage`).
+   * one file that replaces picture `replace`'s (as `replaceImage`). What could not be imported
+   * comes with the `imageproblem` event.
    */
   pickImages(options?: { at?: Point; replace?: string }): void;
   /**
    * Shows `file` in picture `id` instead: it keeps its place, width, caption and turn; its height
    * follows the new picture's proportions. Resolves to false when `id` is not an unlocked picture
-   * or the file cannot be imported.
+   * or the file cannot be imported; why it cannot comes with the `imageproblem` event.
    */
   replaceImage(id: string, file: Blob): Promise<boolean>;
   /**
@@ -105,8 +107,16 @@ export interface ImagesHost {
   pick(multiple: boolean): Promise<File[]>;
 }
 
+/** What the Library says of the icons it imports. */
+export interface IconImport {
+  source: NonNullable<Asset['source']>;
+  autoTint: boolean;
+}
+
 export class Images {
   readonly commands: ImageCommands;
+  /** What imports left out, for those that have no result to say it in. */
+  readonly problems: ImageProblems = new ImageProblems();
   readonly #host: ImagesHost;
 
   constructor(host: ImagesHost) {
@@ -133,7 +143,7 @@ export class Images {
         void host.pick(replace === undefined).then((files) => {
           if (files.length === 0) return;
           if (replace !== undefined) void this.replace(replace, files[0] as File);
-          else void this.insert(files, options.at, 'user');
+          else void this.add(files, options.at);
         });
       },
       replaceImage: (id, file) => this.replace(id, file),
@@ -164,6 +174,17 @@ export class Images {
   }
 
   /**
+   * Imports `files` as `insert`, for the user: from the picker, a drop, a paste or the Library.
+   * Nobody waits for what went wrong, so it is reported (`problems`). Resolves to the new blocks.
+   */
+  async add(files: Iterable<Blob>, at?: Point, icon?: IconImport): Promise<string[]> {
+    const all = [...files];
+    const { ids, failed } = await this.insert(all, at, 'user', icon);
+    this.problems.report([...failed, ...leftOut(all)]);
+    return ids;
+  }
+
+  /**
    * Imports `files` centred on `at` (default: the middle of the screen). With `icon`, they are
    * icons: their assets record where they came from (provenance, kept with the document), and
    * with `icon.autoTint` (drawn in `currentColor`) the pictures take the automatic ink.
@@ -172,7 +193,7 @@ export class Images {
     files: Iterable<Blob>,
     at: Point | undefined,
     origin: 'user' | 'api',
-    icon?: { source: NonNullable<Asset['source']>; autoTint: boolean },
+    icon?: IconImport,
   ): Promise<ImageImportResult> {
     const host = this.#host;
     const all = [...files];
@@ -220,20 +241,25 @@ export class Images {
     if (!this.ready) return false;
     host.commit();
     let replaced = false;
+    const failed: ImageProblem[] = [];
     const lease = host.cleanup.lease();
     await host.store
       .task(
         async (signal) => {
           await lease.ready;
-          return importImage(file, this.#deps(signal));
+          return Promise.allSettled([importImage(file, this.#deps(signal))]);
         },
-        (draft, asset) => {
-          replaced = replaceImageAsset(draft, id, asset);
+        // Not reached when another document was loaded meanwhile: there is nothing to say then.
+        (draft, [outcome]) => {
+          if (outcome.status === 'fulfilled') {
+            replaced = replaceImageAsset(draft, id, outcome.value);
+          } else failed.push({ name: nameOf(file), problem: problemOf(outcome.reason) });
         },
         { origin: 'user' },
       )
       .catch(() => false)
       .finally(() => lease.end());
+    this.problems.report(failed);
     return replaced;
   }
 
@@ -250,8 +276,6 @@ export class Images {
     };
   }
 }
-
-const nameOf = (file: Blob | undefined) => (file as File | undefined)?.name ?? '';
 
 const problemOf = (reason: unknown): ImageImportProblem =>
   (reason as { problem?: ImageImportProblem })?.problem ?? 'unreadable';

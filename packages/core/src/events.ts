@@ -3,6 +3,7 @@
 
 import type { EditorChangeEvent } from './api';
 import type { ContextMenuEvent } from './context/target';
+import type { ImageProblemEvent } from './image/problems';
 import type { EditorActivity } from './input/activity';
 import type { Viewport } from './input/viewport';
 import type { ReadingPage } from './reading';
@@ -26,6 +27,7 @@ export type EditorEventType =
   | 'readingchange'
   | 'tablecellchange'
   | 'librarychange'
+  | 'imageproblem'
   | 'draw';
 
 type On<E> = (listener: (event: E) => void) => () => void;
@@ -43,6 +45,7 @@ export interface EventSources {
   readingchange: On<ReadingPage | null>;
   tablecellchange: On<TableCell | null>;
   librarychange: On<void>;
+  imageproblem: On<ImageProblemEvent>;
 }
 
 export class EditorEvents {

@@ -18,6 +18,7 @@ import type { GroupCommands } from './groups/api';
 import type { TranslatorOptions } from './i18n';
 import type { ImageCommands } from './image/api';
 import type { ImageOptions } from './image/mount';
+import type { ImageProblemEvent } from './image/problems';
 import type { EditorActivity } from './input/activity';
 import type { ViewCommands } from './input/api';
 import type { Viewport } from './input/viewport';
@@ -260,6 +261,12 @@ export interface Editor
   on(type: 'tablecellchange', listener: (cell: TableCell | null) => void): () => void;
   /** Fires when icon packs or icon sources are registered or removed (the Library). */
   on(type: 'librarychange', listener: () => void): () => void;
+  /**
+   * Fires once per import that left files out, with each file and why: from the picker, a drop, a
+   * paste, `replaceImage`, `insertIcon` or `insertSourceIcon`. `insertImages` fires nothing, its
+   * result says it. The built-in UI shows a message; with `toolbar: false` a host can show its own.
+   */
+  on(type: 'imageproblem', listener: (event: ImageProblemEvent) => void): () => void;
   /**
    * Fires when the user asks for a context menu: a right click or a long press on the canvas, or
    * Shift + F10 (or the menu key). What is under the pointer is selected first (a block inside the

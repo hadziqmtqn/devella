@@ -28,7 +28,8 @@ export interface AssetStore {
   /**
    * Keeps `file` and resolves to the ref the document records (an IndexedDB key, a vault path, a
    * bucket key). Keeping a hash the store already has keeps one copy: the same file is stored once.
-   * With `meta.owner`, the file is recorded as that document's.
+   * With `meta.owner`, the file is recorded as that document's. Rejects when it cannot keep the
+   * file (it is full, or out of reach): the import then fails with `not-stored`.
    */
   put(file: Blob, meta: AssetMeta): Promise<string>;
   /** The file kept under `ref`, or null when this store does not have it (another browser). */

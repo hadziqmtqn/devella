@@ -36,6 +36,8 @@ export function mountLibraryPanel(
   onPages?: (listener: () => void) => () => void,
   /** Where the user's choices (online sources turned on) are kept. */
   storage: PreferenceStorage | null = null,
+  /** Shows a short message. */
+  notify: (text: string) => void = () => {},
 ): LibraryPanel {
   const doc = root.ownerDocument;
   panels += 1;
@@ -89,6 +91,7 @@ export function mountLibraryPanel(
       info.textContent = text || t('library.hint');
     },
     storage,
+    notify,
   );
   content.element.id = `${panelId}-body`;
   content.element.setAttribute('role', 'tabpanel');

@@ -24,6 +24,7 @@ export {
   PAGE_MARGIN,
 } from './layout';
 export type { ImageOptions } from './mount';
+export type { ImageProblem, ImageProblemEvent } from './problems';
 export {
   acceptedImages,
   IMAGE_ACCEPT,

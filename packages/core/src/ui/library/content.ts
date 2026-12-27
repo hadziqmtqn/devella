@@ -47,7 +47,7 @@ export class LibraryContent {
 
   /**
    * `describe` writes the line about the icon under the pointer or focus; `storage` keeps which
-   * online sources the user turned on.
+   * online sources the user turned on; `notify` shows a short message.
    */
   constructor(
     editor: Editor,
@@ -55,6 +55,7 @@ export class LibraryContent {
     doc: Document,
     describe: (text: string) => void,
     storage: PreferenceStorage | null = null,
+    notify: (text: string) => void = () => {},
   ) {
     this.#editor = editor;
     this.#t = t;
@@ -78,6 +79,7 @@ export class LibraryContent {
       button: (className, text) => this.#button(className, text),
       image: svgDataUrl,
       rerender,
+      notify,
     });
     this.element = doc.createElement('div');
     this.element.className = 'devella-library-body';

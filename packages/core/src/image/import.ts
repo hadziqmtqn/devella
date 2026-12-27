@@ -15,11 +15,13 @@ import { isMonochrome, type SvgSanitizer, svgSize } from './svg';
  * process it, and the file itself may be fine: the host passed no image processor, or its worker
  * could not start (a Content Security Policy without `worker-src blob:`), stopped, or lacks what it
  * needs in this browser (`crypto.subtle` on a page that is neither HTTPS nor localhost).
+ * `not-stored`: the asset store could not keep it (it is full, or out of reach).
  */
 export type ImageImportProblem =
   | 'format'
   | 'no-processor'
   | 'no-sanitizer'
+  | 'not-stored'
   | 'svg-unusable'
   | 'unreadable';
 
@@ -51,9 +53,9 @@ export interface ImageImportDeps {
   readonly signal?: AbortSignal;
 }
 
-/** What a step threw, as the reason the import failed: its own when it gave one. */
-const failure = (error: unknown) =>
-  error instanceof ImageImportError ? error : new ImageImportError('unreadable', error);
+/** What a step threw, as the reason the import failed: its own when it gave one, else `problem`. */
+const failure = (error: unknown, problem: ImageImportProblem = 'unreadable') =>
+  error instanceof ImageImportError ? error : new ImageImportError(problem, error);
 
 /** Imports `file` and resolves to its asset; rejects with an `ImageImportError`. */
 export async function importImage(
@@ -90,7 +92,12 @@ export async function importImage(
   deps.signal?.throwIfAborted();
   const meta: AssetMeta = { hash, mime, width, height };
   if (deps.owner !== undefined) meta.owner = deps.owner;
-  const ref = await deps.store.put(blob, meta);
+  let ref: string;
+  try {
+    ref = await deps.store.put(blob, meta);
+  } catch (error) {
+    throw failure(error, 'not-stored');
+  }
   deps.kept?.(hash, blob);
   const asset: Asset = {
     id: hash,

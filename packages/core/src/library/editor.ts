@@ -33,8 +33,8 @@ export function createEditorLibrary(
       const file = new Blob([svg], { type: 'image/svg+xml' }) as Blob & { name: string };
       Object.defineProperty(file, 'name', { value: fileName });
       const icon = source && { source, autoTint: /currentColor/i.test(svg) };
-      const result = await images.insert([file], at, 'user', icon);
-      return result.ids[0] ?? null;
+      const [id] = await images.add([file], at, icon);
+      return id ?? null;
     },
   });
   return {
