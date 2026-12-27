@@ -19,6 +19,7 @@ import type { AssetCleanup } from './cleanup';
 import {
   addImages,
   autoTint,
+  isReplaceable,
   replaceImageAsset,
   restoreImageShape,
   setImageCaption,
@@ -27,7 +28,7 @@ import {
 } from './commands';
 import { type ImageImportDeps, type ImageImportProblem, importImage } from './import';
 import { type ImageProblem, ImageProblems, leftOut, nameOf } from './problems';
-import { acceptedImages, type ImageProcessor } from './processor';
+import { acceptedImages, type ImageProcessor, imageFormat } from './processor';
 import type { SvgSanitizer } from './svg';
 
 /** What an import did. */
@@ -175,38 +176,48 @@ export class Images {
 
   /**
    * Imports `files` as `insert`, for the user: from the picker, a drop, a paste or the Library.
-   * Nobody waits for what went wrong, so it is reported (`problems`). Resolves to the new blocks.
+   * Nobody waits for what went wrong, so it is reported (`problems`), unless another document was
+   * loaded meanwhile: the files were never for that one. Resolves to the new blocks.
    */
   async add(files: Iterable<Blob>, at?: Point, icon?: IconImport): Promise<string[]> {
     const all = [...files];
-    const { ids, failed } = await this.insert(all, at, 'user', icon);
-    this.problems.report([...failed, ...leftOut(all)]);
-    return ids;
+    const { result, dropped } = await this.#import(all, at, 'user', icon);
+    if (!dropped) this.problems.report([...result.failed, ...leftOut(all)]);
+    return result.ids;
   }
 
-  /**
-   * Imports `files` centred on `at` (default: the middle of the screen). With `icon`, they are
-   * icons: their assets record where they came from (provenance, kept with the document), and
-   * with `icon.autoTint` (drawn in `currentColor`) the pictures take the automatic ink.
-   */
+  /** Imports `files` centred on `at` (default: the middle of the screen). */
   async insert(
     files: Iterable<Blob>,
     at: Point | undefined,
     origin: 'user' | 'api',
-    icon?: IconImport,
   ): Promise<ImageImportResult> {
+    return (await this.#import([...files], at, origin)).result;
+  }
+
+  /**
+   * With `icon`, the files are icons: their assets record where they came from (provenance, kept
+   * with the document), and with `icon.autoTint` (drawn in `currentColor`) the pictures take the
+   * automatic ink. `dropped` when another document was loaded before they were ready.
+   */
+  async #import(
+    all: readonly Blob[],
+    at: Point | undefined,
+    origin: 'user' | 'api',
+    icon?: IconImport,
+  ): Promise<{ result: ImageImportResult; dropped: boolean }> {
     const host = this.#host;
-    const all = [...files];
     const taken = acceptedImages(all);
     const result: ImageImportResult = { ids: [], failed: [], skipped: all.length - taken.length };
     if (!this.ready || taken.length === 0) {
       if (!this.ready)
         result.failed = taken.map((f) => ({ name: nameOf(f), problem: 'no-processor' }));
-      return result;
+      return { result, dropped: false };
     }
     host.commit();
     const point = at ?? host.center();
     const lease = host.cleanup.lease();
+    let dropped = true; // until the store takes the result
     try {
       await host.store.task(
         async (signal) => {
@@ -215,6 +226,7 @@ export class Images {
           return Promise.allSettled(taken.map((file) => importImage(file, deps)));
         },
         (draft, settled) => {
+          dropped = false;
           const assets = [];
           for (const [i, outcome] of settled.entries()) {
             if (outcome.status === 'fulfilled') {
@@ -233,12 +245,18 @@ export class Images {
       lease.end();
     }
     if (result.ids.length > 0) host.select(result.ids);
-    return result;
+    return { result, dropped };
   }
 
   async replace(id: string, file: Blob): Promise<boolean> {
     const host = this.#host;
-    if (!this.ready) return false;
+    if (!this.ready) {
+      if (host.store.document.elements.some((el) => el.id === id && isReplaceable(el))) {
+        const problem = imageFormat(file) ? 'no-processor' : 'format';
+        this.problems.report([{ name: nameOf(file), problem }]);
+      }
+      return false;
+    }
     host.commit();
     let replaced = false;
     const failed: ImageProblem[] = [];
@@ -253,7 +271,10 @@ export class Images {
         (draft, [outcome]) => {
           if (outcome.status === 'fulfilled') {
             replaced = replaceImageAsset(draft, id, outcome.value);
-          } else failed.push({ name: nameOf(file), problem: problemOf(outcome.reason) });
+          } else if (isReplaceable(draft.element(id))) {
+            // Once the picture is gone or locked, the file no longer matters.
+            failed.push({ name: nameOf(file), problem: problemOf(outcome.reason) });
+          }
         },
         { origin: 'user' },
       )

@@ -12,6 +12,7 @@ import {
   type ImageProblem,
   memoryAssetStore,
 } from '../src';
+import { ImageProblems } from '../src/image/problems';
 import { imageProblemText } from '../src/ui/image-problems';
 import { UiState } from '../src/ui/state';
 import { mountToast, TOAST_CHAR_MS, TOAST_MS } from '../src/ui/toast';
@@ -135,6 +136,77 @@ describe('the imageproblem event', () => {
     processor.release();
     expect(await replacing).toBe(false);
     expect(told).toEqual([]);
+  });
+
+  test('nothing for files left out of an import that another document made pointless', async () => {
+    const processor = slowProcessor();
+    const { editor, told, hand, pictures } = mount({ imageProcessor: processor });
+    hand('drop', [picture(40, 20), pdf()]);
+    await vi.waitFor(() => expect(processor.waiting()).toBe(1));
+    editor.load(createEmptyDocument('Another'));
+    processor.release();
+    // Imports are applied in turn: once this one is in, the drop has had its turn.
+    const next = editor.insertImages([picture(30, 30)]);
+    await vi.waitFor(() => expect(processor.waiting()).toBe(1));
+    processor.release();
+    expect((await next).ids).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(told).toEqual([]);
+    expect(pictures()).toHaveLength(1);
+  });
+
+  test('nothing for a replacement of a picture that is gone by then', async () => {
+    const processor = slowProcessor();
+    const { editor, told } = mount({ imageProcessor: processor });
+    const inserting = editor.insertImages([picture(400, 200)]);
+    await vi.waitFor(() => expect(processor.waiting()).toBe(1));
+    processor.release();
+    const id = (await inserting).ids[0] as string;
+    const replacing = editor.replaceImage(id, broken());
+    await vi.waitFor(() => expect(processor.waiting()).toBe(1));
+    editor.undo();
+    expect(editor.getDocument().elements).toHaveLength(0);
+    processor.release();
+    expect(await replacing).toBe(false);
+    expect(told).toEqual([]);
+  });
+
+  test('replaceImage without an image processor: no-processor, for a picture there is', async () => {
+    const source = mount();
+    await source.editor.insertImages([picture(400, 200)]);
+    const document = structuredClone(source.editor.getDocument()) as ReturnType<
+      typeof createEmptyDocument
+    >;
+    const { editor, told, pictures } = mount({ document, imageProcessor: undefined });
+    const id = pictures()[0]?.id as string;
+    expect(await editor.replaceImage(id, picture(30, 30))).toBe(false);
+    expect(await editor.replaceImage(id, pdf())).toBe(false);
+    expect(await editor.replaceImage('nope', picture(30, 30))).toBe(false);
+    expect(told).toEqual([
+      [{ name: 'pic.png', problem: 'no-processor' }],
+      [{ name: 'notes.pdf', problem: 'format' }],
+    ]);
+  });
+
+  test('a listener that throws stops neither the import nor the other listeners', () => {
+    const later: (() => void)[] = [];
+    vi.stubGlobal('queueMicrotask', (run: () => void) => later.push(run));
+    try {
+      const problems = new ImageProblems();
+      const heard = vi.fn();
+      problems.on(() => {
+        throw new Error('host');
+      });
+      problems.on(heard);
+      const files: ImageProblem[] = [{ name: 'a.png', problem: 'unreadable' }];
+      expect(() => problems.report(files)).not.toThrow();
+      expect(heard).toHaveBeenCalledWith({ files });
+      // It still surfaces, as an uncaught error of the host's.
+      expect(later).toHaveLength(1);
+      expect(later[0]).toThrow('host');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test('insertImages says it in its result, not here', async () => {

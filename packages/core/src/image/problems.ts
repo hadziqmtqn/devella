@@ -38,10 +38,21 @@ export class ImageProblems {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Tells the listeners about `files`; nothing when there are none. */
+  /**
+   * Tells the listeners about `files`; nothing when there are none. One that throws stops neither
+   * the import nor the other listeners (as the store's `change`).
+   */
   report(files: ImageProblem[]): void {
     if (files.length === 0) return;
-    for (const listener of [...this.#listeners]) listener({ files });
+    for (const listener of [...this.#listeners]) {
+      try {
+        listener({ files });
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
+    }
   }
 
   clear(): void {
