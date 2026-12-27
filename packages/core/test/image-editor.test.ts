@@ -7,6 +7,7 @@ import {
   type Editor,
   type EditorOptions,
   type ImageElement,
+  ImageImportError,
   memoryAssetStore,
 } from '../src';
 import type { ContextMenuEvent } from '../src/context/target';
@@ -44,7 +45,20 @@ describe('importing pictures in the editor', () => {
     expect(editor.canInsertImages()).toBe(false);
     const result = await editor.insertImages([picture(10, 10)]);
     expect(result.ids).toEqual([]);
+    // Nothing is wrong with the file: there is nothing here to process it.
+    expect(result.failed).toEqual([{ name: 'pic.png', problem: 'no-processor' }]);
     expect(pictures(editor)).toHaveLength(0);
+  });
+
+  test('a processor that cannot run fails every import, and exports go on working', async () => {
+    const refuse = () => Promise.reject(new ImageImportError('no-processor'));
+    const editor = mount({ imageProcessor: { hash: refuse, process: refuse } });
+    editor.addSheet();
+    for (const name of ['first.png', 'second.png']) {
+      const result = await editor.insertImages([picture(10, 10, name)]);
+      expect(result).toEqual({ ids: [], failed: [{ name, problem: 'no-processor' }], skipped: 0 });
+    }
+    expect(await editor.exportSvg({ scope: 'pages' })).toHaveLength(1);
   });
 
   test('insertImages: one undo step, selected, the same file stored once, the rest reported', async () => {

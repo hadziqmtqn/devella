@@ -11,9 +11,17 @@ import { isMonochrome, type SvgSanitizer, svgSize } from './svg';
 
 /**
  * Why a file was not imported. `svg-unusable`: the sanitizer left no SVG to show (not an `<svg>`
- * root, or nothing drawn once the unsafe parts were removed).
+ * root, or nothing drawn once the unsafe parts were removed). `no-processor`: nothing here could
+ * process it, and the file itself may be fine: the host passed no image processor, or its worker
+ * could not start (a Content Security Policy without `worker-src blob:`), stopped, or lacks what it
+ * needs in this browser (`crypto.subtle` on a page that is neither HTTPS nor localhost).
  */
-export type ImageImportProblem = 'format' | 'no-sanitizer' | 'svg-unusable' | 'unreadable';
+export type ImageImportProblem =
+  | 'format'
+  | 'no-processor'
+  | 'no-sanitizer'
+  | 'svg-unusable'
+  | 'unreadable';
 
 export class ImageImportError extends Error {
   readonly problem: ImageImportProblem;
@@ -43,6 +51,10 @@ export interface ImageImportDeps {
   readonly signal?: AbortSignal;
 }
 
+/** What a step threw, as the reason the import failed: its own when it gave one. */
+const failure = (error: unknown) =>
+  error instanceof ImageImportError ? error : new ImageImportError('unreadable', error);
+
 /** Imports `file` and resolves to its asset; rejects with an `ImageImportError`. */
 export async function importImage(
   file: Blob & { name?: string },
@@ -55,7 +67,7 @@ export async function importImage(
   try {
     hash = await deps.processor.hash(file);
   } catch (error) {
-    throw new ImageImportError('unreadable', error);
+    throw failure(error);
   }
   const known = deps.known(hash);
   if (known) return structuredClone(known) as Asset;
@@ -72,7 +84,7 @@ export async function importImage(
       if (isMonochrome(clean)) kept.monochrome = true;
     }
   } catch (error) {
-    throw error instanceof ImageImportError ? error : new ImageImportError('unreadable', error);
+    throw failure(error);
   }
   const { blob, mime, width, height } = kept;
   deps.signal?.throwIfAborted();

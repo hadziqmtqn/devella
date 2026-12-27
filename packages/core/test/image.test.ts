@@ -182,6 +182,16 @@ describe('importImage', () => {
     });
   });
 
+  test("a processor's own reason is kept, from either of its steps", async () => {
+    const refuse = () => Promise.reject(new ImageImportError('no-processor'));
+    for (const step of ['hash', 'process']) {
+      const processor = { ...fakeProcessor(), [step]: refuse };
+      await expect(importImage(picture(10, 10), deps({ processor }))).rejects.toMatchObject({
+        problem: 'no-processor',
+      });
+    }
+  });
+
   test('what cannot be read or is not a picture fails with its reason', async () => {
     await expect(
       importImage(new File(['x'], 'a.txt', { type: 'text/plain' }), deps()),
