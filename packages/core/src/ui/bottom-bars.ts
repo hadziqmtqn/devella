@@ -4,7 +4,7 @@
 
 import type { Editor } from '../api';
 import type { ReadingBarPlace } from '../reading';
-import { type BottomBar, keepClearOfWatermark } from './clearance';
+import { type BottomBar, type Corner, keepClearOfWatermark } from './clearance';
 import { READING_BAR_BOTTOM, type ReadingBar } from './reading';
 import { ZOOM_BAR_BOTTOM } from './zoom';
 
@@ -28,8 +28,13 @@ export function mountBottomBars(
   if (zoom) bars.push({ element: zoom, bottom: ZOOM_BAR_BOTTOM });
   if (reading) {
     const { bar: element, reach, place, left } = reading;
-    const onLift = (lift: number) => placed({ lift, left: left() });
-    bars.push({ element, bottom: READING_BAR_BOTTOM, reach, place, onLift });
+    const onMeasured = (lift: number, corner: Corner) => {
+      const width = left();
+      // Messages keep to the right of it (toast/index.ts).
+      root.style.setProperty('--dv-bar-left', `${width}px`);
+      placed(width ? { at: 'left', width, corner } : { at: 'bottom', lift });
+    };
+    bars.push({ element, bottom: READING_BAR_BOTTOM, reach, place, onMeasured });
   }
   const { check, stop } = keepClearOfWatermark(root, container, bars);
   // As the reading bar shows, not a frame later: the page is fitted above it before it is drawn.

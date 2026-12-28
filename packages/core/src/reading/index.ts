@@ -12,13 +12,14 @@ import type { Selection } from '../selection/selection';
 import type { DocumentStore } from '../store';
 import type { Todos } from '../todo/api';
 import { ReadingMode } from './api';
+import { BAR_AT_REST, type ReadingBarPlace, sameBarPlace } from './fit';
 import { bindReadingKeys } from './keys';
-import { BAR_AT_REST, type ReadingBarPlace } from './navigation';
 import { ReadingTargets } from './targets';
 import { ReadingTool } from './tool';
 
 export type { ReadingCommands, ReadingPage } from './api';
 export { ReadingMode } from './api';
+export { type ReadingBarPlace, readingViewport } from './fit';
 export * from './navigation';
 export { type ReadingTarget, ReadingTargets } from './targets';
 
@@ -114,7 +115,7 @@ export function mountReading(parts: ReadingParts): MountedReading {
       mode.refit();
     },
     setBar(place) {
-      if (place.lift === bar.lift && place.left === bar.left) return;
+      if (sameBarPlace(place, bar)) return;
       bar = place;
       mode.refit();
     },

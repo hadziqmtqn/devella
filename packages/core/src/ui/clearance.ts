@@ -32,8 +32,17 @@ export interface BottomBar {
    * when that is off the bottom edge: it then gets no lift.
    */
   readonly place?: (room: { width: number; height: number }) => boolean;
-  /** Told how far this bar is lifted each time it is measured, px. */
-  readonly onLift?: (lift: number) => void;
+  /**
+   * Told each time the bar is measured how far it is lifted, px, and how much room the watermark
+   * takes in the corner between the insets.
+   */
+  readonly onMeasured?: (lift: number, corner: Corner) => void;
+}
+
+/** What the watermark takes at the bottom right, from the insets in, px; 0 without one. */
+export interface Corner {
+  readonly width: number;
+  readonly height: number;
 }
 
 /** What a bar's lift is worked out from: px on the page, and the inset kept clear at the bottom. */
@@ -80,9 +89,17 @@ export function keepClearOfWatermark(
     const away = bars.map(({ place }) => place?.(room) ?? false);
     const lifts = mark ? measure(mark, away) : NONE;
     set(lifts);
-    bars.forEach(({ onLift }, i) => {
-      onLift?.(lifts[i] ?? 0);
+    const corner = mark ? cornerOf(mark, { right, bottom }) : { width: 0, height: 0 };
+    bars.forEach(({ onMeasured }, i) => {
+      onMeasured?.(lifts[i] ?? 0, corner);
     });
+  };
+  /** The room `mark` takes in the corner of the room that ends at `right` and `bottom`. */
+  const cornerOf = (mark: Element, { right, bottom }: { right: number; bottom: number }) => {
+    const editor = root.getBoundingClientRect();
+    const box = mark.getBoundingClientRect();
+    if (!box.width) return { width: 0, height: 0 };
+    return { width: right - (box.left - editor.left), height: bottom - (box.top - editor.top) };
   };
   /** The lift each of `bars` asks for to clear `mark`; none for those `away` from the bottom. */
   const measure = (mark: Element, away: readonly boolean[]): readonly number[] => {

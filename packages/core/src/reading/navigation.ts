@@ -1,9 +1,5 @@
-// How reading mode turns pages, without a DOM: which key, tap, swipe or wheel turn means what, and
-// the viewport that fits one page on screen (spec, Template, sampul, dan mode baca).
-
-import { clampZoom, type Viewport } from '../input/viewport';
-import type { EdgeInsets } from '../insets';
-import type { Box } from '../model/geometry';
+// How reading mode turns pages, without a DOM: which key, tap, swipe or wheel turn means what
+// (spec, Template, sampul, dan mode baca). Where the page is shown is in fit.ts.
 
 /** A page turn: to the next or previous page, or to the first or last. */
 export type PageTurn = 'next' | 'previous' | 'first' | 'last';
@@ -101,71 +97,4 @@ export class WheelTurns {
     this.#turned = time;
     return d > 0 ? 'next' : 'previous';
   }
-}
-
-/** Room around the page in reading mode, screen px: the bar sits in the bottom margin. */
-export const READING_MARGIN = { side: 48, narrowSide: 16, top: 28, bottom: 84 } as const;
-/** Room above and below the page, and beside it, while the bar stands at the left edge, screen px. */
-const BESIDE_BAR = { side: 16, end: 12 } as const;
-/** Below this width between the insets the side margins are narrow. */
-const NARROW = 700;
-/** Reading mode zooms in no further than this. */
-const MAX_ZOOM = 3;
-
-/** Nothing kept clear at the edges. */
-const NO_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
-
-/** Where the built-in UI's bar is, inside the insets, screen px. */
-export interface ReadingBarPlace {
-  /** How far it is raised from its usual place at the bottom, to clear the watermark. */
-  readonly lift: number;
-  /** Room it takes at the left edge while it stands there, in a low editor; 0 at the bottom. */
-  readonly left: number;
-}
-
-/** The bar in its usual place; also the margins without a bar. */
-export const BAR_AT_REST: ReadingBarPlace = { lift: 0, left: 0 };
-
-/**
- * The viewport that shows page `box` (world units) whole on a `width` × `height` canvas, clear of
- * the `bar`, and centred in the room that `insets` (px) leave at its edges. A page too wide for
- * that beside a bar at the left moves right.
- */
-export function readingViewport(
-  box: Box,
-  width: number,
-  height: number,
-  insets: EdgeInsets = NO_INSETS,
-  bar: ReadingBarPlace = BAR_AT_REST,
-): Viewport {
-  const between = width - insets.left - insets.right;
-  const m = bar.left ? besideBar(bar.left) : aboveBar(bar.lift, between);
-  const top = insets.top + m.top;
-  const room = {
-    width: Math.max(100, between - m.left - m.right),
-    height: Math.max(100, height - top - m.bottom - insets.bottom),
-  };
-  const zoom = clampZoom(
-    Math.min(MAX_ZOOM, room.width / Math.max(1, box.width), room.height / Math.max(1, box.height)),
-  );
-  const centred = (between - box.width * zoom) / 2;
-  const left = bar.left ? Math.max(bar.left, centred) : centred;
-  return {
-    x: insets.left + left - box.x * zoom,
-    y: top + (room.height - box.height * zoom) / 2 - box.y * zoom,
-    zoom,
-  };
-}
-
-/** The margins with the bar at the bottom, raised by `lift`, and `between` px between the insets. */
-function aboveBar(lift: number, between: number): EdgeInsets {
-  const { side, narrowSide, top, bottom } = READING_MARGIN;
-  const beside = between < NARROW ? narrowSide : side;
-  return { top, right: beside, bottom: bottom + lift, left: beside };
-}
-
-/** The margins with the bar at the left, taking `left` px. */
-function besideBar(left: number): EdgeInsets {
-  const { side, end } = BESIDE_BAR;
-  return { top: end, right: side, bottom: end, left };
 }

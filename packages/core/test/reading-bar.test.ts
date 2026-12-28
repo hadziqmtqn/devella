@@ -8,13 +8,15 @@ describe('where the reading bar stands', () => {
     expect(standsAtSide({ width: 772, height: 219 })).toBe(true);
   });
 
-  test('at the bottom where there is height enough, or more height than width', () => {
+  test('at the bottom where there is height enough, or not much more width than height', () => {
     expect(standsAtSide({ width: 1280, height: 800 })).toBe(false);
     expect(standsAtSide({ width: 390, height: 844 })).toBe(false);
     expect(standsAtSide({ width: 844, height: 439 })).toBe(true);
     expect(standsAtSide({ width: 844, height: 440 })).toBe(false);
     expect(standsAtSide({ width: 360, height: 420 })).toBe(false);
-    expect(standsAtSide({ width: 420, height: 420 })).toBe(false);
+    expect(standsAtSide({ width: 480, height: 420 })).toBe(false);
+    expect(standsAtSide({ width: 568, height: 320 })).toBe(true);
+    expect(standsAtSide({ width: 190, height: 185 })).toBe(false);
   });
 
   test('at the bottom where it would not fit standing up', () => {

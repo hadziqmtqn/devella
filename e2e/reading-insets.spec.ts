@@ -128,7 +128,7 @@ for (const toolbar of [true, false]) {
     browserName,
   }) => {
     test.skip(browserName !== 'chromium', 'safe areas can only be emulated in Chromium');
-    await open(page, [430, 560], { toolbar });
+    await open(page, [430, 500], { toolbar });
     const before = await measure(page, 'enter');
     const cdp = await page.context().newCDPSession(page);
     const safeAreas = (insets: Insets) =>

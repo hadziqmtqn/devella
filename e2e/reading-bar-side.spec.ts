@@ -2,7 +2,7 @@
 // that the page gets nearly the full height (#325). At the bottom the bar and its margin took 84 px
 // of the 219 px such a phone has left under Obsidian's bars.
 
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
 import { canvas, type Insets, measure, open, PAGE, settled } from './reading-helpers';
 
@@ -12,8 +12,8 @@ const cases: { size: readonly [number, number]; insets: Insets }[] = [
   { size: [844, 390], insets: {} },
   { size: [844, 390], insets: { bottom: 60 } },
   { size: [844, 390], insets: { left: 47, right: 47, bottom: 21 } },
-  // An embed not much wider than it is high.
-  { size: [480, 420], insets: {} },
+  // The smallest phone, and a wide embed.
+  { size: [568, 320], insets: {} },
 ];
 for (const { size, insets } of cases) {
   const [width, height] = size;
@@ -46,16 +46,54 @@ for (const { size, insets } of cases) {
   });
 }
 
+const sized = (page: Page, width: number, height: number) =>
+  canvas(page).evaluate(
+    (el: DevellaCanvas, size) => {
+      const doc = el.editor?.getDocument();
+      if (doc) el.document = { ...doc, sheets: doc.sheets.map((s) => ({ ...s, ...size })) };
+    },
+    { width, height },
+  );
+
 test('a page too wide for the middle starts beside the bar', async ({ page }) => {
   await open(page, [844, 390]);
-  await canvas(page).evaluate((el: DevellaCanvas) => {
-    const doc = el.editor?.getDocument();
-    if (doc) el.document = { ...doc, sheets: doc.sheets.map((s) => ({ ...s, width: 3000 })) };
-  });
+  await sized(page, 3000, 1123);
   const fit = await measure(page, 'enter');
   expect(fit.left - (fit.bar?.right ?? 0)).toBeCloseTo(12, 0);
   expect(fit.right).toBeCloseTo(844 - 16, 1);
-  expect((fit.top + fit.bottom) / 2).toBeCloseTo(195, 1);
+  expect(fit.bottom).toBeLessThan(fit.watermark.top);
+});
+
+// The watermark lies over the page, and a press on it opens its link.
+test('a page that would reach the watermark ends above it', async ({ page }) => {
+  await open(page, [600, 350]);
+  await sized(page, 1123, 794);
+  const fit = await measure(page, 'enter');
+  expect(fit.side).toBe(true);
+  expect(fit.right).toBeGreaterThan(fit.watermark.left);
+  expect(fit.watermark.top - fit.bottom).toBeCloseTo(8, 0);
+  expect(fit.left).toBeGreaterThan(fit.bar?.right ?? 600);
+  expect(await settled(page)).toEqual(fit);
+});
+
+test('a message shows beside the bar, not over it', async ({ page }) => {
+  await open(page, [568, 320]);
+  const { bar } = await measure(page, 'enter');
+  const message = canvas(page).locator('.devella-toast');
+  await message.evaluate((el) => {
+    el.textContent = 'A message that is long enough to take all the width it can get. '.repeat(3);
+  });
+  const box = await message.boundingBox();
+  expect(box?.x).toBeGreaterThan(bar?.right ?? 568);
+  expect((box?.x ?? 0) + (box?.width ?? 568)).toBeLessThan(568);
+  // In the middle again once the bar is gone.
+  await canvas(page).getByRole('button', { name: 'Done' }).click();
+  await expect
+    .poll(async () => {
+      const after = await message.boundingBox();
+      return after && after.x + after.width / 2;
+    })
+    .toBeCloseTo(284, 0);
 });
 
 test('a phone turned while reading: the bar changes sides and its buttons go on working', async ({
@@ -89,14 +127,20 @@ test('a phone turned while reading: the bar changes sides and its buttons go on 
   await expect(bar).toBeHidden();
 });
 
-test('without the bar, or where it would not fit standing up, the margins stay', async ({
+test('without the bar, or where it would not fit at the side, the margins stay', async ({
   page,
 }) => {
   await open(page, [844, 390], { ui: { reading: false } });
   expect((await measure(page, 'enter')).bottom).toBeCloseTo(390 - 84, 1);
 
-  await open(page, [844, 180]);
-  const low = await measure(page, 'enter');
-  expect(low.side).toBe(false);
-  expect(low.bar?.bottom).toBeCloseTo(180 - 18, 0);
+  // Too low for the bar to stand, and embeds in which it would take width the page needs.
+  for (const [width, height] of [
+    [844, 180],
+    [480, 420],
+    [190, 185],
+  ] as const) {
+    await open(page, [width, height]);
+    expect(await measure(page, 'enter')).toMatchObject({ side: false });
+    await expect(canvas(page).locator('.devella-read')).toBeVisible();
+  }
 });

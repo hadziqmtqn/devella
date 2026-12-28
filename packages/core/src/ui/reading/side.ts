@@ -6,12 +6,17 @@
 const LOW = 440;
 /** The bar's height standing up, with some room above and below, px: with less it stays down. */
 const NEEDED = 184;
+/**
+ * How much wider than high the room is at least. In a squarer one a wide page would be shown
+ * smaller beside the bar than above it, and in a small one the bar would reach the watermark.
+ */
+const WIDE = 1.7;
 /** Room between the bar and the edge, and between the bar and the page, px. */
 export const SIDE_GAP = 12;
 
 /** Whether the bar stands at the side, by the room between the insets, px. */
 export function standsAtSide({ width, height }: { width: number; height: number }): boolean {
-  return height >= NEEDED && height < LOW && width > height;
+  return height >= NEEDED && height < LOW && width >= WIDE * height;
 }
 
 export const READING_SIDE_STYLE: string = `

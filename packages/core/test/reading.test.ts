@@ -24,6 +24,7 @@ import { bindReadingKeys } from '../src/reading/keys';
 import { ReadingTool } from '../src/reading/tool';
 import { SpatialIndex } from '../src/render/spatial';
 import { todoLayout } from '../src/todo/layout';
+import { standsAtSide } from '../src/ui/reading/side';
 import { type FakeElement, FakeEventTarget, fakeContainer } from './fake-dom';
 import { rect, textBox, todo } from './fixtures';
 
@@ -149,30 +150,70 @@ describe('reading keys and turns', () => {
 
   test('a raised bar takes its lift from the bottom of the room', () => {
     const tall = { x: 0, y: 0, width: 800, height: 1000 };
-    const v = readingViewport(tall, 400, 500, noInsets(), { lift: 28, left: 0 });
+    const v = readingViewport(tall, 400, 500, noInsets(), { at: 'bottom', lift: 28 });
     // 500 - 28 - (84 + 28) = 360 px for 1000 units.
     expect(v.zoom).toBeCloseTo(0.36);
     expect(v.y).toBeCloseTo(28);
   });
 
+  // The bar as it is on a phone, and the watermark in the corner.
+  const atLeft = { at: 'left', width: 92, corner: { width: 130, height: 38 } } as const;
+
   test('beside a bar at the left the page gets nearly the full height', () => {
     // The phone of #325 held sideways, with a host's bar of 62 px and a cutout at the right.
     const insets = { top: 0, right: 28, bottom: 62, left: 0 };
-    const bar = { lift: 0, left: 78 };
     const a4 = { x: 900, y: 50, width: 794, height: 1123 };
-    const v = readingViewport(a4, 800, 281, insets, bar);
+    const v = readingViewport(a4, 800, 281, insets, atLeft);
     // 281 - 62 - 2 × 12 = 195 px for 1123 units; with the bar at the bottom it was 107 px.
     expect(v.zoom).toBeCloseTo(195 / 1123);
     expect(v.y + a4.y * v.zoom).toBeCloseTo(12);
     // It still stands in the middle between the insets, as the bar does not reach it there.
     expect(v.x + (a4.x + a4.width / 2) * v.zoom).toBeCloseTo(772 / 2);
+  });
 
-    // One too wide for that starts beside the bar, and ends 16 px before the inset.
-    const wide = { x: 0, y: 0, width: 2000, height: 100 };
-    const w = readingViewport(wide, 800, 281, insets, bar);
-    expect(w.x).toBeCloseTo(78);
-    expect(w.x + wide.width * w.zoom).toBeCloseTo(800 - 28 - 16);
-    expect(w.y + 50 * w.zoom).toBeCloseTo(219 / 2);
+  test('beside a bar at the left a wide page keeps clear of the watermark too', () => {
+    // Above it: 390 - 12 - (38 + 8) = 332 px for 794 units, and it starts beside the bar when
+    // the middle is too far left.
+    const a4 = { x: 0, y: 0, width: 1123, height: 794 };
+    const v = readingViewport(a4, 600, 390, noInsets(), atLeft);
+    expect(v.zoom).toBeCloseTo(332 / 794);
+    expect(v.y).toBeCloseTo(12);
+    expect(v.x).toBeCloseTo(92);
+    // Left of it, where that shows the page larger: 700 - 92 - (130 + 8) = 470 px.
+    const wide = { x: 0, y: 0, width: 600, height: 200 };
+    const corner = { width: 130, height: 100 };
+    const w = readingViewport(wide, 700, 200, noInsets(), { ...atLeft, corner });
+    expect(w.zoom).toBeCloseTo(470 / 600);
+    expect(w.x).toBeCloseTo(92);
+    expect(w.y + 100 * w.zoom).toBeCloseTo(100);
+  });
+
+  test('at the side, every page is clear of both and hardly ever smaller than above the bar', () => {
+    const shapes = [
+      [600, 1500],
+      [794, 1123],
+      [1000, 1000],
+      [1123, 794],
+      [1247, 813],
+      [1280, 720],
+    ] as const;
+    let seen = 0;
+    for (let height = 180; height < 450; height += 6) {
+      for (let width = 180; width < 1000; width += 10) {
+        if (!standsAtSide({ width, height })) continue;
+        for (const [w, h] of shapes) {
+          const box = { x: 0, y: 0, width: w, height: h };
+          const v = readingViewport(box, width, height, noInsets(), atLeft);
+          const [right, bottom] = [v.x + w * v.zoom, v.y + h * v.zoom];
+          expect(v.x).toBeGreaterThanOrEqual(92 - 1e-6);
+          expect(v.y).toBeGreaterThanOrEqual(12 - 1e-6);
+          expect(right <= width - 137.9 || bottom <= height - 45.9).toBe(true);
+          expect(v.zoom).toBeGreaterThanOrEqual(readingViewport(box, width, height).zoom * 0.97);
+          seen += 1;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(1000);
   });
 
   test('insets larger than the canvas give the smallest zoom, not a broken view', () => {
@@ -189,7 +230,7 @@ function reading(
   initial: Document,
   size = { width: 1200, height: 900 },
   insets = noInsets(),
-  bar = { lift: 0, left: 0 },
+  bar = (): ReadingBarPlace => ({ at: 'bottom', lift: 0 }),
 ) {
   const store = createDocumentStore(initial);
   const shown: (string | null)[] = [];
@@ -198,7 +239,7 @@ function reading(
     store,
     size: () => size,
     insets: () => insets,
-    bar: () => bar,
+    bar,
     visible: () => ({ x: 900, y: 0, width: 1000, height: 900 }),
     prepare,
     showing: (id) => shown.push(id),
@@ -317,18 +358,18 @@ describe('reading mode state', () => {
 
   test('keeps clear of the bar: when it is raised, and when it goes to the side', () => {
     const size = { width: 800, height: 300 };
-    const bar = { lift: 0, left: 0 };
-    const { store, mode } = reading(doc(three()), size, noInsets(), bar);
-    const fitted = (place: ReadingBarPlace) =>
-      readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 800, 300, noInsets(), place);
+    let bar: ReadingBarPlace = { at: 'bottom', lift: 0 };
+    const { store, mode } = reading(doc(three()), size, noInsets(), () => bar);
+    const fitted = () =>
+      readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 800, 300, noInsets(), bar);
     mode.enter('p1');
-    expect(store.document.viewport).toEqual(fitted({ lift: 0, left: 0 }));
-    bar.lift = 28;
+    expect(store.document.viewport).toEqual(fitted());
+    bar = { at: 'bottom', lift: 28 };
     mode.refit();
-    expect(store.document.viewport).toEqual(fitted({ lift: 28, left: 0 }));
-    Object.assign(bar, { lift: 0, left: 78 });
+    expect(store.document.viewport).toEqual(fitted());
+    bar = { at: 'left', width: 92, corner: { width: 130, height: 38 } };
     mode.refit();
-    expect(store.document.viewport).toEqual(fitted({ lift: 0, left: 78 }));
+    expect(store.document.viewport).toEqual(fitted());
     expect(store.document.viewport.zoom).toBeCloseTo(0.276);
   });
 

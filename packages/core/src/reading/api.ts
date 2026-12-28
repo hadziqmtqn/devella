@@ -7,7 +7,8 @@ import type { EdgeInsets } from '../insets';
 import type { Box } from '../model/geometry';
 import { mostVisibleSheet, pageOrder, sheetBox } from '../pages';
 import type { DocumentStore } from '../store';
-import { type PageTurn, type ReadingBarPlace, readingViewport, turnedPage } from './navigation';
+import { type ReadingBarPlace, readingViewport } from './fit';
+import { type PageTurn, turnedPage } from './navigation';
 
 /** The page reading mode shows. */
 export interface ReadingPage {
