@@ -3,7 +3,7 @@
 // beside it; the tab again, a press outside the bar, or Esc inside it tucks the bar away.
 //
 // The hidden bar keeps its box (`visibility`, not `display`), so its lift above the watermark
-// (clearance.ts) is the same open or not, and the tab and the bar share one row.
+// (../clearance.ts) is the same open or not, and the tab and the bar share one row.
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';

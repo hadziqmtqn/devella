@@ -12,8 +12,7 @@ import { type IconName, icon } from '../toolbar/icons';
 import { BackgroundPopover } from './background';
 import { collapseZoom } from './collapse';
 
-export { keepZoomClearOfWatermark } from './clearance';
-export { ZOOM_STYLE } from './style';
+export { ZOOM_BAR_BOTTOM, ZOOM_STYLE } from './style';
 
 export interface ZoomBar {
   readonly bar: HTMLElement;

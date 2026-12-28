@@ -1,7 +1,8 @@
 // Reading mode's look, from the prototype: the book button in the zoom bar, and a bar at the
 // bottom centre with Previous, the page's name and number, Next, and Done. While reading, the
 // rest of the built-in UI is hidden, except for a short message, such as about a file that was
-// still being saved; the watermark is the editor's, outside it, and stays.
+// still being saved; the watermark is the editor's, outside it, and stays. In a narrow editor
+// `--dv-bar-lift` raises the bar above it (../clearance.ts).
 
 /** Always in the UI's stylesheet: whatever parts are shown, they hide while reading. */
 export const READING_CHROME_STYLE = `
@@ -10,7 +11,10 @@ export const READING_CHROME_STYLE = `
 }
 `;
 
-export const READING_STYLE = `
+/** The bar's distance from the bottom edge, px, before insets and the lift. */
+export const READING_BAR_BOTTOM = 18;
+
+export const READING_STYLE: string = `
 .devella-read-open, .devella-read button {
   -webkit-tap-highlight-color: transparent; font: inherit; color: inherit; margin: 0; border: 0;
   padding: 0; display: grid; place-items: center; background: transparent; cursor: default;
@@ -32,7 +36,7 @@ export const READING_STYLE = `
   stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
 .devella-read {
-  position: absolute; left: var(--dv-center-x, 50%); bottom: calc(18px + var(--dv-inset-bottom, 0px)); transform: translateX(-50%); z-index: 2;
+  position: absolute; left: var(--dv-center-x, 50%); bottom: calc(${READING_BAR_BOTTOM}px + var(--dv-inset-bottom, 0px) + var(--dv-bar-lift, 0px)); transform: translateX(-50%); z-index: 2;
   display: flex; align-items: center; gap: 4px; padding: 4px 6px; box-sizing: border-box;
   max-width: calc(100% - 16px - var(--dv-inset-x, 0px)); border-radius: 14px; background: var(--dv-surface);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow); color: var(--dv-label);

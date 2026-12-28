@@ -11,7 +11,12 @@ import type { ReadingPage } from '../../reading';
 import { hasFocus } from '../focus';
 import { drawIcon, type IconShape } from '../toolbar/icons';
 
-export { READING_CHROME_STYLE, READING_STYLE } from './style';
+export { READING_BAR_BOTTOM, READING_CHROME_STYLE, READING_STYLE } from './style';
+
+export interface ReadingBar {
+  readonly bar: HTMLElement;
+  destroy(): void;
+}
 
 const ICONS: Record<'book' | 'previous' | 'next', IconShape[]> = {
   book: [
@@ -37,7 +42,7 @@ export function hideWhileReading(root: HTMLElement, editor: Editor): () => void 
 
 /**
  * Puts the book button in the zoom bar (or, without one, in a bar of its own in the same place) and
- * the reading bar in `root`. Returns a function that removes them.
+ * the reading bar in `root`.
  */
 export function mountReading(
   root: HTMLElement,
@@ -45,7 +50,7 @@ export function mountReading(
   t: Translate,
   /** Puts the book button in the zoom bar; without one it gets a bar of its own. */
   placeInZoomBar: ((button: HTMLElement) => void) | null,
-): () => void {
+): ReadingBar {
   const doc = root.ownerDocument;
   const button = (label: string, icon: keyof typeof ICONS | null, run: () => void) => {
     const b = doc.createElement('button');
@@ -128,10 +133,13 @@ export function mountReading(
   show(editor.getReadingPage());
   enable();
   const offs = [editor.on('readingchange', show), editor.on('change', enable)];
-  return () => {
-    for (const off of offs) off();
-    open.remove();
-    own?.remove();
-    bar.remove();
+  return {
+    bar,
+    destroy() {
+      for (const off of offs) off();
+      open.remove();
+      own?.remove();
+      bar.remove();
+    },
   };
 }

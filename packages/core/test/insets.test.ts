@@ -7,8 +7,8 @@ import { insetCss, resolveInsets } from '../src/insets';
 import { edgesOf } from '../src/ui/bounds';
 import { keepAnchor } from '../src/ui/bubble/anchor';
 import { placeBubble, placeSub } from '../src/ui/bubble/place';
+import { barLift } from '../src/ui/clearance';
 import { keepClear, placeMenu, placeSubmenu } from '../src/ui/context-menu/placement';
-import { zoomLift } from '../src/ui/zoom/clearance';
 import { watermarkPlace } from '../src/watermark';
 import { fakeContainer } from './fake-dom';
 
@@ -136,16 +136,24 @@ describe('placing by script', () => {
     expect(keepClear(rect, [watermark])).toEqual({ x: 500, y: 18 });
   });
 
-  test('the zoom bar rises by the same amount with or without a bottom inset', () => {
-    const bar = { right: 300, width: 288 };
-    const at = (inset: number) => ({
+  test('a bar on the bottom edge rises by the same amount with or without a bottom inset', () => {
+    const zoom = { right: 300, width: 288, bottom: 12 };
+    const at = (inset: number, bar = zoom) => ({
       editor: { bottom: 800 },
       bar,
       watermark: { left: 250, width: 110, top: 762 - inset },
       inset,
     });
-    expect(zoomLift(at(0))).toBe(34);
-    expect(zoomLift(at(60))).toBe(34);
-    expect(zoomLift({ ...at(60), bar: { right: 200, width: 188 } })).toBe(0);
+    expect(barLift(at(0))).toBe(34);
+    expect(barLift(at(60))).toBe(34);
+    expect(barLift(at(60, { ...zoom, right: 200, width: 188 }))).toBe(0);
+    // Reading mode's bar sits higher to begin with, and ends up in the same place.
+    const reading = { right: 349, width: 308, bottom: 18 };
+    expect(barLift(at(0, reading))).toBe(28);
+    expect(barLift(at(60, reading))).toBe(28);
+    expect(barLift(at(0, { ...reading, right: 242 }))).toBe(0);
+    expect(barLift(at(0, { ...reading, right: 243 }))).toBe(28);
+    // Hidden, it asks for none.
+    expect(barLift(at(0, { ...reading, right: 0, width: 0 }))).toBe(0);
   });
 });
