@@ -6,10 +6,10 @@ import type { Translate } from '../i18n';
 import { type ResolvedUiInsets, resolveInsets, type UiInsets } from '../insets';
 import { ACTIONS_STYLE, mountActionsBar } from './actions';
 import { ARCHIVE_STYLE, archiveActions } from './archive';
+import { mountBottomBars } from './bottom-bars';
 import { applyInsets, BOUNDS_STYLE } from './bounds';
 import { BRAND_STYLE, mountBrandBar } from './brand';
 import { BAR_STYLE, mountBubble } from './bubble';
-import { type BottomBar, keepClearOfWatermark } from './clearance';
 import { MENU_STYLE, mountContextMenu, type PageMenuOpener } from './context-menu';
 import type { Rect } from './context-menu/placement';
 import { isApple } from './context-menu/shortcuts';
@@ -23,13 +23,7 @@ import { UiLayout } from './layout';
 import { LIBRARY_STYLE, mountLibraryPanel } from './library';
 import { mountPageLabels, PAGE_LABEL_STYLE } from './page-labels';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
-import {
-  hideWhileReading,
-  mountReading,
-  READING_BAR_BOTTOM,
-  READING_CHROME_STYLE,
-  READING_STYLE,
-} from './reading';
+import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
 import { type ExportRequest, UiState } from './state';
 import { mountStickerPicker, STICKER_PICKER_STYLE } from './stickers/picker';
@@ -41,7 +35,7 @@ import { mountToast, TOAST_STYLE } from './toast';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 import { fitTopBars } from './top-bars';
 import { TOUCH_STYLE } from './touch';
-import { mountZoom, ZOOM_BAR_BOTTOM, ZOOM_STYLE } from './zoom';
+import { mountZoom, ZOOM_STYLE } from './zoom';
 
 export {
   EXPORT_EVENT,
@@ -344,29 +338,18 @@ export function mountUi(
   }
 
   container.append(root);
-  let barLifted: (lift: number) => void = () => {};
-  const bottomBars: BottomBar[] = [];
-  if (zoom) bottomBars.push({ element: zoom.bar, bottom: ZOOM_BAR_BOTTOM });
-  if (readingBar) {
-    const { bar: element, reach } = readingBar;
-    const onLift = (lift: number) => barLifted(lift);
-    bottomBars.push({ element, bottom: READING_BAR_BOTTOM, reach, onLift });
-  }
-  const clearance = keepClearOfWatermark(root, container, bottomBars);
-  cleanups.push(clearance.stop);
-  // As the reading bar shows, not a frame later: the page is fitted above it before it is drawn.
-  if (readingBar) cleanups.push(editor.on('readingchange', clearance.check));
+  const bars = { zoom: zoom?.bar ?? null, reading: readingBar };
+  const bottomBars = mountBottomBars(root, container, editor, bars);
+  cleanups.push(bottomBars.stop);
   return {
     setInsets(insets) {
       applyInsets(root, insets);
       // Insets that move from one edge to the other leave the sizes the observers watch as they were.
       topBars?.refit();
-      clearance.check();
+      bottomBars.check();
       layout.changed();
     },
-    onReadingBarLift(listener) {
-      barLifted = listener;
-    },
+    onReadingBarLift: bottomBars.onReadingLift,
     destroy() {
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();
       root.remove();

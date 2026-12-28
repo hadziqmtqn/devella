@@ -86,7 +86,7 @@ describe('the option', () => {
           resized = callback;
         }
         observe = (el: unknown) => observed.push(el);
-        disconnect = () => observed.pop();
+        disconnect = () => observed.splice(0);
       },
     });
     let changes = 0;
@@ -101,7 +101,10 @@ describe('the option', () => {
     probe.set(resolveInsets({ left: 8, safeArea: false }));
     expect(element.style['padding-bottom']).toBe('0px');
     expect(element.style['padding-left']).toBe('8px');
-    expect(observed).toEqual([element]);
+    // Beside the room between the insets, what the left and top ones take: a swap changes that.
+    const corner = element.children[0] as FakeElement;
+    expect(corner.style).toMatchObject({ width: '8px', height: '0px' });
+    expect(observed).toEqual([element, corner]);
     resized();
     expect(changes).toBe(1);
     probe.destroy();

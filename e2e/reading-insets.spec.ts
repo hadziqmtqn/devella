@@ -228,6 +228,22 @@ for (const toolbar of [true, false]) {
     await expect.poll(async () => (await measure(page)).bottom).toBeCloseTo(before.bottom - 34, 1);
     expect((await measure(page)).top).toBeCloseTo(before.top + 47, 1);
 
+    // A phone turned from one landscape side to the other: the cutout swaps sides, and nothing
+    // changes size.
+    const middle = async () => {
+      const { left, right } = await measure(page);
+      return (left + right) / 2;
+    };
+    await safeAreas({ top: 47, bottom: 34, left: 40, right: 0 });
+    await expect.poll(middle).toBeCloseTo(235, 1);
+    await safeAreas({ top: 47, bottom: 34, left: 0, right: 40 });
+    await expect.poll(middle).toBeCloseTo(195, 1);
+    // The same from the bottom to the top.
+    await safeAreas({ top: 34, bottom: 47, left: 0, right: 40 });
+    await expect.poll(async () => (await measure(page)).top).toBeCloseTo(before.top + 34, 1);
+    await safeAreas({ top: 47, bottom: 34 });
+    await expect.poll(middle).toBeCloseTo(215, 1);
+
     // They are added to a host's insets, unless turned off.
     await setInsets(page, { bottom: 30 });
     expect((await measure(page)).bottom).toBeCloseTo(before.bottom - 64, 1);

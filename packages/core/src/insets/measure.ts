@@ -26,7 +26,7 @@ export interface InsetProbe {
 
 /**
  * Puts an unseen element with `insets` in `container`, to read them from. `onChange` is called
- * when the room between them changes: a safe area can, without the editor changing size.
+ * when one of them changes: a safe area can, without the editor changing size.
  */
 export function mountInsetProbe(
   container: HTMLElement,
@@ -43,14 +43,22 @@ export function mountInsetProbe(
     visibility: 'hidden',
     pointerEvents: 'none',
   });
+  // The room between the insets stays as large when they swap edges, as on a phone turned from one
+  // landscape side to the other. This is as large as the left and top ones, so it changes then.
+  const corner = doc.createElement('div');
+  Object.assign(corner.style, { position: 'absolute', inset: '0 auto auto 0' });
+  element.append(corner);
   const set = (next: ResolvedUiInsets) => {
     for (const side of SIDES) element.style.setProperty(`padding-${side}`, insetCss(next, side));
+    corner.style.setProperty('width', insetCss(next, 'left'));
+    corner.style.setProperty('height', insetCss(next, 'top'));
   };
   set(insets);
   container.append(element);
   const Observer = doc.defaultView?.ResizeObserver;
   const observer = Observer ? new Observer(onChange) : null;
   observer?.observe(element);
+  observer?.observe(corner);
   return {
     read: () => readInsets(element),
     set,
