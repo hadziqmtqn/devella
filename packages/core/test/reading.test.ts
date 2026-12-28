@@ -12,6 +12,7 @@ import type { PointerInfo } from '../src/input/controller';
 import { removeSheet, renameSheet, sheetOrigins } from '../src/pages';
 import {
   pressTurn,
+  type ReadingBarPlace,
   ReadingMode,
   ReadingTargets,
   readingKey,
@@ -146,6 +147,34 @@ describe('reading keys and turns', () => {
     expect(readingViewport(tall, 700, 800).zoom).toBeCloseTo(0.688);
   });
 
+  test('a raised bar takes its lift from the bottom of the room', () => {
+    const tall = { x: 0, y: 0, width: 800, height: 1000 };
+    const v = readingViewport(tall, 400, 500, noInsets(), { lift: 28, left: 0 });
+    // 500 - 28 - (84 + 28) = 360 px for 1000 units.
+    expect(v.zoom).toBeCloseTo(0.36);
+    expect(v.y).toBeCloseTo(28);
+  });
+
+  test('beside a bar at the left the page gets nearly the full height', () => {
+    // The phone of #325 held sideways, with a host's bar of 62 px and a cutout at the right.
+    const insets = { top: 0, right: 28, bottom: 62, left: 0 };
+    const bar = { lift: 0, left: 78 };
+    const a4 = { x: 900, y: 50, width: 794, height: 1123 };
+    const v = readingViewport(a4, 800, 281, insets, bar);
+    // 281 - 62 - 2 × 12 = 195 px for 1123 units; with the bar at the bottom it was 107 px.
+    expect(v.zoom).toBeCloseTo(195 / 1123);
+    expect(v.y + a4.y * v.zoom).toBeCloseTo(12);
+    // It still stands in the middle between the insets, as the bar does not reach it there.
+    expect(v.x + (a4.x + a4.width / 2) * v.zoom).toBeCloseTo(772 / 2);
+
+    // One too wide for that starts beside the bar, and ends 16 px before the inset.
+    const wide = { x: 0, y: 0, width: 2000, height: 100 };
+    const w = readingViewport(wide, 800, 281, insets, bar);
+    expect(w.x).toBeCloseTo(78);
+    expect(w.x + wide.width * w.zoom).toBeCloseTo(800 - 28 - 16);
+    expect(w.y + 50 * w.zoom).toBeCloseTo(219 / 2);
+  });
+
   test('insets larger than the canvas give the smallest zoom, not a broken view', () => {
     const insets = { top: 400, right: 400, bottom: 400, left: 400 };
     const v = readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 300, 300, insets);
@@ -156,7 +185,12 @@ describe('reading keys and turns', () => {
 
 const noInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
 
-function reading(initial: Document, size = { width: 1200, height: 900 }, insets = noInsets()) {
+function reading(
+  initial: Document,
+  size = { width: 1200, height: 900 },
+  insets = noInsets(),
+  bar = { lift: 0, left: 0 },
+) {
   const store = createDocumentStore(initial);
   const shown: (string | null)[] = [];
   const prepare = vi.fn();
@@ -164,6 +198,7 @@ function reading(initial: Document, size = { width: 1200, height: 900 }, insets 
     store,
     size: () => size,
     insets: () => insets,
+    bar: () => bar,
     visible: () => ({ x: 900, y: 0, width: 1000, height: 900 }),
     prepare,
     showing: (id) => shown.push(id),
@@ -278,6 +313,23 @@ describe('reading mode state', () => {
     expect(store.document.viewport).toEqual(
       readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 600, 500),
     );
+  });
+
+  test('keeps clear of the bar: when it is raised, and when it goes to the side', () => {
+    const size = { width: 800, height: 300 };
+    const bar = { lift: 0, left: 0 };
+    const { store, mode } = reading(doc(three()), size, noInsets(), bar);
+    const fitted = (place: ReadingBarPlace) =>
+      readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 800, 300, noInsets(), place);
+    mode.enter('p1');
+    expect(store.document.viewport).toEqual(fitted({ lift: 0, left: 0 }));
+    bar.lift = 28;
+    mode.refit();
+    expect(store.document.viewport).toEqual(fitted({ lift: 28, left: 0 }));
+    Object.assign(bar, { lift: 0, left: 78 });
+    mode.refit();
+    expect(store.document.viewport).toEqual(fitted({ lift: 0, left: 78 }));
+    expect(store.document.viewport.zoom).toBeCloseTo(0.276);
   });
 
   test('counts the insets: at the start, on a turn, when they change, and on leaving', () => {

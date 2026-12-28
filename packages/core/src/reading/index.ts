@@ -13,6 +13,7 @@ import type { DocumentStore } from '../store';
 import type { Todos } from '../todo/api';
 import { ReadingMode } from './api';
 import { bindReadingKeys } from './keys';
+import { BAR_AT_REST, type ReadingBarPlace } from './navigation';
 import { ReadingTargets } from './targets';
 import { ReadingTool } from './tool';
 
@@ -48,8 +49,8 @@ export interface MountedReading {
   readonly targets: ReadingTargets;
   /** Fits the page in the room `insets` leave. */
   setInsets(insets: ResolvedUiInsets): void;
-  /** Fits the page above the built-in UI's bar, raised by `lift` px. */
-  setBarLift(lift: number): void;
+  /** Fits the page clear of the built-in UI's bar. */
+  setBar(place: ReadingBarPlace): void;
   destroy(): void;
 }
 
@@ -58,7 +59,7 @@ export function mountReading(parts: ReadingParts): MountedReading {
   const win = parts.container.ownerDocument.defaultView;
   const targets = new ReadingTargets();
   const edges = mountInsetProbe(parts.container, parts.insets, () => mode.refit());
-  let barLift = 0;
+  let bar = BAR_AT_REST;
   const tool = new ReadingTool({
     actionAt: (at) => (mode.pageId ? targets.at(store, parts.index(), mode.pageId, at) : null),
     width: () => parts.size()?.width ?? 0,
@@ -68,10 +69,8 @@ export function mountReading(parts: ReadingParts): MountedReading {
   const mode = new ReadingMode({
     store,
     size: parts.size,
-    insets: () => {
-      const insets = edges.read();
-      return { ...insets, bottom: insets.bottom + barLift };
-    },
+    insets: edges.read,
+    bar: () => bar,
     visible: () => {
       const size = parts.size();
       return size && visibleWorld(store.document.viewport, size.width, size.height);
@@ -114,9 +113,9 @@ export function mountReading(parts: ReadingParts): MountedReading {
       edges.set(insets);
       mode.refit();
     },
-    setBarLift(lift) {
-      if (lift === barLift) return;
-      barLift = lift;
+    setBar(place) {
+      if (place.lift === bar.lift && place.left === bar.left) return;
+      bar = place;
       mode.refit();
     },
     destroy() {

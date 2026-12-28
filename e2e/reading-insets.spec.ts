@@ -1,102 +1,13 @@
 // Reading mode fits its page in the room the insets leave (#325): a host's bar, the safe areas and
 // the reading bar, raised above the watermark or not, all end where the page does not reach.
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
+import { canvas, type Insets, measure, open, PAGE, setInsets, settled } from './reading-helpers';
 
-type Insets = { top?: number; right?: number; bottom?: number; left?: number; safeArea?: boolean };
-type Ui = DevellaCanvas['ui'];
-
-const canvas = (page: Page) => page.locator('devella-canvas');
-const PAGE = { width: 794, height: 1123 };
-
-const sheet = (id: string, name: string, order: number) => ({
-  id,
-  name,
-  x: order * 900,
-  y: 0,
-  ...PAGE,
-  paper: { color: '#fffdf9', template: 'blank', spacing: 24, lineColor: '#e2e5ee' },
-  order,
-});
-const notebook = {
-  schemaVersion: 2,
-  id: 'doc_reading_insets',
-  title: 'Reading',
-  layout: { mode: 'free', notebookGap: 48 },
-  viewport: { x: 40, y: 40, zoom: 0.5 },
-  canvas: { color: null, template: 'blank' },
-  sheets: [sheet('p1', 'Intro', 0), sheet('p2', 'A page with a name too long for the bar', 1)],
-  elements: [],
-  assets: {},
-};
-
-async function open(
-  page: Page,
-  [width, height]: readonly [number, number],
-  { insets, ui, toolbar = true }: { insets?: Insets; ui?: Ui; toolbar?: boolean } = {},
-) {
-  await page.setViewportSize({ width, height });
-  await page.goto('/');
-  await expect(canvas(page).locator('[data-devella-watermark]')).toBeVisible();
-  // The watermark's font may land late and widen it.
-  await page.evaluate(() => document.fonts.ready);
-  await canvas(page).evaluate(
-    (el: DevellaCanvas, [doc, options, tools]) => {
-      if (options || !tools) {
-        // `ui` and `toolbar` are read when the element joins the page.
-        const parent = el.parentNode;
-        el.remove();
-        el.ui = options;
-        el.toolbar = tools;
-        parent?.append(el);
-      }
-      el.document = doc;
-    },
-    [notebook, ui, toolbar] as const,
-  );
-  if (insets) await setInsets(page, insets);
-}
-
-const setInsets = (page: Page, insets: Insets) =>
-  canvas(page).evaluate((el: DevellaCanvas, value) => el.editor?.setUiInsets(value), insets);
-
-/**
- * Where the page being read, the bar and its lift are, px from the editor's corner. `enter` starts
- * reading first, in the same task: what is measured is what the first frame draws.
- */
-const measure = (page: Page, enter?: 'enter') =>
-  canvas(page).evaluate((el: DevellaCanvas, start) => {
-    const { editor } = el;
-    if (!editor) throw new Error('no editor');
-    if (start) editor.enterReadingMode('p1');
-    const { sheets, viewport } = editor.getDocument();
-    const read = sheets.find((s) => s.id === editor.getReadingPage()?.id) ?? sheets[0];
-    if (!read) throw new Error('no page');
-    const bar = el.shadowRoot?.querySelector<HTMLElement>('.devella-read');
-    const box = bar?.getBoundingClientRect();
-    const left = viewport.x + read.x * viewport.zoom;
-    const top = viewport.y + read.y * viewport.zoom;
-    return {
-      left,
-      top,
-      right: left + read.width * viewport.zoom,
-      bottom: top + read.height * viewport.zoom,
-      zoom: viewport.zoom,
-      bar: box?.width ? { left: box.left, right: box.right, top: box.top } : null,
-      lifted: bar?.hasAttribute('data-lifted') ?? false,
-    };
-  }, enter);
-
-const settled = async (page: Page) => {
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  );
-  return measure(page);
-};
-
-// The issue's sizes, then those where the bar's place and the editor's width do not go together: a
-// side inset brings the bar up in a wide editor, and at 600 px it stays down.
+// The issue's sizes with the bar at the bottom (844 × 390 is in reading-bar-side.spec.ts), then
+// those where the bar's place and the editor's width do not go together: a side inset brings the
+// bar up in a wide editor, and at 600 px it stays down.
 const cases: {
   size: readonly [number, number];
   insets: Insets;
@@ -104,7 +15,6 @@ const cases: {
 }[] = [
   { size: [1280, 800], insets: {}, lifted: false },
   { size: [1280, 800], insets: { bottom: 60 }, lifted: false },
-  { size: [844, 390], insets: { bottom: 60 }, lifted: false },
   { size: [430, 500], insets: {}, lifted: true },
   { size: [430, 500], insets: { bottom: 60 }, lifted: true },
   { size: [740, 800], insets: { right: 100 }, lifted: true },
@@ -218,7 +128,7 @@ for (const toolbar of [true, false]) {
     browserName,
   }) => {
     test.skip(browserName !== 'chromium', 'safe areas can only be emulated in Chromium');
-    await open(page, [430, 500], { toolbar });
+    await open(page, [430, 560], { toolbar });
     const before = await measure(page, 'enter');
     const cdp = await page.context().newCDPSession(page);
     const safeAreas = (insets: Insets) =>

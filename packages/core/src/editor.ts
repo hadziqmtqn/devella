@@ -510,6 +510,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     zoomTo: (zoom) => editor.zoomTo(zoom),
   });
   const ui = options.toolbar === false ? null : mountUi(container, editor, t, options);
-  ui?.onReadingBarLift(reading.setBarLift);
+  ui?.onReadingBar(reading.setBar);
   return editor;
 }

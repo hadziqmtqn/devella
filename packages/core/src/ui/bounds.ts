@@ -21,6 +21,7 @@ export const BOUNDS_STYLE = `
   --dv-inset-x: calc(var(--dv-inset-left, 0px) + var(--dv-inset-right, 0px));
   --dv-inset-y: calc(var(--dv-inset-top, 0px) + var(--dv-inset-bottom, 0px));
   --dv-center-x: calc(50% + (var(--dv-inset-left, 0px) - var(--dv-inset-right, 0px)) / 2);
+  --dv-center-y: calc(50% + (var(--dv-inset-top, 0px) - var(--dv-inset-bottom, 0px)) / 2);
 }
 `;
 

@@ -4,6 +4,7 @@
 import type { Editor, EditorOptions } from '../api';
 import type { Translate } from '../i18n';
 import { type ResolvedUiInsets, resolveInsets, type UiInsets } from '../insets';
+import type { ReadingBarPlace } from '../reading';
 import { ACTIONS_STYLE, mountActionsBar } from './actions';
 import { ARCHIVE_STYLE, archiveActions } from './archive';
 import { mountBottomBars } from './bottom-bars';
@@ -125,10 +126,10 @@ export interface MountedUi {
   /** Moves everything placed against an edge in by `insets`. */
   setInsets(insets: ResolvedUiInsets): void;
   /**
-   * Calls `listener` with how far reading mode's bar is raised above its usual place (to clear the
-   * watermark), px: as it shows, and when that changes. The editor fits the page above it.
+   * Calls `listener` with where reading mode's bar is: as it shows, and when that changes. The
+   * editor fits the page clear of it.
    */
-  onReadingBarLift(listener: (lift: number) => void): void;
+  onReadingBar(listener: (place: ReadingBarPlace) => void): void;
   destroy(): void;
 }
 
@@ -349,7 +350,7 @@ export function mountUi(
       bottomBars.check();
       layout.changed();
     },
-    onReadingBarLift: bottomBars.onReadingLift,
+    onReadingBar: bottomBars.onReadingBar,
     destroy() {
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();
       root.remove();

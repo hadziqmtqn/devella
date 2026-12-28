@@ -1,7 +1,9 @@
 // The bars on the bottom edge, kept clear of the watermark (clearance.ts): the zoom bar, and
-// reading mode's, whose lift the editor is told so that it fits the page above it.
+// reading mode's, which stands at the side in a low editor (reading/side.ts). The editor is told
+// where that one is, so that it fits the page clear of it.
 
 import type { Editor } from '../api';
+import type { ReadingBarPlace } from '../reading';
 import { type BottomBar, keepClearOfWatermark } from './clearance';
 import { READING_BAR_BOTTOM, type ReadingBar } from './reading';
 import { ZOOM_BAR_BOTTOM } from './zoom';
@@ -9,8 +11,8 @@ import { ZOOM_BAR_BOTTOM } from './zoom';
 export interface BottomBars {
   /** Measures again: the insets changed. */
   check(): void;
-  /** Calls `listener` with how far the reading bar is lifted, px, each time it is measured. */
-  onReadingLift(listener: (lift: number) => void): void;
+  /** Calls `listener` with where the reading bar is, each time it is measured. */
+  onReadingBar(listener: (place: ReadingBarPlace) => void): void;
   stop(): void;
 }
 
@@ -21,20 +23,21 @@ export function mountBottomBars(
   editor: Editor,
   { zoom, reading }: { zoom: HTMLElement | null; reading: ReadingBar | null },
 ): BottomBars {
-  let lifted: (lift: number) => void = () => {};
+  let placed: (place: ReadingBarPlace) => void = () => {};
   const bars: BottomBar[] = [];
   if (zoom) bars.push({ element: zoom, bottom: ZOOM_BAR_BOTTOM });
   if (reading) {
-    const { bar: element, reach } = reading;
-    bars.push({ element, bottom: READING_BAR_BOTTOM, reach, onLift: (lift) => lifted(lift) });
+    const { bar: element, reach, place, left } = reading;
+    const onLift = (lift: number) => placed({ lift, left: left() });
+    bars.push({ element, bottom: READING_BAR_BOTTOM, reach, place, onLift });
   }
   const { check, stop } = keepClearOfWatermark(root, container, bars);
   // As the reading bar shows, not a frame later: the page is fitted above it before it is drawn.
   const off = reading ? editor.on('readingchange', check) : null;
   return {
     check,
-    onReadingLift(listener) {
-      lifted = listener;
+    onReadingBar(listener) {
+      placed = listener;
     },
     stop() {
       off?.();

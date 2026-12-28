@@ -227,14 +227,18 @@ for (const width of [600, 768, 1280]) {
   });
 }
 
-test('turned to landscape while reading, the bar goes back down, and up again', async ({
-  page,
-}) => {
+test('in a wider window while reading, the bar goes back down, and up again', async ({ page }) => {
   await open(page, 390, 844);
   await read(page);
   await expectClear(page);
-  await page.setViewportSize({ width: 844, height: 390 });
+  await page.setViewportSize({ width: 844, height: 600 });
   await expect.poll(() => gapBelow(page, bar(page))).toBe(18);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectClear(page);
+  // A phone turned to landscape: the bar goes to the side (reading-bar-side.spec.ts), not up.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(bar(page)).toHaveAttribute('data-side', '');
+  await expect(bar(page)).not.toHaveAttribute('data-lifted', '');
   await page.setViewportSize({ width: 390, height: 844 });
   await expectClear(page);
 });

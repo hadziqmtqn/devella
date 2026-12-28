@@ -2,7 +2,10 @@
 // bottom centre with Previous, the page's name and number, Next, and Done. While reading, the
 // rest of the built-in UI is hidden, except for a short message, such as about a file that was
 // still being saved; the watermark is the editor's, outside it, and stays. In a narrow editor
-// `--dv-bar-lift` raises the bar above it (../clearance.ts).
+// `--dv-bar-lift` raises the bar above it (../clearance.ts); in a low, wide one the bar stands at the
+// side (side.ts).
+
+import { READING_SIDE_STYLE } from './side';
 
 /** Always in the UI's stylesheet: whatever parts are shown, they hide while reading. */
 export const READING_CHROME_STYLE = `
@@ -64,4 +67,4 @@ export const READING_STYLE: string = `
   background: var(--dv-fill); white-space: nowrap;
 }
 .devella-read button[data-read-done]:hover { background: var(--dv-fill-2); }
-`;
+${READING_SIDE_STYLE}`;

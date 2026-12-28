@@ -7,9 +7,10 @@
 // The lift is the `--dv-bar-lift` property on the UI root; the bars, the zoom bar's Canvas
 // background popover and the toast (which sit above them) add it to their `bottom`. One property
 // is enough: the zoom bar is hidden while reading and the reading bar otherwise, and a hidden bar
-// asks for no lift.
+// asks for no lift. Nor does the reading bar while it stands at the left edge (reading/side.ts).
 
 import { readInsets } from '../insets';
+import { edgesOf, readBounds } from './bounds';
 
 /** Room kept between a bar and the watermark, px. */
 const GAP = 8;
@@ -26,6 +27,11 @@ export interface BottomBar {
    * in, so the bar does not jump up and down with the text. None when left out.
    */
   readonly reach?: () => number;
+  /**
+   * Puts the bar where it belongs with `room` px between the insets, before it is measured. True
+   * when that is off the bottom edge: it then gets no lift.
+   */
+  readonly place?: (room: { width: number; height: number }) => boolean;
   /** Told how far this bar is lifted each time it is measured, px. */
   readonly onLift?: (lift: number) => void;
 }
@@ -69,18 +75,22 @@ export function keepClearOfWatermark(
       if (mark) observer?.observe(mark);
       watched = mark;
     }
-    const lifts = mark ? measure(mark) : NONE;
+    const { top, right, bottom, left } = edgesOf(readBounds(root));
+    const room = { width: right - left, height: bottom - top };
+    const away = bars.map(({ place }) => place?.(room) ?? false);
+    const lifts = mark ? measure(mark, away) : NONE;
     set(lifts);
     bars.forEach(({ onLift }, i) => {
       onLift?.(lifts[i] ?? 0);
     });
   };
-  /** The lift each of `bars` asks for to clear `mark`. */
-  const measure = (mark: Element): readonly number[] => {
+  /** The lift each of `bars` asks for to clear `mark`; none for those `away` from the bottom. */
+  const measure = (mark: Element, away: readonly boolean[]): readonly number[] => {
     const editor = root.getBoundingClientRect();
     const box = mark.getBoundingClientRect();
     const inset = readInsets(root).bottom;
-    return bars.map(({ element, bottom, reach }) => {
+    return bars.map(({ element, bottom, reach }, i) => {
+      if (away[i]) return 0;
       const { right, width } = element.getBoundingClientRect();
       const bar = { right: right + (reach?.() ?? 0), width, bottom };
       return barLift({ editor, bar, watermark: box, inset });

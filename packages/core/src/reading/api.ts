@@ -7,7 +7,7 @@ import type { EdgeInsets } from '../insets';
 import type { Box } from '../model/geometry';
 import { mostVisibleSheet, pageOrder, sheetBox } from '../pages';
 import type { DocumentStore } from '../store';
-import { type PageTurn, readingViewport, turnedPage } from './navigation';
+import { type PageTurn, type ReadingBarPlace, readingViewport, turnedPage } from './navigation';
 
 /** The page reading mode shows. */
 export interface ReadingPage {
@@ -50,6 +50,8 @@ export interface ReadingHost {
   size(): { width: number; height: number } | null;
   /** Room the page keeps clear of at the canvas's edges, besides its own margins, px. */
   insets(): EdgeInsets;
+  /** Where the built-in UI's bar is. */
+  bar(): ReadingBarPlace;
   /** The world box on screen, or null before the canvas is laid out. */
   visible(): Box | null;
   /** Before reading starts: typing ends, the selection clears, the select tool is picked. */
@@ -207,7 +209,9 @@ export class ReadingMode {
   }
 
   #fit(box: Box, { width, height }: { width: number; height: number }): void {
-    this.#host.store.setViewport(readingViewport(box, width, height, this.#host.insets()));
+    const { store } = this.#host;
+    const insets = this.#host.insets();
+    store.setViewport(readingViewport(box, width, height, insets, this.#host.bar()));
   }
 
   #emit(): void {
