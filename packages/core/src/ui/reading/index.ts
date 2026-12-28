@@ -10,12 +10,17 @@ import type { Translate } from '../../i18n';
 import type { ReadingPage } from '../../reading';
 import { hasFocus } from '../focus';
 import { drawIcon, type IconShape } from '../toolbar/icons';
+import { SIDE_GAP, standsAtSide } from './side';
 import { NAME_MAX, NAME_PADDING } from './style';
 
 export { READING_BAR_BOTTOM, READING_CHROME_STYLE, READING_STYLE } from './style';
 
 export interface ReadingBar {
   readonly bar: HTMLElement;
+  /** Puts the bar at the bottom, or at the side (true), by the `room` between the insets, px. */
+  place(room: { width: number; height: number }): boolean;
+  /** Room the bar takes at the left edge, px: 0 at the bottom, or while it is hidden. */
+  left(): number;
   /** How much further to the right the bar would reach with the longest page name, px. */
   reach(): number;
   destroy(): void;
@@ -138,6 +143,17 @@ export function mountReading(
   const offs = [editor.on('readingchange', show), editor.on('change', enable)];
   return {
     bar,
+    place(room) {
+      const side = standsAtSide(room);
+      if (side) bar.setAttribute('data-side', '');
+      else bar.removeAttribute('data-side');
+      bar.setAttribute('aria-orientation', side ? 'vertical' : 'horizontal');
+      return side;
+    },
+    left() {
+      const width = bar.hasAttribute('data-side') ? bar.getBoundingClientRect().width : 0;
+      return width && width + 2 * SIDE_GAP;
+    },
     reach() {
       const box = bar.getBoundingClientRect();
       const longer = NAME_MAX + 2 * NAME_PADDING - info.getBoundingClientRect().width;

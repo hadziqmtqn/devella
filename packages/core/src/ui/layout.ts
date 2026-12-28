@@ -3,8 +3,9 @@
 // node after a pan), so they are measured again only after one of them changed size (opening a
 // panel or the find bar does too), never once per frame while the canvas pans.
 
+import { readInsets } from '../insets';
 import type { Box } from '../model/geometry';
-import { type Bounds, readInsets } from './bounds';
+import type { Bounds } from './bounds';
 
 /** The parts other UI keeps clear of, by class name. */
 const PARTS = {

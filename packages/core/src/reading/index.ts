@@ -4,6 +4,7 @@
 
 import type { InputController } from '../input/controller';
 import { visibleWorld } from '../input/viewport';
+import { mountInsetProbe, type ResolvedUiInsets } from '../insets';
 import type { SpatialIndex } from '../render/spatial';
 import type { RichTextActions } from '../richtext/api';
 import { isPageLink, pageOfLink } from '../richtext/links';
@@ -11,12 +12,14 @@ import type { Selection } from '../selection/selection';
 import type { DocumentStore } from '../store';
 import type { Todos } from '../todo/api';
 import { ReadingMode } from './api';
+import { BAR_AT_REST, type ReadingBarPlace, sameBarPlace } from './fit';
 import { bindReadingKeys } from './keys';
 import { ReadingTargets } from './targets';
 import { ReadingTool } from './tool';
 
 export type { ReadingCommands, ReadingPage } from './api';
 export { ReadingMode } from './api';
+export { type ReadingBarPlace, readingViewport } from './fit';
 export * from './navigation';
 export { type ReadingTarget, ReadingTargets } from './targets';
 
@@ -30,6 +33,8 @@ export interface ReadingParts {
   readonly richText: RichTextActions;
   /** The scene: shows only the page being read. */
   readonly view: { setReading(id: string | null): void };
+  /** The insets to start with; `setInsets` changes them. */
+  readonly insets: ResolvedUiInsets;
   /** The spatial index, in step with the current document. */
   index(): SpatialIndex;
   size(): { width: number; height: number } | null;
@@ -43,6 +48,10 @@ export interface MountedReading {
   readonly mode: ReadingMode;
   /** Where kinds of click targets are added (the editor adds recall-cover tape here). */
   readonly targets: ReadingTargets;
+  /** Fits the page in the room `insets` leave. */
+  setInsets(insets: ResolvedUiInsets): void;
+  /** Fits the page clear of the built-in UI's bar. */
+  setBar(place: ReadingBarPlace): void;
   destroy(): void;
 }
 
@@ -50,6 +59,8 @@ export function mountReading(parts: ReadingParts): MountedReading {
   const { store, input, richText, todos } = parts;
   const win = parts.container.ownerDocument.defaultView;
   const targets = new ReadingTargets();
+  const edges = mountInsetProbe(parts.container, parts.insets, () => mode.refit());
+  let bar = BAR_AT_REST;
   const tool = new ReadingTool({
     actionAt: (at) => (mode.pageId ? targets.at(store, parts.index(), mode.pageId, at) : null),
     width: () => parts.size()?.width ?? 0,
@@ -59,6 +70,8 @@ export function mountReading(parts: ReadingParts): MountedReading {
   const mode = new ReadingMode({
     store,
     size: parts.size,
+    insets: edges.read,
+    bar: () => bar,
     visible: () => {
       const size = parts.size();
       return size && visibleWorld(store.document.viewport, size.width, size.height);
@@ -97,8 +110,18 @@ export function mountReading(parts: ReadingParts): MountedReading {
   return {
     mode,
     targets,
+    setInsets(insets) {
+      edges.set(insets);
+      mode.refit();
+    },
+    setBar(place) {
+      if (sameBarPlace(place, bar)) return;
+      bar = place;
+      mode.refit();
+    },
     destroy() {
       unbindKeys();
+      edges.destroy();
       mode.clear();
     },
   };

@@ -7,9 +7,10 @@
 // The lift is the `--dv-bar-lift` property on the UI root; the bars, the zoom bar's Canvas
 // background popover and the toast (which sit above them) add it to their `bottom`. One property
 // is enough: the zoom bar is hidden while reading and the reading bar otherwise, and a hidden bar
-// asks for no lift.
+// asks for no lift. Nor does the reading bar while it stands at the left edge (reading/side.ts).
 
-import { readInsets } from './bounds';
+import { readInsets } from '../insets';
+import { edgesOf, readBounds } from './bounds';
 
 /** Room kept between a bar and the watermark, px. */
 const GAP = 8;
@@ -26,6 +27,22 @@ export interface BottomBar {
    * in, so the bar does not jump up and down with the text. None when left out.
    */
   readonly reach?: () => number;
+  /**
+   * Puts the bar where it belongs with `room` px between the insets, before it is measured. True
+   * when that is off the bottom edge: it then gets no lift.
+   */
+  readonly place?: (room: { width: number; height: number }) => boolean;
+  /**
+   * Told each time the bar is measured how far it is lifted, px, and how much room the watermark
+   * takes in the corner between the insets.
+   */
+  readonly onMeasured?: (lift: number, corner: Corner) => void;
+}
+
+/** What the watermark takes at the bottom right, from the insets in, px; 0 without one. */
+export interface Corner {
+  readonly width: number;
+  readonly height: number;
 }
 
 /** What a bar's lift is worked out from: px on the page, and the inset kept clear at the bottom. */
@@ -67,20 +84,34 @@ export function keepClearOfWatermark(
       if (mark) observer?.observe(mark);
       watched = mark;
     }
-    if (!mark) {
-      set(NONE);
-      return;
-    }
+    const { top, right, bottom, left } = edgesOf(readBounds(root));
+    const room = { width: right - left, height: bottom - top };
+    const away = bars.map(({ place }) => place?.(room) ?? false);
+    const lifts = mark ? measure(mark, away) : NONE;
+    set(lifts);
+    const corner = mark ? cornerOf(mark, { right, bottom }) : { width: 0, height: 0 };
+    bars.forEach(({ onMeasured }, i) => {
+      onMeasured?.(lifts[i] ?? 0, corner);
+    });
+  };
+  /** The room `mark` takes in the corner of the room that ends at `right` and `bottom`. */
+  const cornerOf = (mark: Element, { right, bottom }: { right: number; bottom: number }) => {
+    const editor = root.getBoundingClientRect();
+    const box = mark.getBoundingClientRect();
+    if (!box.width) return { width: 0, height: 0 };
+    return { width: right - (box.left - editor.left), height: bottom - (box.top - editor.top) };
+  };
+  /** The lift each of `bars` asks for to clear `mark`; none for those `away` from the bottom. */
+  const measure = (mark: Element, away: readonly boolean[]): readonly number[] => {
     const editor = root.getBoundingClientRect();
     const box = mark.getBoundingClientRect();
     const inset = readInsets(root).bottom;
-    set(
-      bars.map(({ element, bottom, reach }) => {
-        const { right, width } = element.getBoundingClientRect();
-        const bar = { right: right + (reach?.() ?? 0), width, bottom };
-        return barLift({ editor, bar, watermark: box, inset });
-      }),
-    );
+    return bars.map(({ element, bottom, reach }, i) => {
+      if (away[i]) return 0;
+      const { right, width } = element.getBoundingClientRect();
+      const bar = { right: right + (reach?.() ?? 0), width, bottom };
+      return barLift({ editor, bar, watermark: box, inset });
+    });
   };
   /** Sets the lift each of `bars` asks for; one left out asks for none. */
   const set = (lifts: readonly number[]) => {

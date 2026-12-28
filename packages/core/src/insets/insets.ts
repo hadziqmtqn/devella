@@ -19,6 +19,9 @@ export interface UiInsets {
 export const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 export type Side = (typeof SIDES)[number];
 
+/** Room at each edge as it comes out on screen, px, safe areas counted. */
+export type EdgeInsets = Record<Side, number>;
+
 /** Insets with every edge filled in. */
 export type ResolvedUiInsets = Required<UiInsets>;
 

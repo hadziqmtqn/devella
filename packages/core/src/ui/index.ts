@@ -4,12 +4,13 @@
 import type { Editor, EditorOptions } from '../api';
 import type { Translate } from '../i18n';
 import { type ResolvedUiInsets, resolveInsets, type UiInsets } from '../insets';
+import type { ReadingBarPlace } from '../reading';
 import { ACTIONS_STYLE, mountActionsBar } from './actions';
 import { ARCHIVE_STYLE, archiveActions } from './archive';
+import { mountBottomBars } from './bottom-bars';
 import { applyInsets, BOUNDS_STYLE } from './bounds';
 import { BRAND_STYLE, mountBrandBar } from './brand';
 import { BAR_STYLE, mountBubble } from './bubble';
-import { type BottomBar, keepClearOfWatermark } from './clearance';
 import { MENU_STYLE, mountContextMenu, type PageMenuOpener } from './context-menu';
 import type { Rect } from './context-menu/placement';
 import { isApple } from './context-menu/shortcuts';
@@ -23,13 +24,7 @@ import { UiLayout } from './layout';
 import { LIBRARY_STYLE, mountLibraryPanel } from './library';
 import { mountPageLabels, PAGE_LABEL_STYLE } from './page-labels';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
-import {
-  hideWhileReading,
-  mountReading,
-  READING_BAR_BOTTOM,
-  READING_CHROME_STYLE,
-  READING_STYLE,
-} from './reading';
+import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
 import { type ExportRequest, UiState } from './state';
 import { mountStickerPicker, STICKER_PICKER_STYLE } from './stickers/picker';
@@ -41,7 +36,7 @@ import { mountToast, TOAST_STYLE } from './toast';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 import { fitTopBars } from './top-bars';
 import { TOUCH_STYLE } from './touch';
-import { mountZoom, ZOOM_BAR_BOTTOM, ZOOM_STYLE } from './zoom';
+import { mountZoom, ZOOM_STYLE } from './zoom';
 
 export {
   EXPORT_EVENT,
@@ -114,8 +109,9 @@ export interface UiOptions {
   export?: boolean;
   /**
    * Room the built-in UI and the watermark keep clear at the editor's edges, px, for a host bar
-   * drawn over the canvas: `{ bottom: 56 }`. The canvas still fills the editor. The system's safe
-   * areas are added unless `safeArea` is false. Change it later with `setUiInsets`.
+   * drawn over the canvas: `{ bottom: 56 }`. Reading mode fits its page in what is left; the canvas
+   * still fills the editor. The system's safe areas are added unless `safeArea` is false. Change it
+   * later with `setUiInsets`.
    */
   insets?: UiInsets;
 }
@@ -129,6 +125,11 @@ const STYLE = `
 export interface MountedUi {
   /** Moves everything placed against an edge in by `insets`. */
   setInsets(insets: ResolvedUiInsets): void;
+  /**
+   * Calls `listener` with where reading mode's bar is: as it shows, and when that changes. The
+   * editor fits the page clear of it.
+   */
+  onReadingBar(listener: (place: ReadingBarPlace) => void): void;
   destroy(): void;
 }
 
@@ -338,22 +339,18 @@ export function mountUi(
   }
 
   container.append(root);
-  const bottomBars: BottomBar[] = [];
-  if (zoom) bottomBars.push({ element: zoom.bar, bottom: ZOOM_BAR_BOTTOM });
-  if (readingBar) {
-    const { bar: element, reach } = readingBar;
-    bottomBars.push({ element, bottom: READING_BAR_BOTTOM, reach });
-  }
-  const clearance = keepClearOfWatermark(root, container, bottomBars);
-  cleanups.push(clearance.stop);
+  const bars = { zoom: zoom?.bar ?? null, reading: readingBar };
+  const bottomBars = mountBottomBars(root, container, editor, bars);
+  cleanups.push(bottomBars.stop);
   return {
     setInsets(insets) {
       applyInsets(root, insets);
       // Insets that move from one edge to the other leave the sizes the observers watch as they were.
       topBars?.refit();
-      clearance.check();
+      bottomBars.check();
       layout.changed();
     },
+    onReadingBar: bottomBars.onReadingBar,
     destroy() {
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();
       root.remove();

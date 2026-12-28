@@ -1,8 +1,5 @@
-// How reading mode turns pages, without a DOM: which key, tap, swipe or wheel turn means what, and
-// the viewport that fits one page on screen (spec, Template, sampul, dan mode baca).
-
-import { clampZoom, type Viewport } from '../input/viewport';
-import type { Box } from '../model/geometry';
+// How reading mode turns pages, without a DOM: which key, tap, swipe or wheel turn means what
+// (spec, Template, sampul, dan mode baca). Where the page is shown is in fit.ts.
 
 /** A page turn: to the next or previous page, or to the first or last. */
 export type PageTurn = 'next' | 'previous' | 'first' | 'last';
@@ -100,40 +97,4 @@ export class WheelTurns {
     this.#turned = time;
     return d > 0 ? 'next' : 'previous';
   }
-}
-
-/**
- * Room around the page in reading mode, screen px: the bar sits in the bottom margin. A narrow
- * canvas keeps more of it, since the bar rises there to clear the watermark (ui/clearance.ts).
- */
-export const READING_MARGIN = {
-  side: 48,
-  narrowSide: 16,
-  top: 28,
-  bottom: 84,
-  narrowBottom: 112,
-} as const;
-/** Below this canvas width the side margins are narrow and the bottom one is deeper. */
-const NARROW = 700;
-/** Reading mode zooms in no further than this. */
-const MAX_ZOOM = 3;
-
-/** The viewport that shows page `box` (world units) whole on a `width` × `height` canvas. */
-export function readingViewport(box: Box, width: number, height: number): Viewport {
-  const m = READING_MARGIN;
-  const narrow = width < NARROW;
-  const side = narrow ? m.narrowSide : m.side;
-  const bottom = narrow ? m.narrowBottom : m.bottom;
-  const room = {
-    width: Math.max(100, width - 2 * side),
-    height: Math.max(100, height - m.top - bottom),
-  };
-  const zoom = clampZoom(
-    Math.min(MAX_ZOOM, room.width / Math.max(1, box.width), room.height / Math.max(1, box.height)),
-  );
-  return {
-    x: (width - box.width * zoom) / 2 - box.x * zoom,
-    y: m.top + (room.height - box.height * zoom) / 2 - box.y * zoom,
-    zoom,
-  };
 }

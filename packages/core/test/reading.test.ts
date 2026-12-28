@@ -12,6 +12,7 @@ import type { PointerInfo } from '../src/input/controller';
 import { removeSheet, renameSheet, sheetOrigins } from '../src/pages';
 import {
   pressTurn,
+  type ReadingBarPlace,
   ReadingMode,
   ReadingTargets,
   readingKey,
@@ -100,37 +101,24 @@ describe('reading keys and turns', () => {
     expect(wheel.wheel({ deltaX: 50, deltaY: 5 }, 3000)).toBe('next');
     expect(wheel.wheel({ deltaX: 0, deltaY: -1, deltaMode: 1 }, 4000)).toBe('previous');
   });
-
-  test('the page is fitted whole, centred, above the bar', () => {
-    const box = { x: 900, y: 0, width: 800, height: 1000 };
-    const v = readingViewport(box, 1200, 900);
-    // Height decides: 900 - 28 - 84 = 788 px for 1000 units.
-    expect(v.zoom).toBeCloseTo(0.788);
-    expect(v.x + box.x * v.zoom + (box.width * v.zoom) / 2).toBeCloseTo(600);
-    expect(v.y + box.y * v.zoom).toBeCloseTo(28);
-    // Narrow screens keep 16 px at the sides; a small page zooms in no further than 300%.
-    const narrow = readingViewport({ x: 0, y: 0, width: 800, height: 100 }, 400, 900);
-    expect(narrow.zoom).toBeCloseTo(368 / 800);
-    expect(readingViewport({ x: 0, y: 0, width: 50, height: 50 }, 1200, 900).zoom).toBe(3);
-  });
-
-  test('a narrow canvas keeps room for the bar raised above the watermark', () => {
-    const box = { x: 0, y: 0, width: 800, height: 1000 };
-    // Height decides: 800 - 28 - 112 = 660 px for 1000 units, and 84 px again from 700 px wide.
-    const v = readingViewport(box, 699, 800);
-    expect(v.zoom).toBeCloseTo(0.66);
-    expect(v.y + box.height * v.zoom).toBeCloseTo(800 - 112);
-    expect(readingViewport(box, 700, 800).zoom).toBeCloseTo(0.688);
-  });
 });
 
-function reading(initial: Document, size = { width: 1200, height: 900 }) {
+const noInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
+
+function reading(
+  initial: Document,
+  size = { width: 1200, height: 900 },
+  insets = noInsets(),
+  bar = (): ReadingBarPlace => ({ at: 'bottom', lift: 0 }),
+) {
   const store = createDocumentStore(initial);
   const shown: (string | null)[] = [];
   const prepare = vi.fn();
   const mode = new ReadingMode({
     store,
     size: () => size,
+    insets: () => insets,
+    bar,
     visible: () => ({ x: 900, y: 0, width: 1000, height: 900 }),
     prepare,
     showing: (id) => shown.push(id),
@@ -241,10 +229,51 @@ describe('reading mode state', () => {
     mode.enter('p1');
     size.width = 600;
     size.height = 500;
-    mode.resized();
+    mode.refit();
     expect(store.document.viewport).toEqual(
       readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 600, 500),
     );
+  });
+
+  test('keeps clear of the bar: when it is raised, and when it goes to the side', () => {
+    const size = { width: 800, height: 300 };
+    let bar: ReadingBarPlace = { at: 'bottom', lift: 0 };
+    const { store, mode } = reading(doc(three()), size, noInsets(), () => bar);
+    const fitted = () =>
+      readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 800, 300, noInsets(), bar);
+    mode.enter('p1');
+    expect(store.document.viewport).toEqual(fitted());
+    bar = { at: 'bottom', lift: 28 };
+    mode.refit();
+    expect(store.document.viewport).toEqual(fitted());
+    bar = { at: 'left', width: 92, corner: { width: 130, height: 38 } };
+    mode.refit();
+    expect(store.document.viewport).toEqual(fitted());
+    expect(store.document.viewport.zoom).toBeCloseTo(0.276);
+  });
+
+  test('counts the insets: at the start, on a turn, when they change, and on leaving', () => {
+    const size = { width: 1200, height: 900 };
+    const insets = { ...noInsets(), bottom: 60 };
+    const { store, mode } = reading(doc(three()), size, insets);
+    const fitted = (x: number) =>
+      readingViewport({ x, y: 0, width: 800, height: 1000 }, 1200, 900, { ...insets });
+    const before = store.document.viewport;
+    mode.refit(); // not reading: nothing moves
+    expect(store.document.viewport).toEqual(before);
+
+    mode.enter('p1');
+    expect(store.document.viewport).toEqual(fitted(0));
+    mode.turn('next');
+    expect(store.document.viewport).toEqual(fitted(900));
+    insets.bottom = 0;
+    insets.left = 80;
+    mode.refit();
+    expect(store.document.viewport).toEqual(fitted(900));
+    // Another page than it started on: what is on screen stays as it is.
+    const shown = store.document.viewport;
+    mode.exit();
+    expect(store.document.viewport).toEqual(shown);
   });
 });
 
