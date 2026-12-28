@@ -7,8 +7,9 @@ const LOW = 440;
 /** The bar's height standing up, with some room above and below, px: with less it stays down. */
 const NEEDED = 184;
 /**
- * How much wider than high the room is at least. In a squarer one a wide page would be shown
- * smaller beside the bar than above it, and in a small one the bar would reach the watermark.
+ * How much wider than high the room is at least. In a squarer one pages up to 16:9 would be shown
+ * smaller beside the bar than above it (still wider ones are, on the smallest phones), and in a
+ * small one the bar would reach the watermark.
  */
 const WIDE = 1.7;
 /** Room between the bar and the edge, and between the bar and the page, px. */

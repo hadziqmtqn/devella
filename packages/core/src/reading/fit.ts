@@ -123,9 +123,9 @@ function fitted(page: Size, room: Size, margins: EdgeInsets, least = 1): Fit {
   const zoom = clampZoom(
     Math.min(MAX_ZOOM, width / Math.max(1, page.width), height / Math.max(1, page.height)),
   );
-  // Less than nothing for a page that is too large at the smallest zoom: it reaches out evenly.
-  const spare = width - page.width * zoom;
   const middle = (room.width - page.width * zoom) / 2;
+  // How far it can move between the margins; one that does not fit between them reaches out evenly.
+  const spare = room.width - left - right - page.width * zoom;
   return {
     zoom,
     left: spare > 0 ? Math.min(Math.max(left, middle), left + spare) : left + spare / 2,
