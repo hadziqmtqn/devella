@@ -192,7 +192,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     size = canvasSize(svg);
     view.setSize(size);
     open();
-    reading.mode.resized();
+    reading.mode.refit();
     redraw(true);
   });
 
@@ -320,6 +320,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   // Before the editor's keys and the UI's, so its keys come first while reading.
   const reading = mountReading({
     ...{ store, container, svg, input, selection, todos, richText, view, index },
+    insets: resolveInsets(options.ui?.insets),
     size: () => size,
     commit: () => editing.commit(),
     selectTool: () => tools.pick('select'),
@@ -453,6 +454,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...createInsetCommands(options.ui?.insets, (insets) => {
       watermark.setInsets(insets);
       ui?.setInsets(insets);
+      reading.setInsets(insets);
     }),
     load(document) {
       opening.cancel();
@@ -508,5 +510,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     zoomTo: (zoom) => editor.zoomTo(zoom),
   });
   const ui = options.toolbar === false ? null : mountUi(container, editor, t, options);
+  ui?.onReadingBarLift(reading.setBarLift);
   return editor;
 }

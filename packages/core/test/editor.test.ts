@@ -11,6 +11,14 @@ afterEach(() => {
 });
 
 const svgOf = (root: FakeElement) => root.children[0] as FakeElement;
+/** What the editor put in its container: the marker attribute of each part, or its class. */
+const partsOf = (root: FakeElement) =>
+  root.children.map(
+    (el) =>
+      el.getAttributeNames().find((name) => name.startsWith('data-devella-')) ??
+      (el as unknown as { className?: string }).className ??
+      el.tagName,
+  );
 const drawnIds = (root: FakeElement) =>
   svgOf(root)
     .find('data-id')
@@ -20,7 +28,12 @@ describe('createEditor', () => {
   test('mounts a labelled SVG, the watermark and the UI, and removes them on destroy', () => {
     const { container, root } = fakeContainer();
     const editor = createEditor(container);
-    expect(root.children.map((el) => el.tagName)).toEqual(['svg', 'div', 'div']);
+    expect(partsOf(root).slice(1)).toEqual([
+      'data-devella-watermark',
+      'data-devella-insets',
+      'devella-ui',
+    ]);
+    expect(svgOf(root).tagName).toBe('svg');
     expect(svgOf(root).getAttribute('aria-label')).toBe('Notes canvas');
     editor.destroy();
     expect(root.children).toHaveLength(0);
@@ -197,11 +210,11 @@ describe('the viewport', () => {
     const noZoom = fakeContainer();
     createEditor(noZoom.container, { ui: { zoom: false } });
     expect(noZoom.root.find('data-zoom')).toHaveLength(0);
-    expect(noZoom.root.children).toHaveLength(3);
+    expect(partsOf(noZoom.root)).toContain('devella-ui');
 
     const bare = fakeContainer();
     createEditor(bare.container, { toolbar: false });
     // The watermark is not part of the optional UI: it stays.
-    expect(bare.root.children.map((el) => el.tagName)).toEqual(['svg', 'div']);
+    expect(partsOf(bare.root).slice(1)).toEqual(['data-devella-watermark', 'data-devella-insets']);
   });
 });

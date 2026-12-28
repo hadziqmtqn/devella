@@ -2,6 +2,7 @@
 // the viewport that fits one page on screen (spec, Template, sampul, dan mode baca).
 
 import { clampZoom, type Viewport } from '../input/viewport';
+import type { EdgeInsets } from '../insets';
 import type { Box } from '../model/geometry';
 
 /** A page turn: to the next or previous page, or to the first or last. */
@@ -102,38 +103,40 @@ export class WheelTurns {
   }
 }
 
-/**
- * Room around the page in reading mode, screen px: the bar sits in the bottom margin. A narrow
- * canvas keeps more of it, since the bar rises there to clear the watermark (ui/clearance.ts).
- */
-export const READING_MARGIN = {
-  side: 48,
-  narrowSide: 16,
-  top: 28,
-  bottom: 84,
-  narrowBottom: 112,
-} as const;
-/** Below this canvas width the side margins are narrow and the bottom one is deeper. */
+/** Room around the page in reading mode, screen px: the bar sits in the bottom margin. */
+export const READING_MARGIN = { side: 48, narrowSide: 16, top: 28, bottom: 84 } as const;
+/** Below this width between the insets the side margins are narrow. */
 const NARROW = 700;
 /** Reading mode zooms in no further than this. */
 const MAX_ZOOM = 3;
 
-/** The viewport that shows page `box` (world units) whole on a `width` × `height` canvas. */
-export function readingViewport(box: Box, width: number, height: number): Viewport {
+/** Nothing kept clear at the edges. */
+const NO_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
+ * The viewport that shows page `box` (world units) whole on a `width` × `height` canvas, centred
+ * in the room that `insets` (px) leave at its edges.
+ */
+export function readingViewport(
+  box: Box,
+  width: number,
+  height: number,
+  insets: EdgeInsets = NO_INSETS,
+): Viewport {
   const m = READING_MARGIN;
-  const narrow = width < NARROW;
-  const side = narrow ? m.narrowSide : m.side;
-  const bottom = narrow ? m.narrowBottom : m.bottom;
+  const between = width - insets.left - insets.right;
+  const side = between < NARROW ? m.narrowSide : m.side;
+  const top = insets.top + m.top;
   const room = {
-    width: Math.max(100, width - 2 * side),
-    height: Math.max(100, height - m.top - bottom),
+    width: Math.max(100, between - 2 * side),
+    height: Math.max(100, height - top - m.bottom - insets.bottom),
   };
   const zoom = clampZoom(
     Math.min(MAX_ZOOM, room.width / Math.max(1, box.width), room.height / Math.max(1, box.height)),
   );
   return {
-    x: (width - box.width * zoom) / 2 - box.x * zoom,
-    y: m.top + (room.height - box.height * zoom) / 2 - box.y * zoom,
+    x: insets.left + (between - box.width * zoom) / 2 - box.x * zoom,
+    y: top + (room.height - box.height * zoom) / 2 - box.y * zoom,
     zoom,
   };
 }

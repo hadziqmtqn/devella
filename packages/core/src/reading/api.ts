@@ -3,6 +3,7 @@
 // view state; a checkbox ticked while reading is the same command as anywhere else.
 
 import type { Viewport } from '../input/viewport';
+import type { EdgeInsets } from '../insets';
 import type { Box } from '../model/geometry';
 import { mostVisibleSheet, pageOrder, sheetBox } from '../pages';
 import type { DocumentStore } from '../store';
@@ -47,6 +48,8 @@ export interface ReadingHost {
   readonly store: DocumentStore;
   /** The canvas size, or null before it is laid out. */
   size(): { width: number; height: number } | null;
+  /** Room the page keeps clear of at the canvas's edges, besides its own margins, px. */
+  insets(): EdgeInsets;
   /** The world box on screen, or null before the canvas is laid out. */
   visible(): Box | null;
   /** Before reading starts: typing ends, the selection clears, the select tool is picked. */
@@ -119,8 +122,7 @@ export class ReadingMode {
     if (before && before.id === page.id) store.setViewport(before.viewport);
     else if (sheet && size) {
       // The page read last, whole, as the Pages panel shows a page.
-      const box = sheetBox(store.document, sheet);
-      store.setViewport(readingViewport(box, size.width, size.height));
+      this.#fit(sheetBox(store.document, sheet), size);
     }
     this.#emit();
     return true;
@@ -159,8 +161,8 @@ export class ReadingMode {
     this.#go(kept ? kept.id : (pages[Math.min(page.index, pages.length - 1)]?.id ?? page.id));
   }
 
-  /** The canvas changed size: fit the page again. */
-  resized(): void {
+  /** The canvas's size or the room at its edges changed: fit the page again. */
+  refit(): void {
     if (!this.#page) return;
     this.#fitted = null;
     this.#go(this.#page.id);
@@ -199,9 +201,13 @@ export class ReadingMode {
       fitted.height === box.height;
     if (size && (moved || !same_box)) {
       this.#fitted = box;
-      store.setViewport(readingViewport(box, size.width, size.height));
+      this.#fit(box, size);
     }
     if (!same(before, next)) this.#emit();
+  }
+
+  #fit(box: Box, { width, height }: { width: number; height: number }): void {
+    this.#host.store.setViewport(readingViewport(box, width, height, this.#host.insets()));
   }
 
   #emit(): void {

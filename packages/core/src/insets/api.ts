@@ -6,7 +6,8 @@ export interface InsetCommands {
   /**
    * Sets the room the built-in UI and the watermark keep clear at each edge, for example when a
    * host's bar shows, hides or changes size. Replaces the insets set before: an edge left out is 0.
-   * The canvas keeps filling the editor, and exports do not change.
+   * Reading mode fits its page in the room they leave. The canvas keeps filling the editor, and
+   * exports do not change.
    */
   setUiInsets(insets: UiInsets): void;
 }

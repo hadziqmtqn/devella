@@ -3,14 +3,14 @@
 
 import { describe, expect, test } from 'vitest';
 import { createEditor } from '../src';
-import { insetCss, resolveInsets } from '../src/insets';
+import { insetCss, mountInsetProbe, resolveInsets } from '../src/insets';
 import { edgesOf } from '../src/ui/bounds';
 import { keepAnchor } from '../src/ui/bubble/anchor';
 import { placeBubble, placeSub } from '../src/ui/bubble/place';
 import { barLift } from '../src/ui/clearance';
 import { keepClear, placeMenu, placeSubmenu } from '../src/ui/context-menu/placement';
 import { watermarkPlace } from '../src/watermark';
-import { fakeContainer } from './fake-dom';
+import { type FakeElement, FakeEventTarget, fakeContainer } from './fake-dom';
 
 const insets = { top: 20, right: 30, bottom: 60, left: 40 };
 const host = { width: 1000, height: 700, insets };
@@ -72,6 +72,41 @@ describe('the option', () => {
     expect(styles).toContain('16px + calc(56px + env(safe-area-inset-bottom, 0px))');
     editor.setUiInsets({});
     editor.destroy();
+  });
+
+  // The browser works the padding out, safe areas counted (e2e/reading-insets.spec.ts).
+  test('the probe takes the insets as padding, is read in px, and goes away', () => {
+    const { container, root } = fakeContainer();
+    const observed: unknown[] = [];
+    let resized = () => {};
+    root.ownerDocument.defaultView = Object.assign(new FakeEventTarget(), {
+      getComputedStyle: () => ({ paddingTop: '0px', paddingRight: '3.5px', paddingBottom: '94px' }),
+      ResizeObserver: class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe = (el: unknown) => observed.push(el);
+        disconnect = () => observed.pop();
+      },
+    });
+    let changes = 0;
+    const insets = resolveInsets({ bottom: 60 });
+    const probe = mountInsetProbe(container, insets, () => {
+      changes += 1;
+    });
+    const element = root.find('data-devella-insets')[0] as FakeElement;
+    expect(element.style['padding-bottom']).toBe('calc(60px + env(safe-area-inset-bottom, 0px))');
+    expect(element.style.visibility).toBe('hidden');
+    expect(probe.read()).toEqual({ top: 0, right: 3.5, bottom: 94, left: 0 });
+    probe.set(resolveInsets({ left: 8, safeArea: false }));
+    expect(element.style['padding-bottom']).toBe('0px');
+    expect(element.style['padding-left']).toBe('8px');
+    expect(observed).toEqual([element]);
+    resized();
+    expect(changes).toBe(1);
+    probe.destroy();
+    expect(observed).toEqual([]);
+    expect(root.children).toEqual([]);
   });
 
   test('the watermark is never pushed past the far edge', () => {

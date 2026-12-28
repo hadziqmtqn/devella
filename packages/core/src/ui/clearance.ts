@@ -9,7 +9,7 @@
 // is enough: the zoom bar is hidden while reading and the reading bar otherwise, and a hidden bar
 // asks for no lift.
 
-import { readInsets } from './bounds';
+import { readInsets } from '../insets';
 
 /** Room kept between a bar and the watermark, px. */
 const GAP = 8;
@@ -26,6 +26,8 @@ export interface BottomBar {
    * in, so the bar does not jump up and down with the text. None when left out.
    */
   readonly reach?: () => number;
+  /** Told how far this bar is lifted each time it is measured, px. */
+  readonly onLift?: (lift: number) => void;
 }
 
 /** What a bar's lift is worked out from: px on the page, and the inset kept clear at the bottom. */
@@ -67,20 +69,22 @@ export function keepClearOfWatermark(
       if (mark) observer?.observe(mark);
       watched = mark;
     }
-    if (!mark) {
-      set(NONE);
-      return;
-    }
+    const lifts = mark ? measure(mark) : NONE;
+    set(lifts);
+    bars.forEach(({ onLift }, i) => {
+      onLift?.(lifts[i] ?? 0);
+    });
+  };
+  /** The lift each of `bars` asks for to clear `mark`. */
+  const measure = (mark: Element): readonly number[] => {
     const editor = root.getBoundingClientRect();
     const box = mark.getBoundingClientRect();
     const inset = readInsets(root).bottom;
-    set(
-      bars.map(({ element, bottom, reach }) => {
-        const { right, width } = element.getBoundingClientRect();
-        const bar = { right: right + (reach?.() ?? 0), width, bottom };
-        return barLift({ editor, bar, watermark: box, inset });
-      }),
-    );
+    return bars.map(({ element, bottom, reach }) => {
+      const { right, width } = element.getBoundingClientRect();
+      const bar = { right: right + (reach?.() ?? 0), width, bottom };
+      return barLift({ editor, bar, watermark: box, inset });
+    });
   };
   /** Sets the lift each of `bars` asks for; one left out asks for none. */
   const set = (lifts: readonly number[]) => {

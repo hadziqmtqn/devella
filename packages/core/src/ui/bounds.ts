@@ -5,9 +5,7 @@
 // that can be read back, and a change of them changes the root's content box, which is what the
 // UI's resize observers watch.
 
-import { insetCss, type ResolvedUiInsets, SIDES, type Side } from '../insets';
-
-export type EdgeInsets = Record<Side, number>;
+import { type EdgeInsets, insetCss, type ResolvedUiInsets, readInsets, SIDES } from '../insets';
 
 /** The editor's size, and the room kept clear at its edges (none when left out), px. */
 export interface Bounds {
@@ -29,18 +27,6 @@ export const BOUNDS_STYLE = `
 /** Sets the insets on the UI's root. */
 export function applyInsets(root: HTMLElement, insets: ResolvedUiInsets): void {
   for (const side of SIDES) root.style.setProperty(`--dv-inset-${side}`, insetCss(insets, side));
-}
-
-/** The insets in use on the UI's root, safe areas counted, px. Forces a style update. */
-export function readInsets(root: HTMLElement): EdgeInsets {
-  const style = root.ownerDocument.defaultView?.getComputedStyle?.(root);
-  const px = (value: string | undefined) => Number.parseFloat(value ?? '') || 0;
-  return {
-    top: px(style?.paddingTop),
-    right: px(style?.paddingRight),
-    bottom: px(style?.paddingBottom),
-    left: px(style?.paddingLeft),
-  };
 }
 
 /** The UI root's size and insets. Forces a layout. */

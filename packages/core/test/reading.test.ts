@@ -114,23 +114,56 @@ describe('reading keys and turns', () => {
     expect(readingViewport({ x: 0, y: 0, width: 50, height: 50 }, 1200, 900).zoom).toBe(3);
   });
 
-  test('a narrow canvas keeps room for the bar raised above the watermark', () => {
-    const box = { x: 0, y: 0, width: 800, height: 1000 };
-    // Height decides: 800 - 28 - 112 = 660 px for 1000 units, and 84 px again from 700 px wide.
-    const v = readingViewport(box, 699, 800);
-    expect(v.zoom).toBeCloseTo(0.66);
-    expect(v.y + box.height * v.zoom).toBeCloseTo(800 - 112);
-    expect(readingViewport(box, 700, 800).zoom).toBeCloseTo(0.688);
+  test('the page is fitted and centred in the room the insets leave, at every edge', () => {
+    const insets = { top: 20, right: 100, bottom: 60, left: 40 };
+    const tall = { x: 900, y: 50, width: 800, height: 1000 };
+    // Height decides: 900 - (20 + 28) - (84 + 60) = 708 px for 1000 units.
+    const v = readingViewport(tall, 1200, 900, insets);
+    expect(v.zoom).toBeCloseTo(0.708);
+    expect(v.y + tall.y * v.zoom).toBeCloseTo(48);
+    expect(v.y + (tall.y + tall.height) * v.zoom).toBeCloseTo(900 - 144);
+    // The middle of 40 … 1100.
+    expect(v.x + (tall.x + tall.width / 2) * v.zoom).toBeCloseTo(570);
+
+    // Width decides: 1200 - 140 - 2 × 48 = 964 px, and halfway down between 48 and 756.
+    const wide = { x: 0, y: 0, width: 1000, height: 100 };
+    const w = readingViewport(wide, 1200, 900, insets);
+    expect(w.zoom).toBeCloseTo(0.964);
+    expect(w.x).toBeCloseTo(88);
+    expect(w.y + 50 * w.zoom).toBeCloseTo((48 + 756) / 2);
+  });
+
+  test('the side margins are narrow below 700 px between the insets; the bottom one stays', () => {
+    const wide = { x: 0, y: 0, width: 1000, height: 10 };
+    const side = { top: 0, right: 60, bottom: 0, left: 0 };
+    expect(readingViewport(wide, 700, 900).zoom).toBeCloseTo(0.604);
+    expect(readingViewport(wide, 699, 900).zoom).toBeCloseTo(0.667);
+    expect(readingViewport(wide, 760, 900, side).zoom).toBeCloseTo(0.604);
+    expect(readingViewport(wide, 759, 900, side).zoom).toBeCloseTo(0.667);
+    // Height decides: 800 - 28 - 84 = 688 px for 1000 units, on both sides of 700 px.
+    const tall = { x: 0, y: 0, width: 800, height: 1000 };
+    expect(readingViewport(tall, 699, 800).zoom).toBeCloseTo(0.688);
+    expect(readingViewport(tall, 700, 800).zoom).toBeCloseTo(0.688);
+  });
+
+  test('insets larger than the canvas give the smallest zoom, not a broken view', () => {
+    const insets = { top: 400, right: 400, bottom: 400, left: 400 };
+    const v = readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 300, 300, insets);
+    expect(v.zoom).toBe(0.1);
+    expect(Number.isFinite(v.x) && Number.isFinite(v.y)).toBe(true);
   });
 });
 
-function reading(initial: Document, size = { width: 1200, height: 900 }) {
+const noInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
+
+function reading(initial: Document, size = { width: 1200, height: 900 }, insets = noInsets()) {
   const store = createDocumentStore(initial);
   const shown: (string | null)[] = [];
   const prepare = vi.fn();
   const mode = new ReadingMode({
     store,
     size: () => size,
+    insets: () => insets,
     visible: () => ({ x: 900, y: 0, width: 1000, height: 900 }),
     prepare,
     showing: (id) => shown.push(id),
@@ -241,10 +274,34 @@ describe('reading mode state', () => {
     mode.enter('p1');
     size.width = 600;
     size.height = 500;
-    mode.resized();
+    mode.refit();
     expect(store.document.viewport).toEqual(
       readingViewport({ x: 0, y: 0, width: 800, height: 1000 }, 600, 500),
     );
+  });
+
+  test('counts the insets: at the start, on a turn, when they change, and on leaving', () => {
+    const size = { width: 1200, height: 900 };
+    const insets = { ...noInsets(), bottom: 60 };
+    const { store, mode } = reading(doc(three()), size, insets);
+    const fitted = (x: number) =>
+      readingViewport({ x, y: 0, width: 800, height: 1000 }, 1200, 900, { ...insets });
+    const before = store.document.viewport;
+    mode.refit(); // not reading: nothing moves
+    expect(store.document.viewport).toEqual(before);
+
+    mode.enter('p1');
+    expect(store.document.viewport).toEqual(fitted(0));
+    mode.turn('next');
+    expect(store.document.viewport).toEqual(fitted(900));
+    insets.bottom = 0;
+    insets.left = 80;
+    mode.refit();
+    expect(store.document.viewport).toEqual(fitted(900));
+    // Another page than it started on: what is on screen stays as it is.
+    const shown = store.document.viewport;
+    mode.exit();
+    expect(store.document.viewport).toEqual(shown);
   });
 });
 

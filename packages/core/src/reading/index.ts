@@ -4,6 +4,7 @@
 
 import type { InputController } from '../input/controller';
 import { visibleWorld } from '../input/viewport';
+import { mountInsetProbe, type ResolvedUiInsets } from '../insets';
 import type { SpatialIndex } from '../render/spatial';
 import type { RichTextActions } from '../richtext/api';
 import { isPageLink, pageOfLink } from '../richtext/links';
@@ -30,6 +31,8 @@ export interface ReadingParts {
   readonly richText: RichTextActions;
   /** The scene: shows only the page being read. */
   readonly view: { setReading(id: string | null): void };
+  /** The insets to start with; `setInsets` changes them. */
+  readonly insets: ResolvedUiInsets;
   /** The spatial index, in step with the current document. */
   index(): SpatialIndex;
   size(): { width: number; height: number } | null;
@@ -43,6 +46,10 @@ export interface MountedReading {
   readonly mode: ReadingMode;
   /** Where kinds of click targets are added (the editor adds recall-cover tape here). */
   readonly targets: ReadingTargets;
+  /** Fits the page in the room `insets` leave. */
+  setInsets(insets: ResolvedUiInsets): void;
+  /** Fits the page above the built-in UI's bar, raised by `lift` px. */
+  setBarLift(lift: number): void;
   destroy(): void;
 }
 
@@ -50,6 +57,8 @@ export function mountReading(parts: ReadingParts): MountedReading {
   const { store, input, richText, todos } = parts;
   const win = parts.container.ownerDocument.defaultView;
   const targets = new ReadingTargets();
+  const edges = mountInsetProbe(parts.container, parts.insets, () => mode.refit());
+  let barLift = 0;
   const tool = new ReadingTool({
     actionAt: (at) => (mode.pageId ? targets.at(store, parts.index(), mode.pageId, at) : null),
     width: () => parts.size()?.width ?? 0,
@@ -59,6 +68,10 @@ export function mountReading(parts: ReadingParts): MountedReading {
   const mode = new ReadingMode({
     store,
     size: parts.size,
+    insets: () => {
+      const insets = edges.read();
+      return { ...insets, bottom: insets.bottom + barLift };
+    },
     visible: () => {
       const size = parts.size();
       return size && visibleWorld(store.document.viewport, size.width, size.height);
@@ -97,8 +110,18 @@ export function mountReading(parts: ReadingParts): MountedReading {
   return {
     mode,
     targets,
+    setInsets(insets) {
+      edges.set(insets);
+      mode.refit();
+    },
+    setBarLift(lift) {
+      if (lift === barLift) return;
+      barLift = lift;
+      mode.refit();
+    },
     destroy() {
       unbindKeys();
+      edges.destroy();
       mode.clear();
     },
   };

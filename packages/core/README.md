@@ -52,7 +52,7 @@ Every change goes through one command queue, so `undo()`, `redo()` and the `chan
 
 ## Host bars and safe areas
 
-If your app draws its own bar over an edge of the editor, tell the editor how much room it takes, in CSS px. The toolbar, the corner bars, the panels, menus and the watermark move in by it; the canvas still fills the editor, so notes show under a translucent bar. Exports do not change.
+If your app draws its own bar over an edge of the editor, tell the editor how much room it takes, in CSS px. The toolbar, the corner bars, the panels, menus and the watermark move in by it, and reading mode fits its page in the room that is left; the canvas still fills the editor, so notes show under a translucent bar. Exports do not change.
 
 ```js
 const editor = createEditor(container, { ui: { insets: { bottom: 56 } } });

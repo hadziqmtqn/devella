@@ -114,8 +114,9 @@ export interface UiOptions {
   export?: boolean;
   /**
    * Room the built-in UI and the watermark keep clear at the editor's edges, px, for a host bar
-   * drawn over the canvas: `{ bottom: 56 }`. The canvas still fills the editor. The system's safe
-   * areas are added unless `safeArea` is false. Change it later with `setUiInsets`.
+   * drawn over the canvas: `{ bottom: 56 }`. Reading mode fits its page in what is left; the canvas
+   * still fills the editor. The system's safe areas are added unless `safeArea` is false. Change it
+   * later with `setUiInsets`.
    */
   insets?: UiInsets;
 }
@@ -129,6 +130,11 @@ const STYLE = `
 export interface MountedUi {
   /** Moves everything placed against an edge in by `insets`. */
   setInsets(insets: ResolvedUiInsets): void;
+  /**
+   * Calls `listener` with how far reading mode's bar is raised above its usual place (to clear the
+   * watermark), px: as it shows, and when that changes. The editor fits the page above it.
+   */
+  onReadingBarLift(listener: (lift: number) => void): void;
   destroy(): void;
 }
 
@@ -338,14 +344,18 @@ export function mountUi(
   }
 
   container.append(root);
+  let barLifted: (lift: number) => void = () => {};
   const bottomBars: BottomBar[] = [];
   if (zoom) bottomBars.push({ element: zoom.bar, bottom: ZOOM_BAR_BOTTOM });
   if (readingBar) {
     const { bar: element, reach } = readingBar;
-    bottomBars.push({ element, bottom: READING_BAR_BOTTOM, reach });
+    const onLift = (lift: number) => barLifted(lift);
+    bottomBars.push({ element, bottom: READING_BAR_BOTTOM, reach, onLift });
   }
   const clearance = keepClearOfWatermark(root, container, bottomBars);
   cleanups.push(clearance.stop);
+  // As the reading bar shows, not a frame later: the page is fitted above it before it is drawn.
+  if (readingBar) cleanups.push(editor.on('readingchange', clearance.check));
   return {
     setInsets(insets) {
       applyInsets(root, insets);
@@ -353,6 +363,9 @@ export function mountUi(
       topBars?.refit();
       clearance.check();
       layout.changed();
+    },
+    onReadingBarLift(listener) {
+      barLifted = listener;
     },
     destroy() {
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();
