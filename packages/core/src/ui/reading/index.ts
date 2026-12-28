@@ -10,8 +10,16 @@ import type { Translate } from '../../i18n';
 import type { ReadingPage } from '../../reading';
 import { hasFocus } from '../focus';
 import { drawIcon, type IconShape } from '../toolbar/icons';
+import { NAME_MAX, NAME_PADDING } from './style';
 
-export { READING_CHROME_STYLE, READING_STYLE } from './style';
+export { READING_BAR_BOTTOM, READING_CHROME_STYLE, READING_STYLE } from './style';
+
+export interface ReadingBar {
+  readonly bar: HTMLElement;
+  /** How much further to the right the bar would reach with the longest page name, px. */
+  reach(): number;
+  destroy(): void;
+}
 
 const ICONS: Record<'book' | 'previous' | 'next', IconShape[]> = {
   book: [
@@ -37,7 +45,7 @@ export function hideWhileReading(root: HTMLElement, editor: Editor): () => void 
 
 /**
  * Puts the book button in the zoom bar (or, without one, in a bar of its own in the same place) and
- * the reading bar in `root`. Returns a function that removes them.
+ * the reading bar in `root`.
  */
 export function mountReading(
   root: HTMLElement,
@@ -45,7 +53,7 @@ export function mountReading(
   t: Translate,
   /** Puts the book button in the zoom bar; without one it gets a bar of its own. */
   placeInZoomBar: ((button: HTMLElement) => void) | null,
-): () => void {
+): ReadingBar {
   const doc = root.ownerDocument;
   const button = (label: string, icon: keyof typeof ICONS | null, run: () => void) => {
     const b = doc.createElement('button');
@@ -128,10 +136,20 @@ export function mountReading(
   show(editor.getReadingPage());
   enable();
   const offs = [editor.on('readingchange', show), editor.on('change', enable)];
-  return () => {
-    for (const off of offs) off();
-    open.remove();
-    own?.remove();
-    bar.remove();
+  return {
+    bar,
+    reach() {
+      const box = bar.getBoundingClientRect();
+      const longer = NAME_MAX + 2 * NAME_PADDING - info.getBoundingClientRect().width;
+      // It is centred by its left edge, so it gets no wider than from there to the editor's edge.
+      const room = root.getBoundingClientRect().right - (box.left + box.right) / 2;
+      return Math.max(0, (Math.min(box.width + longer, room) - box.width) / 2);
+    },
+    destroy() {
+      for (const off of offs) off();
+      open.remove();
+      own?.remove();
+      bar.remove();
+    },
   };
 }

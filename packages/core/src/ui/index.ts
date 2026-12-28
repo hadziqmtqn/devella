@@ -9,6 +9,7 @@ import { ARCHIVE_STYLE, archiveActions } from './archive';
 import { applyInsets, BOUNDS_STYLE } from './bounds';
 import { BRAND_STYLE, mountBrandBar } from './brand';
 import { BAR_STYLE, mountBubble } from './bubble';
+import { type BottomBar, keepClearOfWatermark } from './clearance';
 import { MENU_STYLE, mountContextMenu, type PageMenuOpener } from './context-menu';
 import type { Rect } from './context-menu/placement';
 import { isApple } from './context-menu/shortcuts';
@@ -22,7 +23,13 @@ import { UiLayout } from './layout';
 import { LIBRARY_STYLE, mountLibraryPanel } from './library';
 import { mountPageLabels, PAGE_LABEL_STYLE } from './page-labels';
 import { mountPagesPanel, PAGES_STYLE } from './pages-panel';
-import { hideWhileReading, mountReading, READING_CHROME_STYLE, READING_STYLE } from './reading';
+import {
+  hideWhileReading,
+  mountReading,
+  READING_BAR_BOTTOM,
+  READING_CHROME_STYLE,
+  READING_STYLE,
+} from './reading';
 import { mountSettingsPanel, SETTINGS_STYLE } from './settings-panel';
 import { type ExportRequest, UiState } from './state';
 import { mountStickerPicker, STICKER_PICKER_STYLE } from './stickers/picker';
@@ -34,7 +41,7 @@ import { mountToast, TOAST_STYLE } from './toast';
 import { mountToolbar, mountTooltips, TOOLBAR_STYLE } from './toolbar';
 import { fitTopBars } from './top-bars';
 import { TOUCH_STYLE } from './touch';
-import { keepZoomClearOfWatermark, mountZoom, ZOOM_STYLE } from './zoom';
+import { mountZoom, ZOOM_BAR_BOTTOM, ZOOM_STYLE } from './zoom';
 
 export {
   EXPORT_EVENT,
@@ -212,7 +219,10 @@ export function mountUi(
   const collapsed = options.zoom === 'collapsed';
   const zoom = options.zoom === false ? null : mountZoom(root, editor, t, { mac, collapsed });
   if (zoom) cleanups.push(zoom.destroy);
-  if (reading) cleanups.push(mountReading(root, editor, t, zoom ? zoom.placeReading : null));
+  const readingBar = reading
+    ? mountReading(root, editor, t, zoom ? zoom.placeReading : null)
+    : null;
+  if (readingBar) cleanups.push(readingBar.destroy);
   // The user's own stickers, kept in `storage`; placed from the sticker picker.
   const shelf = new StickerShelf(storage);
   const picker = tools ? mountStickerPicker(root, editor, t, shelf) : null;
@@ -328,14 +338,20 @@ export function mountUi(
   }
 
   container.append(root);
-  const clearance = zoom ? keepZoomClearOfWatermark(root, container, zoom.bar) : null;
-  if (clearance) cleanups.push(clearance.stop);
+  const bottomBars: BottomBar[] = [];
+  if (zoom) bottomBars.push({ element: zoom.bar, bottom: ZOOM_BAR_BOTTOM });
+  if (readingBar) {
+    const { bar: element, reach } = readingBar;
+    bottomBars.push({ element, bottom: READING_BAR_BOTTOM, reach });
+  }
+  const clearance = keepClearOfWatermark(root, container, bottomBars);
+  cleanups.push(clearance.stop);
   return {
     setInsets(insets) {
       applyInsets(root, insets);
       // Insets that move from one edge to the other leave the sizes the observers watch as they were.
       topBars?.refit();
-      clearance?.check();
+      clearance.check();
       layout.changed();
     },
     destroy() {
