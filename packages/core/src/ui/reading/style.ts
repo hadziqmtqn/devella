@@ -13,6 +13,9 @@ export const READING_CHROME_STYLE = `
 
 /** The bar's distance from the bottom edge, px, before insets and the lift. */
 export const READING_BAR_BOTTOM = 18;
+/** The widest a page's name gets in the bar before it is cut off, and the room at its sides, px. */
+export const NAME_MAX = 180;
+export const NAME_PADDING = 6;
 
 export const READING_STYLE: string = `
 .devella-read-open, .devella-read button {
@@ -46,10 +49,10 @@ export const READING_STYLE: string = `
 .devella-read[hidden] { display: none; }
 .devella-read button[data-read-turn] { width: 38px; height: 38px; border-radius: 10px; }
 .devella-read-info {
-  display: grid; justify-items: center; min-width: 120px; padding: 0 6px; overflow: hidden;
+  display: grid; justify-items: center; min-width: 120px; padding: 0 ${NAME_PADDING}px; overflow: hidden;
 }
 .devella-read-name {
-  font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+  font-weight: 600; max-width: ${NAME_MAX}px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap;
 }
 .devella-read-position {

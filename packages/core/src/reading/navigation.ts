@@ -102,9 +102,18 @@ export class WheelTurns {
   }
 }
 
-/** Room around the page in reading mode, screen px: the bar sits in the bottom margin. */
-export const READING_MARGIN = { side: 48, narrowSide: 16, top: 28, bottom: 84 } as const;
-/** Below this canvas width the side margins are narrow. */
+/**
+ * Room around the page in reading mode, screen px: the bar sits in the bottom margin. A narrow
+ * canvas keeps more of it, since the bar rises there to clear the watermark (ui/clearance.ts).
+ */
+export const READING_MARGIN = {
+  side: 48,
+  narrowSide: 16,
+  top: 28,
+  bottom: 84,
+  narrowBottom: 112,
+} as const;
+/** Below this canvas width the side margins are narrow and the bottom one is deeper. */
 const NARROW = 700;
 /** Reading mode zooms in no further than this. */
 const MAX_ZOOM = 3;
@@ -112,10 +121,12 @@ const MAX_ZOOM = 3;
 /** The viewport that shows page `box` (world units) whole on a `width` × `height` canvas. */
 export function readingViewport(box: Box, width: number, height: number): Viewport {
   const m = READING_MARGIN;
-  const side = width < NARROW ? m.narrowSide : m.side;
+  const narrow = width < NARROW;
+  const side = narrow ? m.narrowSide : m.side;
+  const bottom = narrow ? m.narrowBottom : m.bottom;
   const room = {
     width: Math.max(100, width - 2 * side),
-    height: Math.max(100, height - m.top - m.bottom),
+    height: Math.max(100, height - m.top - bottom),
   };
   const zoom = clampZoom(
     Math.min(MAX_ZOOM, room.width / Math.max(1, box.width), room.height / Math.max(1, box.height)),

@@ -21,6 +21,11 @@ export interface BottomBar {
   readonly element: HTMLElement;
   /** Its own distance from the bottom edge without a lift, px (as in its stylesheet). */
   readonly bottom: number;
+  /**
+   * How much further to the right it may still reach as its text changes, px. The lift counts it
+   * in, so the bar does not jump up and down with the text. None when left out.
+   */
+  readonly reach?: () => number;
 }
 
 /** What a bar's lift is worked out from: px on the page, and the inset kept clear at the bottom. */
@@ -70,9 +75,10 @@ export function keepClearOfWatermark(
     const box = mark.getBoundingClientRect();
     const inset = readInsets(root).bottom;
     set(
-      bars.map(({ element, bottom }) => {
+      bars.map(({ element, bottom, reach }) => {
         const { right, width } = element.getBoundingClientRect();
-        return barLift({ editor, bar: { right, width, bottom }, watermark: box, inset });
+        const bar = { right: right + (reach?.() ?? 0), width, bottom };
+        return barLift({ editor, bar, watermark: box, inset });
       }),
     );
   };

@@ -111,6 +111,46 @@ for (const [width, height] of [
   });
 }
 
+// Sizes where the page's height decides how large it is shown, so it ends where its room does.
+for (const [width, height] of [
+  [360, 420],
+  [430, 500],
+  [520, 800],
+] as const) {
+  test(`${width} × ${height} px: the page ends above the raised bar`, async ({ page }) => {
+    await open(page, width, height);
+    await read(page);
+    await expectClear(page);
+    const pageBottom = await canvas(page).evaluate((el: DevellaCanvas) => {
+      const doc = el.editor?.getDocument();
+      return doc ? doc.viewport.y + (doc.sheets[0]?.height ?? 0) * doc.viewport.zoom : 0;
+    });
+    expect(pageBottom).toBeGreaterThan(height / 2);
+    expect(pageBottom).toBeLessThan((await boxOf(bar(page))).y);
+  });
+}
+
+// A host's bar at the right brings the watermark within reach of the bar with a long page name,
+// but not with a short one.
+test('the bar stays at one height as pages with short and long names turn', async ({ page }) => {
+  await open(page, 680, 800);
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setUiInsets({ right: 60 }));
+  await read(page);
+  const name = bar(page).locator('.devella-read-name');
+  const short = await boxOf(bar(page));
+  await expect(bar(page)).toHaveAttribute('data-lifted', '');
+
+  await bar(page).getByRole('button', { name: 'Next page' }).click();
+  await expect(name).toHaveText('A page with a name too long for the bar');
+  await expect.poll(async () => (await boxOf(bar(page))).width).toBeGreaterThan(short.width + 20);
+  expect((await boxOf(bar(page))).y).toBeCloseTo(short.y, 0);
+
+  await bar(page).getByRole('button', { name: 'Previous page' }).click();
+  await expect(name).toHaveText('Intro');
+  await expect.poll(async () => (await boxOf(bar(page))).width).toBeCloseTo(short.width, 0);
+  expect((await boxOf(bar(page))).y).toBeCloseTo(short.y, 0);
+});
+
 test('above a host’s bar it keeps clear too, also when the inset comes while reading', async ({
   page,
 }) => {
@@ -176,7 +216,8 @@ test('a message shows above the raised bar, not over it', async ({ page }) => {
   expect(messageBottom).toBeLessThanOrEqual((barTop as number) + 0.5);
 });
 
-for (const width of [768, 1280]) {
+// At 600 px the longest name would reach the watermark, but the bar has no room to grow that wide.
+for (const width of [600, 768, 1280]) {
   test(`${width} px: the bar stays 18 px from the bottom`, async ({ page }) => {
     await open(page, width, 800);
     await read(page);

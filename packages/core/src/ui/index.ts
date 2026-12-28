@@ -340,7 +340,10 @@ export function mountUi(
   container.append(root);
   const bottomBars: BottomBar[] = [];
   if (zoom) bottomBars.push({ element: zoom.bar, bottom: ZOOM_BAR_BOTTOM });
-  if (readingBar) bottomBars.push({ element: readingBar.bar, bottom: READING_BAR_BOTTOM });
+  if (readingBar) {
+    const { bar: element, reach } = readingBar;
+    bottomBars.push({ element, bottom: READING_BAR_BOTTOM, reach });
+  }
   const clearance = keepClearOfWatermark(root, container, bottomBars);
   cleanups.push(clearance.stop);
   return {

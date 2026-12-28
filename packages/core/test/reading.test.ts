@@ -113,6 +113,15 @@ describe('reading keys and turns', () => {
     expect(narrow.zoom).toBeCloseTo(368 / 800);
     expect(readingViewport({ x: 0, y: 0, width: 50, height: 50 }, 1200, 900).zoom).toBe(3);
   });
+
+  test('a narrow canvas keeps room for the bar raised above the watermark', () => {
+    const box = { x: 0, y: 0, width: 800, height: 1000 };
+    // Height decides: 800 - 28 - 112 = 660 px for 1000 units, and 84 px again from 700 px wide.
+    const v = readingViewport(box, 699, 800);
+    expect(v.zoom).toBeCloseTo(0.66);
+    expect(v.y + box.height * v.zoom).toBeCloseTo(800 - 112);
+    expect(readingViewport(box, 700, 800).zoom).toBeCloseTo(0.688);
+  });
 });
 
 function reading(initial: Document, size = { width: 1200, height: 900 }) {
