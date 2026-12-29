@@ -107,6 +107,17 @@ test('the mouse wheel scrolls it, and the canvas stays where it is', async ({ pa
   expect(await view()).toEqual(before);
 });
 
+test('opened again after scrolling, it starts at the top', async ({ page }) => {
+  await open(page, 800, 240);
+  await last(page).scrollIntoViewIfNeeded();
+  expect((await place(page)).scrolled).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(pop(page)).toBeHidden();
+  await canvas(page).getByRole('button', { name: 'Canvas background' }).click();
+  await expect(pop(page)).toBeVisible();
+  await expectReachable(page);
+});
+
 test('a window made lower while it is open keeps it inside', async ({ page }) => {
   await open(page, 800, 600);
   expect((await place(page)).hidden).toBe(0);

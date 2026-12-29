@@ -57,6 +57,8 @@ export class BackgroundPopover {
     this.#open = true;
     this.#render();
     this.#pop.hidden = false;
+    // The browser keeps how far it was scrolled when it closed (it scrolls in a low editor).
+    this.#pop.scrollTop = 0;
     this.#button.setAttribute('aria-pressed', 'true');
     this.#win?.addEventListener('pointerdown', this.#outside, true);
     this.#win?.addEventListener('keydown', this.#escape, true);
