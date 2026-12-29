@@ -26,6 +26,7 @@ const parts = (page: Page) =>
       previous: box(' [data-read-turn="previous"]'),
       info: box('-info'),
       name: { ...box('-name'), text: name.textContent, cut: name.scrollWidth > name.clientWidth },
+      position: box('-position'),
       next: box(' [data-read-turn="next"]'),
       done: box(' [data-read-done]'),
     };
@@ -65,12 +66,12 @@ function expectShortened({ name, info }: Parts) {
   expect(name.right).toBeLessThanOrEqual(info.right);
 }
 
-/** Presses Done `inset` px from its right edge, where it used to be cut off. */
-async function pressDone(page: Page, inset = 4) {
+/** Presses Done near its right edge, which used to be cut off. */
+async function pressDone(page: Page) {
   const { done } = await parts(page);
   const box = await bar(page).boundingBox();
   if (!box) throw new Error('no bar');
-  await page.mouse.click(done.right - inset, box.y + box.height / 2);
+  await page.mouse.click(done.right - 4, box.y + box.height / 2);
   await expect(bar(page)).toBeHidden();
 }
 
@@ -100,6 +101,21 @@ test('the same in the room a host’s bars leave in a wider editor', async ({ pa
   const second = await parts(page);
   expectInside(second, 390, insets);
   expectShortened(second);
+  await pressDone(page);
+});
+
+// Too narrow for the number as well: it is shortened like the name, and does not push it aside.
+test('240 px: the number of a notebook with many pages stays in its room too', async ({ page }) => {
+  await open(page, [240, 640], { pages: 120 });
+  await read(page);
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setReadingPage(119));
+  await expect(bar(page).locator('.devella-read-position')).toHaveText('120 / 120');
+  await settled(page);
+  const last = await parts(page);
+  expectInside(last, 240);
+  expectShortened(last);
+  expect(last.position.left).toBeGreaterThanOrEqual(last.info.left);
+  expect(last.position.right).toBeLessThanOrEqual(last.info.right);
   await pressDone(page);
 });
 

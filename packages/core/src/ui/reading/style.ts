@@ -60,15 +60,15 @@ export const READING_STYLE: string = `
 .devella-read-info::before { content: ''; display: block; width: ${NAME_ROOM}px; }
 /* A box of its own: as a grid, the one above would not get narrower than its ::before. */
 .devella-read-text {
-  display: grid; justify-items: center; max-width: ${NAME_MAX}px; margin: 0 auto;
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center;
+  max-width: ${NAME_MAX}px; margin: 0 auto;
 }
-.devella-read-name {
-  font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap;
+.devella-read-name, .devella-read-position {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.devella-read-name { font-weight: 600; }
 .devella-read-position {
   font-size: 11px; color: var(--dv-label-2); font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .devella-read-sep { flex: none; width: 1px; height: 22px; margin: 0 5px; background: var(--dv-sep); }
 .devella-read button[data-read-done] {
