@@ -22,6 +22,8 @@ export interface BrandBar {
   /** The sizes the bar can take now, widest first. */
   sizes(): readonly BrandSize[];
   setSize(size: BrandSize): void;
+  /** Takes `px` off the bar's width where it can: off the field that renames the title. */
+  squeeze(px: number): void;
   /** Stops following the document and removes the bar. */
   destroy(): void;
 }
@@ -65,7 +67,7 @@ export function mountBrandBar(
       title.hidden = text === '';
       changed();
     };
-    offs.push(editor.on('change', show), renamableTitle(bar, title, editor, t));
+    offs.push(editor.on('change', show), renamableTitle(bar, title, editor, t, changed));
   }
   let full = false;
   let mobile = false;
@@ -78,6 +80,7 @@ export function mountBrandBar(
     bar.setAttribute('data-size', size);
     bar.hidden = !pages && size === 'mini';
   };
+  const squeeze = (px: number) => bar.style.setProperty('--devella-brand-squeeze', `${px}px`);
   offs.push(
     watchSize(root, (size) => {
       full = size === 'full';
@@ -92,6 +95,7 @@ export function mountBrandBar(
     element: bar,
     sizes,
     setSize,
+    squeeze,
     destroy() {
       for (const off of offs) off();
       bar.remove();

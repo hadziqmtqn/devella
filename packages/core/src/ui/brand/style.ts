@@ -1,7 +1,8 @@
 // The brand bar's look, from the prototype: a 46 px floating bar at the top-left with the Pages
 // button 4 px from its edge, the wordmark in Caveat (a bundled font) in the tint colour, and the
 // title in the UI font, cut with an ellipsis. Sizes: full; `mark` (no title); `mini` (the Pages
-// button only).
+// button only). The field that renames the title is the one part that can be squeezed,
+// and keeps the title out of the bar while it is open, whatever the title changes to.
 
 export const BRAND_STYLE = `
 .devella-brand {
@@ -27,9 +28,10 @@ export const BRAND_STYLE = `
 }
 .devella-brand-title:hover { background: var(--dv-fill); }
 .devella-brand-title:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: 1px; }
-.devella-brand-title[hidden] { display: none; }
+.devella-brand-title[hidden], .devella-brand-field + .devella-brand-title { display: none; }
 .devella-brand-field {
-  font: inherit; font-weight: 600; color: inherit; width: 180px; box-sizing: border-box;
+  font: inherit; font-weight: 600; color: inherit; box-sizing: border-box;
+  width: calc(180px - var(--devella-brand-squeeze, 0px));
   margin: 0 -6px; padding: 3px 6px; border-radius: 6px; border: 0;
   background: var(--dv-surface-solid); outline: 2px solid var(--dv-sel);
 }

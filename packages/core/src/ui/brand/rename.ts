@@ -1,18 +1,25 @@
 // Renaming the document from the brand bar (the prototype's "Double-click to rename"): a
 // double-click on the title, or Enter or F2 on it when focused, puts a text field in its place.
 // Enter or leaving the field keeps the name (`editor.setTitle`, one undo step); Esc keeps the old
-// one. An empty name keeps the old one too.
+// one. An empty name keeps the old one too. The field is wider than a short title, so the bars across
+// the top are fitted as soon as it opens or closes (`changed`): the field gets the room there is
+// (top-bars.ts). Left to their ResizeObserver, the bar would change size in the observer's own
+// callback, which is a page error (#330).
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { MAX_TITLE_LENGTH } from '../../pages/commands';
 
-/** Makes `title` (in `bar`) renamable. Returns a function that stops. */
+/**
+ * Makes `title` (in `bar`) renamable; `changed` is called when the field has opened or closed.
+ * Returns a function that stops.
+ */
 export function renamableTitle(
   bar: HTMLElement,
   title: HTMLElement,
   editor: Editor,
   t: Translate,
+  changed: () => void,
 ): () => void {
   const doc = bar.ownerDocument;
   title.tabIndex = 0;
@@ -32,6 +39,7 @@ export function renamableTitle(
     field = input;
     title.hidden = true;
     bar.insertBefore(input, title);
+    changed();
     input.focus?.();
     input.select?.();
     let done = false;
@@ -42,6 +50,7 @@ export function renamableTitle(
       input.remove();
       field = null;
       title.hidden = editor.getDocument().title.trim() === '';
+      changed();
       title.focus?.();
     };
     input.addEventListener('keydown', (event: KeyboardEvent) => {
