@@ -67,7 +67,12 @@ export function mountBrandBar(
       title.hidden = text === '';
       changed();
     };
-    offs.push(editor.on('change', show), renamableTitle(bar, title, editor, t, changed));
+    // The new name shows as the field closes: `change` comes later, and would move the toolbar again.
+    const renamed = () => {
+      show();
+      changed();
+    };
+    offs.push(editor.on('change', show), renamableTitle(bar, title, editor, t, renamed));
   }
   let full = false;
   let mobile = false;
