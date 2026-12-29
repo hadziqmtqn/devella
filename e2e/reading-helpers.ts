@@ -1,4 +1,4 @@
-// What the reading mode specs share: a notebook of two pages, an editor of a given size, and where
+// What the reading mode specs share: a notebook of two pages or more, an editor of a given size, and where
 // the page being read, the bar and the watermark are.
 
 import { expect, type Page } from '@playwright/test';
@@ -25,22 +25,30 @@ const sheet = (id: string, name: string, order: number) => ({
   paper: { color: '#fffdf9', template: 'blank', spacing: 24, lineColor: '#e2e5ee' },
   order,
 });
-const notebook = {
+/** A notebook of `pages` pages, p1 on; every other one has a long name. */
+const notebook = (pages: number) => ({
   schemaVersion: 2,
   id: 'doc_reading_insets',
   title: 'Reading',
   layout: { mode: 'free', notebookGap: 48 },
   viewport: { x: 40, y: 40, zoom: 0.5 },
   canvas: { color: null, template: 'blank' },
-  sheets: [sheet('p1', 'Intro', 0), sheet('p2', 'A page with a name too long for the bar', 1)],
+  sheets: Array.from({ length: pages }, (_, i) =>
+    sheet(`p${i + 1}`, i % 2 ? 'A page with a name too long for the bar' : 'Intro', i),
+  ),
   elements: [],
   assets: {},
-};
+});
 
 export async function open(
   page: Page,
   [width, height]: readonly [number, number],
-  { insets, ui, toolbar = true }: { insets?: Insets; ui?: Ui; toolbar?: boolean } = {},
+  {
+    insets,
+    ui,
+    toolbar = true,
+    pages = 2,
+  }: { insets?: Insets; ui?: Ui; toolbar?: boolean; pages?: number } = {},
 ) {
   await page.setViewportSize({ width, height });
   await page.goto('/');
@@ -59,7 +67,7 @@ export async function open(
       }
       el.document = doc;
     },
-    [notebook, ui, toolbar] as const,
+    [notebook(pages), ui, toolbar] as const,
   );
   if (insets) await setInsets(page, insets);
 }
