@@ -100,11 +100,14 @@ export function mountReading(
   next.setAttribute('data-read-turn', 'next');
   const info = doc.createElement('span');
   info.className = 'devella-read-info';
+  const text = doc.createElement('span');
+  text.className = 'devella-read-text';
   const name = doc.createElement('span');
   name.className = 'devella-read-name';
   const position = doc.createElement('span');
   position.className = 'devella-read-position';
-  info.append(name, position);
+  text.append(name, position);
+  info.append(text);
   const sep = doc.createElement('span');
   sep.className = 'devella-read-sep';
   const done = button(t('reading.done'), null, () => editor.exitReadingMode());

@@ -19,6 +19,8 @@ export const READING_BAR_BOTTOM = 18;
 /** The widest a page's name gets in the bar before it is cut off, and the room at its sides, px. */
 export const NAME_MAX = 180;
 export const NAME_PADDING = 6;
+/** The room the bar has for a name however short, where the editor is wide enough, px. */
+const NAME_ROOM = 120;
 
 export const READING_STYLE: string = `
 .devella-read-open, .devella-read button {
@@ -51,15 +53,22 @@ export const READING_STYLE: string = `
 }
 .devella-read[hidden] { display: none; }
 .devella-read button[data-read-turn] { width: 38px; height: 38px; border-radius: 10px; }
-.devella-read-info {
-  display: grid; justify-items: center; min-width: 120px; padding: 0 ${NAME_PADDING}px; overflow: hidden;
+/* The page's name and number. In a bar with no room for all its parts this one gives way, never the
+   buttons. A min-width would hold it open, so the name's room is only asked for, by the ::before,
+   which has no height. */
+.devella-read-info { padding: 0 ${NAME_PADDING}px; overflow: hidden; }
+.devella-read-info::before { content: ''; display: block; width: ${NAME_ROOM}px; }
+/* A box of its own: as a grid, the one above would not get narrower than its ::before. */
+.devella-read-text {
+  display: grid; justify-items: center; max-width: ${NAME_MAX}px; margin: 0 auto;
 }
 .devella-read-name {
-  font-weight: 600; max-width: ${NAME_MAX}px; overflow: hidden; text-overflow: ellipsis;
+  font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap;
 }
 .devella-read-position {
   font-size: 11px; color: var(--dv-label-2); font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .devella-read-sep { flex: none; width: 1px; height: 22px; margin: 0 5px; background: var(--dv-sep); }
 .devella-read button[data-read-done] {

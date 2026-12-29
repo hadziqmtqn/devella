@@ -26,7 +26,8 @@ export const READING_SIDE_STYLE: string = `
   top: var(--dv-center-y, 50%);
   transform: translateY(-50%); flex-direction: column; gap: 2px; padding: 4px; max-width: none;
 }
-.devella-read[data-side] .devella-read-info { min-width: 44px; padding: 3px 0; }
+.devella-read[data-side] .devella-read-info { padding: 3px 0; }
+.devella-read[data-side] .devella-read-info::before { width: 44px; }
 /* Too wide for a standing bar; screen readers still read it. */
 .devella-read[data-side] .devella-read-name {
   position: absolute; width: 1px; height: 1px; clip-path: inset(50%);
