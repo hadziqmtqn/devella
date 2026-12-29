@@ -2,7 +2,9 @@
 // row; this keeps them from meeting, as the prototype's fitChrome does. The brand bar tries its
 // sizes from the widest (wordmark and title, then the wordmark alone, then the Pages button only);
 // at each, the toolbar goes in the middle of the room between the two corner bars, pushed off
-// the centre when it has to be. The first size where the toolbar fits wins. In the mobile size
+// the centre when it has to be. The first size where the toolbar fits wins. While the document is
+// being renamed, the text field gives up the room that is missing before the bar takes a smaller
+// size: that would hide the field, and close it (#333). In the mobile size
 // (toolbar/responsive.ts) a toolbar that still does not fit fills the room between the corner
 // bars and scrolls sideways, as the prototype's mobile mode (11 Dec).
 
@@ -18,6 +20,8 @@ export interface FittingBar<Size extends string> {
   /** The sizes to try, widest first; the last is used when none fits. */
   sizes(): readonly Size[];
   setSize(size: Size): void;
+  /** Makes the bar `px` narrower than it is at this size, as far as it can; 0 takes that back. */
+  squeeze(px: number): void;
 }
 
 export interface TopBars<Size extends string> {
@@ -80,13 +84,18 @@ function place<Size extends string>({ root, brand, toolbar, actions }: TopBars<S
     if (toolbar) center(root, null, toolbar, actions);
     return;
   }
-  for (const [i, size] of sizes.entries()) {
-    brand?.setSize(size);
-    const last = i === sizes.length - 1;
-    const fits = atTop(toolbar)
+  // The room that is missing, px; none when the bars fit.
+  const missing = () =>
+    atTop(toolbar)
       ? center(root, brand?.element ?? null, toolbar as HTMLElement, actions)
-      : clearOf(brand?.element ?? null, actions);
-    if (fits || last) return;
+      : overlap(brand?.element ?? null, actions);
+  for (const size of sizes) {
+    brand?.setSize(size);
+    brand?.squeeze(0);
+    const px = missing();
+    if (px <= 0) return;
+    brand?.squeeze(Math.ceil(px));
+    if (missing() <= 0) return;
   }
 }
 
@@ -97,31 +106,31 @@ function atTop(toolbar: HTMLElement | null): boolean {
 }
 
 /**
- * Puts the toolbar as near the centre as the room between the corner bars allows; false when
- * it does not fit there (it stays centred), except in the mobile size, where it then fills the
- * room and scrolls.
+ * Puts the toolbar as near the centre as the room between the corner bars allows and returns 0.
+ * When it does not fit there it stays centred, and the room that is missing is returned, px, except
+ * in the mobile size, where it then fills the room and scrolls.
  */
 function center(
   root: HTMLElement,
   brand: HTMLElement | null,
   toolbar: HTMLElement,
   actions: HTMLElement | null,
-): boolean {
+): number {
   const o = root.getBoundingClientRect?.();
   const tw = toolbar.getBoundingClientRect?.().width ?? 0;
-  if (!o || !(o.width > 0) || !(tw > 0)) return true;
+  if (!o || !(o.width > 0) || !(tw > 0)) return 0;
   const edges = edgesOf(readBounds(root));
   const b = shown(brand);
   const a = shown(actions);
   const lo = b ? b.right - o.left + GAP : edges.left;
   const hi = a ? a.left - o.left - GAP : edges.right;
   if (hi - lo < tw) {
-    if (toolbar.getAttribute('data-size') !== 'mobile') return false;
+    if (toolbar.getAttribute('data-size') !== 'mobile') return tw - (hi - lo);
     toolbar.style.left = `${Math.round(lo)}px`;
     toolbar.style.width = `${Math.max(0, Math.round(hi - lo))}px`;
     toolbar.style.transform = 'none';
     toolbar.setAttribute('data-scrolls', '');
-    return true;
+    return 0;
   }
   const middle = (edges.left + edges.right) / 2 - tw / 2;
   const left = Math.min(Math.max(middle, lo), hi - tw);
@@ -129,14 +138,14 @@ function center(
     toolbar.style.left = `${Math.round(left)}px`;
     toolbar.style.transform = 'none';
   }
-  return true;
+  return 0;
 }
 
-/** Whether the brand bar ends short of the actions bar. */
-function clearOf(brand: HTMLElement | null, actions: HTMLElement | null): boolean {
+/** How far the brand bar reaches into the room before the actions bar, px; 0 when it is clear. */
+function overlap(brand: HTMLElement | null, actions: HTMLElement | null): number {
   const b = shown(brand);
   const a = shown(actions);
-  return !b || !a || b.right + GAP <= a.left;
+  return b && a ? Math.max(0, b.right + GAP - a.left) : 0;
 }
 
 function shown(el: HTMLElement | null): DOMRect | null {

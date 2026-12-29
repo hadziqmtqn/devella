@@ -1,18 +1,28 @@
 // Renaming the document from the brand bar (the prototype's "Double-click to rename"): a
 // double-click on the title, or Enter or F2 on it when focused, puts a text field in its place.
 // Enter or leaving the field keeps the name (`editor.setTitle`, one undo step); Esc keeps the old
-// one. An empty name keeps the old one too.
+// one. An empty name keeps the old one too. The field is wider than a short title, so the bars across
+// the top are fitted as soon as it opens or closes (`changed`): the field gets the room there is
+// (top-bars.ts). Left to their ResizeObserver, the bar would change size in the observer's own
+// callback, which is a page error (#330). A press elsewhere keeps the name at once, and closes the
+// field when it is over (press.ts).
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { MAX_TITLE_LENGTH } from '../../pages/commands';
+import { hasFocus } from '../focus';
+import { type PressWatch, watchPress } from './press';
 
-/** Makes `title` (in `bar`) renamable. Returns a function that stops. */
+/**
+ * Makes `title` (in `bar`) renamable; `changed` is called when the field has opened or closed.
+ * Returns a function that stops.
+ */
 export function renamableTitle(
   bar: HTMLElement,
   title: HTMLElement,
   editor: Editor,
   t: Translate,
+  changed: () => void,
 ): () => void {
   const doc = bar.ownerDocument;
   title.tabIndex = 0;
@@ -20,6 +30,7 @@ export function renamableTitle(
   title.setAttribute('aria-label', t('brand.rename', { title: editor.getDocument().title }));
   title.setAttribute('data-tip', t('brand.renameTip'));
   let field: HTMLInputElement | null = null;
+  let press: PressWatch | null = null;
 
   const open = () => {
     if (field) return;
@@ -32,17 +43,32 @@ export function renamableTitle(
     field = input;
     title.hidden = true;
     bar.insertBefore(input, title);
+    changed();
     input.focus?.();
     input.select?.();
-    let done = false;
-    const close = (keep: boolean) => {
-      if (done) return;
-      done = true;
-      if (keep) editor.setTitle(input.value);
+    const watch = watchPress(doc.defaultView);
+    press = watch;
+    const remove = () => {
+      watch.stop();
       input.remove();
       field = null;
       title.hidden = editor.getDocument().title.trim() === '';
+      changed();
+    };
+    let done = false;
+    const close = (keep: boolean, leaving = false) => {
+      if (done) return;
+      done = true;
+      if (keep) editor.setTitle(input.value);
+      if (leaving && watch.down) {
+        // The focus stays where the press puts it.
+        watch.after(remove);
+        return;
+      }
+      remove();
       title.focus?.();
+      // A name too long for the bar leaves no title to focus.
+      if (!leaving && !hasFocus(title)) editor.focus();
     };
     input.addEventListener('keydown', (event: KeyboardEvent) => {
       event.stopPropagation();
@@ -54,7 +80,7 @@ export function renamableTitle(
         close(false);
       }
     });
-    input.addEventListener('blur', () => close(true));
+    input.addEventListener('blur', () => close(true, true));
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -73,5 +99,6 @@ export function renamableTitle(
     title.removeEventListener('dblclick', open);
     title.removeEventListener('keydown', onKey as EventListener);
     field?.remove();
+    press?.stop();
   };
 }
