@@ -1,6 +1,7 @@
 // The toolbar's menus, of which one is open at a time (menu.ts): a press on a menu's button, the
 // keyboard, or a mouse resting on the button (hover.ts) opens it. A menu the mouse opened closes when
-// the mouse leaves, until a click on its button keeps it open.
+// the mouse leaves, until a click on its button keeps it open. The open menu goes along when the
+// toolbar moves.
 
 import { HoverMenus } from './hover';
 import { ToolMenu, type ToolMenuOptions } from './menu';
@@ -64,6 +65,11 @@ export class ToolbarMenus {
     if (this.#current?.id !== id || !this.#current.hover) return false;
     this.#current.hover = false;
     return true;
+  }
+
+  /** The toolbar has moved: the open menu goes along with its button. */
+  follow(): void {
+    this.#current?.menu.place();
   }
 
   close(): void {

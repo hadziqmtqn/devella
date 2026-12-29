@@ -241,17 +241,15 @@ export function mountUi(
         )
       : null;
   if (library) cleanups.push(library.destroy);
-  if (tools) {
-    cleanups.push(
-      mountToolbar(root, editor, t, (open) => state.setMenuOpen(open), {
+  const toolbar = tools
+    ? mountToolbar(root, editor, t, (open) => state.setMenuOpen(open), {
         mac,
         history: options.history !== false,
         ...(picker ? { stickers: (anchor: HTMLElement) => picker.toggle(anchor) } : {}),
         ...(library ? { library: () => library.toggle() } : {}),
-      }),
-      mountTooltips(root),
-    );
-  }
+      })
+    : null;
+  if (toolbar) cleanups.push(() => toolbar.destroy(), mountTooltips(root));
   let topBars: { refit(): void } | null = null;
   const bar =
     pages || brand
@@ -290,7 +288,7 @@ export function mountUi(
     const fitted = fitTopBars(editor, {
       root,
       brand: bar,
-      toolbar: root.querySelector?.<HTMLElement>('.devella-toolbar') ?? null,
+      toolbar,
       actions: actions?.element ?? null,
     });
     topBars = fitted;

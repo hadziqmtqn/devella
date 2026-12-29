@@ -24,10 +24,16 @@ export interface FittingBar<Size extends string> {
   squeeze(px: number): void;
 }
 
+export interface MovingBar {
+  readonly element: HTMLElement;
+  /** Called when the bars have been fitted: it may stand elsewhere now. */
+  moved(): void;
+}
+
 export interface TopBars<Size extends string> {
   root: HTMLElement;
   brand: FittingBar<Size> | null;
-  toolbar: HTMLElement | null;
+  toolbar: MovingBar | null;
   actions: HTMLElement | null;
 }
 
@@ -39,7 +45,10 @@ export function fitTopBars<Size extends string>(
   editor: Editor,
   bars: TopBars<Size>,
 ): { refit: () => void; stop: () => void } {
-  const fit = () => place(bars);
+  const fit = () => {
+    place(bars.root, bars.brand, bars.toolbar?.element ?? null, bars.actions);
+    bars.toolbar?.moved();
+  };
   fit();
   // The wordmark is measured in a fallback font until Caveat arrives, and while it is hidden no
   // observer below sees it change, so a wave of font loading measures again.
@@ -60,7 +69,7 @@ export function fitTopBars<Size extends string>(
   // Created after the bars, so on a resize their own size steps (which the observers they set up
   // apply) come first and this measures the result.
   const observer = new Observer(fit);
-  for (const el of [bars.root, bars.brand?.element, bars.toolbar, bars.actions]) {
+  for (const el of [bars.root, bars.brand?.element, bars.toolbar?.element, bars.actions]) {
     if (el) observer.observe(el);
   }
   return {
@@ -72,7 +81,12 @@ export function fitTopBars<Size extends string>(
   };
 }
 
-function place<Size extends string>({ root, brand, toolbar, actions }: TopBars<Size>): void {
+function place<Size extends string>(
+  root: HTMLElement,
+  brand: FittingBar<Size> | null,
+  toolbar: HTMLElement | null,
+  actions: HTMLElement | null,
+): void {
   if (toolbar) {
     toolbar.style.left = '';
     toolbar.style.width = '';

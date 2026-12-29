@@ -75,7 +75,7 @@ export class ToolMenu {
     });
     this.element = menu;
     root.append(menu);
-    this.#place();
+    this.place();
 
     const onKey = (event: KeyboardEvent) => this.#key(event);
     menu.addEventListener('keydown', onKey as EventListener);
@@ -210,8 +210,8 @@ export class ToolMenu {
     if (handled) event.preventDefault();
   }
 
-  // Centred on its button, a gap off the toolbar, kept inside the editor.
-  #place(): void {
+  /** Puts it where its button is: centred on it, a gap off the toolbar, kept inside the editor. */
+  place(): void {
     const { root, anchor, edge } = this.#options;
     const menu = this.element;
     const bounds = root.getBoundingClientRect?.();

@@ -28,9 +28,16 @@ import {
 import { isGrouped, type ToolbarSize, watchSize } from './responsive';
 import { showToolSwatch } from './swatch';
 
+export interface MountedToolbar {
+  readonly element: HTMLElement;
+  /** Tells the toolbar that it has been put elsewhere: its open menu goes along. */
+  moved(): void;
+  destroy(): void;
+}
+
 /**
  * Puts the toolbar in `root` (the built-in UI's layer). `menu` hears when one of its menus opens
- * or closes (the bubble and the tool strip hide meanwhile). Returns a function that removes it.
+ * or closes (the bubble and the tool strip hide meanwhile).
  */
 export function mountToolbar(
   root: HTMLElement,
@@ -38,9 +45,8 @@ export function mountToolbar(
   t: Translate,
   menu?: (open: boolean) => void,
   options: ToolbarOptions = {},
-): () => void {
-  const toolbar = new Toolbar(root, editor, t, menu, options);
-  return () => toolbar.destroy();
+): MountedToolbar {
+  return new Toolbar(root, editor, t, menu, options);
 }
 
 export interface ToolbarOptions {
@@ -57,7 +63,7 @@ export interface ToolbarOptions {
 // `setTool`'s overloads take each tool's own options; the toolbar passes none.
 const pickTool = (editor: Editor, tool: string) => (editor.setTool as (tool: string) => void)(tool);
 
-class Toolbar {
+class Toolbar implements MountedToolbar {
   readonly #root: HTMLElement;
   readonly #editor: Editor;
   readonly #t: Translate;
@@ -128,6 +134,14 @@ class Toolbar {
     );
     this.#offs.push(watchSize(root, (size) => this.#resize(size)));
     this.#refresh();
+  }
+
+  get element(): HTMLElement {
+    return this.#bar;
+  }
+
+  moved(): void {
+    this.#menus.follow();
   }
 
   destroy(): void {
