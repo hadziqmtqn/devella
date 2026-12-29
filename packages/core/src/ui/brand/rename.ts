@@ -1,11 +1,11 @@
 // Renaming the document from the brand bar (the prototype's "Double-click to rename"): a
-// double-click on the title, or Enter or F2 on it when focused, puts a text field in its place.
-// Enter or leaving the field keeps the name (`editor.setTitle`, one undo step); Esc keeps the old
-// one. An empty name keeps the old one too. The field is wider than a short title, so the bars across
-// the top are fitted as soon as it opens or closes (`changed`): the field gets the room there is
-// (top-bars.ts). Left to their ResizeObserver, the bar would change size in the observer's own
-// callback, which is a page error (#330). A press elsewhere keeps the name at once, and closes the
-// field when it is over (press.ts).
+// double-click on the title, or Enter, Space or F2 on it when focused, puts a text field in its
+// place. Enter or leaving the field keeps the name (`editor.setTitle`, one undo step); Esc keeps
+// the old one. An empty name keeps the old one too. The field is wider than a short title, so the
+// bars across the top are fitted as soon as it opens or closes (`changed`): the field gets the
+// room there is (top-bars.ts). Left to their ResizeObserver, the bar would change size in the
+// observer's own callback, which is a page error (#330). A press elsewhere keeps the name at once,
+// and closes the field when it is over (press.ts).
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
@@ -32,7 +32,9 @@ export function renamableTitle(
   let field: HTMLInputElement | null = null;
   let press: PressWatch | null = null;
 
-  const open = () => {
+  // `keyboard`: the focus goes back to the title when the field closes; else to the canvas, where a
+  // mouse user goes on.
+  const open = (keyboard: boolean) => {
     if (field) return;
     const input = doc.createElement('input');
     input.type = 'text';
@@ -66,7 +68,7 @@ export function renamableTitle(
         return;
       }
       remove();
-      title.focus?.();
+      if (keyboard || leaving) title.focus?.();
       // A name too long for the bar leaves no title to focus.
       if (!leaving && !hasFocus(title)) editor.focus();
     };
@@ -83,20 +85,35 @@ export function renamableTitle(
     input.addEventListener('blur', () => close(true, true));
   };
 
+  // Focused by a click, the title leaves Space to the canvas, where Space + drag pans
+  // (input/controls.ts).
+  let clicked = false;
+  const onPress = () => {
+    clicked = true;
+  };
+  const onBlur = () => {
+    clicked = false;
+  };
   const onKey = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' && event.key !== 'F2') return;
+    const { key } = event;
+    if (key !== 'Enter' && key !== 'F2' && (key !== ' ' || clicked)) return;
     event.preventDefault();
     event.stopPropagation();
-    open();
+    open(true);
   };
-  title.addEventListener('dblclick', open);
+  const onDouble = () => open(false);
+  title.addEventListener('dblclick', onDouble);
+  title.addEventListener('pointerdown', onPress);
+  title.addEventListener('blur', onBlur);
   title.addEventListener('keydown', onKey as EventListener);
   const off = editor.on('change', () => {
     title.setAttribute('aria-label', t('brand.rename', { title: editor.getDocument().title }));
   });
   return () => {
     off();
-    title.removeEventListener('dblclick', open);
+    title.removeEventListener('dblclick', onDouble);
+    title.removeEventListener('pointerdown', onPress);
+    title.removeEventListener('blur', onBlur);
     title.removeEventListener('keydown', onKey as EventListener);
     field?.remove();
     press?.stop();

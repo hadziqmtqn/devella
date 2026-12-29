@@ -3,15 +3,15 @@
 // Shift + G, Alt + C, Alt + V, Z and Shift + Z cut, copy, paste, duplicate, group, ungroup, copy
 // and paste style, undo and redo (editing.ts). Arrows nudge (Shift for 10 px) or, on a table
 // with an active cell, move that cell (Shift still nudges; Alt moves its row or column; Esc
-// lets go of the cell), Delete or
-// Backspace deletes, Enter types into a selected text, note, shape or line label, Esc goes back
-// to the select tool or clears the selection, Tab and Shift + Tab add a connected block to the
-// right or left of a selected shape or note, and Shift + F10 or the menu key opens the context
-// menu. They listen on the editor's container, so they act only while focus is inside this
-// editor, and never while typing in a text field.
+// lets go of the cell), Delete or Backspace deletes, Enter types into a selected text, note,
+// shape or line label (on a button the keyboard moved to, it presses that), Esc goes back to the
+// select tool or clears the selection, Tab and Shift + Tab add a connected block to the right or
+// left of a selected shape or note, and Shift + F10 or the menu key opens the context menu. They
+// listen on the editor's container, so they act only while focus is inside this editor, and never
+// while typing in a text field.
 
 import type { ClipboardAction } from '../clipboard/events';
-import { isEditable } from '../input/controller';
+import { isEditable, onControl } from '../input/controls';
 import { editAction } from '../shortcuts/editing';
 import { type ShortcutTool, toolForKey } from '../shortcuts/tools';
 
@@ -56,6 +56,8 @@ export interface KeyActions {
   /** Whether this editor has `tool`: keys for tools a later milestone adds do nothing yet. */
   hasTool(tool: ShortcutTool): boolean;
   setTool(tool: ShortcutTool): void;
+  /** Enter: whether it presses a focused button or link, whatever is selected. */
+  pressesControl(event: KeyboardEvent): boolean;
   /**
    * Starts typing into the selected text, note, shape label or line label. Returns false when
    * there is none to type in.
@@ -79,14 +81,6 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
-
-const CONTROLS = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"]';
-
-// Whether the key went to a button, link or the like rather than the canvas.
-function onControl(event: KeyboardEvent): boolean {
-  const target = (event.composedPath?.()[0] ?? event.target) as Element | null;
-  return typeof target?.closest === 'function' && target.closest(CONTROLS) !== null;
-}
 
 /** Listens for the shortcuts on `target`. Returns a function that stops listening. */
 export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
@@ -155,9 +149,10 @@ export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
       actions.setTool('select');
       return;
     }
-    // Not typed into the textarea it opens.
-    if (key === 'Enter' && !event.shiftKey && actions.editSelection()) {
-      event.preventDefault();
+    if (key === 'Enter' && !event.shiftKey) {
+      if (actions.pressesControl(event)) return;
+      // Not typed into the textarea it opens.
+      if (actions.editSelection()) event.preventDefault();
       return;
     }
     // On a button or link, Tab moves the focus as everywhere else.

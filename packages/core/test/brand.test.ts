@@ -16,7 +16,10 @@ const classOf = (el: FakeElement) => (el as unknown as { className?: string }).c
 const key = (name: string) => ({
   type: 'keydown',
   key: name,
-  preventDefault() {},
+  defaultPrevented: false,
+  preventDefault() {
+    this.defaultPrevented = true;
+  },
   stopPropagation() {},
 });
 const hidden = (el: FakeElement) => (el as unknown as { hidden?: boolean }).hidden === true;
@@ -96,5 +99,29 @@ describe('the brand bar', () => {
     again.dispatch(key('Escape'));
     expect(editor.getDocument().title).toBe('Road trip');
     expect(hidden(title)).toBe(false);
+  });
+
+  test('Enter, Space and F2 on the title open the field too', () => {
+    const { bar, part } = mount();
+    const title = part('devella-brand-title') as FakeElement;
+    const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
+    for (const name of ['Enter', ' ', 'F2']) {
+      expect(title.dispatch(key(name)).defaultPrevented).toBe(true);
+      expect(field()).toBeDefined();
+      field()?.dispatch(key('Escape'));
+      expect(field()).toBeUndefined();
+    }
+  });
+
+  test('a title focused by a click leaves Space to the canvas, until it is left (#285)', () => {
+    const { bar, part } = mount();
+    const title = part('devella-brand-title') as FakeElement;
+    const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
+    title.dispatch({ type: 'pointerdown' });
+    expect(title.dispatch(key(' ')).defaultPrevented).toBe(false);
+    expect(field()).toBeUndefined();
+    title.dispatch({ type: 'blur' });
+    title.dispatch(key(' '));
+    expect(field()).toBeDefined();
   });
 });

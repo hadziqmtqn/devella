@@ -4,7 +4,7 @@
 // not reach the document either. Keys typed in a text field, Tab, and Enter or Space on a button
 // keep their usual meaning.
 
-import { isEditable } from '../input/controller';
+import { isEditable, onControl } from '../input/controls';
 import { type PageTurn, readingKey } from './navigation';
 
 export interface ReadingKeyHost {
@@ -14,14 +14,9 @@ export interface ReadingKeyHost {
   exit(): void;
 }
 
-const CONTROLS = 'button, a[href], summary, select, [role="button"], [role="menuitem"]';
-
 function targetOf(event: Event): Element | null {
   return (event.composedPath?.()[0] ?? event.target) as Element | null;
 }
-
-const onControl = (target: Element | null) =>
-  typeof target?.closest === 'function' && target.closest(CONTROLS) !== null;
 
 /**
  * Listens on `container` in the capture phase, ahead of the editor's own key handling (bind it
@@ -34,7 +29,7 @@ export function bindReadingKeys(container: HTMLElement, host: ReadingKeyHost): (
     if (isEditable(target) || event.key === 'Tab') return;
     event.stopImmediatePropagation();
     // The button's own press (its default action) still happens.
-    if ((event.key === 'Enter' || event.key === ' ') && onControl(target)) return;
+    if ((event.key === 'Enter' || event.key === ' ') && onControl(event)) return;
     const action = readingKey(event);
     if (!action) return;
     event.preventDefault();

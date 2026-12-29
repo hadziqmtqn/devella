@@ -4,7 +4,7 @@
 // editor's own copy in memory, one task later. Events from text fields are left alone, so text
 // being typed copies and pastes as text.
 
-import { isEditable } from '../input/controller';
+import { isEditable } from '../input/controls';
 
 export type ClipboardAction = 'cut' | 'copy' | 'paste';
 

@@ -3,7 +3,7 @@
 // the selection rules, and fires the editor's `contextmenu` event, which the built-in UI (or the
 // host) answers with a menu. While nothing listens, the browser's own menu opens as usual.
 
-import { isEditable } from '../input/controller';
+import { isEditable } from '../input/controls';
 import { screenToWorld, worldToScreen } from '../input/viewport';
 import type { Point } from '../model/geometry';
 import { canvasRect } from '../render/canvas';

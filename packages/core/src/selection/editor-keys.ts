@@ -66,6 +66,7 @@ export function bindEditorKeys(container: HTMLElement, parts: EditorKeyParts): (
       if (tool === 'image') images.commands.pickImages();
       else if (isToolId(tool)) tools.pick(tool);
     },
+    pressesControl: (event) => input.pressesControl(event),
     // A table types into its active cell.
     editSelection: () => {
       if (selection.size !== 1) return false;
