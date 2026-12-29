@@ -1,10 +1,13 @@
 // The zoom bar's look, from the prototype: a 40 px bar bottom-left with 34 px icon buttons, the
 // zoom in the middle, a divider before Canvas background; and the background popover above it.
-// `--dv-bar-lift` raises both above the watermark in a narrow editor (../clearance.ts). Tucked away
-// (collapse.ts), only a tab shows, flush with the left edge.
+// `--dv-bar-lift` raises both above the watermark in a narrow editor (../clearance.ts). In a low
+// editor the popover is as tall as the room above the bar, and scrolls. Tucked away (collapse.ts),
+// only a tab shows, flush with the left edge.
 
 /** The bar's distance from the bottom edge, px, before insets and the lift. */
 export const ZOOM_BAR_BOTTOM = 12;
+/** Room kept between the popover and the top edge, px, before insets. */
+const POPOVER_TOP = 8;
 
 export const ZOOM_STYLE: string = `
 .devella-zoom {
@@ -60,7 +63,10 @@ export const ZOOM_STYLE: string = `
   .devella-zoom-tab svg { transition: none; }
 }
 .devella-bg {
-  position: absolute; left: calc(12px + var(--dv-inset-left, 0px)); bottom: calc(64px + var(--dv-inset-bottom, 0px) + var(--dv-bar-lift, 0px)); width: 304px; box-sizing: border-box; z-index: 12;
+  --dv-bg-bottom: calc(64px + var(--dv-inset-bottom, 0px) + var(--dv-bar-lift, 0px));
+  position: absolute; left: calc(12px + var(--dv-inset-left, 0px)); bottom: var(--dv-bg-bottom); width: 304px; box-sizing: border-box; z-index: 12;
+  max-width: calc(100% - 16px - var(--dv-inset-x, 0px)); max-height: calc(100% - ${POPOVER_TOP}px - var(--dv-inset-top, 0px) - var(--dv-bg-bottom));
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
   padding: 14px 14px 16px; border-radius: 16px; background: var(--dv-surface-solid);
   border: 0.5px solid var(--dv-line); box-shadow: var(--dv-shadow); color: var(--dv-label);
   font: 13px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -102,7 +108,7 @@ export const ZOOM_STYLE: string = `
   .devella-zoom, .devella-zoom-tab { height: 46px; }
   .devella-zoom-button, .devella-read-open { width: 40px; height: 40px; }
   .devella-zoom-label { height: 40px; min-width: 54px; }
-  .devella-bg { bottom: calc(70px + var(--dv-inset-bottom, 0px) + var(--dv-bar-lift, 0px)); }
+  .devella-bg { --dv-bg-bottom: calc(70px + var(--dv-inset-bottom, 0px) + var(--dv-bar-lift, 0px)); }
   .devella-bg-swatch { width: 36px; height: 36px; }
 }
 `;
