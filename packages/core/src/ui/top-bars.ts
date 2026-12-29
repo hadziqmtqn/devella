@@ -6,6 +6,7 @@
 // (toolbar/responsive.ts) a toolbar that still does not fit fills the room between the corner
 // bars and scrolls sideways, as the prototype's mobile mode (11 Dec).
 
+import type { Editor } from '../api';
 import { onFontsLoaded } from '../fonts';
 import { edgesOf, readBounds } from './bounds';
 
@@ -26,8 +27,12 @@ export interface TopBars<Size extends string> {
   actions: HTMLElement | null;
 }
 
-/** Fits the bars now and whenever one of them, or the editor, changes size. Returns `refit` and `stop`. */
+/**
+ * Fits the bars now, when reading mode has shown them again, and whenever one of them, or the
+ * editor, changes size. Returns `refit` and `stop`.
+ */
 export function fitTopBars<Size extends string>(
+  editor: Editor,
   bars: TopBars<Size>,
 ): { refit: () => void; stop: () => void } {
   const fit = () => place(bars);
@@ -35,8 +40,19 @@ export function fitTopBars<Size extends string>(
   // The wordmark is measured in a fallback font until Caveat arrives, and while it is hidden no
   // observer below sees it change, so a wave of font loading measures again.
   const offFonts = onFontsLoaded(bars.root.ownerDocument, fit);
+  // Hidden while reading, the bars lose the sizes they were given here, and get them back as soon as
+  // they show again (`hideWhileReading` hears of it first). Left to the observer below, that is a page
+  // error, "ResizeObserver loop completed with undelivered notifications": it hears of all three at
+  // once, so the bar it then narrows has had its turn in that round (#330).
+  const offReading = editor.on('readingchange', (page) => {
+    if (!page) fit();
+  });
+  const off = () => {
+    offFonts();
+    offReading();
+  };
   const Observer = bars.root.ownerDocument.defaultView?.ResizeObserver;
-  if (!Observer) return { refit: fit, stop: offFonts };
+  if (!Observer) return { refit: fit, stop: off };
   // Created after the bars, so on a resize their own size steps (which the observers they set up
   // apply) come first and this measures the result.
   const observer = new Observer(fit);
@@ -46,7 +62,7 @@ export function fitTopBars<Size extends string>(
   return {
     refit: fit,
     stop: () => {
-      offFonts();
+      off();
       observer.disconnect();
     },
   };
