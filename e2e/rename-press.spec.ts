@@ -8,9 +8,12 @@ import {
   canvas,
   expectClear,
   field,
+  menuOff,
+  middle,
   nameNow,
   open,
   pageErrors,
+  rename,
   row,
   settled,
   title,
@@ -18,22 +21,6 @@ import {
 
 const tool = (page: Page) => canvas(page).evaluate((el: DevellaCanvas) => el.editor?.getTool());
 const slot = (page: Page, id: string) => canvas(page).locator(`.devella-toolbar [data-slot=${id}]`);
-
-/** The middle of a button. */
-async function middle(page: Page, selector: string) {
-  const box = await canvas(page).locator(selector).boundingBox();
-  if (!box) throw new Error(`no ${selector}`);
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/** Opens the field and types `name`. The toolbar then stands beside the middle, where it was. */
-async function rename(page: Page, name: string) {
-  const { toolbar } = await row(page);
-  await title(page).dblclick();
-  await page.keyboard.type(name);
-  await settled(page);
-  expect((await row(page)).toolbar - toolbar).toBeGreaterThan(20);
-}
 
 /** The field has closed, and the bars are as they were but for the title. */
 async function expectClosed(page: Page, name: string) {
@@ -44,17 +31,6 @@ async function expectClosed(page: Page, name: string) {
   await expectClear(page);
   expect(await pageErrors(page)).toEqual([]);
 }
-
-/** How far the open menu's middle is from the middle of the Insert button, px. */
-const menuOff = (page: Page) =>
-  canvas(page).evaluate((el: DevellaCanvas) => {
-    const mid = (selector: string) => {
-      const box = el.shadowRoot?.querySelector(selector)?.getBoundingClientRect();
-      if (!box) throw new Error(`no ${selector}`);
-      return box.left + box.width / 2;
-    };
-    return Math.abs(mid('.devella-tool-menu') - mid('[data-slot=insert]'));
-  });
 
 test.describe('on a touch screen', () => {
   // Firefox can't emulate a tablet (isMobile).
@@ -83,7 +59,7 @@ test.describe('on a touch screen', () => {
     await expect(canvas(page).getByRole('menu', { name: 'Insert' })).toBeVisible();
     await changed;
     await settled(page);
-    expect(await menuOff(page)).toBeLessThanOrEqual(1);
+    expect(await menuOff(page, 'insert')).toBeLessThanOrEqual(1);
     await expectClosed(page, 'Trip notes for the w');
   });
 

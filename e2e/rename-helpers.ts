@@ -69,3 +69,33 @@ export async function expectClear(page: Page) {
   expect(left).toBeGreaterThanOrEqual(9.5);
   expect(right).toBeGreaterThanOrEqual(9.5);
 }
+
+/** The middle of a button. */
+export async function middle(page: Page, selector: string) {
+  const box = await canvas(page).locator(selector).boundingBox();
+  if (!box) throw new Error(`no ${selector}`);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Opens the field and types `name`. The toolbar then stands beside the middle, where it was: more
+ * than `off` px from it.
+ */
+export async function rename(page: Page, name: string, off = 20) {
+  const { toolbar } = await row(page);
+  await title(page).dblclick();
+  await page.keyboard.type(name);
+  await settled(page);
+  expect((await row(page)).toolbar - toolbar).toBeGreaterThan(off);
+}
+
+/** How far the open toolbar menu's middle is from the middle of button `id`, px. */
+export const menuOff = (page: Page, id: string) =>
+  canvas(page).evaluate((el: DevellaCanvas, id) => {
+    const mid = (selector: string) => {
+      const box = el.shadowRoot?.querySelector(selector)?.getBoundingClientRect();
+      if (!box) throw new Error(`no ${selector}`);
+      return box.left + box.width / 2;
+    };
+    return Math.abs(mid('.devella-tool-menu') - mid(`.devella-toolbar [data-slot=${id}]`));
+  }, id);

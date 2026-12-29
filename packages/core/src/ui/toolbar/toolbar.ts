@@ -13,10 +13,9 @@ import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { GroupMemory, type GroupPress, groupClick } from './groups';
 import { type HistoryButtons, historyButtons } from './history';
-import { HoverMenus } from './hover';
 import { icon } from './icons';
 import { insertItems, insertTip } from './insert';
-import { ToolMenu, type ToolMenuItem } from './menu';
+import { type MenuContents, ToolbarMenus } from './menus';
 import {
   type GroupSlot,
   groupTools,
@@ -29,9 +28,16 @@ import {
 import { isGrouped, type ToolbarSize, watchSize } from './responsive';
 import { showToolSwatch } from './swatch';
 
+export interface MountedToolbar {
+  readonly element: HTMLElement;
+  /** Tells the toolbar that it has been put elsewhere: its open menu goes along. */
+  moved(): void;
+  destroy(): void;
+}
+
 /**
  * Puts the toolbar in `root` (the built-in UI's layer). `menu` hears when one of its menus opens
- * or closes (the bubble and the tool strip hide meanwhile). Returns a function that removes it.
+ * or closes (the bubble and the tool strip hide meanwhile).
  */
 export function mountToolbar(
   root: HTMLElement,
@@ -39,9 +45,8 @@ export function mountToolbar(
   t: Translate,
   menu?: (open: boolean) => void,
   options: ToolbarOptions = {},
-): () => void {
-  const toolbar = new Toolbar(root, editor, t, menu, options);
-  return () => toolbar.destroy();
+): MountedToolbar {
+  return new Toolbar(root, editor, t, menu, options);
 }
 
 export interface ToolbarOptions {
@@ -58,7 +63,7 @@ export interface ToolbarOptions {
 // `setTool`'s overloads take each tool's own options; the toolbar passes none.
 const pickTool = (editor: Editor, tool: string) => (editor.setTool as (tool: string) => void)(tool);
 
-class Toolbar {
+class Toolbar implements MountedToolbar {
   readonly #root: HTMLElement;
   readonly #editor: Editor;
   readonly #t: Translate;
@@ -69,11 +74,8 @@ class Toolbar {
   readonly #buttons: HTMLButtonElement[] = [];
   readonly #offs: (() => void)[] = [];
   #size: ToolbarSize = 'full';
-  /** The open menu; `hover` while it was opened by resting the mouse and not clicked since. */
-  #menu: { id: string; menu: ToolMenu; hover: boolean } | null = null;
-  readonly #hover = new HoverMenus();
+  readonly #menus: ToolbarMenus;
   #stop: HTMLButtonElement | null = null;
-  readonly #menuOpen: (open: boolean) => void;
   readonly #options: ToolbarOptions;
   // The Insert button: the sticker picker opens by it.
   #insertButton: HTMLElement | null = null;
@@ -88,7 +90,6 @@ class Toolbar {
   ) {
     this.#root = root;
     this.#options = options;
-    this.#menuOpen = menu ?? (() => {});
     this.#editor = editor;
     this.#t = t;
     const bar = root.ownerDocument.createElement('div');
@@ -96,6 +97,12 @@ class Toolbar {
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', t('toolbar.label'));
     this.#bar = bar;
+    this.#menus = new ToolbarMenus({
+      root,
+      bar,
+      contents: (id) => this.#contents(id),
+      changed: menu ?? (() => {}),
+    });
     const slots = options.history === false ? withoutHistory(SLOTS) : SLOTS;
     for (const slot of slots) bar.append(this.#slot(slot));
     root.append(bar);
@@ -105,7 +112,7 @@ class Toolbar {
     this.#offs.push(() => bar.removeEventListener('keydown', onKey as EventListener));
     this.#offs.push(
       editor.on('toolchange', ({ tool }) => {
-        this.#menu?.menu.close(false);
+        this.#menus.close();
         this.#memory.use(tool);
         this.#refresh();
       }),
@@ -129,9 +136,16 @@ class Toolbar {
     this.#refresh();
   }
 
+  get element(): HTMLElement {
+    return this.#bar;
+  }
+
+  moved(): void {
+    this.#menus.follow();
+  }
+
   destroy(): void {
-    this.#hover.destroy();
-    this.#menu?.menu.close(false);
+    this.#menus.destroy();
     for (const off of this.#offs.splice(0)) off();
     this.#bar.remove();
   }
@@ -228,10 +242,10 @@ class Toolbar {
         active: this.#editor.getTool() === spec.tool,
       };
       if (groupClick(press, tool) === 'pick') this.#pick(spec, event);
-      else this.#toggle(slot.id, button, keyboard);
+      else this.#menus.toggle(slot.id, button, keyboard);
     });
     this.#groups.set(slot.id, { slot, button });
-    this.#watchHover(slot.id, button);
+    this.#menus.watch(slot.id, button);
     return button;
   }
 
@@ -246,10 +260,10 @@ class Toolbar {
     button.append(icon(this.#root.ownerDocument, 'insert'));
     this.#insertButton = button;
     button.addEventListener('click', (event: MouseEvent) => {
-      if (this.#pin(slot.id)) return;
-      this.#toggle(slot.id, button, event.detail === 0);
+      if (this.#menus.pin(slot.id)) return;
+      this.#menus.toggle(slot.id, button, event.detail === 0);
     });
-    this.#watchHover(slot.id, button);
+    this.#menus.watch(slot.id, button);
     return button;
   }
 
@@ -259,7 +273,7 @@ class Toolbar {
   }
 
   #pick(spec: ToolSpec, event?: MouseEvent): void {
-    this.#menu?.menu.close(false);
+    this.#menus.close();
     if (!this.#editor.hasTool(spec.tool)) return;
     // Remembered even when it is the tool already on, so its group shows it.
     if (this.#memory.use(spec.tool).length > 0) this.#refresh();
@@ -268,77 +282,14 @@ class Toolbar {
     if (!event || event.detail > 0) this.#editor.focus();
   }
 
-  #toggle(id: string, anchor: HTMLButtonElement, fromKeyboard: boolean): void {
-    const open = this.#menu;
-    if (open) {
-      open.menu.close(false);
-      if (open.id === id) return;
-    }
-    this.#open(id, anchor, fromKeyboard);
-  }
-
-  // Opens menu `id` under `anchor`, closing any other. Returns it, or null if it has no items.
-  #open(
-    id: string,
-    anchor: HTMLButtonElement,
-    fromKeyboard: boolean,
-    hover = false,
-  ): ToolMenu | null {
-    if (this.#menu && this.#menu.id !== id) this.#menu.menu.close(false);
-    const items = this.#items(id);
-    if (!items) return null;
-    const group = this.#groups.get(id);
-    const menu = new ToolMenu({
-      anchor,
-      edge: this.#bar,
-      root: this.#root,
-      label: this.#t(group?.slot.label ?? 'toolbar.insert'),
-      items,
-      layout: group ? 'row' : 'list',
-      closed: () => {
-        anchor.setAttribute('aria-expanded', 'false');
-        if (this.#menu?.menu === menu) {
-          this.#menu = null;
-          this.#menuOpen(false);
-        }
-      },
-    });
-    anchor.setAttribute('aria-expanded', 'true');
-    this.#menu = { id, menu, hover };
-    this.#menuOpen(true);
-    // The keyboard moves into the menu; a pointer leaves focus where it is.
-    if (fromKeyboard) menu.focus();
-    return menu;
-  }
-
-  // A click on the button of a menu the mouse opened keeps it open (it no longer closes when the
-  // mouse leaves). True when that happened, so the click does nothing else.
-  #pin(id: string): boolean {
-    if (this.#menu?.id !== id || !this.#menu.hover) return false;
-    this.#menu.hover = false;
-    return true;
-  }
-
-  #watchHover(id: string, button: HTMLButtonElement): void {
-    this.#hover.watch(button, {
-      open: () => {
-        if (this.#menu?.id === id) return null; // already open, by a click or the keyboard
-        return this.#open(id, button, false, true)?.element ?? null;
-      },
-      close: () => {
-        if (this.#menu?.id === id && this.#menu.hover) this.#menu.menu.close(false);
-      },
-      isHoverOpen: () => this.#menu?.id === id && this.#menu.hover && this.#menu.menu.isOpen,
-    });
-  }
-
-  #items(id: string): ToolMenuItem[] | null {
+  // What the menu of button `id` shows; null when the button has none.
+  #contents(id: string): MenuContents | null {
     const t = this.#t;
     const editor = this.#editor;
     const group = this.#groups.get(id);
     if (group) {
       const shown = this.#shown(group.slot).tool;
-      return group.slot.tools.map((spec) => ({
+      const items = group.slot.tools.map((spec) => ({
         id: spec.tool,
         label: t(spec.label),
         icon: spec.icon,
@@ -348,18 +299,20 @@ class Toolbar {
         note: t('toolbar.soon'),
         run: () => this.#pick(spec),
       }));
+      return { label: t(group.slot.label), items, layout: 'row' };
     }
     const slot = SLOTS.find((s): s is InsertSlot => s !== 'separator' && s.kind === 'insert');
     if (!slot || slot.id !== id) return null;
     const { stickers, library } = this.#options;
     const anchor = this.#insertButton;
-    return insertItems(slot, {
+    const items = insertItems(slot, {
       editor,
       t,
       pick: (tool) => pickTool(editor, tool),
       stickers: stickers && anchor ? () => stickers(anchor) : undefined,
       library,
     });
+    return { label: t('toolbar.insert'), items, layout: 'list' };
   }
 
   #resize(size: ToolbarSize): void {
@@ -367,7 +320,7 @@ class Toolbar {
     this.#bar.setAttribute('data-size', size);
     if (isGrouped(size)) this.#bar.setAttribute('data-grouped', '');
     else this.#bar.removeAttribute('data-grouped');
-    this.#menu?.menu.close(false);
+    this.#menus.close();
     this.#rove();
   }
 
@@ -424,10 +377,8 @@ class Toolbar {
     if ((key === 'ArrowDown' || key === 'ArrowUp') && target.hasAttribute('aria-haspopup')) {
       event.preventDefault();
       event.stopPropagation();
-      const group = this.#groups.get(target.getAttribute('data-slot') ?? '');
-      if (!this.#menu || this.#menu.id !== target.getAttribute('data-slot')) {
-        this.#toggle(group ? group.slot.id : 'insert', target, true);
-      }
+      const id = target.getAttribute('data-slot') ?? '';
+      if (this.#menus.openId !== id) this.#menus.toggle(id, target, true);
       return;
     }
     const buttons = this.#shownButtons();
