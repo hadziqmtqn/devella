@@ -9,6 +9,7 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
+import { ControlKeys, hasModifier } from '../../input/controls';
 import { MAX_TITLE_LENGTH } from '../../pages/commands';
 import { hasFocus } from '../focus';
 import { type PressWatch, watchPress } from './press';
@@ -33,9 +34,10 @@ export function renamableTitle(
   let press: PressWatch | null = null;
 
   // `keyboard`: the focus goes back to the title when the field closes; else to the canvas, where a
-  // mouse user goes on.
+  // mouse user goes on, unless Tab leaves the field.
   const open = (keyboard: boolean) => {
     if (field) return;
+    let toTitle = keyboard;
     const input = doc.createElement('input');
     input.type = 'text';
     input.className = 'devella-brand-field';
@@ -68,9 +70,9 @@ export function renamableTitle(
         return;
       }
       remove();
-      if (keyboard || leaving) title.focus?.();
+      if (toTitle) title.focus?.();
       // A name too long for the bar leaves no title to focus.
-      if (!leaving && !hasFocus(title)) editor.focus();
+      if (!toTitle || (!leaving && !hasFocus(title))) editor.focus();
     };
     input.addEventListener('keydown', (event: KeyboardEvent) => {
       event.stopPropagation();
@@ -80,41 +82,50 @@ export function renamableTitle(
       } else if (event.key === 'Escape') {
         event.preventDefault();
         close(false);
-      }
+      } else if (event.key === 'Tab') toTitle = true;
     });
     input.addEventListener('blur', () => close(true, true));
   };
 
-  // Focused by a click, the title leaves Space to the canvas, where Space + drag pans
-  // (input/controls.ts).
-  let clicked = false;
-  const onPress = () => {
-    clicked = true;
-  };
-  const onBlur = () => {
-    clicked = false;
-  };
+  // Focused by a click, the title leaves Space to the canvas, where Space + drag pans.
+  const controls = new ControlKeys();
+  const unwatch = doc.defaultView ? controls.watch(doc.defaultView) : undefined;
+  // Space opens the field when it comes up, as it presses a button: held down, it would type over
+  // the name.
+  let space = false;
   const onKey = (event: KeyboardEvent) => {
     const { key } = event;
-    if (key !== 'Enter' && key !== 'F2' && (key !== ' ' || clicked)) return;
+    if (key === ' ') {
+      if (hasModifier(event) || controls.fromPress(event)) return;
+      space = true;
+    } else if (key !== 'Enter' && key !== 'F2') return;
     event.preventDefault();
     event.stopPropagation();
+    if (key !== ' ') open(true);
+  };
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (event.key !== ' ' || !space) return;
+    space = false;
     open(true);
+  };
+  const onBlur = () => {
+    space = false;
   };
   const onDouble = () => open(false);
   title.addEventListener('dblclick', onDouble);
-  title.addEventListener('pointerdown', onPress);
   title.addEventListener('blur', onBlur);
   title.addEventListener('keydown', onKey as EventListener);
+  title.addEventListener('keyup', onKeyUp as EventListener);
   const off = editor.on('change', () => {
     title.setAttribute('aria-label', t('brand.rename', { title: editor.getDocument().title }));
   });
   return () => {
     off();
     title.removeEventListener('dblclick', onDouble);
-    title.removeEventListener('pointerdown', onPress);
     title.removeEventListener('blur', onBlur);
     title.removeEventListener('keydown', onKey as EventListener);
+    title.removeEventListener('keyup', onKeyUp as EventListener);
+    unwatch?.();
     field?.remove();
     press?.stop();
   };

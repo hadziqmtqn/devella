@@ -123,6 +123,31 @@ test.describe('reached with Tab', () => {
   }
 });
 
+test('Space held down on the title opens its field with the name intact', async ({ page }) => {
+  await tabTo(page, '.devella-brand-title');
+  await page.keyboard.press('Control+Space');
+  await expect(nameField(page)).toHaveCount(0);
+  await expect(title(page)).toBeFocused();
+
+  // Playwright sends the later ones as the key's repeats.
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await expect(nameField(page)).toBeFocused();
+  await expect(nameField(page)).toHaveValue('Buttons');
+});
+
+test('a button pressed, left with Tab and reached again gets the keys', async ({ page }) => {
+  await select(page, ['n1']);
+  await zoomButton(page, 'in').click();
+  await page.keyboard.press('Tab');
+  await expect(zoomButton(page, 'in')).not.toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(zoomButton(page, 'in')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(1.44);
+  expect(await typing(page)).toBeNull();
+});
+
 test.describe('on the canvas', () => {
   test('Enter types into the selected note, Space + drag pans', async ({ page }) => {
     await spaceDrag(page);
@@ -162,6 +187,19 @@ test.describe('on the canvas', () => {
     await spaceDrag(page);
     expect(await view(page)).toEqual({ x: 120, y: 80, zoom: 1 });
     await expect(nameField(page)).toHaveCount(0);
+
+    // The focus can also go without a key or a press, as when another window comes to the front.
+    await title(page).dblclick();
+    await nameField(page).fill('Road trip');
+    await nameField(page).evaluate((el) => el.blur());
+    await expect(title(page)).toHaveText('Road trip');
+    await expect(svg(page)).toBeFocused();
+    // Tab goes on from the title.
+    await title(page).dblclick();
+    await nameField(page).fill('Trip');
+    await page.keyboard.press('Tab');
+    await expect(title(page)).toHaveText('Trip');
+    await expect(svg(page)).not.toBeFocused();
 
     // Back on the title with Tab, Space is the title's again.
     await tabTo(page, '.devella-brand-title');

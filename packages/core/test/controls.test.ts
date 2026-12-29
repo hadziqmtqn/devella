@@ -84,6 +84,22 @@ describe('which control gets Enter and Space', () => {
     expect(takes(' ', zoomIn)).toBe(true);
   });
 
+  test('Tab leaves the page from a pressed button: back on it, it gets the keys', () => {
+    const { win, click, takes } = setup();
+    const last = button();
+    click();
+    takes(' ', last);
+    // With Alt it switches windows, and the focus stays.
+    win.dispatch({ ...press('Tab', last), altKey: true });
+    expect(takes('Enter', last)).toBe(false);
+    // The keys pressed in the browser's own bars, or in a frame, are not heard here.
+    takes('Tab', last);
+    expect(takes('Enter', last)).toBe(true);
+    click();
+    takes('Tab', last);
+    expect(takes(' ', last)).toBe(true);
+  });
+
   test('a press after the keyboard counts again; stopped, nothing listens', () => {
     const { win, stop, click, takes } = setup();
     const zoomIn = button();

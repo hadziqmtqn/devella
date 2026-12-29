@@ -4,7 +4,7 @@
 // not reach the document either. Keys typed in a text field, Tab, and Enter or Space on a button
 // keep their usual meaning.
 
-import { isEditable, onControl } from '../input/controls';
+import { isEditable, onControl, targetOf } from '../input/controls';
 import { type PageTurn, readingKey } from './navigation';
 
 export interface ReadingKeyHost {
@@ -12,10 +12,6 @@ export interface ReadingKeyHost {
   active(): boolean;
   turn(turn: PageTurn): void;
   exit(): void;
-}
-
-function targetOf(event: Event): Element | null {
-  return (event.composedPath?.()[0] ?? event.target) as Element | null;
 }
 
 /**

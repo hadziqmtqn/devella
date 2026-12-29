@@ -2,7 +2,7 @@
 // (select, draw, type) comes as a Tool that turns a press into a Gesture.
 
 import { canvasRect } from '../render/canvas';
-import { ControlKeys, isEditable } from './controls';
+import { ControlKeys, hasModifier, isEditable, targetOf } from './controls';
 import { panGesture } from './pan';
 import { TouchPinch } from './touch-pinch';
 import { type Point, screenToWorld, type Viewport, wheelViewport, zoomAt } from './viewport';
@@ -368,8 +368,8 @@ export class InputController {
       this.cancel();
       return;
     }
-    if (event.key !== ' ' || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (isEditable(event.composedPath()[0]) || this.pressesControl(event)) return;
+    if (event.key !== ' ' || hasModifier(event)) return;
+    if (isEditable(targetOf(event)) || this.pressesControl(event)) return;
     // Space scrolls the page; over the canvas it means "pan" instead.
     if (this.#hovered || this.#gesture) event.preventDefault();
     if (this.#space || !this.#pans) return;

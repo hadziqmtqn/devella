@@ -11,7 +11,7 @@
 // while typing in a text field.
 
 import type { ClipboardAction } from '../clipboard/events';
-import { isEditable, onControl } from '../input/controls';
+import { isEditable, onControl, targetOf } from '../input/controls';
 import { editAction } from '../shortcuts/editing';
 import { type ShortcutTool, toolForKey } from '../shortcuts/tools';
 
@@ -86,7 +86,7 @@ const ARROWS: Record<string, [number, number]> = {
 export function bindKeys(target: EventTarget, actions: KeyActions): () => void {
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || actions.busy()) return;
-    if (isEditable(event.composedPath?.()[0] ?? event.target)) return;
+    if (isEditable(targetOf(event))) return;
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key;
 

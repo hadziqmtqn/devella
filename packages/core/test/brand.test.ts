@@ -101,27 +101,37 @@ describe('the brand bar', () => {
     expect(hidden(title)).toBe(false);
   });
 
-  test('Enter, Space and F2 on the title open the field too', () => {
+  test('Enter, F2 and Space on the title open the field too; Space when it comes up', () => {
     const { bar, part } = mount();
     const title = part('devella-brand-title') as FakeElement;
     const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
-    for (const name of ['Enter', ' ', 'F2']) {
+    for (const name of ['Enter', 'F2', ' ']) {
       expect(title.dispatch(key(name)).defaultPrevented).toBe(true);
+      // Held down, Space would type over the name (#285).
+      if (name === ' ') {
+        expect(title.dispatch(key(name)).defaultPrevented).toBe(true);
+        expect(field()).toBeUndefined();
+        title.dispatch({ ...key(name), type: 'keyup' });
+      }
       expect(field()).toBeDefined();
       field()?.dispatch(key('Escape'));
       expect(field()).toBeUndefined();
     }
   });
 
-  test('a title focused by a click leaves Space to the canvas, until it is left (#285)', () => {
+  test('Space with Ctrl, Cmd or Alt, or let go elsewhere, opens nothing', () => {
     const { bar, part } = mount();
     const title = part('devella-brand-title') as FakeElement;
     const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
-    title.dispatch({ type: 'pointerdown' });
-    expect(title.dispatch(key(' ')).defaultPrevented).toBe(false);
-    expect(field()).toBeUndefined();
-    title.dispatch({ type: 'blur' });
+    const up = () => title.dispatch({ ...key(' '), type: 'keyup' });
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+      const event = title.dispatch({ ...key(' '), [modifier]: true });
+      expect(event.defaultPrevented).toBe(false);
+      up();
+    }
     title.dispatch(key(' '));
-    expect(field()).toBeDefined();
+    title.dispatch({ type: 'blur' });
+    up();
+    expect(field()).toBeUndefined();
   });
 });

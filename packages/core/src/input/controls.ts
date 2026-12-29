@@ -7,15 +7,17 @@
 const BUTTONS = 'button, summary, [role="button"], [role="menuitem"], [role="tab"]';
 const CONTROLS = `a[href], ${BUTTONS}`;
 
-/** The element a key event went to, inside a shadow root too. */
-function targetOf(event: Event): EventTarget | null {
-  return event.composedPath?.()[0] ?? event.target;
+/** The element an event went to, inside a shadow root too. */
+export function targetOf(event: Event): Element | null {
+  return (event.composedPath?.()[0] ?? event.target) as Element | null;
 }
 
-function isIn(target: EventTarget | null, selector: string): boolean {
-  const el = target as Element | null;
-  return typeof el?.closest === 'function' && el.closest(selector) !== null;
-}
+const isIn = (el: Element | null, selector: string): boolean =>
+  typeof el?.closest === 'function' && el.closest(selector) !== null;
+
+/** Whether Ctrl, Cmd or Alt is down: a shortcut, not the key itself. */
+export const hasModifier = (event: KeyboardEvent): boolean =>
+  event.ctrlKey || event.metaKey || event.altKey;
 
 /** Whether a key event's target is a text field, where keys type instead of acting. */
 export function isEditable(target: EventTarget | undefined | null): boolean {
@@ -34,7 +36,7 @@ export class ControlKeys {
   // A press since the last key: it decides where the next key goes.
   #pressed = false;
   // What had the focus at the first key after a press, until a key goes somewhere else.
-  #byPress: EventTarget | null = null;
+  #byPress: Element | null = null;
 
   /**
    * Follows the presses and keys in `win`, ahead of every other listener on the page. Returns a
@@ -49,6 +51,9 @@ export class ControlKeys {
       if (this.#pressed) this.#byPress = target;
       else if (target !== this.#byPress) this.#byPress = null;
       this.#pressed = false;
+      // Tab moves the focus on, maybe out of the page, where its next keys are not heard: whatever
+      // has it from here got it from the keyboard, this control again too.
+      if (event.key === 'Tab' && !hasModifier(event)) this.#byPress = null;
     };
     win.addEventListener('pointerdown', press, true);
     win.addEventListener('keydown', key, true);
@@ -58,10 +63,15 @@ export class ControlKeys {
     };
   }
 
+  /** Whether what `event` went to has the focus only because it was pressed. */
+  fromPress(event: KeyboardEvent): boolean {
+    return this.#byPress !== null && targetOf(event) === this.#byPress;
+  }
+
   /** Whether `event`, Enter or Space, presses the control it went to: it is not the canvas's. */
   takes(event: KeyboardEvent): boolean {
-    const target = targetOf(event);
+    if (this.fromPress(event)) return false;
     // Space does not press a link in any browser.
-    return target !== this.#byPress && isIn(target, event.key === ' ' ? BUTTONS : CONTROLS);
+    return isIn(targetOf(event), event.key === ' ' ? BUTTONS : CONTROLS);
   }
 }
