@@ -287,7 +287,7 @@ export function mountUi(
       : null;
   if (actions) cleanups.push(() => actions.destroy());
   if (bar || actions) {
-    const fitted = fitTopBars({
+    const fitted = fitTopBars(editor, {
       root,
       brand: bar,
       toolbar: root.querySelector?.<HTMLElement>('.devella-toolbar') ?? null,
