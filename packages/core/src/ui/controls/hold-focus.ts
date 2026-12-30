@@ -1,11 +1,15 @@
-// Holds the keyboard focus while the panel's rows are drawn again: a choice draws new buttons, and
-// without this the focus would be gone with the old one.
+// Holds the keyboard focus while controls are drawn again (the settings panel's rows, the bubble,
+// the tool strip): a choice draws new buttons, and without this the focus would be gone with the
+// old one. What is drawn is in rows, each with a `data-row` of its own.
 
 import { goOnTyping, TYPED, takeTyping } from './typing';
 
 const CONTROLS = 'button, input';
-/** Edit mode of the favourites: the ones to remove, and the + under them (palette/view.ts). */
-const REMOVE = '.devella-sp-fav';
+/**
+ * Edit mode of the favourites: the ones to remove, and the + with them (settings-panel/palette/view.ts,
+ * bubble/favorites.ts).
+ */
+const REMOVE = '.devella-sp-fav, [data-editing] > .devella-fav';
 const ADD = '.devella-fav-add input';
 
 /** Room for the focus ring around a control that is scrolled into view, in px. */
@@ -18,13 +22,16 @@ const controlsOf = (row: Element, kind = CONTROLS) => [...row.querySelectorAll<H
 
 /** The focus of a control in rows that are about to be drawn again. */
 export interface HeldFocus {
+  /** The control that had it, and its row's `data-row`. */
+  readonly control: Element;
+  readonly row: string;
   /**
    * Where the focus goes in the rows drawn now: the same control, or the one now in its place in
    * the row (Ungroup for Group). For a removed favourite that is the next one to remove, and + after
    * the last (the arrow, once the row is folded): any other swatch would recolour the blocks. Null
-   * when the row is gone.
+   * when the row is gone, and without `inPlace` also when only the control is.
    */
-  find(): HTMLElement | null;
+  find(inPlace?: boolean): HTMLElement | null;
   /**
    * Focuses `control`. For the keyboard it stays in view if the last one was, also when rows came
    * in above it. Nothing else scrolls to it: with the mouse the user may have moved on from a
@@ -43,21 +50,24 @@ export function holdFocus(body: HTMLElement): HeldFocus | null {
   // Firefox can focus `body` itself, as something to scroll: it stays.
   if (!focused || focused === body || !body.contains(focused)) return null;
   const row = focused.closest('[data-row]');
-  const rowId = row?.getAttribute('data-row');
+  const rowId = row?.getAttribute('data-row') ?? '';
   const id = idOf(focused);
   const kind = focused.matches(REMOVE) ? REMOVE : CONTROLS;
   const place = row ? controlsOf(row, kind).indexOf(focused as HTMLElement) : -1;
   const typing = focused.matches(TYPED) ? takeTyping(focused as HTMLInputElement) : null;
   const seen = focused.matches(':focus-visible') && outOfView(body, focused) === 0;
   return {
-    find() {
+    control: focused,
+    row: rowId,
+    find(inPlace = true) {
       const rows = [...body.querySelectorAll('[data-row]')];
       const again = rows.find((r) => r.getAttribute('data-row') === rowId);
       if (!again) return null;
       const all = controlsOf(again);
+      const same = all.find((c) => idOf(c) === id);
+      if (same || !inPlace) return same ?? null;
       const others = controlsOf(again, kind);
       return (
-        all.find((c) => idOf(c) === id) ??
         others[Math.min(place, others.length - 1)] ??
         again.querySelector<HTMLElement>(ADD) ??
         all.at(-1) ??
@@ -103,12 +113,11 @@ export const isOff = (button: HTMLElement): boolean =>
   button.getAttribute('aria-disabled') === 'true';
 
 /**
- * Whether `event` is Enter held down on a button. The browser presses the button again and again
- * then, and with the focus kept that would be the next favourite, or Ungroup after Group. − and +
- * of a size are the ones to hold.
+ * Whether `event` is Enter held down, which means nothing more. The browser presses a focused button
+ * again and again then, and with the focus kept that would be the next favourite, or Ungroup after
+ * Group; and a field that just opened would close. − and + of a size are the ones to hold.
  */
 export function isHeldEnter(event: KeyboardEvent): boolean {
   if (event.key !== 'Enter' || !event.repeat) return false;
-  const button = (event.target as Element | null)?.closest?.('button');
-  return !!button && !button.matches('.devella-px-step');
+  return !(event.target as Element | null)?.closest?.('.devella-px-step');
 }

@@ -133,9 +133,7 @@ export class Bubble {
 
   #hide(): void {
     this.#anchor = null;
-    if (this.#bar.element.hidden) return;
-    this.#bar.close();
-    this.#bar.element.hidden = true;
+    this.#bar.hide();
   }
 
   // The bar is built again only when the theme changed (fill swatches follow the desk's tone), the
@@ -173,6 +171,7 @@ export class Bubble {
     if (!sameIds) this.#bar.close();
     this.#ids = ids;
     this.#elements = elements;
-    this.#bar.set(bubbleEntries({ editor, t, ids, elements }, () => state.openSettings('bubble')));
+    const more = () => state.openSettings('bubble');
+    this.#bar.set(bubbleEntries({ editor, t, ids, elements }, more), ids.join(' '));
   }
 }

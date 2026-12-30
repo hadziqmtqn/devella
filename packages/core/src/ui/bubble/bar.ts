@@ -3,17 +3,25 @@
 // text size control keeps it open (controls/px-stepper.ts). Esc closes it and hands the keyboard
 // back to its chip; a press outside the bar closes it too. Opening, switching or closing one never
 // draws the main row again, so the bar keeps its size and its place. Presses don't take focus from
-// the canvas (except the picker and the fields, which need it), so keys still reach the editor.
+// the canvas (except the picker and the fields, which need it), so keys still reach the editor. A
+// button the keyboard moved to keeps the focus when the bar is drawn again (controls/hold-focus.ts);
+// one that goes with its sub-bubble hands it to the chip.
 
 import type { Bounds } from '../bounds';
-import { bubbleIcon } from './icons';
+import { type HeldFocus, holdFocus, isHeldEnter, isOff } from '../controls/hold-focus';
+import { applyBefore, applyTypedIn, TYPED, watchTyping } from '../controls/typing';
+import { hasFocus } from '../focus';
+import { faceElement, pickerElement } from './faces';
 import type { BarEntry, BarPicker, Face } from './model';
 import { SubBubble, type SubEntry } from './sub';
 
 export interface QuickBarOptions {
   className: string;
   label: string;
-  /** Esc with no row open: hand the keyboard back to the canvas. */
+  /**
+   * Hands the keyboard back to the canvas (or the text being typed): Esc with no row open, or the
+   * focus was on something in the bar that is gone.
+   */
   escape(): void;
   /** The bar was drawn again, so its size may have changed. */
   drawn(): void;
@@ -21,85 +29,18 @@ export interface QuickBarOptions {
   notify?(text: string): void;
 }
 
-/** What a button shows (model.ts `Face`); the settings panel draws its buttons with it too. */
-export function faceElement(doc: Document, face: Face): Element {
-  if ('icon' in face) {
-    const svg = bubbleIcon(doc, face.icon);
-    if (face.text === undefined) return svg;
-    const both = doc.createElement('span');
-    both.className = 'devella-bb-icontext';
-    const text = doc.createElement('span');
-    text.textContent = face.text;
-    both.append(svg, text);
-    return both;
-  }
-  const span = doc.createElement('span');
-  if ('text' in face) {
-    span.className = 'devella-bb-text';
-    span.textContent = face.text;
-    if (face.font) {
-      span.className += ' devella-bb-font';
-      span.style.fontFamily = `"${face.font.replace(/["\\]/g, '')}", cursive`;
-    }
-  } else if ('color' in face) {
-    span.className = 'devella-dot';
-    if (face.color === null) span.className += ' devella-dot-none';
-    else if (face.color === 'auto') span.className += ' devella-dot-auto';
-    else span.style.background = face.color;
-  } else {
-    span.className = 'devella-th';
-    span.style.height = `${face.bar}px`;
-  }
-  return span;
-}
-
-/**
- * Names button `b`: its tooltip is `label`. When the face is words the label does not contain
- * (a choice with a longer tip), the words are its name and the tip its description, so what is
- * read out matches what is seen.
- */
-export function nameButton(b: Element, label: string, face: Face): void {
-  b.setAttribute('data-tip', label);
-  // With an icon, the label tells apart faces that share their words (15° left and right); a
-  // sample in a font ("Aa") is named by its label, the font's name.
-  const text = 'text' in face && !('icon' in face) && !('font' in face) ? face.text : undefined;
-  if (text && !label.toLowerCase().includes(text.toLowerCase())) {
-    b.setAttribute('aria-label', text);
-    b.setAttribute('aria-description', label);
-  } else {
-    b.setAttribute('aria-label', label);
-  }
-}
-
-/** The colour picker (the browser's own) as a rainbow dot. */
-export function pickerElement(doc: Document, entry: BarPicker): HTMLElement {
-  const label = doc.createElement('label');
-  label.className = 'devella-bb devella-bb-swatch devella-bb-picker';
-  label.setAttribute('data-id', entry.id);
-  label.setAttribute('data-tip', entry.label);
-  const dot = doc.createElement('span');
-  dot.className = 'devella-dot devella-dot-pick';
-  if (entry.pressed) {
-    label.setAttribute('data-picked', '');
-    dot.style.background = entry.value;
-  }
-  const input = doc.createElement('input');
-  input.type = 'color';
-  input.value = entry.value;
-  input.setAttribute('aria-label', entry.label);
-  input.addEventListener('change', () => entry.pick(input.value));
-  label.append(dot, input);
-  return label;
-}
-
 export class QuickBar {
   readonly element: HTMLElement;
   readonly #doc: Document;
   readonly #main: HTMLElement;
   readonly #sub: SubBubble;
+  readonly #escape: () => void;
   readonly #drawn: () => void;
   readonly #notify: ((text: string) => void) | undefined;
   #entries: readonly BarEntry[] = [];
+  /** What the entries are about (the selection, the tool), and those drawn last. */
+  #subject = '';
+  #drawnSubject = '';
   #open: string | null = null;
   /** The chips and fields of the main row, by id. */
   readonly #chips = new Map<string, HTMLElement>();
@@ -114,9 +55,12 @@ export class QuickBar {
   #stale = false;
   /** Stops closing the sub-bubble on a press outside the bar; set while one is open. */
   #outside: (() => void) | null = null;
+  /** The slider or picker that has the focus because it was pressed, not from the keyboard. */
+  #pressed: Element | null = null;
 
   constructor(doc: Document, options: QuickBarOptions) {
     this.#doc = doc;
+    this.#escape = () => options.escape();
     this.#drawn = options.drawn;
     this.#notify = options.notify;
     const el = doc.createElement('div');
@@ -126,14 +70,27 @@ export class QuickBar {
     el.hidden = true;
     this.#main = doc.createElement('div');
     this.#main.className = 'devella-bar-main';
+    this.#main.setAttribute('data-row', 'main');
     this.#sub = new SubBubble(doc);
     el.append(this.#main, this.#sub.element);
+    watchTyping(el);
     const keepFocus = (event: Event) => {
       const target = event.target as Element | null;
-      if (!target?.closest?.('input, .devella-bb-picker')) event.preventDefault();
+      const control = target?.closest?.('input, .devella-bb-picker');
+      if (!control) event.preventDefault();
+      else if (!control.matches(TYPED)) this.#pressed = control.querySelector('input') ?? control;
     };
     el.addEventListener('pointerdown', keepFocus);
     el.addEventListener('mousedown', keepFocus);
+    el.addEventListener('click', (event) => applyBefore(event, el), true);
+    // Before a field in the bar sees it: Enter held down on the chip that opened it is not its.
+    const keys = (event: KeyboardEvent) => {
+      this.#pressed = null;
+      if (!isHeldEnter(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    el.addEventListener('keydown', keys, true);
     el.addEventListener('keydown', (event: KeyboardEvent) => {
       // Enter and Space press the focused button; they are not the editor's (Enter would start
       // typing into the selection instead).
@@ -145,10 +102,10 @@ export class QuickBar {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       // Esc closes the sub-bubble first and hands the keyboard back to its chip.
-      if (this.#open !== null) {
-        const chip = this.#chips.get(this.#open);
-        this.#toggle(null);
-        chip?.focus();
+      const open = this.#open;
+      if (open !== null) {
+        this.#toggle(null, true);
+        this.#chips.get(open)?.focus({ preventScroll: true });
       } else options.escape();
     });
     this.element = el;
@@ -161,10 +118,13 @@ export class QuickBar {
 
   /**
    * Shows `entries`; a sub-bubble stays open while its chip is still there. While a size slider
-   * is dragged, the bar is drawn once the drag ends.
+   * is dragged, the bar is drawn once the drag ends. Entries about another `subject` (another
+   * selection or tool) keep the focus only on the same control: what is in its place there can be
+   * anything, such as Delete.
    */
-  set(entries: readonly BarEntry[]): void {
+  set(entries: readonly BarEntry[], subject = ''): void {
     this.#entries = entries;
+    this.#subject = subject;
     if (this.#open !== null && !this.#find(this.#open)) this.#setOpen(null);
     if (this.#live) {
       this.#stale = true;
@@ -173,9 +133,18 @@ export class QuickBar {
     this.#render();
   }
 
-  /** Closes the open sub-bubble. */
+  /** Closes the open sub-bubble; a size half typed in it is dropped. */
   close(): void {
-    if (this.#open !== null) this.#toggle(null);
+    if (this.#open !== null) this.#show(null);
+  }
+
+  /** Hides the bar and closes its sub-bubble; a focus in it goes back to the canvas. */
+  hide(): void {
+    if (this.element.hidden) return;
+    // First: a size that was typed applies when its field loses the focus.
+    if (hasFocus(this.element)) this.#escape();
+    this.close();
+    this.element.hidden = true;
   }
 
   /** Opens the sub-bubble of chip or field `id` (its input focused), if the bar has it. */
@@ -202,12 +171,42 @@ export class QuickBar {
     );
   }
 
-  // Opens or closes a sub-bubble without drawing the main row again, so the bar keeps its size.
+  // The user opens or closes a sub-bubble. The keyboard goes on in it, or back on its chip; with the
+  // mouse the keys go to the canvas when what had the focus is gone, as after a press in the toolbar.
   #toggle(id: string | null, keyboard = false): void {
-    this.#setOpen(id);
-    this.#drawSub();
+    if (hasFocus(this.#sub.element)) {
+      applyTypedIn(this.#sub.element);
+      if (!keyboard) this.#escape();
+    }
+    this.#show(id);
     if (id === null) return;
     if (keyboard || this.#find(id)?.kind === 'field') this.#sub.focus();
+  }
+
+  // Shows the sub-bubble of `id`, or none, without drawing the main row again, so the bar keeps its
+  // size.
+  #show(id: string | null): void {
+    this.#keepFocus(() => {
+      this.#setOpen(id);
+      this.#drawSub();
+    });
+  }
+
+  // Runs `draw`, which draws buttons again, and hands the focus on if one of them had it.
+  #keepFocus(draw: () => void, same = true): void {
+    const held = holdFocus(this.element);
+    draw();
+    if (!held) return;
+    const control = this.#heir(held, same);
+    if (control) held.give(control, same);
+    else this.#escape();
+  }
+
+  // What gets the focus of `held` now: its control, or the chip of a sub-bubble that closed. None
+  // when neither is there, or when it was the mouse's: after a drag of the slider Space + drag pans.
+  #heir(held: HeldFocus, same: boolean): HTMLElement | null {
+    if (held.control === this.#pressed) return null;
+    return held.find(same) ?? this.#chips.get(held.row) ?? null;
   }
 
   #setOpen(id: string | null): void {
@@ -236,10 +235,14 @@ export class QuickBar {
   #render(): void {
     this.#stale = false;
     this.#live = false;
-    this.#chips.clear();
-    this.#main.replaceChildren(...this.#entries.map((entry) => this.#entry(entry)));
-    this.#measured = null;
-    this.#drawSub();
+    const same = this.#subject === this.#drawnSubject;
+    this.#drawnSubject = this.#subject;
+    this.#keepFocus(() => {
+      this.#chips.clear();
+      this.#main.replaceChildren(...this.#entries.map((entry) => this.#entry(entry)));
+      this.#measured = null;
+      this.#drawSub();
+    }, same);
     this.#drawn();
   }
 
@@ -251,15 +254,16 @@ export class QuickBar {
     }
     this.#sub.draw(open, {
       face: (face) => faceElement(this.#doc, face),
-      pick: (choice) => {
-        this.#setOpen(null);
+      pick: (choice, keyboard) => {
+        this.#toggle(null, keyboard);
         choice.run();
         this.#render();
       },
-      done: () => {
-        this.#setOpen(null);
+      done: (keyboard) => {
+        this.#toggle(null, keyboard);
         this.#render();
       },
+      redraw: () => this.#keepFocus(() => this.#drawSub()),
       live: (dragging) => {
         this.#live = dragging;
         if (!dragging && this.#stale) this.#render();
@@ -302,7 +306,9 @@ export class QuickBar {
       if (entry.pressed !== undefined) b.setAttribute('aria-pressed', String(entry.pressed));
       if (entry.danger) b.className += ' devella-bb-danger';
       if (entry.disabled) b.disabled = true;
-      b.addEventListener('click', () => entry.run());
+      b.addEventListener('click', () => {
+        if (!isOff(b)) entry.run();
+      });
       return b;
     }
     if (entry.kind === 'field' && entry.pressed) b.setAttribute('data-on', '');

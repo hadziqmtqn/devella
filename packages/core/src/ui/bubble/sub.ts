@@ -17,12 +17,14 @@ import { placeSub } from './place';
 export type SubEntry = BarChip | BarSize | BarField;
 
 export interface SubActions {
-  /** Draws a face (bar.ts `faceElement`). */
+  /** Draws a face (faces.ts `faceElement`). */
   face(face: Face): Element;
-  /** A choice was picked: close the sub-bubble, then run it. */
-  pick(choice: BarChoice): void;
+  /** A choice was picked, with the keyboard or not: close the sub-bubble, then run it. */
+  pick(choice: BarChoice, keyboard: boolean): void;
   /** The field applied or cancelled: close the sub-bubble. */
-  done(): void;
+  done(keyboard: boolean): void;
+  /** Its own state changed (Edit mode, a favourite's check): draw it again. */
+  redraw(): void;
   /** A size slider drag started (true) or ended (false). */
   live(dragging: boolean): void;
   /** Shows a short message ("Saved to favorites"). */
@@ -45,8 +47,6 @@ export class SubBubble {
   #list = false;
   #size: { width: number; height: number } | null = null;
   #at = '';
-  /** What it shows, to draw it again when only its own state changed. */
-  #shown: { entry: SubEntry; actions: SubActions } | null = null;
   /** The chip whose favourites are in Edit mode (remove badges), if any. */
   #editing: string | null = null;
   /** The favourite just saved, and in which chip: it shows a check for a moment. */
@@ -61,6 +61,11 @@ export class SubBubble {
     el.id = `devella-sub-${subs}`;
     el.hidden = true;
     el.addEventListener('keydown', (event: KeyboardEvent) => this.#arrows(event));
+    // One tab stop: the choice that has, or last had, the focus.
+    el.addEventListener('focusin', (event: FocusEvent) => {
+      const on = event.target as HTMLButtonElement;
+      if (this.#choices.includes(on)) for (const b of this.#choices) b.tabIndex = b === on ? 0 : -1;
+    });
     this.element = el;
   }
 
@@ -76,9 +81,8 @@ export class SubBubble {
     this.#size = null;
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', entry.label);
-    el.setAttribute('data-for', entry.id);
+    el.setAttribute('data-row', entry.id);
     if (this.#editing !== entry.id) this.#editing = null;
-    this.#shown = { entry, actions };
     if (entry.kind === 'size') {
       // − and + keep it open: the bar draws it again with it still open.
       const { labels, value, apply } = entry;
@@ -87,13 +91,13 @@ export class SubBubble {
       );
     } else if (entry.kind === 'field') {
       const field = drawField(this.#doc, entry, {
-        apply: (value) => {
+        apply: (value, keyboard) => {
           entry.apply(value);
-          actions.done();
+          actions.done(keyboard);
         },
         cancel: () => {
           entry.cancel?.();
-          actions.done();
+          actions.done(true);
         },
       });
       this.#input = field.input;
@@ -109,21 +113,12 @@ export class SubBubble {
     const el = this.element;
     el.hidden = true;
     el.replaceChildren();
-    el.removeAttribute('data-for');
+    el.removeAttribute('data-row');
     this.#input = null;
     this.#choices = [];
     this.#size = null;
     this.#at = '';
-    this.#shown = null;
     this.#editing = null;
-  }
-
-  #redraw(): void {
-    const shown = this.#shown;
-    if (!shown || this.element.hidden) return;
-    this.#size = null;
-    this.#at = '';
-    this.draw(shown.entry, shown.actions);
   }
 
   // The favourites row under a colour chip's presets; its swatches join the arrow keys' choices.
@@ -137,12 +132,11 @@ export class SubBubble {
       editing,
       flash,
       face: actions.face,
-      pick: (choice) => actions.pick(choice),
+      pick: (choice, keyboard) => actions.pick(choice, keyboard),
       remove: (color) => row.remove(color),
       toggleEdit: () => {
         this.#editing = editing ? null : chip.id;
-        this.#redraw();
-        (this.element.querySelector?.('.devella-fav-edit') as HTMLElement | null)?.focus();
+        actions.redraw();
       },
       save: (color) => {
         const added = row.save(color);
@@ -152,9 +146,9 @@ export class SubBubble {
         clearTimeout(this.#flashTimer);
         this.#flashTimer = setTimeout(() => {
           this.#flash = null;
-          this.#redraw();
+          if (this.element.getAttribute('data-row') === chip.id) actions.redraw();
         }, FLASH_MS);
-        this.#redraw();
+        actions.redraw();
       },
     });
     for (const b of drawn.swatches) b.tabIndex = -1;
@@ -185,13 +179,13 @@ export class SubBubble {
   /** Focuses where the keyboard starts: the field, the choice in use (or the first), the control. */
   focus(): void {
     if (this.#input) {
-      this.#input.focus();
+      this.#input.focus({ preventScroll: true });
       return;
     }
     const start =
       this.#choices.find((b) => b.tabIndex === 0) ??
       (this.element.querySelector?.('input, button') as HTMLElement | null);
-    start?.focus();
+    start?.focus({ preventScroll: true });
   }
 
   #choicesFor(chip: BarChip, actions: SubActions): HTMLElement {
@@ -223,7 +217,7 @@ export class SubBubble {
       b.tabIndex = i === current ? 0 : -1;
       b.append(actions.face(choice.face));
       if ('color' in choice.face) b.className += ' devella-bb-swatch';
-      b.addEventListener('click', () => actions.pick(choice));
+      b.addEventListener('click', (event) => actions.pick(choice, event.detail === 0));
       return b;
     });
     box.append(...this.#choices);
@@ -250,7 +244,6 @@ export class SubBubble {
     } else return;
     event.preventDefault();
     event.stopPropagation();
-    for (const [i, b] of buttons.entries()) b.tabIndex = i === to ? 0 : -1;
-    buttons[to]?.focus();
+    buttons[to]?.focus({ preventScroll: true });
   }
 }

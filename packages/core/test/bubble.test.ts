@@ -609,7 +609,7 @@ describe('sub-bubbles in the built-in UI', () => {
     chip.dispatch({ type: 'click', detail: 1 });
     expect(sub.hidden).toBe(false);
     expect(chip.getAttribute('aria-expanded')).toBe('true');
-    expect(sub.getAttribute('data-for')).toBe('fill-style');
+    expect(sub.getAttribute('data-row')).toBe('fill-style');
     // The main row is not drawn again: the bar keeps its size and its place.
     expect(main.childNodes).toEqual(before);
     expect(main.find('data-id', 'fill-style-hachure')).toHaveLength(0);
@@ -618,7 +618,7 @@ describe('sub-bubbles in the built-in UI', () => {
     expect(hachure.find('data-icon', 'fill-hachure')).toHaveLength(1);
     // Switching to another chip.
     (bar.find('data-id', 'stroke')[0] as FakeElement).dispatch({ type: 'click', detail: 1 });
-    expect(sub.getAttribute('data-for')).toBe('stroke');
+    expect(sub.getAttribute('data-row')).toBe('stroke');
     expect(chip.getAttribute('aria-expanded')).toBe('false');
     (bar.find('data-id', 'fill-style')[0] as FakeElement).dispatch({ type: 'click', detail: 1 });
     (sub.find('data-id', 'fill-style-hachure')[0] as FakeElement).dispatch({ type: 'click' });

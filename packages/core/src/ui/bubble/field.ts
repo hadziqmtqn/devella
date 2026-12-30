@@ -12,8 +12,8 @@ export interface FieldRow {
 }
 
 export interface FieldActions {
-  /** Applies `value` and closes the row. */
-  apply(value: string): void;
+  /** Applies `value` and closes the row; `keyboard` when it was not clicked. */
+  apply(value: string, keyboard: boolean): void;
   /** Closes the row without applying. */
   cancel(): void;
 }
@@ -32,7 +32,10 @@ export function drawField(doc: Document, entry: BarField, actions: FieldActions)
   input.spellcheck = false;
   input.autocomplete = 'off';
   input.className = 'devella-bar-field';
+  // What differs from it is being typed.
+  input.defaultValue = entry.value;
   input.value = entry.value;
+  input.setAttribute('data-id', `${entry.id}-field`);
   input.placeholder = entry.placeholder;
   input.setAttribute('aria-label', entry.label);
   const list = doc.createElement('div');
@@ -57,7 +60,7 @@ export function drawField(doc: Document, entry: BarField, actions: FieldActions)
         option.setAttribute('role', 'option');
         option.setAttribute('aria-selected', String(i === active));
         option.textContent = value;
-        option.addEventListener('click', () => actions.apply(value));
+        option.addEventListener('click', (event) => actions.apply(value, event.detail === 0));
         return option;
       }),
     );
@@ -87,7 +90,9 @@ export function drawField(doc: Document, entry: BarField, actions: FieldActions)
       show();
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      actions.apply(options[active] ?? input.value);
+      const value = options[active] ?? input.value;
+      input.value = input.defaultValue = value;
+      actions.apply(value, true);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       actions.cancel();

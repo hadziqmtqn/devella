@@ -8,6 +8,7 @@
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { navAction } from '../../shortcuts/navigation';
+import { applyBefore } from '../controls/typing';
 import { hasFocus } from '../focus';
 import type { UiLayout } from '../layout';
 import { SETTINGS_EVENT, type SettingsRequest } from '../state';
@@ -17,7 +18,6 @@ import { PaletteMemory } from './palette/memory';
 import { panelSections } from './sections';
 import { PanelState } from './state';
 import { panelShown, panelTarget, targetTitle } from './target';
-import { applyBefore } from './typing';
 import { PanelView } from './view';
 
 export interface PanelHost {

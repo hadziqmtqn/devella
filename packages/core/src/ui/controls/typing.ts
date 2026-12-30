@@ -1,10 +1,10 @@
-// What is being typed in a field of the settings panel (a size, a link). The panel is drawn again
-// after every change, also in the middle of a number: the new field then goes on with what was
-// typed. A field's `defaultValue` is what the document has, so a value that differs is not applied
-// yet.
+// What is being typed in a field of the settings panel, the bubble or the tool strip (a size, a
+// link). They are drawn again after every change, also in the middle of a number: the new field then
+// goes on with what was typed. A field's `defaultValue` is what the document has, so a value that
+// differs is not applied yet.
 
 /** Fields to type in. */
-export const TYPED = 'input[type="number"], input[type="url"]';
+export const TYPED = '.devella-px-field, .devella-bar-field';
 
 /** Fields the user typed in since the focus came to them. */
 const edited = new WeakSet<Element>();
@@ -44,6 +44,8 @@ export function goOnTyping(field: HTMLInputElement, typing: Typing): void {
   field.value = '';
   field.value = text;
   edited.add(field);
+  // The suggestions under a link follow what is typed.
+  field.dispatchEvent(new Event('input'));
   field.addEventListener('blur', () => applyTyped(field));
 }
 
@@ -52,15 +54,24 @@ function applyTyped(field: HTMLInputElement): void {
 }
 
 /**
- * Applies what was typed in a field of `panel` when `click` is on a button. Most buttons leave the
+ * Applies what was typed in the field of `box` that has the focus, before the field goes away: only
+ * Chrome does so by itself.
+ */
+export function applyTypedIn(box: HTMLElement): void {
+  const root = box.getRootNode?.() as Document | ShadowRoot | undefined;
+  const focused = root?.activeElement;
+  if (focused && box.contains(focused) && focused.matches(TYPED)) {
+    applyTyped(focused as HTMLInputElement);
+  }
+}
+
+/**
+ * Applies what was typed in a field of `box` when `click` is on a button. Most buttons leave the
  * focus in the field, so the browser would not, and the click may well be about to show other
  * blocks. For the capturing phase: the button then acts on blocks that have the new size. (A click
  * can also be the end of a drag that selects text in the field; that one is on no button.)
  */
-export function applyBefore(click: Event, panel: HTMLElement): void {
-  const root = panel.getRootNode?.() as Document | ShadowRoot | undefined;
-  const focused = root?.activeElement;
-  if (!focused || !panel.contains(focused) || !focused.matches(TYPED)) return;
-  const target = click.composedPath()[0] as Element | undefined;
-  if (target?.closest?.('button')) applyTyped(focused as HTMLInputElement);
+export function applyBefore(click: Event, box: HTMLElement): void {
+  const target = click.composedPath?.()[0] as Element | undefined;
+  if (target?.closest?.('button')) applyTypedIn(box);
 }

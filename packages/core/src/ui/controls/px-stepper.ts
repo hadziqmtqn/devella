@@ -119,7 +119,7 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   slider.addEventListener('keydown', keys);
   field.addEventListener('change', () => {
     // Chrome also sends it when the field is taken out of the page; its owner has kept what was
-    // typed then (settings-panel/typing.ts).
+    // typed then (typing.ts).
     if (field.value === field.defaultValue) return;
     const typed = field.value.trim() === '' ? null : range.clamp(Number(field.value));
     if (typed === null) {
