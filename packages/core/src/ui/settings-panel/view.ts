@@ -87,8 +87,8 @@ export class PanelView {
   /**
    * Shows `sections` under `title`; while a size slider is dragged, once the drag ends. Rows about
    * another `subject` (another selection, tool or page) start scrolled to the top, or a long
-   * panel's scroll would hide the first rows of a short one; but not when the focus stays in them,
-   * as after Duplicate.
+   * panel's scroll would hide the first rows of a short one; a control that keeps the focus, such as
+   * Duplicate, is then brought back into view.
    */
   render(title: string, pinned: boolean, sections: readonly PanelSection[], subject = ''): void {
     if (this.#live) {
@@ -108,7 +108,7 @@ export class PanelView {
     this.#subject = subject;
     this.#body.replaceChildren(...sections.map((s) => this.#section(s)));
     const control = held?.find();
-    this.#body.scrollTop = same || control ? scroll : 0;
+    this.#body.scrollTop = same ? scroll : 0;
     if (control) held?.give(control);
     else if (held) this.#focusLost();
   }

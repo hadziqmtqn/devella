@@ -2,6 +2,9 @@
 // without this the focus would be gone with the old one.
 
 const CONTROLS = 'button, input';
+/** Edit mode of the favourites: the ones to remove, and the + under them (palette/view.ts). */
+const REMOVE = '.devella-sp-fav';
+const ADD = '.devella-fav-add input';
 
 /** Room for the focus ring around a control that is scrolled into view, in px. */
 const RING = 4;
@@ -9,20 +12,21 @@ const RING = 4;
 // A control's id is unique in its row only: Show all colors is in every colour row. The + of the
 // favourites has it on its label.
 const idOf = (control: Element) => control.closest('[data-id]')?.getAttribute('data-id');
-const controlsOf = (row: Element) => [...row.querySelectorAll<HTMLElement>(CONTROLS)];
+const controlsOf = (row: Element, kind = CONTROLS) => [...row.querySelectorAll<HTMLElement>(kind)];
 
 /** The focus of a control in rows that are about to be drawn again. */
 export interface HeldFocus {
   /**
    * Where the focus goes in the rows drawn now: the same control, or the one now in its place in
-   * the row (Ungroup for Group, the next favourite for a removed one). Null when the row is gone.
+   * the row (Ungroup for Group). For a removed favourite that is the next one to remove, and + after
+   * the last: any other swatch would recolour the blocks. Null when the row is gone.
    */
   find(): HTMLElement | null;
   /**
-   * Focuses `control`. It stays in view if the last one was, also when rows came in above it, but
-   * nothing scrolls to one that was not: with the mouse the user may have moved on from a slider
-   * that still has the focus. Scroll the rows before this, not after: Safari then goes back to a
-   * focused field, and takes the page along.
+   * Focuses `control`. For the keyboard it stays in view if the last one was, also when rows came
+   * in above it. Nothing else scrolls to it: with the mouse the user may have moved on from a
+   * slider that still has the focus. Scroll the rows before this, not after: Safari then goes back
+   * to a focused field, and takes the page along.
    */
   give(control: HTMLElement): void;
 }
@@ -37,15 +41,17 @@ export function holdFocus(body: HTMLElement): HeldFocus | null {
   const row = focused.closest('[data-row]');
   const rowId = row?.getAttribute('data-row');
   const id = idOf(focused);
-  const place = row ? controlsOf(row).indexOf(focused as HTMLElement) : -1;
-  const seen = outOfView(body, focused) === 0;
+  const kind = focused.matches(REMOVE) ? REMOVE : CONTROLS;
+  const place = row ? controlsOf(row, kind).indexOf(focused as HTMLElement) : -1;
+  const seen = focused.matches(':focus-visible') && outOfView(body, focused) === 0;
   return {
     find() {
       const rows = [...body.querySelectorAll('[data-row]')];
       const again = rows.find((r) => r.getAttribute('data-row') === rowId);
-      const controls = again ? controlsOf(again) : [];
-      const same = controls.find((c) => idOf(c) === id);
-      return same ?? controls[Math.min(place, controls.length - 1)] ?? null;
+      if (!again) return null;
+      const same = controlsOf(again).find((c) => idOf(c) === id);
+      const others = controlsOf(again, kind);
+      return same ?? others[Math.min(place, others.length - 1)] ?? again.querySelector(ADD);
     },
     give(control) {
       const off = seen ? outOfView(body, control) : 0;
