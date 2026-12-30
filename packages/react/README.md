@@ -50,6 +50,7 @@ The component renders a `<div>` that the editor fills, so give it a size. Passin
 | `theme` | `system` (default), `light` or `dark`. |
 | `fonts` | Extra fonts, or replacements for bundled ones. |
 | `svgSanitizer` | Cleans imported SVG files; DOMPurify by default, and it cannot be turned off. |
+| `assets` | Where picture files are kept, for example on your own server ([below](#pictures-on-your-own-server)). In this browser's IndexedDB by default. |
 | `fileSaver` | Saves the files the built-in UI makes (exports and `.devella` files): `(file) => …`, which may return a promise. Without it the browser downloads them ([saving files yourself](../core/README.md#saving-files-yourself)). |
 | `toolbar` | `false` hides the whole built-in UI. |
 | `ui` | Hides parts of the built-in UI, for example `{ zoom: false }`. `{ zoom: 'collapsed' }` tucks the zoom bar into the left edge. `{ insets: { bottom: 56 } }` keeps it clear of a bar drawn over the canvas ([host bars and safe areas](../core/README.md#host-bars-and-safe-areas)). |
@@ -64,6 +65,40 @@ Changing `toolbar` or `ui` (except `ui.insets`) rebuilds the editor with the cur
 `onChange` is called once a burst of edits is over: 250 ms after the last one, or at once when the user presses something outside the canvas, moves the focus out of it, or uses a shortcut with Ctrl, Cmd or Alt. So the last edit reaches you before your own click handler runs.
 
 After an unmount it is not called any more, because your code may be showing another note by then. An edit from the last 250 ms is therefore not sent when your code unmounts the component without such a press or shortcut: from a timer, at the end of a request, at a plain key such as Escape, or when the user goes back in the browser. To keep it, save `editor.current.getDocument()` first. `autosave` stores it either way.
+
+### Pictures on your own server
+
+A document does not contain its picture files, only where they are kept. By default that is this browser, so a document you save on a server opens without its pictures on another device. Pass a store of your own:
+
+```jsx
+const url = (ref) => `/api/pictures/${ref}`;
+
+const pictures = {
+  kind: 'proxy',
+  async put(file, { hash }) {
+    const response = await fetch(url(hash), {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file,
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+    return hash;
+  },
+  async get(ref) {
+    const response = await fetch(url(ref), { signal: AbortSignal.timeout(60_000) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Download failed: ${response.status}`);
+    return response.blob();
+  },
+};
+
+<DevellaCanvas assets={pictures} document={document} onChange={save} />;
+```
+
+What each part has to do, and what to check on the server, is in the [README of `@devella/web`](../web/README.md#pictures-on-your-own-server).
+
+The latest `assets` is always called, so a store made in your component can use the current session. Pictures already looked for are not looked for again, though: to show a document from another place, give the component another `key`. A picture still being uploaded when the canvas goes, or when a change of `toolbar` or `ui` rebuilds it, is not added.
 
 ### Several notes
 

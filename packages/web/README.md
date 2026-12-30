@@ -80,6 +80,7 @@ canvas.addEventListener('devella-change', (event) => {
 | `document` | The current document, or a saved one to show. It is validated and migrated from older schema versions; undo history starts over. |
 | `fonts` | Extra fonts, or replacements for bundled ones: `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`. |
 | `svgSanitizer` | Cleans imported SVG files. DOMPurify with its SVG profile by default; it can be replaced but not turned off. |
+| `assets` | Where picture files are kept, for example on your own server ([below](#pictures-on-your-own-server)). In this browser's IndexedDB by default. |
 | `fileSaver` | A function that saves the files the built-in UI makes (exports and `.devella` files), for example into your app's own storage. It gets a `File` and may return a promise. Without it the browser downloads them ([saving files yourself](../core/README.md#saving-files-yourself)). |
 | `toolbar`, `ui` | `toolbar = false` hides the built-in UI, `ui = { zoom: false }` parts of it, and `ui = { zoom: 'collapsed' }` tucks the zoom bar into the left edge; read when the element joins the page. `ui = { insets: { bottom: 56 } }` keeps the UI and the watermark clear of a bar drawn over the canvas, and applies at once ([host bars and safe areas](../core/README.md#host-bars-and-safe-areas)). |
 | `editor` | The full editor API from `@devella/core` while the element is on the page, for example `await canvas.editor.export({ format: 'pdf' })`. |
@@ -93,9 +94,48 @@ canvas.addEventListener('devella-change', (event) => {
 | `devella-restore` / `devella-save` | `{ key, document }` when autosave shows or stores a document. |
 | `devella-autosave-error` | `{ key, error, step }` when IndexedDB fails. |
 
+### Pictures on your own server
+
+A document does not contain its picture files, only where they are kept. By default that is this browser, so a document you save on a server opens without its pictures on another device. Give the canvas a store of your own, before you set its `document`:
+
+```js
+const url = (ref) => `/api/pictures/${ref}`;
+
+canvas.assets = {
+  kind: 'proxy',
+  async put(file, { hash }) {
+    const response = await fetch(url(hash), {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file,
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+    return hash;
+  },
+  async get(ref) {
+    const response = await fetch(url(ref), { signal: AbortSignal.timeout(60_000) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Download failed: ${response.status}`);
+    return response.blob();
+  },
+};
+canvas.document = saved;
+```
+
+- **`kind`** is `'proxy'` for files behind your own server. The document records it.
+- **`put`** gets the picture as it is kept (WebP, or a cleaned SVG) and `{ hash, mime, width, height, owner }`, where `owner` is the document's id. It resolves to the `ref` the document records: a string that is enough to find the file again, also from another canvas, because a pasted picture keeps its `ref`. Use a key, not an address that expires. The same picture has the same `hash`, so it needs to be kept only once.
+- The picture appears once `put` resolves, and the user can go on meanwhile. When `put` rejects, the UI says that the picture could not be saved, the [`imageproblem` event](../core/README.md#pictures-that-could-not-be-imported) fires, and nothing is added. An upload that never ends holds up the pictures and exports after it, so give it a time limit. A picture still being uploaded when the canvas goes is not added.
+- **`get`** resolves to the file, or to `null` when there is none. When it rejects, the picture shows as missing, and is asked for again by the next export or when the canvas is made again.
+- **`retain(owner, used)`** is optional and tells you which pictures (by `hash`) the open document still needs, undo included. It does not know about other tabs, other people or older versions you keep, so do not delete files on a server by it. Go by the `assets` of the documents you have saved.
+
+On the server, check who is asking in both directions, and the type and size of what is sent. Send `Content-Security-Policy: sandbox` with the files: someone can upload an SVG file without this editor, and opened by its address it would run its scripts on your site.
+
+The bucket (S3, R2) stays private that way: only your server has its keys.
+
 ### Stored in this browser
 
-`<devella-canvas>` keeps picture files in the IndexedDB database `devella-assets`, and the icon packs users make in the Library in `devella-icon-packs`, shared by every canvas on the site. `indexedDbAssets()` and `indexedDbIconPacks()` give the same stores to `createEditor` from `@devella/core`.
+Without a store of your own, `<devella-canvas>` keeps picture files in the IndexedDB database `devella-assets`. It keeps the icon packs users make in the Library in `devella-icon-packs`. Both are shared by every canvas on the site. `indexedDbAssets()` and `indexedDbIconPacks()` give the same stores to `createEditor` from `@devella/core`.
 
 ## Browser support
 
