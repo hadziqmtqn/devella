@@ -22,7 +22,9 @@ export async function select(page: Page, ids: string[]) {
   await expect(bubble(page)).toBeVisible();
 }
 
-export async function setTool(page: Page, tool: 'pen' | 'highlighter' | 'text' | 'select') {
+type ToolName = 'select' | 'pen' | 'highlighter' | 'text' | 'note' | 'todo' | 'table' | 'rect';
+
+export async function setTool(page: Page, tool: ToolName) {
   await canvas(page).evaluate((el: DevellaCanvas, tool) => {
     el.editor?.setTool(tool as 'pen');
     el.editor?.focus();

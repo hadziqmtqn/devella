@@ -80,7 +80,8 @@ const PICKER_DEFAULT = '#9b7bff';
 
 const sameColor = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-// `setTool`'s overloads take each tool's own options; the strip only sets a shape's outline.
+// `setTool`'s overloads take each tool's own options; the strip only sets a shape's outline. Not
+// once another tool is picked, which this would undo (props/tool.ts).
 type SetTool = (tool: string, options: { stroke: string }) => void;
 
 /** The strip's entries for `context.tool`. */
@@ -107,6 +108,7 @@ function colorStripGroups(
     : ((editor.getToolOptions(tool as ToolId) as { stroke?: string } | null)?.stroke ?? 'auto');
   const set = (change: DrawingChange) => {
     if (isDrawingTool(tool)) editor.setDrawingDefaults(tool, change);
+    else if (editor.getTool() !== tool) return;
     else if (change.color) (editor.setTool as SetTool)(tool, { stroke: change.color });
     changed();
   };
