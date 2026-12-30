@@ -8,6 +8,7 @@
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { navAction } from '../../shortcuts/navigation';
+import { hasFocus } from '../focus';
 import type { UiLayout } from '../layout';
 import { SETTINGS_EVENT, type SettingsRequest } from '../state';
 import type { PreferenceStorage } from '../storage';
@@ -87,6 +88,7 @@ export class SettingsPanel {
         this.state.leavePlace();
         editor.focus();
       },
+      focusLost: () => editor.focus(),
     });
     root.append(this.#view.element);
 
@@ -168,7 +170,12 @@ export class SettingsPanel {
     if (!target) this.state.nothingToShow();
     const el = this.#view.element;
     if (!panelShown(target, this.state) || !target) {
-      if (!el.hidden) el.hidden = true;
+      if (!el.hidden) {
+        // Such as Delete in the panel: the keys go on in the canvas, Ctrl/Cmd + Z first of all.
+        const focused = hasFocus(el);
+        el.hidden = true;
+        if (focused) editor.focus();
+      }
       this.#drawn = null;
       return;
     }

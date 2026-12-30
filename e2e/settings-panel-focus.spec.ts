@@ -1,0 +1,286 @@
+// The keyboard focus in the settings panel (#342): it stays on the control that was used while the
+// panel draws its rows again, and goes to the canvas when that control's row is gone.
+
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import type { DevellaCanvas } from '../packages/web/src/element';
+import { canvas, elements, load, svg } from './arrange-helpers';
+
+const panel = (page: Page) => canvas(page).getByRole('complementary', { name: 'Settings' });
+const body = (page: Page) => panel(page).locator('.devella-sp-body');
+/** A control by its row and its own id. */
+const control = (page: Page, row: string, id: string) =>
+  panel(page).locator(`[data-row="${row}"] [data-id="${id}"]`);
+
+const style = { font: 'Patrick Hand', fontSize: 24, color: 'auto', align: 'left', lineHeight: 1.3 };
+const base = { parentId: null, rotation: 0, z: 0, locked: false };
+const text = {
+  ...base,
+  id: 't1',
+  type: 'text',
+  x: 200,
+  y: 300,
+  text: 'Hello there',
+  style,
+  width: 200,
+  autoWidth: false,
+};
+const rect = {
+  ...base,
+  id: 's1',
+  type: 'shape',
+  shape: 'rect',
+  x: 200,
+  y: 500,
+  width: 160,
+  height: 100,
+  stroke: '#2f6fd6',
+  fill: '#fde4ec',
+  strokeStyle: 'neat',
+  wobble: 0,
+  seed: 1,
+};
+const table = {
+  ...base,
+  id: 'tb',
+  type: 'table',
+  x: 100,
+  y: 100,
+  cells: [['Name'], ['a'], ['b'], ['c']],
+  colWidths: [120],
+  header: true,
+  headerFill: '#e8e2ff',
+  stroke: 'auto',
+  strokeStyle: 'neat',
+  seed: 1,
+  style,
+};
+
+const block = async (page: Page, id: string) =>
+  (await elements(page)).find((el) => el.id === id) as unknown as Record<string, unknown> & {
+    style: Record<string, unknown>;
+  };
+
+/** Selects `ids` and opens the panel with the keyboard. */
+async function open(page: Page, ids: string[]) {
+  await canvas(page).evaluate((el: DevellaCanvas, ids) => {
+    el.editor?.setSelection(ids);
+    el.editor?.focus();
+  }, ids);
+  await page.keyboard.press('Control+Backslash');
+  await expect(panel(page)).toBeVisible();
+}
+
+/** Runs `act` and waits until the panel has drawn its rows again: `old` is no longer there. */
+async function throughRedraw(old: Locator, act: () => Promise<unknown>) {
+  const drawn = await old.elementHandle();
+  await act();
+  await expect.poll(() => drawn?.evaluate((el) => el.isConnected)).toBe(false);
+}
+
+/** Focuses `target`, presses `key` on it and waits for the panel to be drawn again. */
+async function press(page: Page, target: Locator, key: string) {
+  await target.focus();
+  await throughRedraw(target, () => page.keyboard.press(key));
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(svg(page)).toBeVisible();
+  await load(page, [text, rect]);
+});
+
+test('the focus stays on the choice, and Tab goes on from there', async ({ page }) => {
+  await open(page, ['t1']);
+  const natural = control(page, 'handwriting', 'handwriting-true');
+  await press(page, natural, 'Enter');
+  expect((await block(page, 't1')).style.natural).toBe(true);
+  await expect(natural).toHaveAttribute('aria-pressed', 'true');
+  await expect(natural).toBeFocused();
+  // Its ring still shows.
+  expect(await natural.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+  await page.keyboard.press('Tab');
+  const left = control(page, 'align-text', 'align-text-left');
+  await expect(left).toBeFocused();
+  await page.keyboard.press('Tab');
+  const center = control(page, 'align-text', 'align-text-center');
+  await throughRedraw(center, () => page.keyboard.press('Space'));
+  expect((await block(page, 't1')).style.align).toBe('center');
+  await expect(center).toBeFocused();
+});
+
+test('Show all colors and the swatches keep the focus in their own row', async ({ page }) => {
+  await open(page, ['s1']);
+  // Ink, above it, has a Show all colors too.
+  const all = control(page, 'fill', 'colors-toggle');
+  await press(page, all, 'Enter');
+  await expect(all).toHaveAttribute('aria-expanded', 'true');
+  await expect(all).toBeFocused();
+  const mint = control(page, 'fill', 'fill-#d5f1e7');
+  await press(page, mint, 'Enter');
+  expect((await block(page, 's1')).fill).toBe('#d5f1e7');
+  await expect(mint).toBeFocused();
+  // The + of the favourites, a colour field in a label.
+  const add = control(page, 'fill', 'fav-add').locator('input');
+  await add.focus();
+  await throughRedraw(add, () =>
+    add.evaluate((el: HTMLInputElement) => {
+      el.value = '#123456';
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }),
+  );
+  expect((await block(page, 's1')).fill).toBe('#123456');
+  await expect(add).toBeFocused();
+});
+
+test('the size slider goes on with every arrow key, − and + with every press', async ({ page }) => {
+  await open(page, ['t1']);
+  const slider = control(page, 'size', 'size-slider');
+  const size = async () => (await block(page, 't1')).style.fontSize;
+  for (const expected of [25, 26, 27]) {
+    if (expected === 25) await slider.focus();
+    await throughRedraw(slider, () => page.keyboard.press('ArrowRight'));
+    expect(await size()).toBe(expected);
+    await expect(slider).toBeFocused();
+  }
+  const larger = control(page, 'size', 'size-larger');
+  await press(page, larger, 'Enter');
+  await expect(larger).toBeFocused();
+  // Leaving the px field with Tab applies it; the focus is on the slider then.
+  const field = control(page, 'size', 'size-px');
+  await field.fill('40');
+  await throughRedraw(field, () => page.keyboard.press('Tab'));
+  expect(await size()).toBe(40);
+  await expect(slider).toBeFocused();
+});
+
+test('a button that turns off keeps the focus and does nothing', async ({ page }) => {
+  await load(page, [table]);
+  await svg(page).locator('[data-id="tb"] [data-part="2:0"]').click();
+  await page.keyboard.press('Control+Backslash');
+  const up = control(page, 'table-move', 'move-row-up');
+  const names = async () =>
+    ((await block(page, 'tb')).cells as string[][]).map((row) => row[0]).join(' ');
+  await press(page, up, 'Enter');
+  expect(await names()).toBe('Name b a c');
+  // Under the header now: it can't go further.
+  await expect(up).toBeFocused();
+  await expect(up).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  expect(await names()).toBe('Name b a c');
+  await expect(up).toBeFocused();
+  // On again once it can move.
+  await page.keyboard.press('Tab');
+  const down = control(page, 'table-move', 'move-row-down');
+  await expect(down).toBeFocused();
+  await throughRedraw(down, () => page.keyboard.press('Enter'));
+  expect(await names()).toBe('Name a b c');
+  await expect(up).toBeEnabled();
+  await expect(down).toBeFocused();
+});
+
+test('a control that is gone hands the focus to the one in its place', async ({ page }) => {
+  await open(page, ['t1', 's1']);
+  await press(page, control(page, 'group', 'group'), 'Enter');
+  const ungroup = control(page, 'group', 'ungroup');
+  await expect(ungroup).toBeFocused();
+  await throughRedraw(ungroup, () => page.keyboard.press('Enter'));
+  await expect(control(page, 'group', 'group')).toBeFocused();
+
+  // A favourite that is removed: the next one.
+  await canvas(page).evaluate((el: DevellaCanvas) => {
+    el.editor?.addFavoriteColor('#111111');
+    el.editor?.addFavoriteColor('#222222');
+  });
+  const favorites = panel(page).locator('[data-row="fill"] .devella-sp-fav');
+  await press(page, control(page, 'fill', 'colors-toggle'), 'Enter');
+  await press(page, control(page, 'fill', 'fav-edit'), 'Enter');
+  await expect(control(page, 'fill', 'fav-edit')).toBeFocused();
+  await expect(favorites).toHaveCount(2);
+  const next = await favorites.nth(1).getAttribute('data-id');
+  await press(page, favorites.first(), 'Enter');
+  await expect(favorites).toHaveCount(1);
+  await expect(control(page, 'fill', next ?? '')).toBeFocused();
+});
+
+test('Delete hands the keyboard to the canvas, so undo works', async ({ page }) => {
+  await open(page, ['t1']);
+  await control(page, 'footer', 'delete').focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toBeHidden();
+  await expect(svg(page)).toBeFocused();
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await elements(page)).length).toBe(2);
+
+  // Pinned, the panel stays and shows the canvas instead.
+  await open(page, ['t1']);
+  await panel(page).locator('[data-panel="pin"]').click();
+  await press(page, control(page, 'footer', 'delete'), 'Enter');
+  await expect(panel(page).getByRole('heading')).toHaveText('Canvas');
+  await expect(svg(page)).toBeFocused();
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await elements(page)).length).toBe(2);
+});
+
+test('Duplicate shows the copy with the focus still in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await open(page, ['t1']);
+  const duplicate = control(page, 'footer', 'duplicate');
+  await press(page, duplicate, 'Enter');
+  expect(await elements(page)).toHaveLength(3);
+  await expect(duplicate).toBeFocused();
+  await expect(duplicate).toBeInViewport({ ratio: 1 });
+});
+
+test('the focus is not taken, and nothing scrolls because of it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await open(page, ['t1']);
+  const natural = control(page, 'handwriting', 'handwriting-true');
+  // A click leaves the focus where it is, here on the canvas.
+  await throughRedraw(natural, () => natural.click());
+  await expect(svg(page)).toBeFocused();
+
+  // The slider keeps the focus after a drag. Scrolled away from it, a choice further down does not
+  // bring the panel back to it.
+  const slider = control(page, 'size', 'size-slider');
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  if (!box) throw new Error('slider not laid out');
+  await throughRedraw(slider, async () => {
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 40, box.y + box.height / 2);
+    await page.mouse.up();
+  });
+  await expect(slider).toBeFocused();
+  await body(page).evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  const scrolled = await body(page).evaluate((el) => el.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+  await expect(slider).not.toBeInViewport();
+  const highlight = control(page, 'highlight', 'highlight-#ffe27a');
+  await throughRedraw(highlight, () => highlight.click());
+  // Safari scrolls to a focused field a moment later, if it does.
+  await page.waitForTimeout(200);
+  expect(await body(page).evaluate((el) => el.scrollTop)).toBe(scrolled);
+  await expect(slider).toBeFocused();
+
+  // A press on another block goes to the canvas, whatever the panel shows then.
+  await svg(page).click({ position: { x: 280, y: 130 } });
+  await expect(svg(page)).toBeFocused();
+});
+
+test('the focus on the scrolled rows themselves stays there', async ({ page, browserName }) => {
+  test.skip(browserName !== 'firefox', 'only Firefox moves to something that scrolls with Tab');
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await open(page, ['t1']);
+  await panel(page).locator('[data-panel="close"]').focus();
+  await page.keyboard.press('Tab');
+  await expect(body(page)).toBeFocused();
+  await throughRedraw(control(page, 'handwriting', 'handwriting-true'), () =>
+    canvas(page).evaluate((el: DevellaCanvas) => el.editor?.moveElements(20, 0, ['t1'])),
+  );
+  await expect(body(page)).toBeFocused();
+});
