@@ -157,7 +157,9 @@ test('the storage is full: the file is not blamed', async ({ page }) => {
     };
   });
   await handOver(page, 'drop', [good('photo.png')]);
-  await expect(toast(page)).toHaveText('Could not save “photo.png”. The storage may be full.');
+  await expect(toast(page)).toHaveText(
+    'Could not save “photo.png”. The storage may be full or out of reach.',
+  );
   await expect(pictures(page)).toHaveCount(0);
 });
 
