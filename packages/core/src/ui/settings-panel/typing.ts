@@ -52,13 +52,15 @@ function applyTyped(field: HTMLInputElement): void {
 }
 
 /**
- * Applies what was typed in a field of `panel` when `click` is on something else. Most buttons
- * leave the focus in the field, so the browser would not, and the click may well be about to show
- * other blocks. For the capturing phase: the button then acts on blocks that have the new size.
+ * Applies what was typed in a field of `panel` when `click` is on a button. Most buttons leave the
+ * focus in the field, so the browser would not, and the click may well be about to show other
+ * blocks. For the capturing phase: the button then acts on blocks that have the new size. (A click
+ * can also be the end of a drag that selects text in the field; that one is on no button.)
  */
 export function applyBefore(click: Event, panel: HTMLElement): void {
   const root = panel.getRootNode?.() as Document | ShadowRoot | undefined;
   const focused = root?.activeElement;
   if (!focused || !panel.contains(focused) || !focused.matches(TYPED)) return;
-  if (!click.composedPath().includes(focused)) applyTyped(focused as HTMLInputElement);
+  const target = click.composedPath()[0] as Element | undefined;
+  if (target?.closest?.('button')) applyTyped(focused as HTMLInputElement);
 }

@@ -1,87 +1,21 @@
 // The keyboard focus in the settings panel (#342): it stays on the control that was used while the
 // panel draws its rows again, and goes to the canvas when that control's row is gone.
 
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
 import { canvas, elements, load, svg } from './arrange-helpers';
-
-const panel = (page: Page) => canvas(page).getByRole('complementary', { name: 'Settings' });
-const body = (page: Page) => panel(page).locator('.devella-sp-body');
-/** A control by its row and its own id. */
-const control = (page: Page, row: string, id: string) =>
-  panel(page).locator(`[data-row="${row}"] [data-id="${id}"]`);
-
-const style = { font: 'Patrick Hand', fontSize: 24, color: 'auto', align: 'left', lineHeight: 1.3 };
-const base = { parentId: null, rotation: 0, z: 0, locked: false };
-const text = {
-  ...base,
-  id: 't1',
-  type: 'text',
-  x: 200,
-  y: 300,
-  text: 'Hello there',
-  style,
-  width: 200,
-  autoWidth: false,
-};
-const rect = {
-  ...base,
-  id: 's1',
-  type: 'shape',
-  shape: 'rect',
-  x: 200,
-  y: 500,
-  width: 160,
-  height: 100,
-  stroke: '#2f6fd6',
-  fill: '#fde4ec',
-  strokeStyle: 'neat',
-  wobble: 0,
-  seed: 1,
-};
-const table = {
-  ...base,
-  id: 'tb',
-  type: 'table',
-  x: 100,
-  y: 100,
-  cells: [['Name'], ['a'], ['b'], ['c']],
-  colWidths: [120],
-  header: true,
-  headerFill: '#e8e2ff',
-  stroke: 'auto',
-  strokeStyle: 'neat',
-  seed: 1,
-  style,
-};
-
-const block = async (page: Page, id: string) =>
-  (await elements(page)).find((el) => el.id === id) as unknown as Record<string, unknown> & {
-    style: Record<string, unknown>;
-  };
-
-/** Selects `ids` and opens the panel with the keyboard. */
-async function open(page: Page, ids: string[]) {
-  await canvas(page).evaluate((el: DevellaCanvas, ids) => {
-    el.editor?.setSelection(ids);
-    el.editor?.focus();
-  }, ids);
-  await page.keyboard.press('Control+Backslash');
-  await expect(panel(page)).toBeVisible();
-}
-
-/** Runs `act` and waits until the panel has drawn its rows again: `old` is no longer there. */
-async function throughRedraw(old: Locator, act: () => Promise<unknown>) {
-  const drawn = await old.elementHandle();
-  await act();
-  await expect.poll(() => drawn?.evaluate((el) => el.isConnected)).toBe(false);
-}
-
-/** Focuses `target`, presses `key` on it and waits for the panel to be drawn again. */
-async function press(page: Page, target: Locator, key: string) {
-  await target.focus();
-  await throughRedraw(target, () => page.keyboard.press(key));
-}
+import {
+  block,
+  body,
+  control,
+  open,
+  panel,
+  press,
+  rect,
+  table,
+  text,
+  throughRedraw,
+} from './settings-panel-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -152,99 +86,6 @@ test('the size slider goes on with every arrow key, − and + with every press',
   await throughRedraw(field, () => page.keyboard.press('Tab'));
   expect(await size()).toBe(40);
   await expect(slider).toBeFocused();
-});
-
-test('a size that is being typed is kept when something else changes', async ({ page }) => {
-  await open(page, ['t1']);
-  const field = control(page, 'size', 'size-px');
-  const size = async () => (await block(page, 't1')).style.fontSize;
-  // The second time, what is typed so far is the size in use: 40, on the way to 400 (200 at most).
-  for (const [first, rest, before, after] of [
-    ['4', '0', 24, 40],
-    ['40', '0', 40, 200],
-  ] as const) {
-    await field.focus();
-    await field.selectText();
-    await page.keyboard.type(first);
-    await throughRedraw(field, () =>
-      canvas(page).evaluate((el: DevellaCanvas) => el.editor?.moveElements(20, 0, ['t1'])),
-    );
-    await expect(field).toBeFocused();
-    await page.keyboard.type(rest);
-    await expect(field).toHaveValue(first + rest);
-    expect(await size()).toBe(before);
-    await throughRedraw(field, () => page.keyboard.press('Tab'));
-    expect(await size()).toBe(after);
-  }
-
-  // Not on other blocks.
-  await field.focus();
-  await field.selectText();
-  await page.keyboard.type('9');
-  await throughRedraw(field, () =>
-    canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setSelection(['s1'])),
-  );
-  await expect(panel(page).getByRole('heading')).toHaveText('Shape');
-  await expect(field).not.toHaveValue('9');
-  expect(await size()).toBe(200);
-});
-
-test('a typed size applies before the button that is clicked next', async ({ page }) => {
-  await open(page, ['t1']);
-  const field = control(page, 'size', 'size-px');
-  const type = async (size: string) => {
-    await field.focus();
-    await field.selectText();
-    await page.keyboard.type(size);
-  };
-  const natural = control(page, 'handwriting', 'handwriting-true');
-  await type('32');
-  await throughRedraw(field, () => natural.click());
-  expect((await block(page, 't1')).style).toMatchObject({ fontSize: 32, natural: true });
-  await type('40');
-  await throughRedraw(field, () => control(page, 'size', 'size-larger').click());
-  expect((await block(page, 't1')).style.fontSize).toBe(42);
-  // The panel shows the copy then, and another tool's settings after that.
-  await type('50');
-  await throughRedraw(field, () => control(page, 'footer', 'duplicate').click());
-  const sizes = async () =>
-    (await elements(page)).flatMap((el) =>
-      el.type === 'text' ? [(el as unknown as typeof text).style.fontSize] : [],
-    );
-  expect(await sizes()).toEqual([50, 50]);
-  await type('60');
-  await throughRedraw(field, () =>
-    canvas(page).getByRole('toolbar', { name: 'Tools' }).locator('[data-tool="note"]').click(),
-  );
-  expect(await sizes()).toEqual([50, 60]);
-});
-
-test('a size that was applied is not kept: the field shows the one in use', async ({ page }) => {
-  await open(page, ['t1']);
-  const field = control(page, 'size', 'size-px');
-  const size = async () => (await block(page, 't1')).style.fontSize;
-  const change = (act: 'undo' | 'move') =>
-    canvas(page).evaluate((el: DevellaCanvas, act) => {
-      if (act === 'undo') el.editor?.undo();
-      else el.editor?.moveElements(20, 0, ['t1']);
-    }, act);
-  await field.focus();
-  await field.selectText();
-  await page.keyboard.type('32');
-  await throughRedraw(field, () => control(page, 'handwriting', 'handwriting-true').click());
-  await throughRedraw(field, () => change('undo'));
-  await throughRedraw(field, () => change('undo'));
-  await expect(field).toBeFocused();
-  await expect(field).toHaveValue('24');
-  await control(page, 'size', 'size-smaller').focus();
-  expect(await size()).toBe(24);
-
-  // Nothing typed yet: what is there is still selected, as after Tab.
-  await field.focus();
-  await field.selectText();
-  await throughRedraw(field, () => change('move'));
-  await page.keyboard.type('30');
-  await expect(field).toHaveValue('30');
 });
 
 test('a button that turns off keeps the focus and does nothing', async ({ page }) => {
