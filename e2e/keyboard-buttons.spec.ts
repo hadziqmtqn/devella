@@ -227,7 +227,7 @@ test('and left with Option + Tab, as in Safari', async ({ page }) => {
   await select(page, ['n1']);
   await zoomButton(page, 'in').click();
   await page.evaluate(() => {
-    const steps = ['out', 'in'];
+    const steps = ['in'];
     window.addEventListener('keydown', (event) => {
       if (event.key !== 'Tab' || !event.altKey) return;
       event.preventDefault();
@@ -235,9 +235,9 @@ test('and left with Option + Tab, as in Safari', async ({ page }) => {
       root?.querySelector<HTMLElement>(`[data-zoom-action="${steps.shift()}"]`)?.focus();
     });
   });
+  // Nor does Safari give a clicked button the focus: it goes nowhere.
+  await zoomButton(page, 'in').evaluate((el) => (el as HTMLElement).blur());
   await page.keyboard.press('Alt+Tab');
-  await expect(zoomButton(page, 'out')).toBeFocused();
-  await page.keyboard.press('Alt+Shift+Tab');
   await expect(zoomButton(page, 'in')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(1.44);
@@ -310,6 +310,7 @@ test.describe('on the canvas', () => {
   test('and after a click on the title, or a new name', async ({ page }) => {
     await title(page).click();
     // The pointer is still on the title: one click renames nothing, and Space after it neither.
+    await expect(svg(page)).toBeFocused();
     await page.keyboard.press('Space');
     await expect(nameField(page)).toHaveCount(0);
     await spaceDrag(page);

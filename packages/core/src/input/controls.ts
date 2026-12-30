@@ -31,8 +31,8 @@ export function onControl(event: Event): boolean {
   return closest(targetOf(event), CONTROLS) !== null;
 }
 
-// Keys that move the focus: from button to button, or inside a menu, a list of tabs or a grid.
-const MOVES = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
+// Keys that move the focus inside a menu, a row of tabs or a grid.
+const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
 
 /** Tells whether Enter and Space are a focused control's or the canvas's. */
 export class ControlKeys {
@@ -42,7 +42,7 @@ export class ControlKeys {
   // The key that came last, and what it went to.
   #key: Event | null = null;
   #target: Element | null = null;
-  // Whether the last thing the user did was to press a key that moves the focus.
+  // Whether the last thing that happened was a press on one of those keys.
   #moves = false;
 
   /**
@@ -58,25 +58,32 @@ export class ControlKeys {
     const key = (event: KeyboardEvent) => {
       this.#key = event;
       this.#target = targetOf(event);
-      this.#moves = MOVES.has(event.key) && !event.ctrlKey && !event.metaKey;
-      // Tab can leave the page, and come back to it from where its keys are not heard.
-      if (event.key === 'Tab' && !hasModifier(event)) this.#pressed = new WeakSet();
+      this.#moves = MOVES.has(event.key);
+      // Whatever has the focus after Tab got it from the keyboard, also when Tab left the page and
+      // came back from where its keys are not heard. Safari on a Mac goes to buttons with Option +
+      // Tab; where Alt + Tab switches windows, the page does not hear the Tab.
+      if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey) this.#pressed = new WeakSet();
     };
-    // Not only with Tab: Safari on a Mac goes to buttons with Option + Tab. Without another element
-    // that had the focus, it is the window that got it back.
     const focus = (event: FocusEvent) => {
       const control = closest(targetOf(event), CONTROLS);
-      if (control && this.#moves && event.relatedTarget) this.#pressed.delete(control);
+      if (control && this.#moves) this.#pressed.delete(control);
+    };
+    // The window gives the focus back to what had it: no key moved it there.
+    const blur = () => {
+      this.#moves = false;
     };
     // The window hears of the whole page, but does not get to see the editor's own buttons when the
     // editor is in a closed shadow root; the container does, and comes after it.
-    const heard = [container.ownerDocument.defaultView, container];
+    const win = container.ownerDocument.defaultView;
+    const heard = [win, container];
+    win?.addEventListener('blur', blur);
     for (const target of heard) {
       target?.addEventListener('pointerdown', press, true);
       target?.addEventListener('keydown', key as EventListener, true);
       target?.addEventListener('focusin', focus as EventListener, true);
     }
     return () => {
+      win?.removeEventListener('blur', blur);
       for (const target of heard) {
         target?.removeEventListener('pointerdown', press, true);
         target?.removeEventListener('keydown', key as EventListener, true);

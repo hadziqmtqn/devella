@@ -50,6 +50,7 @@ function setup() {
     container,
     stop,
     controls,
+    send,
     click: (target: unknown) => send({ type: 'pointerdown', composedPath: () => [target] }),
     // Whether the control gets the key.
     takes: (key: string, target: unknown) =>
@@ -108,51 +109,42 @@ describe('which control gets Enter and Space', () => {
   });
 
   test('from Tab on, a pressed button is the keyboard’s, also back from another page or frame', () => {
-    const { win, container, click, takes } = setup();
+    const { click, takes, send } = setup();
     const zoomIn = button();
+    // Not with Ctrl, which switches the browser's tabs, and the focus stays.
     click(zoomIn);
-    // With Alt it switches windows, and the focus stays.
-    const away = { ...press('Tab', zoomIn), altKey: true };
-    win.dispatch(away);
-    container.dispatch(away);
+    send({ ...press('Tab', zoomIn), ctrlKey: true });
     expect(takes('Enter', zoomIn)).toBe(false);
-    takes('Tab', zoomIn);
-    expect(takes('Enter', zoomIn)).toBe(true);
-    click(zoomIn);
-    expect(takes(' ', zoomIn)).toBe(false);
+    // Safari on a Mac goes to buttons with Option + Tab.
+    for (const altKey of [false, true]) {
+      click(zoomIn);
+      expect(takes(' ', zoomIn)).toBe(false);
+      send({ ...press('Tab', zoomIn), altKey });
+      expect(takes('Enter', zoomIn)).toBe(true);
+      expect(takes(' ', zoomIn)).toBe(true);
+    }
   });
 
-  test('Option + Tab and the arrow keys make a pressed control the keyboard’s when it gets the focus', () => {
-    const { win, container, click, takes } = setup();
+  test('an arrow key makes the pressed control it moves the focus to the keyboard’s', () => {
+    const { win, click, takes, send } = setup();
     const [one, two] = [button(), button()];
-    const focus = (target: unknown, relatedTarget: unknown) => {
-      const event = { type: 'focusin', composedPath: () => [target], relatedTarget };
-      win.dispatch(event);
-      container.dispatch(event);
-    };
-    const move = (key: string, altKey = false) => {
-      const event = { ...press(key, one), altKey };
-      win.dispatch(event);
-      container.dispatch(event);
-    };
-    for (const [key, alt] of [
-      ['Tab', true],
-      ['ArrowLeft', false],
-      ['Home', false],
-    ] as const) {
-      click(one);
+    const focus = (target: unknown) => send({ type: 'focusin', composedPath: () => [target] });
+    for (const key of ['ArrowLeft', 'Home']) {
       click(two);
-      // The arrows move the selected note too, and the focus stays: it is the window's to get back.
-      move(key, alt);
-      focus(one, null);
+      click(one);
+      // An arrow can also move the selected note, and the focus stays. A window that comes back to
+      // the front gives it to the same button again.
+      send(press(key, one));
+      win.dispatch({ type: 'blur' });
+      focus(one);
       expect(takes('Enter', one)).toBe(false);
-      move(key, alt);
-      focus(one, two);
+      send(press(key, two));
+      focus(one);
       expect(takes('Enter', one)).toBe(true);
       expect(takes(' ', one)).toBe(true);
       // The other one was not moved to: a menu's button, say, that gets the focus back on Esc.
       takes('Escape', one);
-      focus(two, one);
+      focus(two);
       expect(takes(' ', two)).toBe(false);
     }
   });

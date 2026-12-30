@@ -92,20 +92,14 @@ export function renamableTitle(
     open(true);
   };
   // Space presses it as any button, and so does a screen reader (`detail` 0). A mouse or a finger
-  // has to double-click: one click does nothing, nor does Space after it, meant for the canvas.
-  let clicked = false;
+  // has to double-click: after one click the focus goes to the canvas, as after one in the toolbar.
   const onClick = (event: MouseEvent) => {
-    if (event.detail > 0) clicked = true;
-    else if (!clicked) open(true);
-  };
-  // Not when it loses the focus: Safari may give a clicked button none.
-  const onFocus = () => {
-    clicked = false;
+    if (event.detail > 0) editor.focus();
+    else open(true);
   };
   const onDouble = () => open(false);
   title.addEventListener('dblclick', onDouble);
   title.addEventListener('click', onClick);
-  title.addEventListener('focus', onFocus);
   title.addEventListener('keydown', onKey as EventListener);
   const off = editor.on('change', () => {
     title.setAttribute('aria-label', t('brand.rename', { title: editor.getDocument().title }));
@@ -114,7 +108,6 @@ export function renamableTitle(
     off();
     title.removeEventListener('dblclick', onDouble);
     title.removeEventListener('click', onClick);
-    title.removeEventListener('focus', onFocus);
     title.removeEventListener('keydown', onKey as EventListener);
     field?.remove();
     press?.stop();
