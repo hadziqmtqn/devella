@@ -70,7 +70,9 @@ export function archiveActions(
         const doc = editor.getDocument();
         const empty = doc.elements.length === 0 && doc.sheets.length === 0;
         if (!empty && !(await confirmOpen(root, t, file.name))) return;
-        const result = await editor.importArchive(file);
+        // Rejects when the editor went while the pictures were being stored: nobody is left to tell.
+        const result = await editor.importArchive(file).catch(() => null);
+        if (!result) return;
         if (!result.ok) notify(t('archive.unreadable', { name: file.name }));
         else if (result.missing > 0) notify(t('archive.missing', { count: result.missing }));
         else notify(t('archive.opened', { name: file.name }));

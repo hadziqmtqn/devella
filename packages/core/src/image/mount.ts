@@ -9,7 +9,7 @@ import type { Asset } from '../model';
 import { centerOf, type Point } from '../model/geometry';
 import type { DocumentStore } from '../store';
 import { Images } from './api';
-import { type AssetStore, memoryAssetStore } from './assets';
+import { type AssetStore, guardedAssets, memoryAssetStore } from './assets';
 import { AssetCache } from './cache';
 import { AssetCleanup, type ImportLease } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
@@ -80,7 +80,7 @@ export interface ArchiveFiles {
 
 export function mountImages(host: ImagePartsHost): ImageParts {
   const { store, container, svg, options } = host;
-  const assets = options.assets ?? memoryAssetStore();
+  const assets = guardedAssets(options.assets ?? memoryAssetStore());
   const cache = new AssetCache({
     store: assets,
     document: () => store.document,

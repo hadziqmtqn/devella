@@ -1,5 +1,5 @@
 export type { ImageCommands, ImageImportResult } from './api';
-export { type AssetMeta, type AssetStore, memoryAssetStore } from './assets';
+export { type AssetMeta, type AssetStore, checkAssetStore, memoryAssetStore } from './assets';
 export {
   addImages,
   canTint,

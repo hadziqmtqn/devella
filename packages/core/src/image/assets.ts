@@ -23,7 +23,10 @@ export interface AssetMeta {
 
 /** Keeps image files by asset id. */
 export interface AssetStore {
-  /** What the document records as the asset's `store`. */
+  /**
+   * What the document records as the asset's `store`: `proxy` for files behind the app's own
+   * server, `vault` for files in a vault, `local` for files on this device.
+   */
   readonly kind: Asset['store'];
   /**
    * Keeps `file` and resolves to the ref the document records (an IndexedDB key, a vault path, a
@@ -41,6 +44,51 @@ export interface AssetStore {
    * recorded for a document are kept. Without it, files are never deleted.
    */
   retain?(owner: string, used: ReadonlySet<string>): Promise<void>;
+}
+
+const KINDS: readonly unknown[] = ['local', 'vault', 'proxy'] satisfies Asset['store'][];
+
+/**
+ * Throws a `TypeError` when `store` is no asset store. A `kind` that is not one of the three would
+ * be written into the document, which then could not be opened again.
+ */
+export function checkAssetStore(store: AssetStore): void {
+  if (!KINDS.includes(store.kind)) {
+    throw new TypeError("An asset store's `kind` must be 'local', 'vault' or 'proxy'");
+  }
+  if (typeof store.put !== 'function' || typeof store.get !== 'function') {
+    throw new TypeError('An asset store must have `put` and `get`');
+  }
+}
+
+/**
+ * The host's `store`, with everything that can go wrong in it as a rejection: a method that throws
+ * instead of rejecting, and a `put` that gives no ref (a document without one could not be opened
+ * again).
+ */
+export function guardedAssets(store: AssetStore): AssetStore {
+  checkAssetStore(store);
+  const guarded: AssetStore = {
+    get kind() {
+      return store.kind;
+    },
+    async put(file, meta) {
+      const ref: unknown = await store.put(file, meta);
+      if (typeof ref !== 'string' || ref === '') {
+        throw new TypeError("An asset store's `put` must resolve to the file's ref, a string");
+      }
+      return ref;
+    },
+    async get(ref) {
+      return (await store.get(ref)) ?? null;
+    },
+  };
+  if (store.retain) {
+    guarded.retain = async (owner, used) => {
+      await store.retain?.(owner, used);
+    };
+  }
+  return guarded;
 }
 
 /** A store that keeps files in memory: they are gone when the page closes. */

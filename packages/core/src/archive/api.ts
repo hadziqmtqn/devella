@@ -55,8 +55,11 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       host.commit();
       const doc = host.document();
       const files = new Map<string, Uint8Array>();
-      for (const id of Object.keys(doc.assets)) {
-        const file = await host.files.file(id).catch(() => null);
+      // All at once: a store behind a server takes a round trip for each.
+      const ids = Object.keys(doc.assets);
+      const found = await Promise.all(ids.map((id) => host.files.file(id).catch(() => null)));
+      for (const [i, id] of ids.entries()) {
+        const file = found[i];
         if (file) files.set(id, await bytesOf(file));
       }
       return new Blob([writeArchive(doc, files) as BlobPart], { type: ARCHIVE_MIME });
@@ -75,17 +78,14 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       const lease = host.files.lease();
       try {
         await lease.ready;
-        for (const asset of Object.values(doc.assets)) {
+        const adopting = Object.values(doc.assets).map(async (asset) => {
           const data = files.get(asset.id);
-          if (!data) {
-            missing += 1;
-            continue;
-          }
-          const blob = new Blob([data as BlobPart], { type: asset.mime });
-          const kept = await host.files.adopt(asset, blob, doc.id).catch(() => null);
+          const blob = data && new Blob([data as BlobPart], { type: asset.mime });
+          const kept = blob && (await host.files.adopt(asset, blob, doc.id).catch(() => null));
           if (kept) Object.assign(asset, kept);
           else missing += 1;
-        }
+        });
+        await Promise.all(adopting);
         host.load(doc);
       } finally {
         lease.end();

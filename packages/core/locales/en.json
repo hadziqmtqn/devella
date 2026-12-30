@@ -179,10 +179,10 @@
   },
   "image.problem.noProcessor": "Pictures can’t be added on this page.",
   "image.problem.noSanitizer": "SVG pictures can’t be added here.",
-  "image.problem.notStored": "Could not save “{name}”. The storage may be full.",
+  "image.problem.notStored": "Could not save “{name}”. The storage may be full or out of reach.",
   "image.problem.notStoredCount": {
-    "one": "Could not save {count} file. The storage may be full.",
-    "other": "Could not save {count} files. The storage may be full."
+    "one": "Could not save {count} file. The storage may be full or out of reach.",
+    "other": "Could not save {count} files. The storage may be full or out of reach."
   },
   "image.problem.unreadable": "Could not add “{name}”. The file may be damaged.",
   "image.problem.unreadableCount": {
