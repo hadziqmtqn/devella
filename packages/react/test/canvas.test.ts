@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 // <DevellaCanvas> with the real <devella-canvas> in jsdom (React Testing Library). jsdom has no
 // Canvas 2D, so text is measured by estimate; nothing here depends on it.
-import { createEmptyDocument, type Editor, type EditorChangeEvent } from '@devella/core';
+import {
+  type AssetStore,
+  createEmptyDocument,
+  type Editor,
+  type EditorChangeEvent,
+} from '@devella/core';
 import type { DevellaCanvas as CanvasElement } from '@devella/web';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { createElement, createRef, Fragment, type Ref, StrictMode, useState } from 'react';
@@ -133,6 +138,37 @@ describe('<DevellaCanvas>', () => {
     const { element } = mount({ svgSanitizer: sanitize, fonts });
     expect(element()?.svgSanitizer).toBe(sanitize);
     expect(element()?.fonts).toBe(fonts);
+  });
+
+  test('assets is there before the editor, and follows the prop without a new one', async () => {
+    const asked: string[] = [];
+    const store = (name: string): AssetStore => ({
+      kind: 'proxy',
+      put: async (_, { hash }) => hash,
+      get: async (ref) => {
+        asked.push(`${name} ${ref}`);
+        return null;
+      },
+    });
+    const asset = (id: string) => ({
+      ...{ id, kind: 'raster', mime: 'image/webp', width: 4, height: 3, bytes: 1, name: '' },
+      ...{ store: 'proxy', ref: `ws/${id}` },
+    });
+    const withAsset = (id: string) => ({ ...saved, id: `doc_${id}`, assets: { [id]: asset(id) } });
+    const first = store('first');
+    const second = store('second');
+    const { element, ref, rerender } = mount({ assets: first, document: withAsset('a') });
+    const editor = ref.current;
+    expect(element()?.assets).toBe(first);
+    await editor?.getAssetFile('a');
+    // A new document and its store in one render: its pictures come from the new store.
+    rerender({ assets: second, document: withAsset('b') });
+    expect(element()?.assets).toBe(second);
+    await ref.current?.getAssetFile('b');
+    expect(asked).toEqual(['first ws/a', 'second ws/b']);
+    rerender({});
+    expect(element()?.assets).toBeUndefined();
+    expect(ref.current).toBe(editor);
   });
 
   test('fileSaver is passed to the element and follows the prop, without a new editor', () => {

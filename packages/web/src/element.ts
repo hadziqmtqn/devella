@@ -1,5 +1,6 @@
 import {
   type AssetStore,
+  checkAssetStore,
   createEditor,
   type Document,
   downloadFile,
@@ -23,6 +24,7 @@ import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
 import { browserClipboard } from './clipboard';
 import { indexedDbIconPacks } from './icon-packs';
 import { indexedDbAssets } from './images/assets';
+import { latestAssets } from './images/latest';
 import { defaultSvgSanitizer } from './images/sanitize';
 import { imageWorker } from './images/worker';
 
@@ -39,11 +41,16 @@ const storage = (): DocumentStorage => {
   return sharedStorage;
 };
 
-// One asset store and one image worker for every editor on the page.
-let sharedImages: { assets: AssetStore; imageProcessor: ImageProcessor } | null = null;
-const images = () => {
-  sharedImages ??= { assets: indexedDbAssets(), imageProcessor: imageWorker() };
-  return sharedImages;
+// One image worker for every editor on the page, and one asset store for those without their own.
+let sharedProcessor: ImageProcessor | null = null;
+const imageProcessor = () => {
+  sharedProcessor ??= imageWorker();
+  return sharedProcessor;
+};
+let sharedAssets: AssetStore | null = null;
+const browserAssets = () => {
+  sharedAssets ??= indexedDbAssets();
+  return sharedAssets;
 };
 
 // The icon packs the user makes in the Library, kept for every editor on the page.
@@ -78,6 +85,7 @@ export class DevellaCanvas extends Base {
   #mayRestore = true;
   #fonts: readonly FontSource[] | undefined;
   #svgSanitizer: SvgSanitizer = defaultSvgSanitizer;
+  #assets: AssetStore | undefined;
   #fileSaver: FileSaver | undefined;
   #toolbar = true;
   #ui: UiOptions | undefined;
@@ -131,6 +139,22 @@ export class DevellaCanvas extends Base {
 
   set svgSanitizer(value: SvgSanitizer | null | undefined) {
     this.#svgSanitizer = value ?? defaultSvgSanitizer;
+  }
+
+  /**
+   * Where picture files are kept (the `assets` option of `createEditor`), for example on the app's
+   * own server. Without one, in this browser's IndexedDB; setting null or undefined brings that
+   * back. Set it before `document`, or before the element joins the page: pictures are looked for
+   * as soon as they are drawn. Set later, it takes the calls from then on, but pictures already
+   * looked for are not looked for again.
+   */
+  get assets(): AssetStore | undefined {
+    return this.#assets;
+  }
+
+  set assets(value: AssetStore | null | undefined) {
+    if (value) checkAssetStore(value);
+    this.#assets = value ?? undefined;
   }
 
   /**
@@ -233,7 +257,9 @@ export class DevellaCanvas extends Base {
       document: this.#document,
       fonts: this.#fonts,
       clipboard: browserClipboard(),
-      ...images(),
+      // Asked at each call, so a store set later still applies.
+      assets: latestAssets(() => this.#assets ?? browserAssets()),
+      imageProcessor: imageProcessor(),
       iconPacks: iconPacks(),
       // Read at each import, so a sanitizer set later still applies.
       svgSanitizer: (svg) => this.#svgSanitizer(svg),

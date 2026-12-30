@@ -1,6 +1,7 @@
 // The props of <DevellaCanvas>: the options of <devella-canvas> (@devella/web) and callbacks for
 // its events and the editor's.
 import type {
+  AssetStore,
   Editor,
   EditorChangeEvent,
   FileSaver,
@@ -32,6 +33,12 @@ export interface DevellaCanvasProps {
   fonts?: readonly FontSource[];
   /** Cleans imported SVG files; DOMPurify by default. It cannot be turned off. */
   svgSanitizer?: SvgSanitizer;
+  /**
+   * Where picture files are kept, for example on the app's own server; in this browser's IndexedDB
+   * by default. The latest one is always called, so it can be written inline. To show the pictures
+   * of another place, give the component another `key`.
+   */
+  assets?: AssetStore;
   /**
    * Saves the files the built-in UI makes (exports and `.devella` files), for example into the
    * app's own storage. Without it the browser downloads them.

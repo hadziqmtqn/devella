@@ -86,6 +86,11 @@ export const DevellaCanvas: ForwardRefExoticComponent<
     if (canvas.current) canvas.current.ui = latest.current.ui;
   }, [insetsKey(props)]);
 
+  // Before `document`: the pictures of a new document are looked for in the store given with it.
+  useClientLayoutEffect(() => {
+    if (canvas.current) canvas.current.assets = props.assets;
+  }, [props.assets]);
+
   useClientLayoutEffect(() => {
     const el = canvas.current;
     const { document } = props;
