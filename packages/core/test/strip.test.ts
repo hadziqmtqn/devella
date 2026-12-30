@@ -248,8 +248,13 @@ describe('what each tool strip holds', () => {
     if (blue.kind !== 'button') throw new Error('not a button');
     shape.editor.setTool('hand');
     blue.run();
+    const picker = find(shape.entries(), 'picker');
+    if (picker.kind !== 'picker') throw new Error('not a picker');
+    picker.pick('#123456');
     expect(shape.editor.getTool()).toBe('hand');
     expect(shape.editor.getToolOptions('ellipse').stroke).toBe('auto');
+    // Not among the recent colours either.
+    expect(shape.recent.get('stroke')).toEqual([]);
 
     // The pen's settings are kept without picking it.
     const pen = make('pen');
