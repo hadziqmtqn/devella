@@ -17,6 +17,7 @@ import { PaletteMemory } from './palette/memory';
 import { panelSections } from './sections';
 import { PanelState } from './state';
 import { panelShown, panelTarget, targetTitle } from './target';
+import { applyBefore } from './typing';
 import { PanelView } from './view';
 
 export interface PanelHost {
@@ -106,10 +107,12 @@ export class SettingsPanel {
       if (path.some((node) => KEEP.some((c) => (node as Element).classList?.contains(c)))) return;
       this.state.leavePlace();
     };
+    const onClick = (event: Event) => applyBefore(event, this.#view.element);
     container.addEventListener(SETTINGS_EVENT, onRequest);
     // Capture: the key works while typing in a block too, as the prototype's.
     container.addEventListener('keydown', onKey as EventListener, true);
     container.addEventListener('pointerdown', onPress as EventListener, true);
+    container.addEventListener('click', onClick, true);
     const update = () => this.update();
     const leave = () => {
       this.state.leavePlace();
@@ -119,6 +122,7 @@ export class SettingsPanel {
       () => container.removeEventListener(SETTINGS_EVENT, onRequest),
       () => container.removeEventListener('keydown', onKey as EventListener, true),
       () => container.removeEventListener('pointerdown', onPress as EventListener, true),
+      () => container.removeEventListener('click', onClick, true),
       editor.on('selectionchange', leave),
       editor.on('toolchange', leave),
       editor.on('themechange', update),

@@ -1,12 +1,12 @@
 // Holds the keyboard focus while the panel's rows are drawn again: a choice draws new buttons, and
 // without this the focus would be gone with the old one.
 
+import { goOnTyping, TYPED, takeTyping } from './typing';
+
 const CONTROLS = 'button, input';
 /** Edit mode of the favourites: the ones to remove, and the + under them (palette/view.ts). */
 const REMOVE = '.devella-sp-fav';
 const ADD = '.devella-fav-add input';
-/** Fields to type in. What the document has is their `defaultValue`. */
-const TYPED = 'input[type="number"], input[type="url"]';
 
 /** Room for the focus ring around a control that is scrolled into view, in px. */
 const RING = 4;
@@ -47,7 +47,7 @@ export function holdFocus(body: HTMLElement): HeldFocus | null {
   const id = idOf(focused);
   const kind = focused.matches(REMOVE) ? REMOVE : CONTROLS;
   const place = row ? controlsOf(row, kind).indexOf(focused as HTMLElement) : -1;
-  const typed = takeTyped(focused);
+  const typing = focused.matches(TYPED) ? takeTyping(focused as HTMLInputElement) : null;
   const seen = focused.matches(':focus-visible') && outOfView(body, focused) === 0;
   return {
     find() {
@@ -71,31 +71,11 @@ export function holdFocus(body: HTMLElement): HeldFocus | null {
       control.focus({ preventScroll: true });
       if (!control.matches(TYPED)) return;
       const field = control as HTMLInputElement;
-      if (same && typed !== null && idOf(field) === id) keepTyped(field, typed);
-      // As after Tab into it: typing replaces what is there.
+      if (same && typing && idOf(field) === id) goOnTyping(field, typing);
+      // The focus is new to it, as after Tab into it: typing replaces what is there.
       else field.select();
     },
   };
-}
-
-// What was typed in `field` and not applied yet, or null. The field is about to go: it must not
-// apply half a number on its way out.
-function takeTyped(field: Element): string | null {
-  if (!field.matches(TYPED)) return null;
-  const input = field as HTMLInputElement;
-  if (input.value === input.defaultValue) return null;
-  const typed = input.value;
-  input.defaultValue = typed;
-  return typed;
-}
-
-// Puts `typed` in the new `field`. The browser tells of a change only when the user typed in this
-// very field, so leaving it has to.
-function keepTyped(field: HTMLInputElement, typed: string): void {
-  field.value = typed;
-  field.addEventListener('blur', () => {
-    if (field.value !== field.defaultValue) field.dispatchEvent(new Event('change'));
-  });
 }
 
 // How far `body` has to scroll to show all of `control`, in px: up is negative, 0 is in view. Less

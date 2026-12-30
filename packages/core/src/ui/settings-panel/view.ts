@@ -12,6 +12,7 @@ import { icon } from '../toolbar/icons';
 import { holdFocus, isHeldEnter, isOff } from './hold-focus';
 import type { PanelRow, PanelSection, RowEntry } from './model';
 import { drawPalette } from './palette/view';
+import { watchTyping } from './typing';
 
 /** Row labels made so far, for unique ids across editors on the page. */
 let labels = 0;
@@ -69,6 +70,7 @@ export class PanelView {
     close.addEventListener('click', () => options.close());
     head.append(this.#title, this.#pin, close);
     this.#body = doc.createElement('div');
+    watchTyping(this.#body);
     this.#body.className = 'devella-sp-body';
     el.append(head, this.#body);
     el.addEventListener('pointerdown', (event: PointerEvent) => {
