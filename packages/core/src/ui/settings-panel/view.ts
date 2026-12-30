@@ -9,7 +9,7 @@ import { bubbleIcon } from '../bubble/icons';
 import type { BarField } from '../bubble/model';
 import { pxStepper } from '../controls/px-stepper';
 import { icon } from '../toolbar/icons';
-import { giveFocus, holdFocus, isOff } from './hold-focus';
+import { holdFocus, isHeldEnter, isOff } from './hold-focus';
 import type { PanelRow, PanelSection, RowEntry } from './model';
 import { drawPalette } from './palette/view';
 
@@ -76,6 +76,7 @@ export class PanelView {
       if (!target?.closest?.('input, .devella-bb-picker')) event.preventDefault();
     });
     el.addEventListener('keydown', (event: KeyboardEvent) => {
+      if (isHeldEnter(event)) event.preventDefault();
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       options.escape();
@@ -106,9 +107,9 @@ export class PanelView {
     const same = subject === this.#subject;
     this.#subject = subject;
     this.#body.replaceChildren(...sections.map((s) => this.#section(s)));
-    const control = held?.();
+    const control = held?.find();
     this.#body.scrollTop = same || control ? scroll : 0;
-    if (control) giveFocus(control);
+    if (control) held?.give(control);
     else if (held) this.#focusLost();
   }
 

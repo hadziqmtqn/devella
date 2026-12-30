@@ -233,6 +233,51 @@ test('Duplicate shows the copy with the focus still in view', async ({ page }) =
   await expect(duplicate).toBeInViewport({ ratio: 1 });
 });
 
+test('rows that come in above the focus do not push it out of view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await load(page, [
+    { ...text, groupId: 'g' },
+    { ...rect, groupId: 'g' },
+  ]);
+  await open(page, ['t1', 's1']);
+  const ungroup = control(page, 'group', 'ungroup');
+  await ungroup.focus();
+  await body(page).evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(ungroup).toBeInViewport({ ratio: 1 });
+  // Two blocks now: Align comes in above.
+  await throughRedraw(ungroup, () => page.keyboard.press('Enter'));
+  await expect(control(page, 'align', 'align-left')).toHaveCount(1);
+  const group = control(page, 'group', 'group');
+  await expect(group).toBeFocused();
+  await page.waitForTimeout(200);
+  await expect(group).toBeInViewport({ ratio: 1 });
+});
+
+test('Enter held down presses once, but goes on with − and +', async ({ page }) => {
+  /** Holds Enter on `target`: the first press, then what the keyboard repeats. */
+  async function hold(target: Locator) {
+    await target.focus();
+    await throughRedraw(target, () => page.keyboard.down('Enter'));
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.down('Enter');
+      await page.waitForTimeout(80);
+    }
+    await page.keyboard.up('Enter');
+  }
+  await open(page, ['t1']);
+  await hold(control(page, 'footer', 'duplicate'));
+  expect(await elements(page)).toHaveLength(3);
+  // Each press is another one.
+  await press(page, control(page, 'footer', 'duplicate'), 'Enter');
+  expect(await elements(page)).toHaveLength(4);
+
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setSelection(['t1']));
+  await hold(control(page, 'size', 'size-larger'));
+  expect((await block(page, 't1')).style.fontSize).toBeGreaterThan(26);
+});
+
 test('the focus is not taken, and nothing scrolls because of it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 });
   await open(page, ['t1']);

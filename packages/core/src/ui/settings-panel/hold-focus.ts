@@ -3,18 +3,32 @@
 
 const CONTROLS = 'button, input';
 
+/** Room for the focus ring around a control that is scrolled into view, in px. */
+const RING = 4;
+
 // A control's id is unique in its row only: Show all colors is in every colour row. The + of the
 // favourites has it on its label.
 const idOf = (control: Element) => control.closest('[data-id]')?.getAttribute('data-id');
 const controlsOf = (row: Element) => [...row.querySelectorAll<HTMLElement>(CONTROLS)];
 
-/**
- * Notes which control in `body` has the focus, or returns null when none has. The function it
- * returns finds where the focus goes once the rows are drawn again: the same control, or the one
- * now in its place in the row (Ungroup for Group, the next favourite for a removed one). Null when
- * the row is gone.
- */
-export function holdFocus(body: HTMLElement): (() => HTMLElement | null) | null {
+/** The focus of a control in rows that are about to be drawn again. */
+export interface HeldFocus {
+  /**
+   * Where the focus goes in the rows drawn now: the same control, or the one now in its place in
+   * the row (Ungroup for Group, the next favourite for a removed one). Null when the row is gone.
+   */
+  find(): HTMLElement | null;
+  /**
+   * Focuses `control`. It stays in view if the last one was, also when rows came in above it, but
+   * nothing scrolls to one that was not: with the mouse the user may have moved on from a slider
+   * that still has the focus. Scroll the rows before this, not after: Safari then goes back to a
+   * focused field, and takes the page along.
+   */
+  give(control: HTMLElement): void;
+}
+
+/** Notes which control in `body` has the focus; null when none has. */
+export function holdFocus(body: HTMLElement): HeldFocus | null {
   // Asked of the shadow root: outside it, the document only knows the editor's element.
   const root = body.getRootNode?.() as Document | ShadowRoot | undefined;
   const focused = root?.activeElement;
@@ -24,33 +38,57 @@ export function holdFocus(body: HTMLElement): (() => HTMLElement | null) | null 
   const rowId = row?.getAttribute('data-row');
   const id = idOf(focused);
   const place = row ? controlsOf(row).indexOf(focused as HTMLElement) : -1;
-  return () => {
-    const rows = [...body.querySelectorAll('[data-row]')];
-    const again = rows.find((r) => r.getAttribute('data-row') === rowId);
-    const controls = again ? controlsOf(again) : [];
-    const same = controls.find((c) => idOf(c) === id);
-    return same ?? controls[Math.min(place, controls.length - 1)] ?? null;
+  const seen = outOfView(body, focused) === 0;
+  return {
+    find() {
+      const rows = [...body.querySelectorAll('[data-row]')];
+      const again = rows.find((r) => r.getAttribute('data-row') === rowId);
+      const controls = again ? controlsOf(again) : [];
+      const same = controls.find((c) => idOf(c) === id);
+      return same ?? controls[Math.min(place, controls.length - 1)] ?? null;
+    },
+    give(control) {
+      const off = seen ? outOfView(body, control) : 0;
+      if (off !== 0) body.scrollTop += off + Math.sign(off) * RING;
+      keepFocusable(control);
+      control.focus({ preventScroll: true });
+      // As after Tab into a field: typing replaces what is there.
+      if (control.tagName === 'INPUT') (control as HTMLInputElement).select();
+    },
   };
 }
 
-/**
- * Focuses `control` without scrolling to it: with the mouse the user may have moved on from a
- * slider that still has the focus. Scroll the rows before this, not after: Safari then goes back to
- * a focused field, and takes the page along.
- */
-export function giveFocus(control: HTMLElement): void {
-  // A disabled button can't have the focus. One that turned off under it (Move row up, now at the
-  // top) says so to assistive technology instead, and does nothing (`isOff`).
+// How far `body` has to scroll to show all of `control`, in px: up is negative, 0 is in view. Less
+// than 1 px is rounding.
+function outOfView(body: HTMLElement, control: Element): number {
+  const view = body.getBoundingClientRect();
+  const box = control.getBoundingClientRect();
+  const above = view.top - box.top;
+  if (above >= 1) return -above;
+  const below = box.bottom - view.bottom;
+  return below >= 1 ? below : 0;
+}
+
+// A disabled button can't have the focus. One that turned off under it (Move row up, now at the
+// top) says so to assistive technology instead, and does nothing (`isOff`).
+function keepFocusable(control: HTMLElement): void {
   const button = control as HTMLButtonElement;
-  if (button.disabled) {
-    button.disabled = false;
-    button.setAttribute('aria-disabled', 'true');
-  }
-  control.focus({ preventScroll: true });
-  // As after Tab into a field: typing replaces what is there.
-  if (control.tagName === 'INPUT') (control as HTMLInputElement).select();
+  if (!button.disabled) return;
+  button.disabled = false;
+  button.setAttribute('aria-disabled', 'true');
 }
 
 /** Whether `button` is off but still has the focus. */
 export const isOff = (button: HTMLElement): boolean =>
   button.getAttribute('aria-disabled') === 'true';
+
+/**
+ * Whether `event` is Enter held down on a button. The browser presses the button again and again
+ * then, and with the focus kept that would be the next favourite, or Ungroup after Group. − and +
+ * of a size are the ones to hold.
+ */
+export function isHeldEnter(event: KeyboardEvent): boolean {
+  if (event.key !== 'Enter' || !event.repeat) return false;
+  const button = (event.target as Element | null)?.closest?.('button');
+  return !!button && !button.matches('.devella-px-step');
+}
