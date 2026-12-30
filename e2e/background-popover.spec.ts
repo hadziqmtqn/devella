@@ -1,5 +1,6 @@
 // The Canvas background popover in an editor too low for it, such as a phone in landscape (#293): it
-// stays inside the editor and scrolls. Where there is room it is as tall as what it holds.
+// stays inside the editor and scrolls. Where there is room it is as tall as what it holds. With the
+// keyboard, the focus stays on what was chosen (#339).
 
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
@@ -147,6 +148,75 @@ test('an editor narrower than the popover: it narrows, and its colours wrap', as
   const at = await place(page);
   expect(at).toMatchObject({ left: 12, right: 4, hidden: 0 });
   expect(await pop(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test.describe('with the keyboard', () => {
+  /** The choices, by the attribute that names them. */
+  const choice = (page: Page, attr: string) => pop(page).locator(`button[${attr}]`);
+
+  /** Runs `act` and waits for the `change` event it leads to, which comes a moment later. */
+  async function throughChange(page: Page, act: () => Promise<unknown>) {
+    const seen = await canvas(page).evaluateHandle((el: DevellaCanvas) => {
+      const changes = { count: 0 };
+      el.editor?.on('change', () => {
+        changes.count += 1;
+      });
+      return changes;
+    });
+    await act();
+    await expect.poll(() => seen.evaluate(({ count }) => count)).toBeGreaterThan(0);
+  }
+
+  test('the focus stays on the pattern that was chosen', async ({ page }) => {
+    await open(page, 1200, 800);
+    await choice(page, 'data-template="grid"').focus();
+    await page.keyboard.press('Tab');
+    const dotted = choice(page, 'data-template="dot"');
+    await expect(dotted).toBeFocused();
+    await throughChange(page, () => page.keyboard.press('Enter'));
+    await expect(dotted).toHaveAttribute('aria-pressed', 'true');
+    await expect(dotted).toBeFocused();
+    // The keyboard goes on from there: to Automatic, the first colour.
+    await page.keyboard.press('Tab');
+    await expect(choice(page, 'data-auto')).toBeFocused();
+  });
+
+  test('the focus stays on the colour that was chosen', async ({ page }) => {
+    await open(page, 1200, 800);
+    await choice(page, 'data-auto').focus();
+    await page.keyboard.press('Tab');
+    const first = pop(page).locator('button[data-color]').first();
+    await expect(first).toBeFocused();
+    const value = await first.getAttribute('data-color');
+    await throughChange(page, () => page.keyboard.press('Space'));
+    expect(await color(page)).toBe(value);
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await expect(first).toBeFocused();
+    // Back to Automatic, and the focus stays there too.
+    await page.keyboard.press('Shift+Tab');
+    await throughChange(page, () => page.keyboard.press('Enter'));
+    expect(await color(page)).toBe(null);
+    await expect(choice(page, 'data-auto')).toBeFocused();
+  });
+
+  test('a focus that has gone on somewhere else stays there', async ({ page }) => {
+    await open(page, 1200, 800);
+    const button = canvas(page).getByRole('button', { name: 'Canvas background' });
+    const dotted = choice(page, 'data-template="dot"');
+    await dotted.focus();
+    await throughChange(page, async () => {
+      await page.keyboard.press('Enter');
+      await button.focus();
+    });
+    await expect(dotted).toHaveAttribute('aria-pressed', 'true');
+    await expect(button).toBeFocused();
+    // A change from outside the popover does not bring it back either.
+    await throughChange(page, () =>
+      canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo()),
+    );
+    await expect(dotted).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).toBeFocused();
+  });
 });
 
 test.describe('on a touch screen', () => {
