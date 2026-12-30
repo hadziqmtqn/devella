@@ -95,6 +95,37 @@ describe('the zoom bar', () => {
     click(pop?.descendants().find((el) => el.getAttribute('data-auto') === ''));
     expect(editor.getDocument().canvas.color).toBeNull();
   });
+
+  test('Canvas background: a change moves the marks and keeps the buttons, focus and all', () => {
+    const { editor, root, find } = mount();
+    click(find('data-zoom-action', 'background'));
+    const pop = root.descendants().find((el) => classOf(el) === 'devella-bg');
+    const buttons = () => pop?.descendants().filter((el) => el.tagName === 'button') ?? [];
+    const before = buttons();
+    const marked = () =>
+      buttons()
+        .filter((el) => el.getAttribute('aria-pressed') === 'true')
+        .map((el) => el.getAttribute('aria-label'));
+    const tiles = pop?.descendants().find((el) => classOf(el) === 'devella-bg-tiles');
+    const fill = tiles?.style['--bg'];
+    let changes = 0;
+    editor.on('change', () => {
+      changes += 1;
+    });
+
+    editor.setCanvas({ template: 'grid', color: '#2A2738' });
+    vi.runAllTimers();
+    expect(changes).toBe(1);
+    expect(marked()).toEqual(['Grid', 'Dark']);
+    expect(tiles?.style['--bg']).toBe('#2A2738');
+    editor.undo();
+    vi.runAllTimers();
+    expect(changes).toBe(2);
+    expect(marked()).not.toContain('Dark');
+    expect(tiles?.style['--bg']).toBe(fill);
+    expect(before.length).toBeGreaterThan(0);
+    expect(buttons().every((el, i) => el === before[i])).toBe(true);
+  });
 });
 
 describe('the zoom bar tucked into the left edge', () => {
