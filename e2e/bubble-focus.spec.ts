@@ -391,6 +391,48 @@ test('what is being typed is kept when something else changes', async ({ page })
   await expect(link).toHaveValue('https://devella.app');
 });
 
+test('the size field shows the size in use after an undo', async ({ page }) => {
+  await select(page, ['t1']);
+  await inBubble(page, 'size').click();
+  const field = inBubble(page, 'size-px');
+  await field.click();
+  await field.selectText();
+  await page.keyboard.type('32');
+  // Bold applies the size first, and the focus stays in the field.
+  await throughRedraw(field, () => inBubble(page, 'bold').click());
+  expect(await size(page)).toBe(32);
+  const undo = () => canvas(page).evaluate((el: DevellaCanvas) => el.editor?.undo());
+  await throughRedraw(field, undo);
+  await throughRedraw(field, undo);
+  expect(await size(page)).toBe(24);
+  await expect(field).toHaveValue('24');
+  await expect(field).toBeFocused();
+  // Leaving the field does not bring the typed size back.
+  await page.keyboard.press('Tab');
+  await expect(inBubble(page, 'size-slider')).toBeFocused();
+  expect(await size(page)).toBe(24);
+});
+
+test('a drag that selects what was typed does not apply it', async ({ page }) => {
+  await select(page, ['t1']);
+  await inBubble(page, 'size').click();
+  const field = inBubble(page, 'size-px');
+  await field.click();
+  await field.selectText();
+  await page.keyboard.type('32');
+  const box = await field.boundingBox();
+  if (!box) throw new Error('field not laid out');
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  // The end is outside the field, on the sub-bubble's own padding.
+  await page.mouse.move(box.x - 4, y, { steps: 4 });
+  await page.mouse.up();
+  expect(await size(page)).toBe(24);
+  await expect(field).toHaveValue('32');
+  await expect(field).toBeFocused();
+});
+
 test('the page does not scroll to what has the focus', async ({ page }) => {
   await select(page, ['t1']);
   await inBubble(page, 'size').focus();
