@@ -16,10 +16,7 @@ const classOf = (el: FakeElement) => (el as unknown as { className?: string }).c
 const key = (name: string) => ({
   type: 'keydown',
   key: name,
-  defaultPrevented: false,
-  preventDefault() {
-    this.defaultPrevented = true;
-  },
+  preventDefault() {},
   stopPropagation() {},
 });
 const hidden = (el: FakeElement) => (el as unknown as { hidden?: boolean }).hidden === true;
@@ -101,37 +98,18 @@ describe('the brand bar', () => {
     expect(hidden(title)).toBe(false);
   });
 
-  test('Enter, F2 and Space on the title open the field too; Space when it comes up', () => {
+  test('Enter, F2 and a press without a pointer open the field too; one click does not', () => {
     const { bar, part } = mount();
     const title = part('devella-brand-title') as FakeElement;
     const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
-    for (const name of ['Enter', 'F2', ' ']) {
-      expect(title.dispatch(key(name)).defaultPrevented).toBe(true);
-      // Held down, Space would type over the name (#285).
-      if (name === ' ') {
-        expect(title.dispatch(key(name)).defaultPrevented).toBe(true);
-        expect(field()).toBeUndefined();
-        title.dispatch({ ...key(name), type: 'keyup' });
-      }
+    title.dispatch({ type: 'click', detail: 1 });
+    expect(field()).toBeUndefined();
+    // Space on a button, or a screen reader, makes a click without a count.
+    for (const event of [key('Enter'), key('F2'), { type: 'click', detail: 0 }]) {
+      title.dispatch(event);
       expect(field()).toBeDefined();
       field()?.dispatch(key('Escape'));
       expect(field()).toBeUndefined();
     }
-  });
-
-  test('Space with Ctrl, Cmd or Alt, or let go elsewhere, opens nothing', () => {
-    const { bar, part } = mount();
-    const title = part('devella-brand-title') as FakeElement;
-    const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
-    const up = () => title.dispatch({ ...key(' '), type: 'keyup' });
-    for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
-      const event = title.dispatch({ ...key(' '), [modifier]: true });
-      expect(event.defaultPrevented).toBe(false);
-      up();
-    }
-    title.dispatch(key(' '));
-    title.dispatch({ type: 'blur' });
-    up();
-    expect(field()).toBeUndefined();
   });
 });

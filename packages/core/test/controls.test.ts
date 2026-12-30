@@ -7,12 +7,14 @@ import { ControlKeys, onControl } from '../src/input/controls';
 import { bindKeys, type KeyActions } from '../src/selection/keys';
 import { FakeDocument, FakeEventTarget } from './fake-dom';
 
-// An element inside `path` ("button", "a[href]"…): `closest` finds any of them.
-const inside = (...path: string[]) => ({
-  tagName: 'SPAN',
-  closest: (selector: string) =>
-    selector.split(', ').find((part) => path.includes(part)) === undefined ? null : {},
-});
+// An element inside one that matches a part of the selector (`button`, `a[href]`…).
+const inside = (part: string) => {
+  const el: { tagName: string; closest(selector: string): unknown } = {
+    tagName: 'SPAN',
+    closest: (selector) => (selector.split(', ').includes(part) ? el : null),
+  };
+  return el;
+};
 const button = () => inside('button');
 
 const press = (key: string, target: unknown) => ({
@@ -32,15 +34,26 @@ const press = (key: string, target: unknown) => ({
 
 function setup() {
   const win = new FakeEventTarget();
-  const keys = new ControlKeys();
-  const stop = keys.watch(win as unknown as Window);
+  const container = new FakeEventTarget();
+  const controls = new ControlKeys();
+  const stop = controls.watch(
+    Object.assign(container, { ownerDocument: { defaultView: win } }) as unknown as HTMLElement,
+  );
+  // An event as the page hears it: the window first, the container after it.
+  const send = <E extends { type: string }>(event: E): E => {
+    win.dispatch(event);
+    container.dispatch(event);
+    return event;
+  };
   return {
     win,
+    container,
     stop,
-    click: () => win.dispatch({ type: 'pointerdown' }),
+    controls,
+    click: (target: unknown) => send({ type: 'pointerdown', composedPath: () => [target] }),
     // Whether the control gets the key.
     takes: (key: string, target: unknown) =>
-      keys.takes(win.dispatch(press(key, target)) as unknown as KeyboardEvent),
+      controls.takes(send(press(key, target)) as unknown as KeyboardEvent),
   };
 }
 
@@ -67,47 +80,74 @@ describe('which control gets Enter and Space', () => {
   test('a button that was only pressed gets neither, however often they come', () => {
     const { click, takes } = setup();
     const zoomIn = button();
-    click();
+    click(zoomIn);
     expect(takes(' ', zoomIn)).toBe(false);
     expect(takes(' ', zoomIn)).toBe(false);
-    expect(takes('v', zoomIn)).toBe(false);
     expect(takes('Enter', zoomIn)).toBe(false);
   });
 
-  test('from there the keyboard moves on, and back to it', () => {
+  test('a menu opened with the mouse and closed with Esc hands the focus back as it was', () => {
     const { click, takes } = setup();
-    const [zoomIn, zoomOut] = [button(), button()];
-    click();
-    takes('Tab', zoomIn);
-    expect(takes(' ', zoomOut)).toBe(true);
-    takes('Tab', zoomOut);
-    expect(takes(' ', zoomIn)).toBe(true);
+    const [more, item] = [button(), inside('[role="menuitem"]')];
+    click(more);
+    // The menu's own items were not pressed.
+    expect(takes('Enter', item)).toBe(true);
+    takes('Escape', item);
+    expect(takes(' ', more)).toBe(false);
+    expect(takes('Enter', more)).toBe(false);
   });
 
-  test('Tab leaves the page from a pressed button: back on it, it gets the keys', () => {
-    const { win, click, takes } = setup();
-    const last = button();
-    click();
-    takes(' ', last);
-    // With Alt it switches windows, and the focus stays.
-    win.dispatch({ ...press('Tab', last), altKey: true });
-    expect(takes('Enter', last)).toBe(false);
-    // The keys pressed in the browser's own bars, or in a frame, are not heard here.
-    takes('Tab', last);
-    expect(takes('Enter', last)).toBe(true);
-    click();
-    takes('Tab', last);
-    expect(takes(' ', last)).toBe(true);
-  });
-
-  test('a press after the keyboard counts again; stopped, nothing listens', () => {
-    const { win, stop, click, takes } = setup();
+  test('a press on something else takes nothing from the button with the focus', () => {
+    const { click, takes } = setup();
     const zoomIn = button();
+    takes('Tab', zoomIn);
+    click(button());
+    click(inside('svg'));
+    expect(takes('Enter', zoomIn)).toBe(true);
     expect(takes(' ', zoomIn)).toBe(true);
-    click();
+  });
+
+  test('from Tab on, a pressed button is the keyboard’s, also back from another page or frame', () => {
+    const { win, container, click, takes } = setup();
+    const zoomIn = button();
+    click(zoomIn);
+    // With Alt it switches windows, and the focus stays.
+    const away = { ...press('Tab', zoomIn), altKey: true };
+    win.dispatch(away);
+    container.dispatch(away);
+    expect(takes('Enter', zoomIn)).toBe(false);
+    takes('Tab', zoomIn);
+    expect(takes('Enter', zoomIn)).toBe(true);
+    click(zoomIn);
     expect(takes(' ', zoomIn)).toBe(false);
+  });
+
+  test('in a closed shadow root the window sees neither the press nor the button', () => {
+    const { win, container, controls } = setup();
+    const [host, zoomIn] = [inside('my-app'), button()];
+    // The same event, whose path is cut for a listener outside the root.
+    let outside = true;
+    const send = (event: { type: string }) => {
+      const seen = Object.assign(event, { composedPath: () => [outside ? host : zoomIn] });
+      outside = true;
+      win.dispatch(seen);
+      outside = false;
+      container.dispatch(seen);
+      outside = true;
+      return seen as unknown as KeyboardEvent;
+    };
+    expect(controls.takes(send(press(' ', null)))).toBe(true);
+    send({ type: 'pointerdown' });
+    expect(controls.takes(send(press(' ', null)))).toBe(false);
+    expect(controls.takes(send(press('Enter', null)))).toBe(false);
+  });
+
+  test('stopped, nothing listens', () => {
+    const { win, container, stop } = setup();
     stop();
-    expect([...win.listeners.values()].every((set) => set.size === 0)).toBe(true);
+    for (const target of [win, container]) {
+      expect([...target.listeners.values()].every((set) => set.size === 0)).toBe(true);
+    }
   });
 
   test('onControl: buttons, links and the like', () => {
@@ -119,22 +159,22 @@ describe('which control gets Enter and Space', () => {
   });
 });
 
-test('Space on a focused button is not the pan key, even over the canvas', () => {
+test('Space that presses a control is not the pan key, even over the canvas', () => {
   const doc = new FakeDocument();
   const win = new FakeEventTarget();
   doc.defaultView = win;
   const svg = doc.createElementNS('', 'svg');
+  let control = true;
   const input = new InputController(svg as unknown as SVGSVGElement, {
     getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
     setViewport: () => {},
+    pressesControl: () => control,
   });
   svg.dispatch({ type: 'pointerenter' });
-  const zoomIn = button();
-  expect(win.dispatch(press(' ', zoomIn)).defaultPrevented).toBe(false);
+  expect(win.dispatch(press(' ', button())).defaultPrevented).toBe(false);
   expect(input.spaceHeld).toBe(false);
-  // Pressed with the mouse, it leaves Space to the canvas.
-  win.dispatch({ type: 'pointerdown' });
-  expect(win.dispatch(press(' ', zoomIn)).defaultPrevented).toBe(true);
+  control = false;
+  expect(win.dispatch(press(' ', button())).defaultPrevented).toBe(true);
   expect(input.spaceHeld).toBe(true);
   input.destroy();
 });

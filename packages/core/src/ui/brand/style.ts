@@ -21,7 +21,8 @@ export const BRAND_STYLE = `
   color: var(--dv-tint); margin-top: -3px; white-space: nowrap;
 }
 .devella-brand-title {
-  font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  appearance: none; box-sizing: content-box; border: 0; background: none; color: inherit;
+  font: inherit; font-weight: 600; text-align: left; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .devella-brand-title {
   padding: 3px 6px; margin: 0 -6px; border-radius: 6px; cursor: default;

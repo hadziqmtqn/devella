@@ -6,6 +6,7 @@ import type { Connector } from '../connect/api';
 import type { ContextRequests } from '../context/requests';
 import type { Images } from '../image/api';
 import type { InputController } from '../input/controller';
+import type { ControlKeys } from '../input/controls';
 import type { DocumentStore } from '../store';
 import type { ActiveCell } from '../table/active-cell';
 import type { TableCommands } from '../table/api';
@@ -18,6 +19,7 @@ import type { Selection } from './selection';
 export interface EditorKeyParts {
   readonly store: DocumentStore;
   readonly input: InputController;
+  readonly controls: ControlKeys;
   readonly selection: Selection;
   readonly elements: Elements;
   readonly clipboard: Clipboard;
@@ -66,7 +68,7 @@ export function bindEditorKeys(container: HTMLElement, parts: EditorKeyParts): (
       if (tool === 'image') images.commands.pickImages();
       else if (isToolId(tool)) tools.pick(tool);
     },
-    pressesControl: (event) => input.pressesControl(event),
+    pressesControl: (event) => parts.controls.takes(event),
     // A table types into its active cell.
     editSelection: () => {
       if (selection.size !== 1) return false;

@@ -51,13 +51,14 @@ export function mountBrandBar(
   const bar = doc.createElement('header');
   bar.className = 'devella-brand';
   const offs: (() => void)[] = [];
-  let title: HTMLElement | null = null;
+  let title: HTMLButtonElement | null = null;
   let show = () => {};
   if (named) {
     const mark = doc.createElement('span');
     mark.className = 'devella-brand-mark';
     mark.textContent = t('brand.name');
-    title = doc.createElement('span');
+    title = doc.createElement('button');
+    title.type = 'button';
     title.className = 'devella-brand-title';
     bar.append(mark, title);
     show = () => {

@@ -2,7 +2,7 @@
 // (select, draw, type) comes as a Tool that turns a press into a Gesture.
 
 import { canvasRect } from '../render/canvas';
-import { ControlKeys, hasModifier, isEditable, targetOf } from './controls';
+import { hasModifier, isEditable, targetOf } from './controls';
 import { panGesture } from './pan';
 import { TouchPinch } from './touch-pinch';
 import { type Point, screenToWorld, type Viewport, wheelViewport, zoomAt } from './viewport';
@@ -65,6 +65,8 @@ export interface InputHost {
   setViewport(viewport: Viewport): void;
   /** A press with a tool started (on its first move) or stopped being dragged. Pans don't count. */
   dragging?(dragging: boolean): void;
+  /** Whether Space presses a focused button (controls.ts): it is not the pan key then. */
+  pressesControl?(event: KeyboardEvent): boolean;
 }
 
 /**
@@ -88,7 +90,6 @@ export class InputController {
   // Safari reports a trackpad pinch as gesture events; ctrl + wheel is ignored meanwhile.
   #pinch: { zoom: number } | null = null;
   readonly #touch = new TouchPinch();
-  readonly #controls = new ControlKeys();
   // Where the canvas is on the page. Reading it forces a layout, which in WebKit lays out every
   // SVG node after a pan, so a burst of events reuses it.
   #rect: { left: number; top: number } | null = null;
@@ -122,7 +123,6 @@ export class InputController {
     this.#listen(svg, 'gesturechange', this.#pinchChange);
     this.#listen(svg, 'gestureend', this.#pinchEnd);
     if (this.#win) {
-      this.#off.push(this.#controls.watch(this.#win));
       this.#listen(this.#win, 'keydown', this.#keyDown);
       this.#listen(this.#win, 'keyup', this.#keyUp);
       this.#listen(this.#win, 'blur', this.#blur);
@@ -182,11 +182,6 @@ export class InputController {
   /** Whether a press is being followed (a drag, a pan): keys that edit should wait. */
   get gesturing(): boolean {
     return this.#gesture !== null;
-  }
-
-  /** Whether `event`, Enter or Space, presses a focused button or link: it is not the canvas's. */
-  pressesControl(event: KeyboardEvent): boolean {
-    return this.#controls.takes(event);
   }
 
   /** The canvas may have moved or changed size on the page (the editor calls this on resize). */
@@ -369,7 +364,7 @@ export class InputController {
       return;
     }
     if (event.key !== ' ' || hasModifier(event)) return;
-    if (isEditable(targetOf(event)) || this.pressesControl(event)) return;
+    if (isEditable(targetOf(event)) || this.#host.pressesControl?.(event)) return;
     // Space scrolls the page; over the canvas it means "pan" instead.
     if (this.#hovered || this.#gesture) event.preventDefault();
     if (this.#space || !this.#pans) return;

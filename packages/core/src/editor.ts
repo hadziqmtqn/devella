@@ -22,6 +22,7 @@ import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
 import { InputController } from './input/controller';
+import { ControlKeys } from './input/controls';
 import { onLeaving } from './input/leaving';
 import { visibleWorld } from './input/viewport';
 import { bindZoomKeys } from './input/zoom-keys';
@@ -196,10 +197,13 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redraw(true);
   });
 
+  const controls = new ControlKeys();
+  const unwatchControls = controls.watch(container);
   const input = new InputController(svg, {
     getViewport: () => store.document.viewport,
     setViewport: (viewport) => store.setViewport(viewport, 'user'),
     dragging: (dragging) => activity.set({ dragging }),
+    pressesControl: (event) => controls.takes(event),
   });
   const index = () => {
     // The view indexes on its next frame; a press before then needs today's document.
@@ -342,7 +346,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const clipboardEvents = bindClipboardEvents(container, pictures.paste(clipboard));
   const groups = createGroupCommands({ store, selection });
   const unbindKeys = bindEditorKeys(container, {
-    ...{ store, input, selection, elements, clipboard, groups, tools, typing, connector, context },
+    ...{ store, input, controls, selection, elements, clipboard, groups, tools, typing },
+    ...{ connector, context },
     clipboardKey: (action) => clipboardEvents.key(action),
     activeCell,
     tables,
@@ -497,6 +502,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       reading.destroy();
       context.destroy();
       input.destroy();
+      unwatchControls();
       unwatchSize();
       theme.destroy();
       store.destroy();

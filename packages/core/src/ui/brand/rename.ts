@@ -9,7 +9,6 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
-import { ControlKeys, hasModifier } from '../../input/controls';
 import { MAX_TITLE_LENGTH } from '../../pages/commands';
 import { hasFocus } from '../focus';
 import { type PressWatch, watchPress } from './press';
@@ -20,14 +19,13 @@ import { type PressWatch, watchPress } from './press';
  */
 export function renamableTitle(
   bar: HTMLElement,
-  title: HTMLElement,
+  title: HTMLButtonElement,
   editor: Editor,
   t: Translate,
   changed: () => void,
 ): () => void {
   const doc = bar.ownerDocument;
   title.tabIndex = 0;
-  title.setAttribute('role', 'button');
   title.setAttribute('aria-label', t('brand.rename', { title: editor.getDocument().title }));
   title.setAttribute('data-tip', t('brand.renameTip'));
   let field: HTMLInputElement | null = null;
@@ -87,45 +85,29 @@ export function renamableTitle(
     input.addEventListener('blur', () => close(true, true));
   };
 
-  // Focused by a click, the title leaves Space to the canvas, where Space + drag pans.
-  const controls = new ControlKeys();
-  const unwatch = doc.defaultView ? controls.watch(doc.defaultView) : undefined;
-  // Space opens the field when it comes up, as it presses a button: held down, it would type over
-  // the name.
-  let space = false;
   const onKey = (event: KeyboardEvent) => {
-    const { key } = event;
-    if (key === ' ') {
-      if (hasModifier(event) || controls.fromPress(event)) return;
-      space = true;
-    } else if (key !== 'Enter' && key !== 'F2') return;
+    if (event.key !== 'Enter' && event.key !== 'F2') return;
     event.preventDefault();
     event.stopPropagation();
-    if (key !== ' ') open(true);
-  };
-  const onKeyUp = (event: KeyboardEvent) => {
-    if (event.key !== ' ' || !space) return;
-    space = false;
     open(true);
   };
-  const onBlur = () => {
-    space = false;
+  // Space presses it as any button, and so does a screen reader; a mouse or a finger has to
+  // double-click.
+  const onClick = (event: MouseEvent) => {
+    if (event.detail === 0) open(true);
   };
   const onDouble = () => open(false);
   title.addEventListener('dblclick', onDouble);
-  title.addEventListener('blur', onBlur);
+  title.addEventListener('click', onClick);
   title.addEventListener('keydown', onKey as EventListener);
-  title.addEventListener('keyup', onKeyUp as EventListener);
   const off = editor.on('change', () => {
     title.setAttribute('aria-label', t('brand.rename', { title: editor.getDocument().title }));
   });
   return () => {
     off();
     title.removeEventListener('dblclick', onDouble);
-    title.removeEventListener('blur', onBlur);
+    title.removeEventListener('click', onClick);
     title.removeEventListener('keydown', onKey as EventListener);
-    title.removeEventListener('keyup', onKeyUp as EventListener);
-    unwatch?.();
     field?.remove();
     press?.stop();
   };

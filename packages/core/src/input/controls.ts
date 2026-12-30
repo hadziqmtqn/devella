@@ -12,8 +12,8 @@ export function targetOf(event: Event): Element | null {
   return (event.composedPath?.()[0] ?? event.target) as Element | null;
 }
 
-const isIn = (el: Element | null, selector: string): boolean =>
-  typeof el?.closest === 'function' && el.closest(selector) !== null;
+const closest = (el: Element | null, selector: string): Element | null =>
+  typeof el?.closest === 'function' ? el.closest(selector) : null;
 
 /** Whether Ctrl, Cmd or Alt is down: a shortcut, not the key itself. */
 export const hasModifier = (event: KeyboardEvent): boolean =>
@@ -28,50 +28,53 @@ export function isEditable(target: EventTarget | undefined | null): boolean {
 
 /** Whether the key went to a button, link or the like rather than the canvas. */
 export function onControl(event: Event): boolean {
-  return isIn(targetOf(event), CONTROLS);
+  return closest(targetOf(event), CONTROLS) !== null;
 }
 
-/** Tells a control the keyboard moved to from one that was only pressed. */
+/** Tells whether Enter and Space are a focused control's or the canvas's. */
 export class ControlKeys {
-  // A press since the last key: it decides where the next key goes.
-  #pressed = false;
-  // What had the focus at the first key after a press, until a key goes somewhere else.
-  #byPress: Element | null = null;
+  // The controls pressed with the mouse or a finger since Tab last moved the focus. The UI can hand
+  // the focus back to one of them later, as the More menu does on Esc: it is still the mouse's.
+  #pressed = new WeakSet<Element>();
+  // The key that came last, and what it went to.
+  #key: Event | null = null;
+  #target: Element | null = null;
 
   /**
-   * Follows the presses and keys in `win`, ahead of every other listener on the page. Returns a
+   * Follows presses and keys, for the editor in `container` and the page around it. Returns a
    * function that stops.
    */
-  watch(win: Window): () => void {
-    const press = () => {
-      this.#pressed = true;
+  watch(container: HTMLElement): () => void {
+    const press = (event: Event) => {
+      const control = closest(targetOf(event), CONTROLS);
+      if (control) this.#pressed.add(control);
     };
     const key = (event: KeyboardEvent) => {
-      const target = targetOf(event);
-      if (this.#pressed) this.#byPress = target;
-      else if (target !== this.#byPress) this.#byPress = null;
-      this.#pressed = false;
-      // Tab moves the focus on, maybe out of the page, where its next keys are not heard: whatever
-      // has it from here got it from the keyboard, this control again too.
-      if (event.key === 'Tab' && !hasModifier(event)) this.#byPress = null;
+      this.#key = event;
+      this.#target = targetOf(event);
+      // Whatever has the focus after Tab got it from the keyboard, a pressed control again too.
+      if (event.key === 'Tab' && !hasModifier(event)) this.#pressed = new WeakSet();
     };
-    win.addEventListener('pointerdown', press, true);
-    win.addEventListener('keydown', key, true);
+    // The window hears of the whole page, but does not get to see the editor's own buttons when the
+    // editor is in a closed shadow root; the container does, and comes after it.
+    const heard = [container.ownerDocument.defaultView, container];
+    for (const target of heard) {
+      target?.addEventListener('pointerdown', press, true);
+      target?.addEventListener('keydown', key as EventListener, true);
+    }
     return () => {
-      win.removeEventListener('pointerdown', press, true);
-      win.removeEventListener('keydown', key, true);
+      for (const target of heard) {
+        target?.removeEventListener('pointerdown', press, true);
+        target?.removeEventListener('keydown', key as EventListener, true);
+      }
     };
-  }
-
-  /** Whether what `event` went to has the focus only because it was pressed. */
-  fromPress(event: KeyboardEvent): boolean {
-    return this.#byPress !== null && targetOf(event) === this.#byPress;
   }
 
   /** Whether `event`, Enter or Space, presses the control it went to: it is not the canvas's. */
   takes(event: KeyboardEvent): boolean {
-    if (this.fromPress(event)) return false;
+    const target = event === this.#key ? this.#target : targetOf(event);
     // Space does not press a link in any browser.
-    return isIn(targetOf(event), event.key === ' ' ? BUTTONS : CONTROLS);
+    const control = closest(target, event.key === ' ' ? BUTTONS : CONTROLS);
+    return control !== null && !this.#pressed.has(control);
   }
 }

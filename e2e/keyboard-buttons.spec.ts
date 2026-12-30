@@ -125,15 +125,88 @@ test.describe('reached with Tab', () => {
 
 test('Space held down on the title opens its field with the name intact', async ({ page }) => {
   await tabTo(page, '.devella-brand-title');
-  await page.keyboard.press('Control+Space');
-  await expect(nameField(page)).toHaveCount(0);
-  await expect(title(page)).toBeFocused();
-
   // Playwright sends the later ones as the key's repeats.
   for (let i = 0; i < 4; i++) await page.keyboard.down('Space');
   await page.keyboard.up('Space');
   await expect(nameField(page)).toBeFocused();
   await expect(nameField(page)).toHaveValue('Buttons');
+});
+
+test('a press elsewhere takes nothing from the button the keyboard moved to', async ({ page }) => {
+  await tabTo(page, '[data-zoom-action="in"]');
+  await select(page, ['n1']);
+  // A press in the quick settings leaves the focus where it is.
+  await canvas(page)
+    .getByRole('toolbar', { name: 'Quick settings' })
+    .locator('button')
+    .first()
+    .click();
+  await expect(zoomButton(page, 'in')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(1.2);
+  expect(await typing(page)).toBeNull();
+});
+
+test('stickers opened with the mouse: Enter places the one with the focus', async ({ page }) => {
+  await select(page, ['n1']);
+  await canvas(page).getByRole('button', { name: 'Insert' }).click();
+  await canvas(page).getByRole('menuitem', { name: 'Stickers' }).click();
+  await expect(canvas(page).locator('.devella-sticker').first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  const kinds = () =>
+    canvas(page).evaluate((el: DevellaCanvas) => el.getDocument()?.elements.map((e) => e.type));
+  await expect.poll(kinds).toHaveLength(2);
+  expect(await typing(page)).toBeNull();
+});
+
+test('in a closed shadow root of the page, buttons and the canvas get the same keys', async ({
+  page,
+}) => {
+  // Playwright does not see into the root: the test keeps the element, and presses by position.
+  await page.evaluate((note) => {
+    const el = document.querySelector('devella-canvas') as DevellaCanvas;
+    const doc = { ...JSON.parse(JSON.stringify(el.getDocument())), elements: [note] };
+    const host = document.createElement('div');
+    el.parentElement?.append(host);
+    host.style.cssText = 'position: fixed; inset: 0';
+    host.attachShadow({ mode: 'closed' }).append(el);
+    el.style.cssText = 'display: block; height: 100%';
+    el.document = doc;
+    (window as unknown as { inner: DevellaCanvas }).inner = el;
+  }, NOTE);
+  const inner = <T>(run: (el: DevellaCanvas) => T) =>
+    page.evaluate(
+      ([source]) => {
+        const el = (window as unknown as { inner: DevellaCanvas }).inner;
+        return new Function('el', `return (${source})(el)`)(el);
+      },
+      [run.toString()],
+    ) as Promise<T>;
+  const zoom = () => inner((el) => el.editor?.getViewport().zoom);
+  const box = await inner((el) => {
+    const button = el.shadowRoot?.querySelector('.devella-zoom [data-zoom-action="in"]');
+    const { x, y, width, height } = (button as Element).getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  await inner((el) => el.editor?.setSelection(['n1']));
+  await page.mouse.click(box.x, box.y);
+  await expect.poll(zoom).toBeCloseTo(1.2);
+  await page.keyboard.press('Enter');
+  expect(await inner((el) => el.editor?.getActivity().typing)).toBe('n1');
+
+  // The same button, reached with the keyboard.
+  await page.keyboard.press('Escape');
+  await inner((el) => el.editor?.setSelection([]));
+  await overCanvas(page);
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Tab');
+    const there = await inner((el) =>
+      el.shadowRoot?.activeElement?.matches('[data-zoom-action="in"]'),
+    );
+    if (there) break;
+  }
+  await page.keyboard.press('Space');
+  await expect.poll(zoom).toBeCloseTo(1.44);
 });
 
 test('a button pressed, left with Tab and reached again gets the keys', async ({ page }) => {
@@ -173,6 +246,24 @@ test.describe('on the canvas', () => {
     expect(await typing(page)).toBe('n1');
     expect((await view(page)).zoom).toBeCloseTo(1.44);
   });
+
+  // Esc closes Pages from inside it: a mouse gets there by pressing something in it.
+  for (const [name, button, opened, within] of [
+    ['More', '.devella-action-more', '.devella-more'],
+    ['Canvas background', '[data-zoom-action="background"]', '.devella-bg'],
+    ['Pages', '.devella-pages-toggle', '.devella-pages', '[data-tab="outline"]'],
+  ] as const) {
+    test(`and after ${name}, opened with the mouse and closed with Esc`, async ({ page }) => {
+      await canvas(page).locator(button).click();
+      await expect(canvas(page).locator(opened)).toBeVisible();
+      if (within) await canvas(page).locator(opened).locator(within).click();
+      await page.keyboard.press('Escape');
+      await expect(canvas(page).locator(opened)).toBeHidden();
+      await spaceDrag(page);
+      expect(await view(page)).toEqual({ x: 60, y: 40, zoom: 1 });
+      await expect(canvas(page).locator(opened)).toBeHidden();
+    });
+  }
 
   test('and after a click on the title, or a new name', async ({ page }) => {
     await title(page).click();
