@@ -21,8 +21,8 @@ import { createTranslator } from './i18n';
 import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
-import { InputController } from './input/controller';
 import { onLeaving } from './input/leaving';
+import { mountInput } from './input/mount';
 import { visibleWorld } from './input/viewport';
 import { bindZoomKeys } from './input/zoom-keys';
 import { createInsertCommands } from './insert/api';
@@ -196,11 +196,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redraw(true);
   });
 
-  const input = new InputController(svg, {
-    getViewport: () => store.document.viewport,
-    setViewport: (viewport) => store.setViewport(viewport, 'user'),
-    dragging: (dragging) => activity.set({ dragging }),
-  });
+  const mounted = mountInput({ container, svg, store, activity });
+  const { input, controls } = mounted;
   const index = () => {
     // The view indexes on its next frame; a press before then needs today's document.
     const doc = store.document;
@@ -342,7 +339,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const clipboardEvents = bindClipboardEvents(container, pictures.paste(clipboard));
   const groups = createGroupCommands({ store, selection });
   const unbindKeys = bindEditorKeys(container, {
-    ...{ store, input, selection, elements, clipboard, groups, tools, typing, connector, context },
+    ...{ store, input, controls, selection, elements, clipboard, groups, tools, typing },
+    ...{ connector, context },
     clipboardKey: (action) => clipboardEvents.key(action),
     activeCell,
     tables,
@@ -496,7 +494,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       ui?.destroy();
       reading.destroy();
       context.destroy();
-      input.destroy();
+      mounted.destroy();
       unwatchSize();
       theme.destroy();
       store.destroy();

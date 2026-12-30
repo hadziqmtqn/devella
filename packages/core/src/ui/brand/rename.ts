@@ -1,11 +1,11 @@
 // Renaming the document from the brand bar (the prototype's "Double-click to rename"): a
-// double-click on the title, or Enter or F2 on it when focused, puts a text field in its place.
-// Enter or leaving the field keeps the name (`editor.setTitle`, one undo step); Esc keeps the old
-// one. An empty name keeps the old one too. The field is wider than a short title, so the bars across
-// the top are fitted as soon as it opens or closes (`changed`): the field gets the room there is
-// (top-bars.ts). Left to their ResizeObserver, the bar would change size in the observer's own
-// callback, which is a page error (#330). A press elsewhere keeps the name at once, and closes the
-// field when it is over (press.ts).
+// double-click on the title, or Enter, Space or F2 on it when focused, puts a text field in its
+// place. Enter or leaving the field keeps the name (`editor.setTitle`, one undo step); Esc keeps
+// the old one. An empty name keeps the old one too. The field is wider than a short title, so the
+// bars across the top are fitted as soon as it opens or closes (`changed`): the field gets the
+// room there is (top-bars.ts). Left to their ResizeObserver, the bar would change size in the
+// observer's own callback, which is a page error (#330). A press elsewhere keeps the name at once,
+// and closes the field when it is over (press.ts).
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
@@ -19,21 +19,23 @@ import { type PressWatch, watchPress } from './press';
  */
 export function renamableTitle(
   bar: HTMLElement,
-  title: HTMLElement,
+  title: HTMLButtonElement,
   editor: Editor,
   t: Translate,
   changed: () => void,
 ): () => void {
   const doc = bar.ownerDocument;
   title.tabIndex = 0;
-  title.setAttribute('role', 'button');
   title.setAttribute('aria-label', t('brand.rename', { title: editor.getDocument().title }));
   title.setAttribute('data-tip', t('brand.renameTip'));
   let field: HTMLInputElement | null = null;
   let press: PressWatch | null = null;
 
-  const open = () => {
+  // `keyboard`: the focus goes back to the title when the field closes; else to the canvas, where a
+  // mouse user goes on, unless Tab leaves the field.
+  const open = (keyboard: boolean) => {
     if (field) return;
+    let toTitle = keyboard;
     const input = doc.createElement('input');
     input.type = 'text';
     input.className = 'devella-brand-field';
@@ -66,9 +68,9 @@ export function renamableTitle(
         return;
       }
       remove();
-      title.focus?.();
+      if (toTitle) title.focus?.();
       // A name too long for the bar leaves no title to focus.
-      if (!leaving && !hasFocus(title)) editor.focus();
+      if (!toTitle || (!leaving && !hasFocus(title))) editor.focus();
     };
     input.addEventListener('keydown', (event: KeyboardEvent) => {
       event.stopPropagation();
@@ -78,7 +80,7 @@ export function renamableTitle(
       } else if (event.key === 'Escape') {
         event.preventDefault();
         close(false);
-      }
+      } else if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey) toTitle = true;
     });
     input.addEventListener('blur', () => close(true, true));
   };
@@ -87,16 +89,25 @@ export function renamableTitle(
     if (event.key !== 'Enter' && event.key !== 'F2') return;
     event.preventDefault();
     event.stopPropagation();
-    open();
+    open(true);
   };
-  title.addEventListener('dblclick', open);
+  // Space presses it as any button, and so does a screen reader (`detail` 0). A mouse or a finger
+  // has to double-click: after one click the focus goes to the canvas, as after one in the toolbar.
+  const onClick = (event: MouseEvent) => {
+    if (event.detail > 0) editor.focus();
+    else open(true);
+  };
+  const onDouble = () => open(false);
+  title.addEventListener('dblclick', onDouble);
+  title.addEventListener('click', onClick);
   title.addEventListener('keydown', onKey as EventListener);
   const off = editor.on('change', () => {
     title.setAttribute('aria-label', t('brand.rename', { title: editor.getDocument().title }));
   });
   return () => {
     off();
-    title.removeEventListener('dblclick', open);
+    title.removeEventListener('dblclick', onDouble);
+    title.removeEventListener('click', onClick);
     title.removeEventListener('keydown', onKey as EventListener);
     field?.remove();
     press?.stop();

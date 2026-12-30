@@ -3,7 +3,7 @@
 // the selection rules, and fires the editor's `contextmenu` event, which the built-in UI (or the
 // host) answers with a menu. While nothing listens, the browser's own menu opens as usual.
 
-import { isEditable } from '../input/controller';
+import { isEditable, targetOf } from '../input/controls';
 import { screenToWorld, worldToScreen } from '../input/viewport';
 import type { Point } from '../model/geometry';
 import { canvasRect } from '../render/canvas';
@@ -108,7 +108,7 @@ export class ContextRequests {
   #native(event: MouseEvent): void {
     if (this.#listeners.size === 0 || this.#host.paused?.()) return;
     // Typing keeps the browser's menu: spelling suggestions and input methods live there.
-    if (isEditable(event.composedPath?.()[0] ?? event.target)) return;
+    if (isEditable(targetOf(event))) return;
     event.preventDefault();
     // The browser's long-press menu came before ours: open ours now.
     if (this.#longPress.fireNow()) return;

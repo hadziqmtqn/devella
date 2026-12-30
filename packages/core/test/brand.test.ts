@@ -97,4 +97,19 @@ describe('the brand bar', () => {
     expect(editor.getDocument().title).toBe('Road trip');
     expect(hidden(title)).toBe(false);
   });
+
+  test('Enter, F2 and a press without a pointer open the field too; one click does not', () => {
+    const { bar, part } = mount();
+    const title = part('devella-brand-title') as FakeElement;
+    const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
+    title.dispatch({ type: 'click', detail: 1 });
+    expect(field()).toBeUndefined();
+    // Space on a button, or a screen reader, makes a click without a count.
+    for (const event of [key('Enter'), key('F2'), { type: 'click', detail: 0 }]) {
+      title.dispatch(event);
+      expect(field()).toBeDefined();
+      field()?.dispatch(key('Escape'));
+      expect(field()).toBeUndefined();
+    }
+  });
 });

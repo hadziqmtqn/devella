@@ -4,7 +4,7 @@
 // editor's own copy in memory, one task later. Events from text fields are left alone, so text
 // being typed copies and pastes as text.
 
-import { isEditable } from '../input/controller';
+import { isEditable, targetOf } from '../input/controls';
 
 export type ClipboardAction = 'cut' | 'copy' | 'paste';
 
@@ -31,7 +31,7 @@ export function bindClipboardEvents(
     const awaited = pending === action;
     pending = null;
     if (event.defaultPrevented) return;
-    if (isEditable(event.composedPath?.()[0] ?? event.target)) return;
+    if (isEditable(targetOf(event))) return;
     if (!awaited && !handlers.wants(action)) return;
     const data = (event as ClipboardEvent).clipboardData ?? null;
     if (handlers.run(action, data)) event.preventDefault();
