@@ -51,7 +51,8 @@ function setup() {
     stop,
     controls,
     send,
-    click: (target: unknown) => send({ type: 'pointerdown', composedPath: () => [target] }),
+    click: (target: unknown) =>
+      send({ type: 'pointerdown', button: 0, composedPath: () => [target] }),
     // Whether the control gets the key.
     takes: (key: string, target: unknown) =>
       controls.takes(send(press(key, target)) as unknown as KeyboardEvent),
@@ -106,6 +107,21 @@ describe('which control gets Enter and Space', () => {
     click(inside('svg'));
     expect(takes('Enter', zoomIn)).toBe(true);
     expect(takes(' ', zoomIn)).toBe(true);
+  });
+
+  test('a right-click takes nothing from the button with the focus, but counts when it moves it', () => {
+    const { send, takes } = setup();
+    const [zoomIn, zoomOut] = [button(), button()];
+    const root = { activeElement: zoomIn };
+    for (const el of [zoomIn, zoomOut]) Object.assign(el, { getRootNode: () => root });
+    const rightClick = (target: unknown) =>
+      send({ type: 'pointerdown', button: 2, composedPath: () => [target] });
+    rightClick(zoomIn);
+    expect(takes('Enter', zoomIn)).toBe(true);
+    expect(takes(' ', zoomIn)).toBe(true);
+    rightClick(zoomOut);
+    root.activeElement = zoomOut;
+    expect(takes(' ', zoomOut)).toBe(false);
   });
 
   test('from Tab on, a pressed button is the keyboard’s, also back from another page or frame', () => {

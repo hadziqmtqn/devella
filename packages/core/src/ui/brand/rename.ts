@@ -80,7 +80,7 @@ export function renamableTitle(
       } else if (event.key === 'Escape') {
         event.preventDefault();
         close(false);
-      } else if (event.key === 'Tab') toTitle = true;
+      } else if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey) toTitle = true;
     });
     input.addEventListener('blur', () => close(true, true));
   };

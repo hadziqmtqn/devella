@@ -15,6 +15,9 @@ export function targetOf(event: Event): Element | null {
 const closest = (el: Element | null, selector: string): Element | null =>
   typeof el?.closest === 'function' ? el.closest(selector) : null;
 
+const hasFocus = (el: Element): boolean =>
+  (el.getRootNode?.() as Document | ShadowRoot | undefined)?.activeElement === el;
+
 /** Whether Ctrl, Cmd or Alt is down: a shortcut, not the key itself. */
 export const hasModifier = (event: KeyboardEvent): boolean =>
   event.ctrlKey || event.metaKey || event.altKey;
@@ -50,10 +53,11 @@ export class ControlKeys {
    * function that stops.
    */
   watch(container: HTMLElement): () => void {
-    const press = (event: Event) => {
+    const press = (event: PointerEvent) => {
       this.#moves = false;
       const control = closest(targetOf(event), CONTROLS);
-      if (control) this.#pressed.add(control);
+      // The right and the middle button press nothing: they only count when they move the focus.
+      if (control && (event.button === 0 || !hasFocus(control))) this.#pressed.add(control);
     };
     const key = (event: KeyboardEvent) => {
       this.#key = event;
@@ -78,14 +82,14 @@ export class ControlKeys {
     const heard = [win, container];
     win?.addEventListener('blur', blur);
     for (const target of heard) {
-      target?.addEventListener('pointerdown', press, true);
+      target?.addEventListener('pointerdown', press as EventListener, true);
       target?.addEventListener('keydown', key as EventListener, true);
       target?.addEventListener('focusin', focus as EventListener, true);
     }
     return () => {
       win?.removeEventListener('blur', blur);
       for (const target of heard) {
-        target?.removeEventListener('pointerdown', press, true);
+        target?.removeEventListener('pointerdown', press as EventListener, true);
         target?.removeEventListener('keydown', key as EventListener, true);
         target?.removeEventListener('focusin', focus as EventListener, true);
       }

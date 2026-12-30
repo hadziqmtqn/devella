@@ -147,6 +147,18 @@ test('a press elsewhere takes nothing from the button the keyboard moved to', as
   expect(await typing(page)).toBeNull();
 });
 
+test('nor does a right-click on that button', async ({ page }) => {
+  await tabTo(page, '[data-zoom-action="in"]');
+  await select(page, ['n1']);
+  await zoomButton(page, 'in').click({ button: 'right' });
+  await page.keyboard.press('Escape');
+  await select(page, ['n1']);
+  await expect(zoomButton(page, 'in')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(1.2);
+  expect(await typing(page)).toBeNull();
+});
+
 test('stickers opened with the mouse: Enter places the one with the focus', async ({ page }) => {
   await select(page, ['n1']);
   await canvas(page).getByRole('button', { name: 'Insert' }).click();
@@ -330,6 +342,16 @@ test.describe('on the canvas', () => {
     await nameField(page).fill('Road trip');
     await nameField(page).evaluate((el) => el.blur());
     await expect(title(page)).toHaveText('Road trip');
+    await expect(svg(page)).toBeFocused();
+    // Also after Ctrl + Tab, where the page hears of it: that switches the browser's tabs.
+    await title(page).dblclick();
+    await nameField(page).fill('Long trip');
+    await nameField(page).evaluate((el) => {
+      const key = { key: 'Tab', ctrlKey: true, bubbles: true, composed: true };
+      el.dispatchEvent(new KeyboardEvent('keydown', key));
+      el.blur();
+    });
+    await expect(title(page)).toHaveText('Long trip');
     await expect(svg(page)).toBeFocused();
     // Tab goes on from the title.
     await title(page).dblclick();
