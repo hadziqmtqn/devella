@@ -1,15 +1,18 @@
 // Draws the settings panel: a head with the title, the pin and the close button, then its sections
 // (model.ts), each row a label over its buttons. Presses don't take focus from the canvas (except
 // the colour picker and text fields, which need it), so keys still reach the editor. Drawing again
-// keeps the focused button, and the scroll position while the panel is about the same blocks.
+// keeps the focus on its control (hold-focus.ts), and the scroll position while the panel is about
+// the same blocks.
 
 import { faceElement, nameButton, pickerElement } from '../bubble/bar';
 import { bubbleIcon } from '../bubble/icons';
 import type { BarField } from '../bubble/model';
 import { pxStepper } from '../controls/px-stepper';
 import { icon } from '../toolbar/icons';
+import { holdFocus, isHeldEnter, isOff } from './hold-focus';
 import type { PanelRow, PanelSection, RowEntry } from './model';
 import { drawPalette } from './palette/view';
+import { watchTyping } from './typing';
 
 /** Row labels made so far, for unique ids across editors on the page. */
 let labels = 0;
@@ -27,12 +30,15 @@ export interface PanelViewOptions {
   close(): void;
   /** Esc in the panel. */
   escape(): void;
+  /** The rows drawn now have no place for the focus the last ones had. */
+  focusLost(): void;
 }
 
 export class PanelView {
   readonly element: HTMLElement;
   readonly #doc: Document;
   readonly #labels: PanelLabels;
+  readonly #focusLost: () => void;
   readonly #title: HTMLElement;
   readonly #pin: HTMLButtonElement;
   readonly #body: HTMLElement;
@@ -47,6 +53,7 @@ export class PanelView {
   constructor(doc: Document, options: PanelViewOptions) {
     this.#doc = doc;
     this.#labels = options.labels;
+    this.#focusLost = () => options.focusLost();
     const el = doc.createElement('aside');
     el.className = 'devella-settings';
     el.setAttribute('aria-label', options.labels.label);
@@ -63,6 +70,7 @@ export class PanelView {
     close.addEventListener('click', () => options.close());
     head.append(this.#title, this.#pin, close);
     this.#body = doc.createElement('div');
+    watchTyping(this.#body);
     this.#body.className = 'devella-sp-body';
     el.append(head, this.#body);
     el.addEventListener('pointerdown', (event: PointerEvent) => {
@@ -70,6 +78,7 @@ export class PanelView {
       if (!target?.closest?.('input, .devella-bb-picker')) event.preventDefault();
     });
     el.addEventListener('keydown', (event: KeyboardEvent) => {
+      if (isHeldEnter(event)) event.preventDefault();
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       options.escape();
@@ -80,7 +89,8 @@ export class PanelView {
   /**
    * Shows `sections` under `title`; while a size slider is dragged, once the drag ends. Rows about
    * another `subject` (another selection, tool or page) start scrolled to the top, or a long
-   * panel's scroll would hide the first rows of a short one.
+   * panel's scroll would hide the first rows of a short one; a control that keeps the focus, such as
+   * Duplicate, is then brought back into view.
    */
   render(title: string, pinned: boolean, sections: readonly PanelSection[], subject = ''): void {
     if (this.#live) {
@@ -94,17 +104,15 @@ export class PanelView {
     this.#pin.setAttribute('aria-pressed', String(pinned));
     this.#pin.setAttribute('aria-label', label);
     this.#pin.setAttribute('data-tip', label);
-    const focused = this.#doc.activeElement;
-    const focusId =
-      focused && this.element.contains?.(focused) ? focused.getAttribute('data-id') : null;
-    const scroll = subject === this.#subject ? this.#body.scrollTop : 0;
+    const held = holdFocus(this.#body);
+    const scroll = this.#body.scrollTop;
+    const same = subject === this.#subject;
     this.#subject = subject;
     this.#body.replaceChildren(...sections.map((s) => this.#section(s)));
-    this.#body.scrollTop = scroll;
-    if (focusId) {
-      const again = this.#body.querySelector<HTMLElement>(`[data-id="${cssEscape(focusId)}"]`);
-      again?.focus();
-    }
+    const control = held?.find();
+    this.#body.scrollTop = same ? scroll : 0;
+    if (control) held?.give(control, same);
+    else if (held) this.#focusLost();
   }
 
   // A size slider drag started or ended; once it ends, what came in meanwhile is drawn.
@@ -186,7 +194,9 @@ export class PanelView {
     nameButton(b, entry.label, entry.face);
     if (entry.pressed !== undefined) b.setAttribute('aria-pressed', String(entry.pressed));
     b.append(faceElement(this.#doc, entry.face));
-    b.addEventListener('click', () => entry.run());
+    b.addEventListener('click', () => {
+      if (!isOff(b)) entry.run();
+    });
     return b;
   }
 
@@ -194,7 +204,7 @@ export class PanelView {
     const input = this.#doc.createElement('input');
     input.type = 'url';
     input.className = 'devella-bar-field devella-sp-field';
-    input.value = entry.value;
+    input.defaultValue = entry.value;
     input.placeholder = entry.placeholder;
     input.setAttribute('data-id', entry.id);
     input.setAttribute('aria-label', entry.label);
@@ -202,6 +212,7 @@ export class PanelView {
       event.stopPropagation(); // typing here is not an editor shortcut
       if (event.key === 'Enter') {
         event.preventDefault();
+        input.defaultValue = input.value;
         entry.apply(input.value);
       } else if (event.key === 'Escape') {
         input.blur();
@@ -209,9 +220,4 @@ export class PanelView {
     });
     return input;
   }
-}
-
-// Ids are words, colours and dashes; quotes and backslashes are escaped all the same.
-function cssEscape(value: string): string {
-  return value.replace(/["\\]/g, '\\$&');
 }

@@ -58,7 +58,9 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   field.max = String(range.max);
   field.step = String(range.sliderStep);
   field.placeholder = labels.unit;
-  field.value = value === undefined ? '' : range.format(value);
+  // Its default is the size in use, so a value that differs is being typed.
+  field.defaultValue = value === undefined ? '' : range.format(value);
+  field.value = field.defaultValue;
   field.setAttribute('data-id', 'size-px');
   field.setAttribute('aria-label', labels.field);
   field.setAttribute('data-tip', labels.fieldTip);
@@ -83,7 +85,8 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
 
   const set = (size: number, key?: string) => {
     value = size;
-    field.value = range.format(size);
+    field.defaultValue = range.format(size);
+    field.value = field.defaultValue;
     apply(size, key);
   };
 
@@ -115,9 +118,12 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   field.addEventListener('keydown', keys);
   slider.addEventListener('keydown', keys);
   field.addEventListener('change', () => {
+    // Chrome also sends it when the field is taken out of the page; its owner has kept what was
+    // typed then (settings-panel/typing.ts).
+    if (field.value === field.defaultValue) return;
     const typed = field.value.trim() === '' ? null : range.clamp(Number(field.value));
     if (typed === null) {
-      field.value = value === undefined ? '' : range.format(value);
+      field.value = field.defaultValue;
       return;
     }
     showSlider(typed);

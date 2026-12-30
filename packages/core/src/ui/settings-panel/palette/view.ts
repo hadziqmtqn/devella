@@ -25,7 +25,9 @@ export function drawPalette(
     const color = palette.favorites.get(entry.id);
     if (palette.editing && color !== undefined) {
       const name = palette.labels.remove.get(entry.id) ?? entry.label;
-      const b = button({ ...entry, label: name, run: () => palette.remove(color) });
+      // An id of its own: once removed, the colour can stay in the row as a swatch to choose.
+      const id = `remove-${entry.id}`;
+      const b = button({ ...entry, id, label: name, run: () => palette.remove(color) });
       b.removeAttribute('aria-pressed');
       b.className += ' devella-sp-fav';
       const badge = doc.createElement('span');

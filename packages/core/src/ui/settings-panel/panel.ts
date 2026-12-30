@@ -8,6 +8,7 @@
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
 import { navAction } from '../../shortcuts/navigation';
+import { hasFocus } from '../focus';
 import type { UiLayout } from '../layout';
 import { SETTINGS_EVENT, type SettingsRequest } from '../state';
 import type { PreferenceStorage } from '../storage';
@@ -16,6 +17,7 @@ import { PaletteMemory } from './palette/memory';
 import { panelSections } from './sections';
 import { PanelState } from './state';
 import { panelShown, panelTarget, targetTitle } from './target';
+import { applyBefore } from './typing';
 import { PanelView } from './view';
 
 export interface PanelHost {
@@ -87,6 +89,7 @@ export class SettingsPanel {
         this.state.leavePlace();
         editor.focus();
       },
+      focusLost: () => editor.focus(),
     });
     root.append(this.#view.element);
 
@@ -104,10 +107,12 @@ export class SettingsPanel {
       if (path.some((node) => KEEP.some((c) => (node as Element).classList?.contains(c)))) return;
       this.state.leavePlace();
     };
+    const onClick = (event: Event) => applyBefore(event, this.#view.element);
     container.addEventListener(SETTINGS_EVENT, onRequest);
     // Capture: the key works while typing in a block too, as the prototype's.
     container.addEventListener('keydown', onKey as EventListener, true);
     container.addEventListener('pointerdown', onPress as EventListener, true);
+    container.addEventListener('click', onClick, true);
     const update = () => this.update();
     const leave = () => {
       this.state.leavePlace();
@@ -117,6 +122,7 @@ export class SettingsPanel {
       () => container.removeEventListener(SETTINGS_EVENT, onRequest),
       () => container.removeEventListener('keydown', onKey as EventListener, true),
       () => container.removeEventListener('pointerdown', onPress as EventListener, true),
+      () => container.removeEventListener('click', onClick, true),
       editor.on('selectionchange', leave),
       editor.on('toolchange', leave),
       editor.on('themechange', update),
@@ -168,7 +174,12 @@ export class SettingsPanel {
     if (!target) this.state.nothingToShow();
     const el = this.#view.element;
     if (!panelShown(target, this.state) || !target) {
-      if (!el.hidden) el.hidden = true;
+      if (!el.hidden) {
+        // Such as Delete in the panel: the keys go on in the canvas, Ctrl/Cmd + Z first of all.
+        const focused = hasFocus(el);
+        el.hidden = true;
+        if (focused) editor.focus();
+      }
       this.#drawn = null;
       return;
     }
