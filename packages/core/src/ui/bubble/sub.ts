@@ -25,7 +25,7 @@ export interface SubActions {
   done(keyboard: boolean): void;
   /** Its own state changed (Edit mode, a favourite's check): draw it again. */
   redraw(): void;
-  /** A size slider drag started (true) or ended (false). */
+  /** The size control must stay as it is (true), or no longer (px-stepper.ts `live`). */
   live(dragging: boolean): void;
   /** Shows a short message ("Saved to favorites"). */
   notify?(text: string): void;

@@ -49,9 +49,9 @@ export class QuickBar {
   #host: Bounds | null = null;
   /** The main row's size and the open chip's place in it, measured once per draw. */
   #measured: { width: number; height: number; chipX: number; chipWidth: number } | null = null;
-  /** A size slider in the sub-bubble is being dragged. */
+  /** The size control must stay as it is: its slider is dragged, or the focus is leaving its field. */
   #live = false;
-  /** Entries came in while it was: draw them when the drag ends. */
+  /** Entries came in while it had to: draw them when that is over. */
   #stale = false;
   /** Stops closing the sub-bubble on a press outside the bar; set while one is open. */
   #outside: (() => void) | null = null;
@@ -118,8 +118,8 @@ export class QuickBar {
 
   /**
    * Shows `entries`; a sub-bubble stays open while its chip is still there. While a size slider
-   * is dragged, the bar is drawn once the drag ends. Entries about another `subject` (another
-   * selection or tool) keep the focus only on the same control: what is in its place there can be
+   * is dragged, the bar is drawn once the drag ends. With entries about another `subject` (another
+   * selection or tool) only the same control keeps the focus: what is in its place there can be
    * anything, such as Delete.
    */
   set(entries: readonly BarEntry[], subject = ''): void {
