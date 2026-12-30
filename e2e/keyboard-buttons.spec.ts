@@ -221,6 +221,48 @@ test('a button pressed, left with Tab and reached again gets the keys', async ({
   expect(await typing(page)).toBeNull();
 });
 
+// Safari on a Mac moves the focus to buttons with Option + Tab only. No engine here does, so the
+// test moves it as Safari would.
+test('and left with Option + Tab, as in Safari', async ({ page }) => {
+  await select(page, ['n1']);
+  await zoomButton(page, 'in').click();
+  await page.evaluate(() => {
+    const steps = ['out', 'in'];
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || !event.altKey) return;
+      event.preventDefault();
+      const root = document.querySelector('devella-canvas')?.shadowRoot;
+      root?.querySelector<HTMLElement>(`[data-zoom-action="${steps.shift()}"]`)?.focus();
+    });
+  });
+  await page.keyboard.press('Alt+Tab');
+  await expect(zoomButton(page, 'out')).toBeFocused();
+  await page.keyboard.press('Alt+Shift+Tab');
+  await expect(zoomButton(page, 'in')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(1.44);
+  expect(await typing(page)).toBeNull();
+});
+
+test('a tab pressed, left and reached again with the arrow keys gets the keys', async ({
+  page,
+}) => {
+  await canvas(page).locator('.devella-pages-toggle').click();
+  await select(page, ['n1']);
+  const tab = (name: string) => canvas(page).locator(`.devella-pages [data-tab="${name}"]`);
+  await tab('outline').click();
+  await page.keyboard.press('ArrowLeft');
+  await expect(tab('pages')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('outline')).toBeFocused();
+  await overCanvas(page);
+  await page.keyboard.press('Enter');
+  expect(await typing(page)).toBeNull();
+  await page.keyboard.down('Space');
+  await expect(svg(page)).not.toHaveCSS('cursor', 'grab');
+  await page.keyboard.up('Space');
+});
+
 test.describe('on the canvas', () => {
   test('Enter types into the selected note, Space + drag pans', async ({ page }) => {
     await spaceDrag(page);
@@ -267,6 +309,9 @@ test.describe('on the canvas', () => {
 
   test('and after a click on the title, or a new name', async ({ page }) => {
     await title(page).click();
+    // The pointer is still on the title: one click renames nothing, and Space after it neither.
+    await page.keyboard.press('Space');
+    await expect(nameField(page)).toHaveCount(0);
     await spaceDrag(page);
     expect(await view(page)).toEqual({ x: 60, y: 40, zoom: 1 });
 

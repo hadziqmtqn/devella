@@ -104,6 +104,10 @@ describe('the brand bar', () => {
     const field = () => bar?.children.find((el) => classOf(el) === 'devella-brand-field');
     title.dispatch({ type: 'click', detail: 1 });
     expect(field()).toBeUndefined();
+    // Nor does Space after it, until the focus comes back from elsewhere.
+    title.dispatch({ type: 'click', detail: 0 });
+    expect(field()).toBeUndefined();
+    title.dispatch({ type: 'focus' });
     // Space on a button, or a screen reader, makes a click without a count.
     for (const event of [key('Enter'), key('F2'), { type: 'click', detail: 0 }]) {
       title.dispatch(event);

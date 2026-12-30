@@ -122,6 +122,41 @@ describe('which control gets Enter and Space', () => {
     expect(takes(' ', zoomIn)).toBe(false);
   });
 
+  test('Option + Tab and the arrow keys make a pressed control the keyboard’s when it gets the focus', () => {
+    const { win, container, click, takes } = setup();
+    const [one, two] = [button(), button()];
+    const focus = (target: unknown, relatedTarget: unknown) => {
+      const event = { type: 'focusin', composedPath: () => [target], relatedTarget };
+      win.dispatch(event);
+      container.dispatch(event);
+    };
+    const move = (key: string, altKey = false) => {
+      const event = { ...press(key, one), altKey };
+      win.dispatch(event);
+      container.dispatch(event);
+    };
+    for (const [key, alt] of [
+      ['Tab', true],
+      ['ArrowLeft', false],
+      ['Home', false],
+    ] as const) {
+      click(one);
+      click(two);
+      // The arrows move the selected note too, and the focus stays: it is the window's to get back.
+      move(key, alt);
+      focus(one, null);
+      expect(takes('Enter', one)).toBe(false);
+      move(key, alt);
+      focus(one, two);
+      expect(takes('Enter', one)).toBe(true);
+      expect(takes(' ', one)).toBe(true);
+      // The other one was not moved to: a menu's button, say, that gets the focus back on Esc.
+      takes('Escape', one);
+      focus(two, one);
+      expect(takes(' ', two)).toBe(false);
+    }
+  });
+
   test('in a closed shadow root the window sees neither the press nor the button', () => {
     const { win, container, controls } = setup();
     const [host, zoomIn] = [inside('my-app'), button()];

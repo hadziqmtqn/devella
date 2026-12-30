@@ -21,9 +21,8 @@ import { createTranslator } from './i18n';
 import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
-import { InputController } from './input/controller';
-import { ControlKeys } from './input/controls';
 import { onLeaving } from './input/leaving';
+import { mountInput } from './input/mount';
 import { visibleWorld } from './input/viewport';
 import { bindZoomKeys } from './input/zoom-keys';
 import { createInsertCommands } from './insert/api';
@@ -197,14 +196,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     redraw(true);
   });
 
-  const controls = new ControlKeys();
-  const unwatchControls = controls.watch(container);
-  const input = new InputController(svg, {
-    getViewport: () => store.document.viewport,
-    setViewport: (viewport) => store.setViewport(viewport, 'user'),
-    dragging: (dragging) => activity.set({ dragging }),
-    pressesControl: (event) => controls.takes(event),
-  });
+  const mounted = mountInput({ container, svg, store, activity });
+  const { input, controls } = mounted;
   const index = () => {
     // The view indexes on its next frame; a press before then needs today's document.
     const doc = store.document;
@@ -501,8 +494,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       ui?.destroy();
       reading.destroy();
       context.destroy();
-      input.destroy();
-      unwatchControls();
+      mounted.destroy();
       unwatchSize();
       theme.destroy();
       store.destroy();
