@@ -154,6 +154,46 @@ test('the size slider goes on with every arrow key, − and + with every press',
   await expect(slider).toBeFocused();
 });
 
+test('a size that is being typed is kept, for the same blocks only', async ({ page }) => {
+  await open(page, ['t1']);
+  const field = control(page, 'size', 'size-px');
+  const natural = control(page, 'handwriting', 'handwriting-true');
+  const size = async (id: string) => (await block(page, id)).style.fontSize;
+  const move = () =>
+    canvas(page).evaluate((el: DevellaCanvas) => el.editor?.moveElements(20, 0, ['t1']));
+  await field.focus();
+  await field.selectText();
+  await page.keyboard.type('4');
+  // Something else changes the document between the two keys.
+  await throughRedraw(field, move);
+  await expect(field).toBeFocused();
+  await page.keyboard.type('0');
+  await expect(field).toHaveValue('40');
+  expect(await size('t1')).toBe(24);
+  await throughRedraw(field, () => page.keyboard.press('Tab'));
+  expect(await size('t1')).toBe(40);
+
+  // A click on a button leaves the focus in the field; what was typed still applies after it.
+  await field.focus();
+  await field.selectText();
+  await page.keyboard.type('32');
+  await throughRedraw(field, () => natural.click());
+  await expect(field).toHaveValue('32');
+  await throughRedraw(field, () => page.keyboard.press('Tab'));
+  expect((await block(page, 't1')).style).toMatchObject({ fontSize: 32, natural: true });
+
+  // Not on other blocks.
+  await field.focus();
+  await field.selectText();
+  await page.keyboard.type('9');
+  await throughRedraw(field, () =>
+    canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setSelection(['s1'])),
+  );
+  await expect(panel(page).getByRole('heading')).toHaveText('Shape');
+  await expect(field).not.toHaveValue('9');
+  expect(await size('t1')).toBe(32);
+});
+
 test('a button that turns off keeps the focus and does nothing', async ({ page }) => {
   await load(page, [table]);
   await svg(page).locator('[data-id="tb"] [data-part="2:0"]').click();
@@ -207,6 +247,15 @@ test('a removed favourite hands the focus to the next one, the last one to +', a
   await expect(edit).toBeFocused();
   const favorites = panel(page).locator('[data-row="fill"] .devella-sp-fav');
   await expect(favorites).toHaveCount(2);
+  // Folded with the mouse, the row has nothing to remove: its arrow.
+  const toggle = control(page, 'fill', 'colors-toggle');
+  await favorites.first().focus();
+  await throughRedraw(toggle, () => toggle.click());
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
+  await press(page, toggle, 'Enter');
+  await press(page, edit, 'Enter');
+
   const next = await favorites.nth(1).getAttribute('aria-label');
   await press(page, favorites.first(), 'Enter');
   await expect(favorites).toHaveCount(1);

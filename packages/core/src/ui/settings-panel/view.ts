@@ -109,7 +109,7 @@ export class PanelView {
     this.#body.replaceChildren(...sections.map((s) => this.#section(s)));
     const control = held?.find();
     this.#body.scrollTop = same ? scroll : 0;
-    if (control) held?.give(control);
+    if (control) held?.give(control, same);
     else if (held) this.#focusLost();
   }
 
@@ -202,7 +202,7 @@ export class PanelView {
     const input = this.#doc.createElement('input');
     input.type = 'url';
     input.className = 'devella-bar-field devella-sp-field';
-    input.value = entry.value;
+    input.defaultValue = entry.value;
     input.placeholder = entry.placeholder;
     input.setAttribute('data-id', entry.id);
     input.setAttribute('aria-label', entry.label);
@@ -210,6 +210,7 @@ export class PanelView {
       event.stopPropagation(); // typing here is not an editor shortcut
       if (event.key === 'Enter') {
         event.preventDefault();
+        input.defaultValue = input.value;
         entry.apply(input.value);
       } else if (event.key === 'Escape') {
         input.blur();

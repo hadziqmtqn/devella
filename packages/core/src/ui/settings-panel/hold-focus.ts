@@ -5,6 +5,8 @@ const CONTROLS = 'button, input';
 /** Edit mode of the favourites: the ones to remove, and the + under them (palette/view.ts). */
 const REMOVE = '.devella-sp-fav';
 const ADD = '.devella-fav-add input';
+/** Fields to type in. What the document has is their `defaultValue`. */
+const TYPED = 'input[type="number"], input[type="url"]';
 
 /** Room for the focus ring around a control that is scrolled into view, in px. */
 const RING = 4;
@@ -19,16 +21,18 @@ export interface HeldFocus {
   /**
    * Where the focus goes in the rows drawn now: the same control, or the one now in its place in
    * the row (Ungroup for Group). For a removed favourite that is the next one to remove, and + after
-   * the last: any other swatch would recolour the blocks. Null when the row is gone.
+   * the last (the arrow, once the row is folded): any other swatch would recolour the blocks. Null
+   * when the row is gone.
    */
   find(): HTMLElement | null;
   /**
    * Focuses `control`. For the keyboard it stays in view if the last one was, also when rows came
    * in above it. Nothing else scrolls to it: with the mouse the user may have moved on from a
    * slider that still has the focus. Scroll the rows before this, not after: Safari then goes back
-   * to a focused field, and takes the page along.
+   * to a focused field, and takes the page along. While the rows are about the `same` blocks, a
+   * field keeps what was being typed in it.
    */
-  give(control: HTMLElement): void;
+  give(control: HTMLElement, same: boolean): void;
 }
 
 /** Notes which control in `body` has the focus; null when none has. */
@@ -43,25 +47,55 @@ export function holdFocus(body: HTMLElement): HeldFocus | null {
   const id = idOf(focused);
   const kind = focused.matches(REMOVE) ? REMOVE : CONTROLS;
   const place = row ? controlsOf(row, kind).indexOf(focused as HTMLElement) : -1;
+  const typed = takeTyped(focused);
   const seen = focused.matches(':focus-visible') && outOfView(body, focused) === 0;
   return {
     find() {
       const rows = [...body.querySelectorAll('[data-row]')];
       const again = rows.find((r) => r.getAttribute('data-row') === rowId);
       if (!again) return null;
-      const same = controlsOf(again).find((c) => idOf(c) === id);
+      const all = controlsOf(again);
       const others = controlsOf(again, kind);
-      return same ?? others[Math.min(place, others.length - 1)] ?? again.querySelector(ADD);
+      return (
+        all.find((c) => idOf(c) === id) ??
+        others[Math.min(place, others.length - 1)] ??
+        again.querySelector<HTMLElement>(ADD) ??
+        all.at(-1) ??
+        null
+      );
     },
-    give(control) {
+    give(control, same) {
       const off = seen ? outOfView(body, control) : 0;
       if (off !== 0) body.scrollTop += off + Math.sign(off) * RING;
       keepFocusable(control);
       control.focus({ preventScroll: true });
-      // As after Tab into a field: typing replaces what is there.
-      if (control.tagName === 'INPUT') (control as HTMLInputElement).select();
+      if (!control.matches(TYPED)) return;
+      const field = control as HTMLInputElement;
+      if (same && typed !== null && idOf(field) === id) keepTyped(field, typed);
+      // As after Tab into it: typing replaces what is there.
+      else field.select();
     },
   };
+}
+
+// What was typed in `field` and not applied yet, or null. The field is about to go: it must not
+// apply half a number on its way out.
+function takeTyped(field: Element): string | null {
+  if (!field.matches(TYPED)) return null;
+  const input = field as HTMLInputElement;
+  if (input.value === input.defaultValue) return null;
+  const typed = input.value;
+  input.defaultValue = typed;
+  return typed;
+}
+
+// Puts `typed` in the new `field`. The browser tells of a change only when the user typed in this
+// very field, so leaving it has to.
+function keepTyped(field: HTMLInputElement, typed: string): void {
+  field.value = typed;
+  field.addEventListener('blur', () => {
+    if (field.value !== field.defaultValue) field.dispatchEvent(new Event('change'));
+  });
 }
 
 // How far `body` has to scroll to show all of `control`, in px: up is negative, 0 is in view. Less
