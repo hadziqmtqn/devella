@@ -1,18 +1,18 @@
 // Draws the settings panel: a head with the title, the pin and the close button, then its sections
 // (model.ts), each row a label over its buttons. Presses don't take focus from the canvas (except
 // the colour picker and text fields, which need it), so keys still reach the editor. Drawing again
-// keeps the focus on its control (hold-focus.ts), and the scroll position while the panel is about
-// the same blocks.
+// keeps the focus on its control (controls/hold-focus.ts), and the scroll position while the panel
+// is about the same blocks.
 
-import { faceElement, nameButton, pickerElement } from '../bubble/bar';
+import { faceElement, nameButton, pickerElement } from '../bubble/faces';
 import { bubbleIcon } from '../bubble/icons';
 import type { BarField } from '../bubble/model';
+import { holdFocus, isHeldEnter, isOff } from '../controls/hold-focus';
 import { pxStepper } from '../controls/px-stepper';
+import { watchTyping } from '../controls/typing';
 import { icon } from '../toolbar/icons';
-import { holdFocus, isHeldEnter, isOff } from './hold-focus';
 import type { PanelRow, PanelSection, RowEntry } from './model';
 import { drawPalette } from './palette/view';
-import { watchTyping } from './typing';
 
 /** Row labels made so far, for unique ids across editors on the page. */
 let labels = 0;

@@ -90,7 +90,7 @@ export class FormatBubble {
       !selection.selecting &&
       selection.text.trim() !== '';
     if (!selection?.box || state.menuOpen || !(words || linking)) {
-      this.#hide();
+      this.#bar.hide();
       return;
     }
     // The open link box is not drawn again: that would drop what is typed in it.
@@ -113,7 +113,7 @@ export class FormatBubble {
       gap: GAP,
     });
     if (!at) {
-      this.#hide();
+      this.#bar.hide();
       return;
     }
     const transform = `translate(${at.x}px, ${at.y}px)`;
@@ -133,12 +133,6 @@ export class FormatBubble {
     const selection = editor.getTextSelection();
     if (!selection || activity.dragging || activity.typing !== selection.id) return null;
     return selection;
-  }
-
-  #hide(): void {
-    if (this.#bar.element.hidden) return;
-    this.#bar.close();
-    this.#bar.element.hidden = true;
   }
 
   // The entries for `selection`, built again when its format or block changed (or `force`).

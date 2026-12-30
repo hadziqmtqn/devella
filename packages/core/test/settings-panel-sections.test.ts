@@ -8,7 +8,7 @@ import {
   type Sheet,
   type TapeElement,
 } from '../src';
-import { nameButton } from '../src/ui/bubble/bar';
+import { nameButton } from '../src/ui/bubble/faces';
 import type { BarButton, Face } from '../src/ui/bubble/model';
 import type { PanelRow, PanelSection } from '../src/ui/settings-panel/model';
 import { PaletteMemory } from '../src/ui/settings-panel/palette/memory';

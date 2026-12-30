@@ -11,7 +11,7 @@ export interface FavoriteRowState {
   /** The colour just saved, which shows a check. */
   flash: string | null;
   face(face: Face): Element;
-  pick(choice: BarChoice): void;
+  pick(choice: BarChoice, keyboard: boolean): void;
   remove(color: string): void;
   toggleEdit(): void;
   /** The colour picker closed on `color`. */
@@ -54,7 +54,7 @@ export function favoriteRowElement(
       b.setAttribute('aria-label', choice.label);
       b.setAttribute('data-tip', choice.label);
       b.setAttribute('aria-pressed', String(choice.checked));
-      b.addEventListener('click', () => state.pick(choice));
+      b.addEventListener('click', (event) => state.pick(choice, event.detail === 0));
     }
     if (state.flash === color) {
       b.setAttribute('data-flash', '');
@@ -88,6 +88,7 @@ export function favoriteRowElement(
     const edit = doc.createElement('button');
     edit.type = 'button';
     edit.className = 'devella-fav-edit';
+    edit.setAttribute('data-id', 'fav-edit');
     edit.setAttribute('aria-pressed', String(state.editing));
     edit.textContent = state.editing ? row.labels.done : row.labels.edit;
     edit.addEventListener('click', () => state.toggleEdit());

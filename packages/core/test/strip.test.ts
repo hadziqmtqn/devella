@@ -86,6 +86,7 @@ describe('what each tool strip holds', () => {
   const make = (tool: StripTool, recent = new RecentColors(memoryStorage())) => {
     const { container } = fakeContainer();
     const editor = createEditor(container, { document: emptyDoc, toolbar: false });
+    editor.setTool(tool as 'text');
     let changed = 0;
     const entries = () =>
       stripEntries({ editor, t, tool, recent, changed: () => changed++, more: () => {} });
@@ -230,6 +231,39 @@ describe('what each tool strip holds', () => {
     blue.run();
     expect(editor.getToolOptions('ellipse').stroke).toBe('#5a9de6');
     expect(editor.getToolOptions('rect').stroke).toBe('#5a9de6');
+  });
+
+  test('a setting that comes in after the tool changed does not bring the tool back', () => {
+    const text = make('text');
+    const size = find(text.entries(), 'size');
+    if (size.kind !== 'size') throw new Error('size is a px control');
+    text.editor.setTool('select');
+    size.apply(40);
+    expect(text.editor.getTool()).toBe('select');
+    const kept = text.editor.getToolOptions('text') as { style: { fontSize: number } };
+    expect(kept.style.fontSize).not.toBe(40);
+
+    const shape = make('ellipse');
+    const blue = find(shape.entries(), 'color-#5a9de6');
+    if (blue.kind !== 'button') throw new Error('not a button');
+    shape.editor.setTool('hand');
+    blue.run();
+    const picker = find(shape.entries(), 'picker');
+    if (picker.kind !== 'picker') throw new Error('not a picker');
+    picker.pick('#123456');
+    expect(shape.editor.getTool()).toBe('hand');
+    expect(shape.editor.getToolOptions('ellipse').stroke).toBe('auto');
+    // Not among the recent colours either.
+    expect(shape.recent.get('stroke')).toEqual([]);
+
+    // The pen's settings are kept without picking it.
+    const pen = make('pen');
+    const thickness = find(pen.entries(), 'thickness');
+    if (thickness.kind !== 'size') throw new Error('thickness is a px control');
+    pen.editor.setTool('select');
+    thickness.apply(9);
+    expect(pen.editor.getTool()).toBe('select');
+    expect(pen.editor.getDrawingDefaults('pen').size).toBe(9);
   });
 });
 

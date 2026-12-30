@@ -77,8 +77,7 @@ export class Strip {
     const el = this.#bar.element;
     if (!shown) {
       this.#tool = null;
-      this.#bar.close();
-      el.hidden = true;
+      this.#bar.hide();
       return;
     }
     el.hidden = false;
@@ -108,6 +107,7 @@ export class Strip {
         changed: () => this.#build(),
         more: () => state.openSettings('strip'),
       }),
+      tool,
     );
   }
 

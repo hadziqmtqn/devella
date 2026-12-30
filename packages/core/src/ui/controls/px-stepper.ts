@@ -5,8 +5,9 @@
 //
 // The slider previews live: every move applies the size with one gesture key, so one drag is one
 // undo step. While it is dragged (`live`) its owner must not draw it again, or the drag would
-// end. A typed size applies on Enter or when
-// the field loses focus; − and + apply at once and leave the control where it is.
+// end. A typed size applies on Enter or when the field loses focus, and there too its owner has to
+// wait: the focus is on its way to a control that must still be there. − and + apply at once and
+// leave the control where it is.
 
 import { FONT_PX, type PxRange } from './font-px';
 
@@ -29,8 +30,9 @@ export interface PxStepperOptions {
   /** Applies `size`; calls with the same `gesture` are one slider drag (one undo step). */
   apply(size: number, gesture?: string): void;
   /**
-   * A slider drag started (true, before its first change) or ended (false). In between, the owner
-   * must not draw the control again, or the drag would end.
+   * A slider drag started (true, before its first change) or ended (false), or the focus is leaving
+   * the field with a typed size (true) and has left (false). In between, the owner must not draw
+   * the control again, or the drag would end and the focus be lost.
    */
   live?(dragging: boolean): void;
   /** The range and steps; text size when left out. */
@@ -117,9 +119,16 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
   };
   field.addEventListener('keydown', keys);
   slider.addEventListener('keydown', keys);
+  // The focus has left the field. If a press on the slider took it, that may become a drag, whose
+  // end tells the owner.
+  const left = () => {
+    if (gesture !== null) return;
+    if (slider.matches?.(':active')) setTimeout(left, 50);
+    else options.live?.(false);
+  };
   field.addEventListener('change', () => {
     // Chrome also sends it when the field is taken out of the page; its owner has kept what was
-    // typed then (settings-panel/typing.ts).
+    // typed then (typing.ts).
     if (field.value === field.defaultValue) return;
     const typed = field.value.trim() === '' ? null : range.clamp(Number(field.value));
     if (typed === null) {
@@ -127,7 +136,9 @@ export function pxStepper(doc: Document, options: PxStepperOptions): HTMLElement
       return;
     }
     showSlider(typed);
+    options.live?.(true);
     set(typed);
+    setTimeout(left, 0);
   });
 
   const stepper = doc.createElement('span');

@@ -2,6 +2,10 @@
 // `getToolOptions` (`getDrawingDefaults` for pen, highlighter and washi tape), set with
 // `setTool(tool, options)` (`setDrawingDefaults`), so the next block placed has them. Picking
 // another shape or line kind picks that tool. Only the public editor API is used.
+//
+// `setTool` also picks the tool, so a setting that comes in after the tool changed is dropped: a
+// size half typed when the host picks another tool applies as its field loses the focus, and would
+// bring the old tool back.
 
 import type { Editor } from '../../api';
 import { isDrawingTool } from '../../drawing/settings';
@@ -54,6 +58,8 @@ export function toolScope(context: {
     if (isDrawingTool(tool)) {
       const change = drawingChange(prop, v);
       if (change) editor.setDrawingDefaults(tool, change);
+    } else if (editor.getTool() !== tool) {
+      return;
     } else if (prop === 'shapeKind' || prop === 'lineKind') {
       (editor.setTool as SetTool)(v as ToolId);
     } else {

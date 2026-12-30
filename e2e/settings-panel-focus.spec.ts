@@ -88,6 +88,17 @@ test('the size slider goes on with every arrow key, − and + with every press',
   await expect(slider).toBeFocused();
 });
 
+test('a size typed for a tool applies on Tab, and the focus is on the slider', async ({ page }) => {
+  await canvas(page).evaluate((el: DevellaCanvas) => el.editor?.setTool('text'));
+  await svg(page).focus();
+  await page.keyboard.press('Control+Backslash');
+  const field = control(page, 'size', 'size-px');
+  await field.fill('40');
+  await throughRedraw(field, () => page.keyboard.press('Tab'));
+  await expect(field).toHaveValue('40');
+  await expect(control(page, 'size', 'size-slider')).toBeFocused();
+});
+
 test('a button that turns off keeps the focus and does nothing', async ({ page }) => {
   await load(page, [table]);
   await svg(page).locator('[data-id="tb"] [data-part="2:0"]').click();
