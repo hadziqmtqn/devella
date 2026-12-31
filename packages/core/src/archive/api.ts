@@ -159,8 +159,8 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       );
       await Promise.all(adopting);
       // Not everything the user does is in the document at once, and a load would drop the rest:
-      // a picture lands when it is stored, a stroke when the pen is lifted. What began before the
-      // import is for the document that goes: nobody waits for that.
+      // a picture lands when it is stored, a stroke when the pen is lifted. An upload from before the
+      // import is for the document that goes, and nobody waits for it; a stroke is, whenever it began.
       while (!run.cancelled && !edits.edited() && (edits.pending() || activity.pressed)) {
         await (edits.pending() ? store.idle() : activity.released());
       }
