@@ -10,6 +10,7 @@ import type { Editor } from '../../api';
 import type { ExportScope } from '../../export/scope';
 import type { Translate } from '../../i18n';
 import { pageOrder } from '../../pages/layout';
+import { onlyViewport } from '../../render/arrange';
 import type { FileSaver } from '../file-saver';
 import { focusIsElsewhere, hasFocus } from '../focus';
 import type { ExportRequest } from '../state';
@@ -55,10 +56,13 @@ export class ExportDialog {
   #openings = 0;
   /** The id of the document it was opened on. */
   #of = '';
+  /** That document as the dialog shows it. */
+  #shown: ReturnType<Editor['getDocument']>;
   readonly #offs: (() => void)[];
 
   constructor(root: HTMLElement, editor: Editor, t: Translate, host: ExportHost) {
     this.#editor = editor;
+    this.#shown = editor.getDocument();
     this.#t = t;
     this.#host = host;
     const doc = root.ownerDocument;
@@ -111,8 +115,8 @@ export class ExportDialog {
     // `draw` tells of another document first, as the host sets how long `change` waits. Not always:
     // a page in the background draws nothing.
     this.#offs = [
-      editor.on('draw', () => this.#follow(false)),
-      editor.on('change', () => this.#follow(true)),
+      editor.on('draw', () => void this.#isCurrent()),
+      editor.on('change', () => this.#refresh()),
     ];
   }
 
@@ -160,17 +164,22 @@ export class ExportDialog {
     this.#parts.backdrop.remove();
   }
 
-  // Another document: what was chosen, and what is being saved, is of the one that is gone. The same
-  // one, `changed`: a picture has landed, or the host has loaded a newer version of it.
-  #follow(changed: boolean): void {
-    if (!this.isOpen) return;
-    if (this.#editor.getDocument().id !== this.#of) this.close();
-    else if (changed) this.#refresh();
+  // Whether it is open, and the document is the one it was opened on. Another one closes it: what was
+  // chosen, and what is being saved, is of the one that is gone.
+  #isCurrent(): boolean {
+    if (this.isOpen && this.#editor.getDocument().id !== this.#of) this.close();
+    return this.isOpen;
   }
 
-  // The button with the focus may not be there for the changed document. The focus stays in the
-  // dialog then: without it, the dialog gets no keys.
+  // The document has changed: a picture has landed, or the host has loaded a newer version of it. Not
+  // while a file is made, which a preview would keep waiting (see `#preview`); `#ended` does it then.
   #refresh(): void {
+    if (!this.#isCurrent() || this.#busy) return;
+    if (onlyViewport(this.#shown, this.#editor.getDocument())) return;
+    // What it says is about the document before.
+    this.#parts.status.textContent = '';
+    // The button with the focus may not be there any more. The focus stays in the dialog then: without
+    // it, the dialog gets no keys.
     const { dialog } = this.#parts;
     const active = () => (dialog.getRootNode() as Document | ShadowRoot).activeElement;
     const focused = hasFocus(dialog) ? (active() as HTMLButtonElement | null) : null;
@@ -190,6 +199,7 @@ export class ExportDialog {
   #hasPage = (id: string) => this.#editor.getDocument().sheets.some((sheet) => sheet.id === id);
 
   #choose(row: string, value: string): void {
+    if (!this.#isCurrent()) return;
     const choice = { ...this.#choice };
     if (row === 'scope') {
       choice.scope = value as ExportScope;
@@ -207,6 +217,7 @@ export class ExportDialog {
 
   #update(): void {
     const parts = this.#parts;
+    this.#shown = this.#editor.getDocument();
     const choice = settle(this.#choice, this.#available, this.#hasPage);
     this.#choice = choice;
     for (const scope of SCOPES) parts.scope.enable(scope, this.#available(scope));
@@ -274,19 +285,29 @@ export class ExportDialog {
     for (const button of [go, copy]) button.setAttribute('aria-disabled', String(busy));
   }
 
+  // The file is made, or it is not to be: the dialog says so, and shows what changed meanwhile.
+  #ended(message: string): void {
+    this.#setBusy(false);
+    this.#refresh();
+    this.#parts.status.textContent = message;
+  }
+
   async #export(): Promise<void> {
-    if (this.#busy) return;
+    if (this.#busy || !this.#isCurrent()) return;
     const opening = this.#openings;
     this.#setBusy(true);
     this.#parts.status.textContent = '';
     const problem = await this.#save();
-    if (!this.isOpen || opening !== this.#openings) {
+    if (!this.#isCurrent() || opening !== this.#openings) {
       if (problem) this.#host.notify(problem);
       return;
     }
+    if (problem) {
+      this.#ended(problem);
+      return;
+    }
     this.#setBusy(false);
-    if (problem) this.#parts.status.textContent = problem;
-    else this.close();
+    this.close();
   }
 
   /** Makes the file and has it saved. Returns what to tell the user when that fails. */
@@ -306,17 +327,16 @@ export class ExportDialog {
 
   // Not async before the write: Safari takes a clipboard write only inside the click.
   #copy(): Promise<void> {
-    if (this.#busy) return Promise.resolve();
+    if (this.#busy || !this.#isCurrent()) return Promise.resolve();
     const opening = this.#openings;
     const copying = this.#editor.copyImage(exportOptions(this.#choice));
     this.#setBusy(true);
     return copying.then((ok) => {
-      if (!this.isOpen || opening !== this.#openings) {
+      if (!this.#isCurrent() || opening !== this.#openings) {
         if (!ok) this.#host.notify(this.#t('export.copyFailed'));
         return;
       }
-      this.#setBusy(false);
-      this.#parts.status.textContent = this.#t(ok ? 'export.copied' : 'export.copyFailed');
+      this.#ended(this.#t(ok ? 'export.copied' : 'export.copyFailed'));
     });
   }
 

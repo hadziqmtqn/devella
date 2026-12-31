@@ -8,16 +8,16 @@ import { type ImageSources, mapSources } from './sources';
 /** Data URLs of pictures `assetIds`, for one page of an export to draw. */
 export type PictureUrls = (assetIds: ReadonlySet<string>) => Promise<ImageSources>;
 
-/**
- * Finds the files of pictures `assetIds` of `document`, for an export of it; for its `preview`, a store
- * that just failed to give one is left alone. The export holds the files, and makes data URLs of
- * them page by page: as text they take far more memory.
- */
-export type ExportPictures = (
-  document: Frozen<Document>,
-  assetIds: ReadonlySet<string>,
-  preview?: boolean,
-) => Promise<PictureUrls>;
+/** The pictures of an export, from its start: they stay to be had until `end`. */
+export interface ExportPictures {
+  /**
+   * Finds the files of pictures `assetIds` of `document`. The export holds the files, and makes
+   * data URLs of them page by page: as text they take far more memory.
+   */
+  find(document: Frozen<Document>, assetIds: ReadonlySet<string>): Promise<PictureUrls>;
+  /** All files are found, or none are needed any more. */
+  end(): void;
+}
 
 /** The asset ids the pictures among `elements` show. */
 export function assetIdsOf(elements: Iterable<Frozen<Element>>): Set<string> {

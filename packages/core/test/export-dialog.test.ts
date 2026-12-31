@@ -85,6 +85,7 @@ function openDialog(options: EditorOptions = {}) {
     },
     isOpen: () => !part('devella-export-backdrop').hidden,
     busy: () => part('devella-export-go').getAttribute('aria-disabled') === 'true',
+    status: () => part('devella-export-status').textContent,
     /** The message beside the dialog, which is there without it. */
     toast: () => part('devella-toast').textContent,
     /** The file the preview shows. */
@@ -217,6 +218,16 @@ describe('when the document changes while the dialog is open', () => {
     );
   });
 
+  test('also when it fails before a frame is drawn', async () => {
+    const page = openDialog();
+    page.made.mockRejectedValueOnce(new Error('no picture'));
+    page.press('devella-export-go');
+    page.editor.load(createEmptyDocument('Budget'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.toast()).toBe('Export failed. Try a lower quality.');
+    expect(page.isOpen()).toBe(false);
+  });
+
   test('it opens for the other note at once, also while the first one is being saved', async () => {
     const page = openDialog();
     page.made.mockReturnValueOnce(new Promise(() => {}));
@@ -227,6 +238,56 @@ describe('when the document changes while the dialog is open', () => {
     page.press('devella-export-button');
     await vi.advanceTimersByTimeAsync(300);
     expect([page.isOpen(), page.busy()]).toEqual([true, false]);
+  });
+
+  test.each(['go', 'copy', 'format'])(
+    '%s, pressed before a frame is drawn: closes it',
+    async (what) => {
+      const page = openDialog();
+      const copied = vi.spyOn(page.editor, 'copyImage');
+      page.editor.load(createEmptyDocument('Budget'));
+      if (what === 'format') page.choose('format', 'jpg');
+      else page.press(`devella-export-${what}`);
+      expect(page.isOpen()).toBe(false);
+      expect(page.made).not.toHaveBeenCalled();
+      expect(copied).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a pan makes no new preview, and an export does not have to share with one', async () => {
+    const page = openDialog();
+    await vi.waitFor(() => expect(page.shown()).toBeDefined());
+    const previews = vi.spyOn(page.editor, 'exportSvg');
+    page.editor.setViewport({ x: 5, y: 5, zoom: 1 });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(previews).not.toHaveBeenCalled();
+
+    let fail = (_error: Error) => {};
+    page.made.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    page.press('devella-export-go');
+    page.editor.setTitle('Trip, renamed');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(previews).not.toHaveBeenCalled();
+    fail(new Error('no picture'));
+    await vi.waitFor(() => expect(previews).toHaveBeenCalledOnce());
+    expect(page.status()).toBe('Export failed. Try a lower quality.');
+  });
+
+  test('what it says about a copy goes when a newer version is shown', async () => {
+    const page = openDialog();
+    vi.spyOn(page.editor, 'copyImage').mockResolvedValueOnce(true);
+    page.press('devella-export-copy');
+    await vi.waitFor(() => expect(page.status()).toMatch(/^Image copied/));
+    page.editor.setViewport({ x: 5, y: 5, zoom: 1 });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(page.status()).toMatch(/^Image copied/);
+    page.editor.setTitle('Trip, renamed');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(page.status()).toBe('');
   });
 
   test('a newer version of the note is shown, also when it no longer has the page', async () => {

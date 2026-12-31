@@ -6,8 +6,9 @@
 // Cleanups and imports take turns: a cleanup waits for the imports in progress to land in the
 // document (an import's file is not in the document until then), and an import waits for a
 // cleanup in progress to finish before it looks for or stores a file (the cleanup may be deleting
-// that very file). So no picture ever lands pointing at a file a cleanup just deleted. Runs
-// without a DOM.
+// that very file). So no picture ever lands pointing at a file a cleanup just deleted. An
+// export holds cleanups off as well, until it has its files: a newer version of its document may be
+// loaded meanwhile, which does not show them all. Runs without a DOM.
 
 import type { Element } from '../model';
 import type { DocumentStore, Frozen } from '../store';
@@ -21,17 +22,20 @@ export interface AssetCleanupHost {
   forget(used: ReadonlySet<string>): void;
 }
 
-/** An import in progress, which holds cleanups off until it ends. */
-export interface ImportLease {
+/** An import or export in progress, which holds cleanups off until it ends. */
+export interface CleanupLease {
   /** Resolves once no cleanup is running: the import may then look for and store files. */
   readonly ready: Promise<void>;
-  /** The import landed in the document, or was dropped. Calling it again does nothing. */
+  /**
+   * The import landed in the document, or was dropped; the export has its files. Calling it again
+   * does nothing.
+   */
   end(): void;
 }
 
 export class AssetCleanup {
   readonly #host: AssetCleanupHost;
-  #imports = 0;
+  #leases = 0;
   #running: Promise<void> | null = null;
   // A cleanup was asked for while it had to wait.
   #wanted = false;
@@ -45,19 +49,19 @@ export class AssetCleanup {
     this.#host = host;
   }
 
-  /** Starts an import: cleanups wait until `end()`. */
-  lease(): ImportLease {
-    this.#imports += 1;
+  /** Starts an import or export: cleanups wait until `end()`. */
+  lease(): CleanupLease {
+    this.#leases += 1;
     let ended = false;
     return {
       ready: this.#running ?? Promise.resolve(),
       end: () => {
         if (ended) return;
         ended = true;
-        this.#imports -= 1;
+        this.#leases -= 1;
         // The import may have stored a file that did not land: look again.
         this.#last = '';
-        if (this.#imports === 0 && this.#wanted) void this.run();
+        if (this.#leases === 0 && this.#wanted) void this.run();
       },
     };
   }
@@ -77,13 +81,13 @@ export class AssetCleanup {
   }
 
   /**
-   * Lets go of the files nothing needs any more; while imports are running, once they have all
-   * ended. Resolves when this cleanup is done, or at once when it has to wait. A store without
-   * `retain` keeps every file; only the copies here are let go of, but for the document's.
+   * Lets go of the files nothing needs any more; while imports or exports are running, once they
+   * have all ended. Resolves when this cleanup is done, or at once when it has to wait. A store
+   * without `retain` keeps every file; only the copies here are let go of, but for the document's.
    */
   run(): Promise<void> {
     const { store, assets } = this.#host;
-    if (this.#imports > 0 || this.#running) {
+    if (this.#leases > 0 || this.#running) {
       this.#wanted = true;
       return this.#running ?? Promise.resolve();
     }
@@ -108,7 +112,7 @@ export class AssetCleanup {
       )
       .finally(() => {
         this.#running = null;
-        if (this.#wanted && this.#imports === 0) void this.run();
+        if (this.#wanted && this.#leases === 0) void this.run();
       });
     this.#running = running;
     return running;

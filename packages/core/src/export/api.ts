@@ -120,8 +120,8 @@ export interface ExportHost {
   commit(): void;
   /** Forgets text laid out with a fallback font, once the real one has loaded. */
   relayout(): void;
-  /** The pictures of the document there is now, for an export that starts to embed. */
-  images?(): ExportPictures;
+  /** The pictures of the document there is now, for an export (or `preview`) that starts to embed. */
+  images?(preview: boolean): ExportPictures;
 }
 
 const MIME: Record<ExportFormat, string> = {
@@ -173,24 +173,25 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     host.commit();
     const asked = request(options);
     const theme = host.theme();
-    const find = host.images?.();
+    const images = host.images?.(options.preview ?? false);
     const held = holdDocument(host.store);
     try {
       // Pictures still being imported land first, so the export shows them (#37).
       await host.store.idle();
       // Text is laid out with the page's fonts: let any still loading finish first.
       await win?.document.fonts?.ready;
+      const doc = held.document;
+      const frames = resolveScope(doc, asked);
+      // Asked for once, for all frames: a server that does not answer would otherwise be waited for
+      // on every page.
+      const shown = frames.flatMap((frame) => frameElements(doc, frame));
+      const pictures = await images?.find(doc, assetIdsOf(shown));
+      const drawing: Drawing = { doc, frames, background: asked.background, theme, pictures };
+      return { ...asked, drawing };
     } finally {
       held.release();
+      images?.end();
     }
-    const doc = held.document;
-    const frames = resolveScope(doc, asked);
-    // Asked for once, for all frames: a server that does not answer would otherwise be waited for on
-    // every page.
-    const shown = frames.flatMap((frame) => frameElements(doc, frame));
-    const pictures = await find?.(doc, assetIdsOf(shown), options.preview);
-    const drawing: Drawing = { doc, frames, background: asked.background, theme, pictures };
-    return { ...asked, drawing };
   };
 
   // One frame as an SVG node, its fonts embedded.

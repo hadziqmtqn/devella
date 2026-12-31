@@ -8,7 +8,7 @@ import type { DocumentStore, Frozen } from '../store';
 export interface HeldDocument {
   /** The document as it is by now, or as it last was when another one has been loaded since. */
   readonly document: Frozen<Document>;
-  /** Stays with the document as it is: later changes no longer count. */
+  /** Stops following it. */
   release(): void;
 }
 

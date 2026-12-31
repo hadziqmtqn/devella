@@ -63,9 +63,10 @@ export interface ImageParts {
   loading(document: Frozen<Document>): void;
   /**
    * The pictures of the document shown now, for an export that starts: they stay to be had once
-   * another document is loaded.
+   * another document is loaded. Not all of them for a `preview`, which also leaves a store alone
+   * that just failed to give one.
    */
-  exportPictures(): ExportPictures;
+  exportPictures(preview: boolean): ExportPictures;
   /** Picture files for `.devella` files (archive/). */
   readonly archive: ArchiveFiles;
   /** The editor's clipboard handlers, with pasted picture files imported. */
@@ -126,16 +127,22 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     images,
     sources: cache,
     loading: (document) => cache.loading(document),
-    exportPictures() {
+    exportPictures(preview) {
       const held = cache.hold();
-      return async (document, wanted, preview) => {
-        const files = await filesOf(wanted, (id) => held(document, id, preview));
-        return (ids) =>
-          exportSources(
-            ids,
-            async (id) => files.get(id) ?? null,
-            (id) => keptElsewhere(document, id),
-          );
+      // The host may load a newer version of the document, without a picture that this one shows:
+      // its file is not deleted before the export has it.
+      const lease = preview ? null : cleanup.lease();
+      return {
+        async find(document, wanted) {
+          const files = await filesOf(wanted, (id) => held(document, id, preview));
+          return (ids) =>
+            exportSources(
+              ids,
+              async (id) => files.get(id) ?? null,
+              (id) => keptElsewhere(document, id),
+            );
+        },
+        end: () => lease?.end(),
       };
     },
     archive: {

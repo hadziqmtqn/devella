@@ -3,7 +3,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AssetStore } from '../src';
-import { mount, note, PICTURE, settled, trip } from './export-helpers';
+import { expectTrip, mount, note, PICTURE, settled, trip } from './export-helpers';
 
 /** What happened, in order: a file asked for, one made into a data URL, a page drawn. */
 const log = vi.hoisted((): string[] => []);
@@ -95,4 +95,45 @@ test('a picture its server does not give is asked for once, not for every page t
   server.asked.length = 0;
   await editor.export({ scope: 'pages', format: 'pdf' });
   expect(server.asked).toEqual([`get ${Object.values(document.assets)[0]?.ref}`]);
+});
+
+test('a file is not deleted while an export of a document that shows it still needs it', async () => {
+  const { server, trip: document } = await trip();
+  const deleted = new Set<string>();
+  const { ref = '' } = Object.values(document.assets)[0] ?? {};
+  const store: AssetStore = {
+    ...server.store,
+    get: async (asked) => (deleted.has(asked) ? null : server.store.get(asked)),
+    retain: async (_owner, used) => {
+      if (used.size === 0) deleted.add(ref);
+    },
+  };
+  const { editor, fonts } = mount({ assets: store, document, changeDelay: 0 });
+  await settled();
+  const done = fonts.busy();
+  const exporting = editor.exportSvg({ scope: 'pages' });
+  // The canvas has not got the file yet, and a newer version of the document no longer shows it.
+  const elements = document.elements.filter((el) => el.type !== 'image');
+  editor.load({ ...document, elements, assets: {} });
+  await settled();
+  await settled();
+  expect(deleted.size).toBe(0);
+  server.slow = false;
+  done();
+  expectTrip(await exporting, ['p1', 'p2']);
+  // The cleanup was only put off.
+  await vi.waitFor(() => expect([...deleted]).toEqual([ref]));
+});
+
+test('a preview does not put a cleanup off', async () => {
+  const { server, trip: document } = await trip();
+  const retain = vi.fn(async () => {});
+  const store = { ...server.store, retain };
+  const { editor, fonts } = mount({ assets: store, document, changeDelay: 0 });
+  await settled();
+  retain.mockClear();
+  fonts.busy();
+  void editor.exportSvg({ scope: 'pages', preview: true });
+  editor.load({ ...document, elements: [], assets: {} });
+  await vi.waitFor(() => expect(retain).toHaveBeenCalledOnce());
 });
