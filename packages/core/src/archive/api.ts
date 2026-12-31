@@ -64,7 +64,8 @@ export interface ArchiveCommands {
    * history starts again). Its pictures' files are kept in the asset store; SVG files are cleaned
    * by the `svgSanitizer` again, and refused without one. Resolves with `ok` false, and the
    * document unchanged, when the file is not one, and when the document was edited or replaced
-   * before all files were kept. A file still being opened is given up for this one.
+   * before all files were kept. A file still being opened is given up for this one. Pictures whose
+   * upload began before are not waited for: they are dropped once the file opens, as by `load`.
    */
   importArchive(file: Blob): Promise<ArchiveImportResult>;
   /**
