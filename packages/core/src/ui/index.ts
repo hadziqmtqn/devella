@@ -6,7 +6,7 @@ import type { Translate } from '../i18n';
 import { type ResolvedUiInsets, resolveInsets, type UiInsets } from '../insets';
 import type { ReadingBarPlace } from '../reading';
 import { ACTIONS_STYLE, mountActionsBar } from './actions';
-import { ARCHIVE_STYLE, archiveActions } from './archive';
+import { archiveActions, CONFIRM_STYLE, mountOpening } from './archive';
 import { mountBottomBars } from './bottom-bars';
 import { applyInsets, BOUNDS_STYLE } from './bounds';
 import { BRAND_STYLE, mountBrandBar } from './brand';
@@ -168,7 +168,8 @@ export function mountUi(
     ZOOM_STYLE +
     READING_CHROME_STYLE +
     (reading ? READING_STYLE : '') +
-    (menu ? MENU_STYLE + ARCHIVE_STYLE : '') +
+    CONFIRM_STYLE +
+    (menu ? MENU_STYLE : '') +
     (tools ? TOOLBAR_STYLE : '') +
     (pages || brand ? BRAND_STYLE : '') +
     (pages || more || exporting ? ACTIONS_STYLE : '') +
@@ -335,6 +336,9 @@ export function mountUi(
       contextMenu.destroy();
     });
   }
+
+  // Whatever parts are shown: a host can open a file as well. Over all of them.
+  cleanups.push(mountOpening(root, container, editor, t));
 
   container.append(root);
   const bars = { zoom: zoom?.bar ?? null, reading: readingBar };

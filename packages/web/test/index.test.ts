@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION as coreVersion } from '@devella/core';
+import { type AssetStore, SCHEMA_VERSION as coreVersion, memoryAssetStore } from '@devella/core';
 import { expect, test } from 'vitest';
 import {
   DevellaCanvas,
@@ -53,6 +53,23 @@ test('keeps the host’s fileSaver; null or undefined takes it away again', () =
   element.fileSaver = own;
   element.fileSaver = undefined;
   expect(element.fileSaver).toBeUndefined();
+});
+
+test('keeps the host’s asset store, checked when set; null or undefined takes it away again', () => {
+  const element = new DevellaCanvas();
+  expect(element.assets).toBeUndefined();
+  const own = memoryAssetStore();
+  element.assets = own;
+  expect(element.assets).toBe(own);
+  expect(() => {
+    element.assets = { ...own, kind: 'r2' } as unknown as AssetStore;
+  }).toThrow(TypeError);
+  expect(element.assets).toBe(own);
+  element.assets = null;
+  expect(element.assets).toBeUndefined();
+  element.assets = own;
+  element.assets = undefined;
+  expect(element.assets).toBeUndefined();
 });
 
 test('outside a browser the default sanitizer refuses SVG instead of passing it through', () => {

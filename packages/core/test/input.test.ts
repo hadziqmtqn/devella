@@ -235,17 +235,25 @@ describe('the wheel and pinch', () => {
   });
 
   test("Safari's pinch gesture zooms from where it started; its ctrl + wheel is ignored", () => {
-    const { svg, wheel, viewport } = setup({ x: 0, y: 0, zoom: 1 });
+    const { svg, win, wheel, viewport } = setup({ x: 0, y: 0, zoom: 1 });
     const gesture = (type: string, scale: number) =>
       svg.dispatch({ type, scale, clientX: 110, clientY: 120, preventDefault() {} });
     gesture('gesturestart', 1);
     gesture('gesturechange', 1.5);
     wheel(100, 100, { deltaY: -40, ctrlKey: true });
+    expect(viewport().zoom).toBe(1.5);
     gesture('gesturechange', 2);
     expect(viewport().zoom).toBe(2);
     gesture('gestureend', 2);
     wheel(100, 100, { deltaY: -40, ctrlKey: true });
     expect(viewport().zoom).toBeGreaterThan(2);
+
+    // Its end does not come once the window is left.
+    gesture('gesturestart', 1);
+    win.dispatch({ type: 'blur' });
+    const { zoom } = viewport();
+    gesture('gesturechange', 3);
+    expect(viewport().zoom).toBe(zoom);
   });
 });
 

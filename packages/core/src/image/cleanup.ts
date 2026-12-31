@@ -35,7 +35,7 @@ export class AssetCleanup {
   #running: Promise<void> | null = null;
   // A cleanup was asked for while it had to wait.
   #wanted = false;
-  // The owner and files of the last cleanup: the same again has nothing to do.
+  // The store, owner and files of the last cleanup: the same again has nothing to do.
   #last = '';
   // Asset ids per element list: lists are frozen and shared between undo steps, so each is read
   // once.
@@ -79,11 +79,10 @@ export class AssetCleanup {
   /**
    * Lets go of the files nothing needs any more; while imports are running, once they have all
    * ended. Resolves when this cleanup is done, or at once when it has to wait. A store without
-   * `retain` keeps every file.
+   * `retain` keeps every file; only the copies here are let go of, but for the document's.
    */
   run(): Promise<void> {
     const { store, assets } = this.#host;
-    if (!assets.retain) return Promise.resolve();
     if (this.#imports > 0 || this.#running) {
       this.#wanted = true;
       return this.#running ?? Promise.resolve();
@@ -91,14 +90,19 @@ export class AssetCleanup {
     this.#wanted = false;
     const owner = store.document.id;
     const used = this.used();
-    const key = `${owner} ${[...used].sort().join(' ')}`;
+    const keepsAll = !assets.retain;
+    // The host may have set another kind of store since the last one, which has not been told. By
+    // kind, since a host may make its store anew at each call.
+    const key = [keepsAll ? 'none' : assets.kind, owner, ...[...used].sort()].join(' ');
     if (key === this.#last) return Promise.resolve();
-    const running = assets
-      .retain(owner, used)
+    const running = (assets.retain?.(owner, used) ?? Promise.resolve())
       .then(
         () => {
           this.#last = key;
-          this.#host.forget(used);
+          // The host may have loaded another document meanwhile: its pictures are shown now.
+          const needed = new Set([...used, ...this.used()]);
+          if (keepsAll) for (const id of Object.keys(store.document.assets)) needed.add(id);
+          this.#host.forget(needed);
         },
         () => {}, // the store could not clean up now: the next cleanup tries again
       )

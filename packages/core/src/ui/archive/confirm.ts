@@ -4,7 +4,8 @@
 
 import type { Translate } from '../../i18n';
 
-export const ARCHIVE_STYLE = `
+/** Also for the card shown while the file is being opened (opening.ts). */
+export const CONFIRM_STYLE = `
 .devella-confirm-backdrop {
   position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;
   padding: calc(16px + var(--dv-inset-top, 0px)) calc(16px + var(--dv-inset-right, 0px)) calc(16px + var(--dv-inset-bottom, 0px)) calc(16px + var(--dv-inset-left, 0px));
@@ -28,6 +29,10 @@ export const ARCHIVE_STYLE = `
 .devella-confirm button[data-action='open']:hover { background: var(--dv-tint-strong-hover); }
 .devella-confirm button:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: 2px; }
 @media (pointer: coarse) { .devella-confirm button { height: 44px; } }
+.devella-confirm:focus { outline: none; }
+/* Over whatever is open: the host opens a file at any time. */
+.devella-opening { z-index: 21; animation: devella-opening 0.12s 0.3s backwards; }
+@keyframes devella-opening { from { opacity: 0; } }
 `;
 
 /** Asks whether to open file `name` in place of the document. Resolves to the answer. */

@@ -46,6 +46,14 @@ export interface ExportOptions {
   background?: ExportBackground;
 }
 
+export interface ExportPreviewOptions extends ExportOptions {
+  /**
+   * For a preview made again and again: a picture whose store failed to give it moments ago shows as
+   * missing at once, rather than being waited for once more.
+   */
+  preview?: boolean;
+}
+
 /** What an export covers: the scope it resolves to, how many pictures, and the first one's size. */
 export interface ExportMeasure {
   scope: ExportScope;
@@ -71,7 +79,7 @@ export interface ExportCommands {
    * The export as standalone SVG documents, one per picture, with the fonts their text uses
    * embedded: what `export` rasterises.
    */
-  exportSvg(options?: ExportOptions): Promise<string[]>;
+  exportSvg(options?: ExportPreviewOptions): Promise<string[]>;
   /** What `export(options)` would cover; null when there is nothing to export. */
   measureExport(options?: ExportOptions): ExportMeasure | null;
   /** The scope an export starts with: the selection, else the page most in view, else the canvas. */
@@ -101,8 +109,8 @@ export interface ExportHost {
   commit(): void;
   /** Forgets text laid out with a fallback font, once the real one has loaded. */
   relayout(): void;
-  /** The files of pictures `assetIds`, as data URLs for the export to embed. */
-  images?(assetIds: ReadonlySet<string>): Promise<ImageSources>;
+  /** The files of pictures `assetIds`, as data URLs for the export (or its `preview`) to embed. */
+  images?(assetIds: ReadonlySet<string>, preview?: boolean): Promise<ImageSources>;
 }
 
 const MIME: Record<ExportFormat, string> = {
@@ -138,15 +146,31 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     return { doc, scope, sheet: frames[0]?.sheet?.id ?? sheet, format, background, frames };
   };
 
+  /** The pictures `assetIds`, for one export. */
+  type Pictures = (assetIds: ReadonlySet<string>) => Promise<ImageSources | undefined>;
+
+  // Pictures for the frames of one export: a file that was not to be had for one of them is not
+  // asked for again for the next. A server that does not answer would be waited for on every page.
+  const picturesOnce = (preview = false): Pictures => {
+    const lost = new Set<string>();
+    return async (assetIds) => {
+      const wanted = new Set([...assetIds].filter((id) => !lost.has(id)));
+      const images = await host.images?.(wanted, preview);
+      for (const id of assetIds) if (!images?.href(id)) lost.add(id);
+      return images;
+    };
+  };
+
   // One frame as an SVG node, its fonts embedded.
   const svgOf = async (
     frame: ExportFrame,
     scale: number,
     background: ExportBackground,
+    pictures: Pictures,
   ): Promise<SvgNode> => {
     const doc = host.store.document;
     const shown = frame.elements ?? doc.elements;
-    const images = host.images ? await host.images(assetIdsOf(shown)) : undefined;
+    const images = await pictures(assetIdsOf(shown));
     const render = () =>
       renderExportSvg(host.store.document, frame, {
         background,
@@ -194,10 +218,11 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     type: RasterType,
     scale: number,
     background: ExportBackground,
+    pictures: Pictures,
   ) => {
     if (!win) throw new Error('export: pictures need a browser window');
     const k = fitScale(frame.box.width, frame.box.height, scale);
-    const svg = toSvgString(await svgOf(frame, k, background));
+    const svg = toSvgString(await svgOf(frame, k, background, pictures));
     return rasterize(win, svg, {
       type,
       width: frame.box.width * k,
@@ -213,6 +238,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       const { doc, scope, format, background, frames } = request(options);
       if (frames.length === 0) throw new Error('export: nothing to export');
       const title = doc.title;
+      const pictures = picturesOnce();
       const order = pageOrder(doc);
       const indexOf = (id?: string) =>
         Math.max(
@@ -230,7 +256,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
         const scale = options.scale ?? PDF_SCALE;
         const pages = [];
         for (const frame of frames) {
-          const raster = await picture(frame, 'image/jpeg', scale, background);
+          const raster = await picture(frame, 'image/jpeg', scale, background, pictures);
           pages.push({
             width: frame.box.width * PX_TO_PT,
             height: frame.box.height * PX_TO_PT,
@@ -246,12 +272,12 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       const type = MIME[format] as RasterType;
       const scale = options.scale ?? DEFAULT_SCALE;
       if (frames.length === 1) {
-        const raster = await picture(first, type, scale, background);
+        const raster = await picture(first, type, scale, background, pictures);
         return new File([raster.blob], name(), { type });
       }
       const entries = [];
       for (const frame of frames) {
-        const raster = await picture(frame, type, scale, background);
+        const raster = await picture(frame, type, scale, background, pictures);
         const sheet = frame.sheet;
         entries.push({
           name: sheet ? zipEntryName(sheet, indexOf(sheet.id), format, host.t) : name(),
@@ -265,8 +291,9 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       await ready();
       const { background, frames } = request(options);
       const scale = options.scale ?? 1;
+      const pictures = picturesOnce(options.preview);
       return Promise.all(
-        frames.map(async (frame) => toSvgString(await svgOf(frame, scale, background))),
+        frames.map(async (frame) => toSvgString(await svgOf(frame, scale, background, pictures))),
       );
     },
 
@@ -306,6 +333,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
           'image/png',
           options.scale ?? DEFAULT_SCALE,
           background,
+          picturesOnce(),
         );
         return raster.blob;
       })();

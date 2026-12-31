@@ -1,5 +1,5 @@
 export type { ImageCommands, ImageImportResult } from './api';
-export { type AssetMeta, type AssetStore, memoryAssetStore } from './assets';
+export { type AssetMeta, type AssetStore, checkAssetStore, memoryAssetStore } from './assets';
 export {
   addImages,
   canTint,
@@ -37,4 +37,5 @@ export {
 } from './processor';
 export { renderImage } from './render';
 export { type ImageSources, mapSources } from './sources';
+export { STAND_IN, standInAge } from './stand-in';
 export { isMonochrome, type SvgSanitizer, svgSize } from './svg';

@@ -1,4 +1,9 @@
-export type { ExportCommands, ExportMeasure, ExportOptions } from './api';
+export type {
+  ExportCommands,
+  ExportMeasure,
+  ExportOptions,
+  ExportPreviewOptions,
+} from './api';
 export { type ExportBackground, type ExportSvgOptions, renderExportSvg } from './document';
 export { base64, FontEmbedder, fontFaceRule, fontsFor, usedFamilies } from './fonts';
 export { type ExportFormat, exportFileName, slugify, zipEntryName } from './names';

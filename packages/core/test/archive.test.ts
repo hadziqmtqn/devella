@@ -116,6 +116,10 @@ describe('the .devella format', () => {
 });
 
 describe('export and import through the editor', () => {
+  // Ids as an import makes them (SHA-256, hex): no others are taken into a store.
+  const PHOTO = 'aa11'.repeat(16);
+  const ICON = '1c01'.repeat(16);
+
   function mount(doc: Document, assets: AssetStore, svgSanitizer?: (svg: string) => string) {
     const { container } = fakeContainer();
     return createEditor(container, {
@@ -135,11 +139,14 @@ describe('export and import through the editor', () => {
   }
 
   test('a document with pictures moves to another editor with its files', async () => {
-    const doc = docWith([rect('r', 0, 0), picture('p', 'aa11'), picture('q', 'ic01')], {
-      aa11: asset('aa11'),
-      ic01: asset('ic01', { kind: 'svg', mime: 'image/svg+xml' }),
+    const doc = docWith([rect('r', 0, 0), picture('p', PHOTO), picture('q', ICON)], {
+      [PHOTO]: asset(PHOTO),
+      [ICON]: asset(ICON, { kind: 'svg', mime: 'image/svg+xml' }),
     });
-    const here = mount(doc, await storeWith({ aa11: 'webp-bytes', ic01: '<svg><script/></svg>' }));
+    const here = mount(
+      doc,
+      await storeWith({ [PHOTO]: 'webp-bytes', [ICON]: '<svg><script/></svg>' }),
+    );
     const file = await here.exportArchive();
     expect(file.type).toBe('application/zip');
 
@@ -152,42 +159,52 @@ describe('export and import through the editor', () => {
     });
     there.setSelection([]);
     const result = await there.importArchive(file);
-    expect(result).toEqual({ ok: true, missing: 0 });
+    expect(result).toEqual({ ok: true, missing: 0, notStored: 0 });
     const opened = there.getDocument();
     expect(opened.title).toBe('Trip notes');
     expect(opened.elements.map((el) => el.id)).toEqual(['r', 'p', 'q']);
-    expect(await (await theirs.get(opened.assets.aa11?.ref ?? ''))?.text()).toBe('webp-bytes');
+    expect(await (await theirs.get(opened.assets[PHOTO]?.ref ?? ''))?.text()).toBe('webp-bytes');
     // SVG files are cleaned again on the way in.
     expect(sanitized).toEqual(['<svg><script/></svg>']);
-    expect(await (await theirs.get(opened.assets.ic01?.ref ?? ''))?.text()).toBe('<svg></svg>');
+    expect(await (await theirs.get(opened.assets[ICON]?.ref ?? ''))?.text()).toBe('<svg></svg>');
     expect(there.canUndo()).toBe(false);
   });
 
   test('without a sanitizer SVG files are refused; files not in the store are missing', async () => {
-    const doc = docWith([picture('p', 'aa11'), picture('q', 'ic01')], {
-      aa11: asset('aa11'),
-      ic01: asset('ic01', { kind: 'svg', mime: 'image/svg+xml' }),
+    const doc = docWith([picture('p', PHOTO), picture('q', ICON)], {
+      [PHOTO]: asset(PHOTO),
+      [ICON]: asset(ICON, { kind: 'svg', mime: 'image/svg+xml' }),
     });
     // The SVG is in the file, but this editor has no sanitizer to clean it with.
     const file = await mount(
       doc,
-      await storeWith({ aa11: 'webp', ic01: '<svg/>' }),
+      await storeWith({ [PHOTO]: 'webp', [ICON]: '<svg/>' }),
     ).exportArchive();
     const there = mount(docWith([], {}), memoryAssetStore());
-    expect(await there.importArchive(file)).toEqual({ ok: true, missing: 1 });
+    expect(await there.importArchive(file)).toEqual({ ok: true, missing: 1, notStored: 0 });
     // A browser without the SVG's file leaves it out of the file.
-    const partial = await mount(doc, await storeWith({ aa11: 'webp' })).exportArchive();
+    const partial = await mount(doc, await storeWith({ [PHOTO]: 'webp' })).exportArchive();
     expect((await readArchive(new Uint8Array(await partial.arrayBuffer()))).files.size).toBe(1);
+  });
+
+  test('says how many pictures are left out; one that was deleted does not count', async () => {
+    const doc = docWith([picture('p', PHOTO)], { [PHOTO]: asset(PHOTO), [ICON]: asset(ICON) });
+    const missing = vi.fn();
+    const whole = await mount(doc, await storeWith({ [PHOTO]: 'webp' })).exportArchive({ missing });
+    expect(missing).not.toHaveBeenCalled();
+    const there = mount(docWith([], {}), memoryAssetStore());
+    expect(await there.importArchive(whole)).toEqual({ ok: true, missing: 0, notStored: 0 });
+    const without = await mount(doc, memoryAssetStore()).exportArchive({ missing });
+    expect(missing.mock.calls).toEqual([[1]]);
+    expect(await there.importArchive(without)).toEqual({ ok: true, missing: 1, notStored: 0 });
   });
 
   test('a file that is not a .devella leaves the document as it was', async () => {
     const editor = mount(docWith([rect('r', 0, 0)], {}), memoryAssetStore());
-    expect(await editor.importArchive(new Blob(['nope']))).toEqual({ ok: false, missing: 0 });
+    const refused = { ok: false, problem: 'unreadable', missing: 0, notStored: 0 };
+    expect(await editor.importArchive(new Blob(['nope']))).toEqual(refused);
     const bad = writeZip([{ name: 'doc.json', data: bytes('{"schemaVersion": 99}') }]);
-    expect(await editor.importArchive(new Blob([bad as BlobPart]))).toEqual({
-      ok: false,
-      missing: 0,
-    });
+    expect(await editor.importArchive(new Blob([bad as BlobPart]))).toEqual(refused);
     expect(editor.getDocument().elements.map((el) => el.id)).toEqual(['r']);
   });
 });

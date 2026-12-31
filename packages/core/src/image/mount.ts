@@ -1,31 +1,34 @@
-// Pictures in a mounted editor: the asset store (the host's, or one in memory), the files the
-// canvas draws (cache.ts), the commands (api.ts), drops on the canvas, pasted files, the picker,
-// data URLs for exports, and the cleanup of files nothing uses (cleanup.ts), run when the editor
-// starts and each time a burst of changes settles. editor.ts makes this once and wires it in.
+// Pictures in a mounted editor: the files the canvas draws (cache.ts), the commands (api.ts), drops
+// on the canvas, pasted files, the picker, data URLs for exports, and the cleanup of files nothing
+// uses (cleanup.ts), run when the editor starts and each time a burst of changes settles. editor.ts
+// makes this once and wires it in.
 
 import type { ClipboardEventHandlers } from '../clipboard/events';
 import { visibleWorld } from '../input/viewport';
-import type { Asset } from '../model';
+import type { Document } from '../model';
 import { centerOf, type Point } from '../model/geometry';
-import type { DocumentStore } from '../store';
+import type { DocumentStore, Frozen } from '../store';
+import { type Adoption, startAdoption } from './adoption';
 import { Images } from './api';
-import { type AssetStore, memoryAssetStore } from './assets';
+import type { AssetStore, GuardedAssets } from './assets';
 import { AssetCache } from './cache';
-import { AssetCleanup, type ImportLease } from './cleanup';
+import { AssetCleanup } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
 import { exportSources } from './export';
 import { pickImageFiles } from './picker';
 import type { ImageProcessor } from './processor';
 import type { ImageSources } from './sources';
 import type { SvgSanitizer } from './svg';
+import { takeTurns } from './turns';
 
 /** The `createEditor` options for pictures. */
 export interface ImageOptions {
   /**
    * Where picture files are kept. Default: in memory, gone when the page closes. `@devella/web`
-   * passes IndexedDB.
+   * passes IndexedDB. A function that gives the store is asked at each call, for a host that may
+   * use another one while the editor is open.
    */
-  assets?: AssetStore;
+  assets?: AssetStore | (() => AssetStore);
   /**
    * The Web Worker that hashes, scales and re-encodes imported pictures. Without it, pictures
    * cannot be imported (`canInsertImages()` is false). `@devella/web` passes one.
@@ -37,9 +40,10 @@ export interface ImageOptions {
 
 export interface ImagePartsHost {
   readonly store: DocumentStore;
+  readonly assets: GuardedAssets;
   readonly container: HTMLElement;
   readonly svg: SVGSVGElement;
-  readonly options: ImageOptions;
+  readonly options: Omit<ImageOptions, 'assets'>;
   /** A file finished loading: the canvas draws the pictures again. */
   changed(): void;
   /** Calls `listener` each time a burst of document changes has settled. */
@@ -55,8 +59,13 @@ export interface ImageParts {
   readonly images: Images;
   /** What the canvas draws pictures from. */
   readonly sources: ImageSources;
-  /** Data URLs of pictures' files, for an export. */
-  exportSources(assetIds: ReadonlySet<string>): Promise<ImageSources>;
+  /** `document` is about to be loaded: pictures of the one shown now are let go of. */
+  loading(document: Frozen<Document>): void;
+  /**
+   * Data URLs of pictures' files, for an export; for its `preview`, a store that just failed to give
+   * one is left alone.
+   */
+  exportSources(assetIds: ReadonlySet<string>, preview?: boolean): Promise<ImageSources>;
   /** Picture files for `.devella` files (archive/). */
   readonly archive: ArchiveFiles;
   /** The editor's clipboard handlers, with pasted picture files imported. */
@@ -68,19 +77,12 @@ export interface ImageParts {
 export interface ArchiveFiles {
   /** Asset `id`'s file, or null when this browser does not have it. */
   file(id: string): Promise<Blob | null>;
-  /**
-   * Keeps `file` for `asset` of document `owner`, shown at once; resolves to where it is kept, or
-   * null when it is refused: an SVG without a sanitizer or that the sanitizer refuses, or a type
-   * pictures are not kept as.
-   */
-  adopt(asset: Asset, file: Blob, owner: string): Promise<Pick<Asset, 'store' | 'ref'> | null>;
-  /** Holds the cleanup off until `end`, so files just kept are not let go of before they are used. */
-  lease(): ImportLease;
+  /** Starts keeping the pictures of document `owner`, which is about to be opened. */
+  adoption(owner: string): Adoption;
 }
 
 export function mountImages(host: ImagePartsHost): ImageParts {
-  const { store, container, svg, options } = host;
-  const assets = options.assets ?? memoryAssetStore();
+  const { store, assets, container, svg, options } = host;
   const cache = new AssetCache({
     store: assets,
     document: () => store.document,
@@ -92,9 +94,11 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     assets,
     forget: (used) => cache.forgetExcept(used),
   });
+  const turn = takeTurns();
   const images = new Images({
     store,
     assets,
+    turn,
     cache,
     cleanup,
     processor: options.imageProcessor,
@@ -121,29 +125,17 @@ export function mountImages(host: ImagePartsHost): ImageParts {
   return {
     images,
     sources: cache,
-    exportSources: (ids) => exportSources(ids, (id) => cache.file(id)),
+    loading: (document) => cache.loading(document),
+    exportSources: (ids, preview) =>
+      exportSources(
+        ids,
+        (id) => (preview ? cache.preview(id) : cache.file(id)),
+        (id) => cache.elsewhere(id),
+      ),
     archive: {
       file: (id) => cache.file(id),
-      async adopt(asset, file, owner) {
-        let kept: Blob = file;
-        // An SVG from a file is cleaned like any SVG import, or refused without a sanitizer.
-        if (asset.kind === 'svg' || /svg/i.test(asset.mime)) {
-          const sanitize = options.svgSanitizer;
-          if (!sanitize) return null;
-          try {
-            kept = new Blob([await sanitize(await file.text())], { type: 'image/svg+xml' });
-          } catch {
-            return null;
-          }
-        } else if (!/^image\/(webp|png|jpeg|gif)$/i.test(asset.mime)) {
-          return null;
-        }
-        const meta = { hash: asset.id, mime: kept.type, width: asset.width, height: asset.height };
-        const ref = await assets.put(kept, { ...meta, owner });
-        cache.keep(asset.id, kept);
-        return { store: assets.kind, ref };
-      },
-      lease: () => cleanup.lease(),
+      adoption: (owner) =>
+        startAdoption({ assets, cache, cleanup, turn, sanitizeSvg: options.svgSanitizer }, owner),
     },
     paste: (handlers) => withImagePaste(handlers, () => images.ready, insert),
     destroy() {

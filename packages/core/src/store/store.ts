@@ -23,6 +23,8 @@ export interface ChangeEvent {
   origin: ChangeOrigin;
   /** Goes up by one with every change event, so a saver can drop a stale write. */
   version: number;
+  /** Whether it is the result of a `task`, which may have been started a while ago. */
+  late: boolean;
 }
 
 export interface StoreOptions {
@@ -46,6 +48,8 @@ export interface DocumentStore {
   readonly version: number;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** Whether `destroy` was called. For work that finishes later and is no `task`. */
+  readonly destroyed: boolean;
   /** Runs `recipe` on a draft of the current document. Returns whether anything changed. */
   change(recipe: (draft: Draft) => void, options?: ChangeOptions): boolean;
   /**
@@ -59,6 +63,8 @@ export interface DocumentStore {
     apply: (draft: Draft, result: T) => void,
     options?: ChangeOptions,
   ): Promise<boolean>;
+  /** Whether a task was started whose result is not applied yet. */
+  readonly pending: boolean;
   /** Resolves when every task started so far has been applied or dropped. */
   idle(): Promise<void>;
   /**
@@ -137,10 +143,12 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
   const listeners = new Set<(event: ChangeEvent) => void>();
   const outbox: ChangeEvent[] = [];
   let emitting = false;
+  // The next change is the result of a task.
+  let landing = false;
 
-  function emit(origin: ChangeOrigin): void {
+  function emit(origin: ChangeOrigin, late = false): void {
     version += 1;
-    outbox.push({ document: current, origin, version });
+    outbox.push({ document: current, origin, version, late });
     if (emitting) return; // a listener changed the document: deliver in order after this one
     emitting = true;
     try {
@@ -196,9 +204,17 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     get canRedo() {
       return future.length > 0;
     },
+    get destroyed() {
+      return destroyed;
+    },
+    get pending() {
+      return tasks.size > 0;
+    },
 
     change(recipe, { origin = 'api', key } = {}) {
       guard('change the document');
+      const late = landing;
+      landing = false; // not for what a listener changes in turn
       const run = open?.step.key === key ? open : null;
       const previous = current;
       let before = current;
@@ -230,7 +246,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       current = next;
       if (open && same(withViewport(open.step.before), next, ROUNDING)) takeBack(open);
       if (current === previous) return false;
-      emit(origin);
+      emit(origin, late);
       return true;
     },
 
@@ -250,8 +266,10 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
         try {
           const value = await result;
           if (controller.signal.aborted) return false;
+          landing = true;
           return store.change((draft) => apply(draft, value), options);
         } finally {
+          landing = false;
           tasks.delete(controller);
         }
       });

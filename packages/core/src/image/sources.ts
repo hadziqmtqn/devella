@@ -9,9 +9,14 @@ export interface ImageSources {
    * at hand (the store does not have it: another browser), which draws the placeholder.
    */
   href(assetId: string): string | null | undefined;
+  /** Whether asset `assetId` is kept somewhere else than in a browser: a server, a vault. */
+  elsewhere?(assetId: string): boolean;
 }
 
 /** Sources from a ready map of asset id → URL; ids it lacks are missing. */
-export function mapSources(urls: ReadonlyMap<string, string>): ImageSources {
-  return { href: (assetId) => urls.get(assetId) ?? null };
+export function mapSources(
+  urls: ReadonlyMap<string, string>,
+  elsewhere?: ImageSources['elsewhere'],
+): ImageSources {
+  return { href: (assetId) => urls.get(assetId) ?? null, elsewhere };
 }

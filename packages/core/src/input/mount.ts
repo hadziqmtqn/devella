@@ -25,6 +25,7 @@ export function mountInput({ container, svg, store, activity }: InputParts): Mou
   const input = new InputController(svg, {
     getViewport: () => store.document.viewport,
     setViewport: (viewport) => store.setViewport(viewport, 'user'),
+    pressed: (pressed) => activity.press(pressed),
     dragging: (dragging) => activity.set({ dragging }),
     pressesControl: (event) => controls.takes(event),
   });

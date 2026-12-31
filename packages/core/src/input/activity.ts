@@ -14,6 +14,11 @@ export interface EditorActivity {
   placing: 'text' | 'note' | null;
   /** True while a press on the canvas is being dragged (not a pan). */
   dragging: boolean;
+  /**
+   * The name of the `.devella` file that is being opened in place of the document (`importArchive`),
+   * empty when it came without one; null otherwise. The built-in UI lets nobody edit meanwhile.
+   */
+  opening: string | null;
 }
 
 export class Activity {
@@ -21,8 +26,11 @@ export class Activity {
     typing: null,
     placing: null,
     dragging: false,
+    opening: null,
   });
   readonly #listeners = new Set<(activity: Readonly<EditorActivity>) => void>();
+  #pressed = false;
+  #waiting: (() => void)[] = [];
 
   get state(): Readonly<EditorActivity> {
     return this.#state;
@@ -35,11 +43,32 @@ export class Activity {
     if (
       next.typing === now.typing &&
       next.placing === now.placing &&
-      next.dragging === now.dragging
+      next.dragging === now.dragging &&
+      next.opening === now.opening
     )
       return;
     this.#state = Object.freeze(next);
     for (const listener of [...this.#listeners]) listener(this.#state);
+  }
+
+  /** Whether a tool holds a press on the canvas (not a pan), also one that has not moved yet. */
+  get pressed(): boolean {
+    return this.#pressed;
+  }
+
+  /** A press with a tool began or ended. */
+  press(pressed: boolean): void {
+    this.#pressed = pressed;
+    if (!pressed) this.#release();
+  }
+
+  /**
+   * Resolves when no tool holds a press, what it did being in the document by then; also when the
+   * editor goes.
+   */
+  released(): Promise<void> {
+    if (!this.#pressed) return Promise.resolve();
+    return new Promise((resolve) => this.#waiting.push(resolve));
   }
 
   on(listener: (activity: Readonly<EditorActivity>) => void): () => void {
@@ -49,5 +78,10 @@ export class Activity {
 
   clearListeners(): void {
     this.#listeners.clear();
+    this.#release();
+  }
+
+  #release(): void {
+    for (const resolve of this.#waiting.splice(0)) resolve();
   }
 }

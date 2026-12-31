@@ -8,6 +8,7 @@ import type { Frozen } from '../store';
 import type { AssetMeta, AssetStore } from './assets';
 import { type ImageProcessor, imageFormat, MAX_IMAGE_SIDE } from './processor';
 import { isMonochrome, type SvgSanitizer, svgSize } from './svg';
+import { type Turn, upload } from './upload';
 
 /**
  * Why a file was not imported. `svg-unusable`: the sanitizer left no SVG to show (not an `<svg>`
@@ -45,8 +46,10 @@ export interface ImageImportDeps {
    * is neither processed nor stored again.
    */
   known(id: string): Frozen<Asset> | undefined;
-  /** The file kept for asset `id`: shown from this local copy at once. */
-  kept?(id: string, file: Blob): void;
+  /** The file kept for asset `id`, and its `ref`: shown from this local copy at once. */
+  kept?(id: string, file: Blob, ref: string): void;
+  /** Shared by the imports that run together, so that the store gets a few files at a time. */
+  readonly turn?: Turn;
   /** The id of the document the file is for: the store records it as the file's owner. */
   readonly owner?: string;
   /** Aborted when the result is no longer wanted: the file is then not stored. */
@@ -89,16 +92,16 @@ export async function importImage(
     throw failure(error);
   }
   const { blob, mime, width, height } = kept;
-  deps.signal?.throwIfAborted();
   const meta: AssetMeta = { hash, mime, width, height };
   if (deps.owner !== undefined) meta.owner = deps.owner;
-  let ref: string;
+  let where: Pick<Asset, 'store' | 'ref'>;
   try {
-    ref = await deps.store.put(blob, meta);
+    const wanted = () => !deps.signal?.aborted;
+    where = await upload(deps.store, blob, meta, { turn: deps.turn, wanted });
   } catch (error) {
     throw failure(error, 'not-stored');
   }
-  deps.kept?.(hash, blob);
+  deps.kept?.(hash, blob, where.ref);
   const asset: Asset = {
     id: hash,
     kind: format,
@@ -107,8 +110,7 @@ export async function importImage(
     height,
     bytes: blob.size,
     name: file.name ?? '',
-    store: deps.store.kind,
-    ref,
+    ...where,
   };
   if (kept.monochrome) asset.monochrome = true;
   return asset;

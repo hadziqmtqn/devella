@@ -18,6 +18,7 @@ import { FindHighlights } from './find/overlay';
 import { onFontsLoaded, registerFonts } from './fonts';
 import { createGroupCommands } from './groups/api';
 import { createTranslator } from './i18n';
+import { guardedAssets } from './image/assets';
 import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
@@ -50,8 +51,8 @@ import { shapeDefaults } from './shapes/commands';
 import { createStickerCommands } from './stickers/api';
 import { createDocumentStore } from './store';
 import { SettledChanges } from './store/settled';
-import { ActiveCell, createActiveCellCommands } from './table/active-cell';
-import { createTableCommands } from './table/api';
+import { ActiveCell } from './table/active-cell';
+import { createEditorTables } from './table/editor';
 import { TableGrips } from './table/grips';
 import { CoverPeek, isCover } from './tape/peek';
 import { createTextCommands } from './text/api';
@@ -85,6 +86,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     { normalize: withRules(syncLines) },
   );
 
+  // Throws for what is no store, so before anything is on the page.
+  const assets = guardedAssets(options.assets);
+
   // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
   registerFonts(doc, options.fonts);
   const svg = mountCanvas(container, t('canvas.label'));
@@ -96,7 +100,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const changes = new SettledChanges(store, options.changeDelay ?? 250, leaving);
   // Picture files load as the canvas first draws them; each one loaded draws its pictures again.
   const pictures = mountImages({
-    ...{ store, container, svg, options, size: () => size },
+    ...{ store, assets, container, svg, options, size: () => size },
     settled: (listener) => changes.on(listener),
     changed: () => {
       view.imagesChanged();
@@ -265,18 +269,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     edit: (id, key) => typing.edit(id, key),
   });
 
-  // Typing in a table ends before its rows or columns change; the active cell follows an insert
-  // or a move.
-  const tables = createTableCommands(
-    store,
-    (id) => {
-      if (editing.editing === id) editing.commit();
-    },
-    {
-      inserted: (id, axis, at) => activeCell.inserted(store.document, id, axis, at),
-      moved: (move) => activeCell.follow(store.document, move),
-    },
-  );
+  const tables = createEditorTables({ store, selection, activeCell, editing });
   const peek = new CoverPeek(view);
   const tools = new Toolbox({
     store,
@@ -369,16 +362,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...createPageCommands(store, t),
     ...createFavoriteColorCommands(store),
     ...tables,
-    ...createActiveCellCommands(
-      activeCell,
-      () => store.document,
-      (id) => {
-        if (selection.ids.length !== 1 || selection.ids[0] !== id) {
-          editing.commit();
-          selection.set([id], store.document);
-        }
-      },
-    ),
     ...todos.commands,
     ...typing.commands,
     ...elements.commands,
@@ -444,7 +427,8 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       images: pictures.exportSources,
     }),
     ...createArchiveCommands({
-      document: () => store.document,
+      store,
+      activity,
       files: pictures.archive,
       commit: () => editing.commit(),
       load: (doc) => editor.load(doc),
@@ -457,7 +441,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     load(document) {
       opening.cancel();
       editing.commit();
-      store.load(read(document));
+      const next = read(document);
+      pictures.loading(next);
+      store.load(next);
     },
     getDocument() {
       return store.document;

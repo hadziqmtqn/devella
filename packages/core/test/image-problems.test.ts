@@ -272,7 +272,9 @@ describe('the message', () => {
     expect(text('svg-unusable', 'a.svg')).toBe('Could not add “a.svg”. It has nothing to show.');
     expect(text('no-sanitizer', 'a.svg')).toBe('SVG pictures can’t be added here.');
     expect(text('no-processor', 'a.png')).toBe('Pictures can’t be added on this page.');
-    expect(text('not-stored', 'a.png')).toBe('Could not save “a.png”. The storage may be full.');
+    expect(text('not-stored', 'a.png')).toBe(
+      'Could not save “a.png”. The storage may be full or out of reach.',
+    );
     expect(text('limit', 'a.png')).toBe('1 file left out: 12 pictures can be added at a time.');
   });
 
@@ -284,7 +286,9 @@ describe('the message', () => {
     );
     expect(text('no-sanitizer', 'a', 'b')).toBe('SVG pictures can’t be added here.');
     expect(text('no-processor', 'a', 'b')).toBe('Pictures can’t be added on this page.');
-    expect(text('not-stored', 'a', 'b')).toBe('Could not save 2 files. The storage may be full.');
+    expect(text('not-stored', 'a', 'b')).toBe(
+      'Could not save 2 files. The storage may be full or out of reach.',
+    );
     expect(text('limit', 'a', 'b', 'c')).toBe(
       '3 files left out: 12 pictures can be added at a time.',
     );
