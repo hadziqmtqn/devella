@@ -26,6 +26,10 @@
   "archive.opened": "Opened {name}",
   "archive.saveFailed": "Could not save the .devella file",
   "archive.saved": "{name} saved",
+  "archive.savedMissing": {
+    "one": "{name} saved without {count} picture that could not be loaded.",
+    "other": "{name} saved without {count} pictures that could not be loaded."
+  },
   "archive.unreadable": "{name} is not a .devella file this version can open",
   "brand.name": "Devella",
   "brand.rename": "{title}. Rename",

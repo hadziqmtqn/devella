@@ -187,6 +187,18 @@ describe('export and import through the editor', () => {
     expect((await readArchive(new Uint8Array(await partial.arrayBuffer()))).files.size).toBe(1);
   });
 
+  test('says how many pictures are left out; one that was deleted does not count', async () => {
+    const doc = docWith([picture('p', PHOTO)], { [PHOTO]: asset(PHOTO), [ICON]: asset(ICON) });
+    const missing = vi.fn();
+    const whole = await mount(doc, await storeWith({ [PHOTO]: 'webp' })).exportArchive({ missing });
+    expect(missing).not.toHaveBeenCalled();
+    const there = mount(docWith([], {}), memoryAssetStore());
+    expect(await there.importArchive(whole)).toEqual({ ok: true, missing: 0, notStored: 0 });
+    const without = await mount(doc, memoryAssetStore()).exportArchive({ missing });
+    expect(missing.mock.calls).toEqual([[1]]);
+    expect(await there.importArchive(without)).toEqual({ ok: true, missing: 1, notStored: 0 });
+  });
+
   test('a file that is not a .devella leaves the document as it was', async () => {
     const editor = mount(docWith([rect('r', 0, 0)], {}), memoryAssetStore());
     const refused = { ok: false, problem: 'unreadable', missing: 0, notStored: 0 };

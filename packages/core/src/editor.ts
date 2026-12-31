@@ -22,6 +22,7 @@ import { guardedAssets } from './image/assets';
 import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
+import { leaveField } from './input/field';
 import { onLeaving } from './input/leaving';
 import { mountInput } from './input/mount';
 import { visibleWorld } from './input/viewport';
@@ -51,8 +52,8 @@ import { shapeDefaults } from './shapes/commands';
 import { createStickerCommands } from './stickers/api';
 import { createDocumentStore } from './store';
 import { SettledChanges } from './store/settled';
-import { ActiveCell, createActiveCellCommands } from './table/active-cell';
-import { createTableCommands } from './table/api';
+import { ActiveCell } from './table/active-cell';
+import { createEditorTables } from './table/editor';
 import { TableGrips } from './table/grips';
 import { CoverPeek, isCover } from './tape/peek';
 import { createTextCommands } from './text/api';
@@ -269,18 +270,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     edit: (id, key) => typing.edit(id, key),
   });
 
-  // Typing in a table ends before its rows or columns change; the active cell follows an insert
-  // or a move.
-  const tables = createTableCommands(
-    store,
-    (id) => {
-      if (editing.editing === id) editing.commit();
-    },
-    {
-      inserted: (id, axis, at) => activeCell.inserted(store.document, id, axis, at),
-      moved: (move) => activeCell.follow(store.document, move),
-    },
-  );
+  const tables = createEditorTables({ store, selection, activeCell, editing });
   const peek = new CoverPeek(view);
   const tools = new Toolbox({
     store,
@@ -373,16 +363,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...createPageCommands(store, t),
     ...createFavoriteColorCommands(store),
     ...tables,
-    ...createActiveCellCommands(
-      activeCell,
-      () => store.document,
-      (id) => {
-        if (selection.ids.length !== 1 || selection.ids[0] !== id) {
-          editing.commit();
-          selection.set([id], store.document);
-        }
-      },
-    ),
     ...todos.commands,
     ...typing.commands,
     ...elements.commands,
@@ -452,6 +432,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       activity,
       files: pictures.archive,
       commit: () => editing.commit(),
+      leaveField: () => leaveField(container, svg),
       load: (doc) => editor.load(doc),
     }),
     ...createInsetCommands(options.ui?.insets, (insets) => {

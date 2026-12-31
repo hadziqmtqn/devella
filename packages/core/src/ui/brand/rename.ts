@@ -39,7 +39,8 @@ export function renamableTitle(
     const input = doc.createElement('input');
     input.type = 'text';
     input.className = 'devella-brand-field';
-    input.value = editor.getDocument().title;
+    const { id, title: before } = editor.getDocument();
+    input.value = before;
     input.maxLength = MAX_TITLE_LENGTH;
     input.setAttribute('aria-label', t('brand.renameLabel'));
     field = input;
@@ -61,7 +62,9 @@ export function renamableTitle(
     const close = (keep: boolean, leaving = false) => {
       if (done) return;
       done = true;
-      if (keep) editor.setTitle(input.value);
+      // Not when the host shows another document by now: the name is not that one's.
+      const typed = input.value !== before && editor.getDocument().id === id;
+      if (keep && typed) editor.setTitle(input.value);
       if (leaving && watch.down) {
         // The focus stays where the press puts it.
         watch.after(remove);

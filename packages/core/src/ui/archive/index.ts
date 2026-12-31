@@ -51,12 +51,19 @@ export function archiveActions(
   notify: (text: string) => void,
   save: FileSaver,
 ): ArchiveActions {
+  // Resolves to the message that says how it went.
   const saveArchive = async (): Promise<string> => {
     // Read first: by the time the pictures are there, the host may show another document.
     const name = `${slugify(editor.getDocument().title) || 'untitled'}.devella`;
-    const blob = await editor.exportArchive();
+    let missing = 0;
+    const blob = await editor.exportArchive({
+      missing: (count) => {
+        missing = count;
+      },
+    });
     await save(new File([blob], name, { type: blob.type }));
-    return name;
+    if (missing > 0) return t('archive.savedMissing', { name, count: missing });
+    return t('archive.saved', { name });
   };
   const opened = (name: string, { missing, notStored }: ArchiveImportResult): string => {
     if (missing === 0) return t('archive.opened', { name });
@@ -67,7 +74,7 @@ export function archiveActions(
   return {
     save() {
       void saveArchive().then(
-        (name) => notify(t('archive.saved', { name })),
+        (message) => notify(message),
         () => notify(t('archive.saveFailed')),
       );
     },

@@ -15,6 +15,9 @@ import {
   toast,
 } from './host-assets-helpers';
 
+/** The left canvas has half of it, and room for the document's name. */
+const WIDE = { width: 2800, height: 800 };
+
 let server: Server;
 let errors: string[];
 
@@ -156,6 +159,74 @@ test('a stroke being drawn when a .devella file is ready is finished, and stays'
   await expect(toast(page, 'left')).toContainText('notes.devella was not opened');
   const { elements } = await documentOf(page, 'left');
   expect(elements).toMatchObject([{ type: 'stroke' }]);
+});
+
+test('a name being typed when a .devella file is ready stays, and is not given to that file', async ({
+  page,
+}) => {
+  await page.setViewportSize(WIDE);
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  const file = await archiveOf(page, 'left');
+  await add(page, 'left', 'ws2');
+  server.hold();
+  await openArchive(page, file);
+  await expect.poll(() => server.waiting).toBe(1);
+  const title = el(page, 'left').locator('.devella-brand-title');
+  await title.dblclick();
+  const field = el(page, 'left').locator('.devella-brand-field');
+  await field.fill('Budget');
+  server.answer();
+  await expect(toast(page, 'left')).toContainText('notes.devella was not opened');
+  await expect(field).toHaveCount(0);
+  expect(await documentOf(page, 'left')).toMatchObject({ title: 'Budget', elements: [] });
+
+  // A field nothing was typed in does not keep the file from opening.
+  server.hold();
+  await openArchive(page, file);
+  await expect.poll(() => server.waiting).toBe(1);
+  await title.dblclick();
+  await expect(field).toBeFocused();
+  server.answer();
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  await expect(field).toHaveCount(0);
+  expect((await documentOf(page, 'left')).title).toBe('Pictures');
+  await page.keyboard.press('t'); // the canvas has the keys
+  await expect(el(page, 'left').locator('[data-tool="text"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('a name being typed is not given to another note the host shows', async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await add(page, 'left', 'ws1');
+  const other = { ...(await documentOf(page, 'left')), id: 'other', title: 'Other' };
+  await el(page, 'left').locator('.devella-brand-title').dblclick();
+  await el(page, 'left').locator('.devella-brand-field').fill('Budget');
+  await el(page, 'left').evaluate((node: DevellaCanvas, doc) => {
+    node.document = doc;
+  }, other);
+  await page.keyboard.press('Enter');
+  await expect(el(page, 'left').locator('.devella-brand-field')).toHaveCount(0);
+  expect((await documentOf(page, 'left')).title).toBe('Other');
+});
+
+test('a note saved without its pictures says so', async ({ page }) => {
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  const doc = await documentOf(page, 'left');
+  server.down = true;
+  await add(page, 'left', 'ws1', doc);
+  await page.mouse.click(150, 300, { button: 'right' });
+  const download = page.waitForEvent('download');
+  await el(page, 'left').getByRole('menuitem', { name: 'Save as .devella file' }).click();
+  await download;
+  await expect(toast(page, 'left')).toContainText(
+    'pictures.devella saved without 1 picture that could not be loaded.',
+  );
 });
 
 test('a .devella file whose pictures the server does not take says so', async ({ page }) => {
