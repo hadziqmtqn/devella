@@ -12,7 +12,11 @@ import type { Asset } from '../model';
 
 /** What a store is told about a file it keeps. */
 export interface AssetMeta {
-  /** The asset id: SHA-256 of the file as imported, hex. */
+  /**
+   * The asset id: SHA-256 of the file as imported, 64 lower-case hex digits. The file kept is not
+   * that one but what was made of it, so nothing proves that the two belong together: a file kept
+   * under a hash must not be replaced by a later one.
+   */
   hash: string;
   mime: string;
   width: number;
@@ -35,7 +39,11 @@ export interface AssetStore {
    * file (it is full, or out of reach): the import then fails with `not-stored`.
    */
   put(file: Blob, meta: AssetMeta): Promise<string>;
-  /** The file kept under `ref`, or null when this store does not have it (another browser). */
+  /**
+   * The file kept under `ref`, or null when this store does not have it (another browser). `ref`
+   * comes from the document, which someone else may have made. A few files are asked for at a time,
+   * so each call must end: one that never does holds up the rest.
+   */
   get(ref: string): Promise<Blob | null>;
   /**
    * Optional cleanup. Document `owner` now uses exactly the asset ids `used`: the files recorded
@@ -45,6 +53,12 @@ export interface AssetStore {
    */
   retain?(owner: string, used: ReadonlySet<string>): Promise<void>;
 }
+
+/**
+ * Whether `id` is an asset id as an import makes them, SHA-256 in lower-case hex. One from a file
+ * someone else made can be anything, and hosts put it into the address they send the picture to.
+ */
+export const isAssetId = (id: string): boolean => /^[0-9a-f]{64}$/.test(id);
 
 const KINDS: readonly unknown[] = ['local', 'vault', 'proxy'] satisfies Asset['store'][];
 
@@ -61,10 +75,16 @@ export function checkAssetStore(store: AssetStore): void {
   }
 }
 
+// By what a file has, not `instanceof`: it may come from another window of the app.
+const isFile = (value: unknown): value is Blob => {
+  const file = value as Partial<Blob> | null;
+  return typeof file?.type === 'string' && typeof file.slice === 'function';
+};
+
 /**
  * The host's `store`, with everything that can go wrong in it as a rejection: a method that throws
- * instead of rejecting, and a `put` that gives no ref (a document without one could not be opened
- * again).
+ * instead of rejecting, a `put` that gives no ref (a document without one could not be opened
+ * again), and a `get` that gives something other than a file.
  */
 export function guardedAssets(store: AssetStore): AssetStore {
   checkAssetStore(store);
@@ -80,7 +100,11 @@ export function guardedAssets(store: AssetStore): AssetStore {
       return ref;
     },
     async get(ref) {
-      return (await store.get(ref)) ?? null;
+      const file: unknown = (await store.get(ref)) ?? null;
+      if (file !== null && !isFile(file)) {
+        throw new TypeError("An asset store's `get` must resolve to a Blob or null");
+      }
+      return file;
     },
   };
   if (store.retain) {

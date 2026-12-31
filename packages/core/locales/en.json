@@ -9,10 +9,16 @@
   "archive.confirm.open": "Open",
   "archive.confirm.text": "It replaces the document you have open. This can't be undone.",
   "archive.confirm.title": "Open {name}?",
+  "archive.changed": "{name} was not opened, because the document changed meanwhile. To replace it, open the file again.",
   "archive.missing": {
     "one": "Opened. {count} picture was not in the file",
     "other": "Opened. {count} pictures were not in the file"
   },
+  "archive.notStored": {
+    "one": "Opened. Could not save {count} picture. The storage may be full or out of reach.",
+    "other": "Opened. Could not save {count} pictures. The storage may be full or out of reach."
+  },
+  "archive.openFailed": "Could not open {name}",
   "archive.opened": "Opened {name}",
   "archive.saveFailed": "Could not save the .devella file",
   "archive.saved": "{name} saved",
@@ -195,6 +201,7 @@
   "image.size.px": "{size} px",
   "image.tint": "Tint",
   "image.tint.original": "Original colors",
+  "image.unavailable": "Image not available",
   "key.alt": "Alt",
   "key.ctrl": "Ctrl",
   "key.delete": "Delete",

@@ -9,7 +9,7 @@ import type { Asset } from '../model';
 import { centerOf, type Point } from '../model/geometry';
 import type { DocumentStore } from '../store';
 import { Images } from './api';
-import { type AssetStore, guardedAssets, memoryAssetStore } from './assets';
+import { type AssetStore, guardedAssets, isAssetId, memoryAssetStore } from './assets';
 import { AssetCache } from './cache';
 import { AssetCleanup, type ImportLease } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
@@ -70,8 +70,8 @@ export interface ArchiveFiles {
   file(id: string): Promise<Blob | null>;
   /**
    * Keeps `file` for `asset` of document `owner`, shown at once; resolves to where it is kept, or
-   * null when it is refused: an SVG without a sanitizer or that the sanitizer refuses, or a type
-   * pictures are not kept as.
+   * null when it is refused: an SVG without a sanitizer or that the sanitizer refuses, a type
+   * pictures are not kept as, or an id no import gives. Rejects when the store cannot keep it.
    */
   adopt(asset: Asset, file: Blob, owner: string): Promise<Pick<Asset, 'store' | 'ref'> | null>;
   /** Holds the cleanup off until `end`, so files just kept are not let go of before they are used. */
@@ -121,10 +121,16 @@ export function mountImages(host: ImagePartsHost): ImageParts {
   return {
     images,
     sources: cache,
-    exportSources: (ids) => exportSources(ids, (id) => cache.file(id)),
+    exportSources: (ids) =>
+      exportSources(
+        ids,
+        (id) => cache.file(id),
+        (id) => cache.elsewhere(id),
+      ),
     archive: {
       file: (id) => cache.file(id),
       async adopt(asset, file, owner) {
+        if (!isAssetId(asset.id)) return null;
         let kept: Blob = file;
         // An SVG from a file is cleaned like any SVG import, or refused without a sanitizer.
         if (asset.kind === 'svg' || /svg/i.test(asset.mime)) {
@@ -139,9 +145,11 @@ export function mountImages(host: ImagePartsHost): ImageParts {
           return null;
         }
         const meta = { hash: asset.id, mime: kept.type, width: asset.width, height: asset.height };
+        // Read before the upload, as in import.ts.
+        const { kind } = assets;
         const ref = await assets.put(kept, { ...meta, owner });
         cache.keep(asset.id, kept);
-        return { store: assets.kind, ref };
+        return { store: kind, ref };
       },
       lease: () => cleanup.lease(),
     },

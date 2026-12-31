@@ -87,7 +87,10 @@ export interface ImageCommands {
    * null when the document has no such asset.
    */
   insertAsset(assetId: string, options?: { at?: Point }): string | null;
-  /** Asset `assetId`'s file from the asset store, for a preview; null when it is not there. */
+  /**
+   * Asset `assetId`'s file from the asset store, for a preview; null when it is not there, or when
+   * the store fails, which is then left alone for half a minute.
+   */
   getAssetFile(assetId: string): Promise<Blob | null>;
 }
 
@@ -165,7 +168,7 @@ export class Images {
         return placed[0] ?? null;
       },
       getAssetFile: (assetId) =>
-        host.store.document.assets[assetId] ? host.cache.file(assetId) : Promise.resolve(null),
+        host.store.document.assets[assetId] ? host.cache.preview(assetId) : Promise.resolve(null),
     };
   }
 

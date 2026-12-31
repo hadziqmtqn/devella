@@ -389,6 +389,10 @@ describe('drawing pictures', () => {
     const missing = toSvgString(renderElement(image('p', 'a'), ctx(null)));
     expect(missing).toContain('data-image-placeholder="missing"');
     expect(missing).toContain('image.missing');
+    // Kept on a server or in a vault: which browser this is has nothing to do with it.
+    const kept = ctx(null);
+    const elsewhere = { ...kept, images: { href: () => null, elsewhere: () => true } };
+    expect(toSvgString(renderElement(image('p', 'a'), elsewhere))).toContain('image.unavailable');
     const thumbnail = toSvgString(renderElement(image('p', 'a'), { idPrefix: 't' }));
     expect(thumbnail).toContain('data-image-placeholder');
     expect(thumbnail).not.toContain('<text');

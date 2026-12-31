@@ -1,7 +1,7 @@
 // An image block as SVG: the picture as an `<image>` (an SVG file too: it is never put into the
 // DOM, so nothing in it runs), stretched to the block; a tint as a filter that paints the
-// picture's shape in one colour; the caption under it; and while the file is loading or not in
-// this browser, a dashed placeholder that says so. Turned around the block's centre.
+// picture's shape in one colour; the caption under it; and while the file is loading or not at
+// hand, a dashed placeholder that says so. Turned around the block's centre.
 
 import { AS_CHOSEN, type Palette } from '../color';
 import type { ImageElement } from '../model';
@@ -45,8 +45,11 @@ export function renderImage(
   } else {
     // Words only where pictures can load: thumbnails draw without files, and say nothing.
     const t = ctx.images ? ctx.t : undefined;
-    const text = href === undefined ? t?.('image.loading') : t?.('image.missing');
-    nodes.push(placeholder(box, text ?? '', href === undefined ? 'loading' : 'missing'));
+    let text = t?.('image.loading');
+    if (href === null) {
+      text = ctx.images?.elsewhere?.(el.assetId) ? t?.('image.unavailable') : t?.('image.missing');
+    }
+    nodes.push(placeholder(box, text ?? '', href === null ? 'missing' : 'loading'));
   }
   if (el.caption) {
     const caption = captionLayout(el);

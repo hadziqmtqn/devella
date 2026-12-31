@@ -25,11 +25,12 @@ export async function dataUrl(blob: Blob): Promise<string> {
 
 /**
  * Sources for an export: a data URL for each of `assetIds` whose file `file` finds; the rest show
- * the missing-picture placeholder.
+ * the missing-picture placeholder, in words that go by `elsewhere`.
  */
 export async function exportSources(
   assetIds: Iterable<string>,
   file: (assetId: string) => Promise<Blob | null>,
+  elsewhere?: ImageSources['elsewhere'],
 ): Promise<ImageSources> {
   const urls = new Map<string, string>();
   await Promise.all(
@@ -38,5 +39,5 @@ export async function exportSources(
       if (blob) urls.set(id, await dataUrl(blob));
     }),
   );
-  return mapSources(urls);
+  return mapSources(urls, elsewhere);
 }

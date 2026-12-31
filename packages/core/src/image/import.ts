@@ -92,6 +92,8 @@ export async function importImage(
   deps.signal?.throwIfAborted();
   const meta: AssetMeta = { hash, mime, width, height };
   if (deps.owner !== undefined) meta.owner = deps.owner;
+  // Together with `put`: the host may set another store while the file is on its way to this one.
+  const { kind } = deps.store;
   let ref: string;
   try {
     ref = await deps.store.put(blob, meta);
@@ -107,7 +109,7 @@ export async function importImage(
     height,
     bytes: blob.size,
     name: file.name ?? '',
-    store: deps.store.kind,
+    store: kind,
     ref,
   };
   if (kept.monochrome) asset.monochrome = true;

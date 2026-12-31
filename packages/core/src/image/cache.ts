@@ -1,15 +1,24 @@
 // The editor's picture files: loaded from the asset store the first time the canvas draws a
-// picture, held as object URLs, and asked for again by nothing until the editor goes. A file
-// just imported is shown from its local copy at once. Browser only (object URLs), like the view.
+// picture, a few at a time (turns.ts), held as object URLs, and asked for again by nothing until
+// the editor goes. A file just imported is shown from its local copy at once. Browser only (object
+// URLs), like the view.
 //
 // A store can be out of reach (a server, with no connection). Its picture shows as missing then,
-// and redraws do not ask again; whoever needs the file itself does (an export, a `.devella` file),
-// and when it comes the canvas shows it too.
+// and redraws do not ask again. Whoever needs the file itself does (an export, a `.devella` file);
+// a preview (the Library) does too, but only once in a while. When the file comes, the canvas shows
+// it as well.
+//
+// A file is the same whatever document shows it, but where it is kept is the document's to say (its
+// asset's `ref`): that one place did not have it says nothing about another.
 
 import type { Document } from '../model';
 import type { Frozen } from '../store';
 import type { AssetStore } from './assets';
 import type { ImageSources } from './sources';
+import { takeTurns } from './turns';
+
+/** How long previews leave a store alone that failed to give a file, ms. */
+export const PREVIEW_RETRY_MS = 30_000;
 
 export interface AssetCacheHost {
   readonly store: AssetStore;
@@ -28,14 +37,26 @@ const typed = (file: Blob, mime: string): Blob =>
     ? file
     : file.slice(0, file.size, mime);
 
+/** A file that did not come from `ref`. */
+interface Miss {
+  ref: string;
+  /** When the store failed to give it; null when the store does not have it. */
+  failed: number | null;
+}
+
+interface Loading {
+  ref: string;
+  file: Promise<Blob | null>;
+}
+
 export class AssetCache implements ImageSources {
   readonly #host: AssetCacheHost;
-  // Asset id → object URL, or null when the store does not have the file.
-  readonly #urls = new Map<string, string | null>();
+  readonly #turn = takeTurns();
+  // Each by asset id.
+  readonly #urls = new Map<string, string>();
   readonly #files = new Map<string, Blob>();
-  readonly #loading = new Map<string, Promise<Blob | null>>();
-  // Assets whose file the store failed to give, which is not the same as not having it.
-  readonly #failed = new Set<string>();
+  readonly #missing = new Map<string, Miss>();
+  readonly #loading = new Map<string, Loading>();
   #destroyed = false;
 
   constructor(host: AssetCacheHost) {
@@ -43,9 +64,16 @@ export class AssetCache implements ImageSources {
   }
 
   href(assetId: string): string | null | undefined {
-    if (this.#urls.has(assetId)) return this.#urls.get(assetId);
+    const url = this.#urls.get(assetId);
+    if (url) return url;
+    if (this.#miss(assetId)) return null;
     void this.file(assetId);
     return undefined;
+  }
+
+  elsewhere(assetId: string): boolean {
+    const store = this.#host.document().assets[assetId]?.store;
+    return store !== undefined && store !== 'local';
   }
 
   /**
@@ -55,33 +83,20 @@ export class AssetCache implements ImageSources {
   file(assetId: string): Promise<Blob | null> {
     const known = this.#files.get(assetId);
     if (known) return Promise.resolve(known);
-    if (this.#urls.get(assetId) === null && !this.#failed.has(assetId)) {
-      return Promise.resolve(null);
-    }
-    let loading = this.#loading.get(assetId);
-    if (!loading) {
-      const asset = this.#host.document().assets[assetId];
-      loading = this.#host.store.get(asset?.ref ?? assetId).then(
-        (blob) => {
-          this.#failed.delete(assetId);
-          return blob && asset ? typed(blob, asset.mime) : blob;
-        },
-        () => {
-          this.#failed.add(assetId);
-          return null;
-        },
-      );
-      this.#loading.set(assetId, loading);
-      void loading.then((blob) => {
-        this.#loading.delete(assetId);
-        if (blob) this.keep(assetId, blob);
-        else if (!this.#destroyed && this.#urls.get(assetId) === undefined) {
-          this.#urls.set(assetId, null);
-          this.#host.changed();
-        }
-      });
-    }
-    return loading;
+    if (this.#miss(assetId)?.failed === null) return Promise.resolve(null);
+    const ref = this.#ref(assetId);
+    const loading = this.#loading.get(assetId);
+    if (loading?.ref === ref) return loading.file;
+    const file = this.#load(assetId, ref);
+    this.#loading.set(assetId, { ref, file });
+    return file;
+  }
+
+  /** As `file`, for a preview drawn again and again: a store that just failed is left alone. */
+  preview(assetId: string): Promise<Blob | null> {
+    const failed = this.#miss(assetId)?.failed ?? null;
+    const rests = failed !== null && Date.now() - failed < PREVIEW_RETRY_MS;
+    return rests ? Promise.resolve(null) : this.file(assetId);
   }
 
   /** Whether asset `assetId`'s file is at hand. */
@@ -94,6 +109,7 @@ export class AssetCache implements ImageSources {
     if (this.#destroyed || this.#files.has(assetId)) return;
     this.#files.set(assetId, file);
     this.#urls.set(assetId, this.#host.urls.createObjectURL(file));
+    this.#missing.delete(assetId);
     this.#host.changed();
   }
 
@@ -102,20 +118,55 @@ export class AssetCache implements ImageSources {
    * so an import of the same file stores it again rather than trusting this copy.
    */
   forgetExcept(used: ReadonlySet<string>): void {
+    for (const id of this.#missing.keys()) if (!used.has(id)) this.#missing.delete(id);
     for (const [id, url] of this.#urls) {
       if (used.has(id)) continue;
-      if (url) this.#host.urls.revokeObjectURL(url);
+      this.#host.urls.revokeObjectURL(url);
       this.#urls.delete(id);
       this.#files.delete(id);
-      this.#failed.delete(id);
     }
   }
 
   /** Lets go of every object URL. */
   destroy(): void {
     this.#destroyed = true;
-    for (const url of this.#urls.values()) if (url) this.#host.urls.revokeObjectURL(url);
+    for (const url of this.#urls.values()) this.#host.urls.revokeObjectURL(url);
     this.#urls.clear();
     this.#files.clear();
+    this.#missing.clear();
+  }
+
+  // Where the document says asset `assetId`'s file is.
+  #ref(assetId: string): string {
+    return this.#host.document().assets[assetId]?.ref ?? assetId;
+  }
+
+  // That the file was not to be had from where the document says it is, if so.
+  #miss(assetId: string): Miss | undefined {
+    const miss = this.#missing.get(assetId);
+    return miss?.ref === this.#ref(assetId) ? miss : undefined;
+  }
+
+  // Never rejects.
+  async #load(assetId: string, ref: string): Promise<Blob | null> {
+    const mime = this.#host.document().assets[assetId]?.mime ?? '';
+    let file: Blob | null = null;
+    let failed: number | null = null;
+    try {
+      const got = await this.#turn(() => this.#host.store.get(ref));
+      file = got && typed(got, mime);
+    } catch {
+      failed = Date.now();
+    }
+    // Asked for from another place meanwhile: that answer is the one that counts.
+    const latest = this.#loading.get(assetId)?.ref === ref;
+    if (latest) this.#loading.delete(assetId);
+    if (file) this.keep(assetId, file);
+    else if (latest && !this.#destroyed && !this.#files.has(assetId)) {
+      const shown = this.#miss(assetId) !== undefined;
+      this.#missing.set(assetId, { ref, failed });
+      if (!shown) this.#host.changed();
+    }
+    return file;
   }
 }
