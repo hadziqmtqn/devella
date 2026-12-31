@@ -363,6 +363,15 @@ describe('change events', () => {
     expect(store.version).toBe(4);
   });
 
+  test('tell another document from a change to the one there is', () => {
+    const store = createDocumentStore(doc());
+    const events = saver(store);
+    store.change((d) => d.set('title', 'T'));
+    store.load(doc());
+    store.setViewport({ x: 1, y: 0, zoom: 1 });
+    expect(events.saved.map((e) => e.loaded)).toEqual([false, true, false]);
+  });
+
   test('a listener that changes the document does not reorder what others see', () => {
     const store = createDocumentStore(doc());
     const seen: string[] = [];

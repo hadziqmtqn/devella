@@ -424,7 +424,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     ...reading.mode.commands,
     ...editorExportCommands({
       ...{ store, t, svg, selection, options, size: () => size, editing },
-      images: pictures.exportSources,
+      images: pictures.exportPictures,
     }),
     ...createArchiveCommands({
       store,

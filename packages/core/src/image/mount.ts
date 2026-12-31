@@ -11,10 +11,10 @@ import type { DocumentStore, Frozen } from '../store';
 import { type Adoption, startAdoption } from './adoption';
 import { Images } from './api';
 import type { AssetStore, GuardedAssets } from './assets';
-import { AssetCache } from './cache';
+import { AssetCache, keptElsewhere } from './cache';
 import { AssetCleanup } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
-import { exportSources } from './export';
+import { type ExportPictures, exportSources } from './export';
 import { pickImageFiles } from './picker';
 import type { ImageProcessor } from './processor';
 import type { ImageSources } from './sources';
@@ -62,10 +62,10 @@ export interface ImageParts {
   /** `document` is about to be loaded: pictures of the one shown now are let go of. */
   loading(document: Frozen<Document>): void;
   /**
-   * Data URLs of pictures' files, for an export; for its `preview`, a store that just failed to give
-   * one is left alone.
+   * The pictures of the document shown now, for an export that starts: they stay to be had once
+   * another document is loaded.
    */
-  exportSources(assetIds: ReadonlySet<string>, preview?: boolean): Promise<ImageSources>;
+  exportPictures(): ExportPictures;
   /** Picture files for `.devella` files (archive/). */
   readonly archive: ArchiveFiles;
   /** The editor's clipboard handlers, with pasted picture files imported. */
@@ -126,12 +126,15 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     images,
     sources: cache,
     loading: (document) => cache.loading(document),
-    exportSources: (ids, preview) =>
-      exportSources(
-        ids,
-        (id) => (preview ? cache.preview(id) : cache.file(id)),
-        (id) => cache.elsewhere(id),
-      ),
+    exportPictures() {
+      const file = cache.hold();
+      return (document, ids, preview) =>
+        exportSources(
+          ids,
+          (id) => file(document, id, preview),
+          (id) => keptElsewhere(document, id),
+        );
+    },
     archive: {
       file: (id) => cache.file(id),
       adoption: (owner) =>

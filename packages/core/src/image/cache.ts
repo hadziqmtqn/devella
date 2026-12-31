@@ -56,6 +56,22 @@ interface Miss extends Origin {
   readonly failed: number | null;
 }
 
+/**
+ * Asset `assetId`'s file for work on `document` that may outlast it (`AssetCache.hold`), for its
+ * `preview` as `AssetCache.preview` gives it. May reject.
+ */
+export type HeldFiles = (
+  document: Frozen<Document>,
+  assetId: string,
+  preview?: boolean,
+) => Promise<Blob | null>;
+
+/** Whether `document` has asset `assetId` somewhere else than in a browser. */
+export function keptElsewhere(document: Frozen<Document>, assetId: string): boolean {
+  const store = document.assets[assetId]?.store;
+  return store !== undefined && store !== 'local';
+}
+
 interface Loading extends Origin {
   file: Promise<Blob | null>;
   /** Someone needs the file itself, whatever the canvas shows by the time its turn comes. */
@@ -72,6 +88,8 @@ export class AssetCache implements ImageSources {
   readonly #places = new Map<string, Origin>();
   readonly #missing = new Map<string, Miss>();
   readonly #loading = new Map<string, Loading>();
+  // Goes up with every document that is loaded.
+  #opened = 0;
   #destroyed = false;
 
   constructor(host: AssetCacheHost) {
@@ -87,8 +105,7 @@ export class AssetCache implements ImageSources {
   }
 
   elsewhere(assetId: string): boolean {
-    const store = this.#host.document().assets[assetId]?.store;
-    return store !== undefined && store !== 'local';
+    return keptElsewhere(this.#host.document(), assetId);
   }
 
   /**
@@ -107,6 +124,32 @@ export class AssetCache implements ImageSources {
     const failed = this.#miss(assetId)?.failed ?? null;
     const rests = failed !== null && Date.now() - failed < PREVIEW_RETRY_MS;
     return rests ? Promise.resolve(null) : this.#ask(assetId, false);
+  }
+
+  /**
+   * The files of the document shown now, for work that may still want them once another one is shown:
+   * from then on it is given the copies there are now, and the rest by the store there is now. None of
+   * that is kept, and a preview, which nobody will see, gets nothing.
+   */
+  hold(): HeldFiles {
+    const opened = this.#opened;
+    const copies = new Map(this.#files);
+    const { store } = this.#host;
+    let before: AssetStore | null = null;
+    try {
+      before = store.now?.() ?? store;
+    } catch {
+      // No store: there is nothing but the copies.
+    }
+    return async (document, assetId, preview = false) => {
+      if (this.#opened === opened) return preview ? this.preview(assetId) : this.file(assetId);
+      if (preview) return null;
+      const copy = copies.get(assetId);
+      if (copy) return copy;
+      const asset = document.assets[assetId];
+      const file = await this.#turn(async () => before?.get(asset?.ref ?? assetId) ?? null);
+      return file && typed(file, asset?.mime ?? '');
+    };
   }
 
   /** Whether asset `assetId`'s file is at hand. */
@@ -157,6 +200,7 @@ export class AssetCache implements ImageSources {
    * to give: it may be back.
    */
   loading(document: Frozen<Document>): void {
+    this.#opened += 1;
     const from = this.#from();
     const stays = (id: string, origin: Origin | undefined) =>
       origin?.doc === document.id &&

@@ -1,9 +1,19 @@
 // Pictures in an export: the export's SVG is drawn through `<img>`, where nothing outside the SVG
 // loads (no object URL, no other file), so each picture goes in as a data URL. Runs without a DOM.
 
-import type { Element } from '../model';
+import type { Document, Element } from '../model';
 import type { Frozen } from '../store';
 import { type ImageSources, mapSources } from './sources';
+
+/**
+ * Data URLs of the files of pictures `assetIds` of `document`, for an export of it; for its `preview`,
+ * a store that just failed to give one is left alone.
+ */
+export type ExportPictures = (
+  document: Frozen<Document>,
+  assetIds: ReadonlySet<string>,
+  preview?: boolean,
+) => Promise<ImageSources>;
 
 /** The asset ids the pictures among `elements` show. */
 export function assetIdsOf(elements: Iterable<Frozen<Element>>): Set<string> {
