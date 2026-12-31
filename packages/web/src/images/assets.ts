@@ -107,5 +107,18 @@ export function indexedDbAssets(name: string = ASSETS_DB): AssetStore {
       };
       await committed(tx);
     },
+    async handOver(from, to) {
+      const { tx, owners } = await write();
+      const listing = owners.index(BY_OWNER).getAllKeys(from);
+      listing.onsuccess = () => {
+        for (const id of listing.result as string[]) {
+          withOwners(owners, id, (record) => {
+            const rest = (record?.owners ?? []).filter((o) => o !== from && o !== to);
+            owners.put({ owners: [...rest, to] } satisfies StoredOwners, id);
+          });
+        }
+      };
+      await committed(tx);
+    },
   };
 }

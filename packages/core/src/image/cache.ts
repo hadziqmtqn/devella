@@ -131,11 +131,13 @@ export class AssetCache implements ImageSources {
 
   /**
    * Holds `file` as asset `assetId`'s: an import's local copy, or a file the store gave. `place` is
-   * where the store has it. Not when another document is shown by now.
+   * where the store has it. Not when another document is shown by now. An answer still on its way
+   * is of an older place, and does not count any more.
    */
   keep(assetId: string, file: Blob, place: Place & Partial<Origin>): void {
     if (this.#destroyed || place.doc !== this.#host.document().id) return;
     this.#places.set(assetId, { from: this.#from(), ...place });
+    this.#loading.delete(assetId);
     if (this.#files.has(assetId)) return;
     this.#files.set(assetId, file);
     this.#urls.set(assetId, this.#host.urls.createObjectURL(file));

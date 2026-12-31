@@ -2,7 +2,7 @@
 // documents on a server. The store here talks to a server the test plays, so it answers when the
 // test lets it, and fails when the test says so. `.devella` files: host-archive.spec.ts.
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
 import {
   add,
@@ -10,6 +10,7 @@ import {
   documentOf,
   drop,
   el,
+  inBrowser,
   offBy,
   openPage,
   pictures,
@@ -18,24 +19,6 @@ import {
   type Server,
   toast,
 } from './host-assets-helpers';
-
-/** The files this browser's own database has. */
-const inBrowser = (page: Page) =>
-  page.evaluate(async () => {
-    const names = (await indexedDB.databases()).map((db) => db.name);
-    if (!names.includes('devella-assets')) return [];
-    return new Promise<string[]>((resolve, reject) => {
-      const open = indexedDB.open('devella-assets');
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const keys = open.result.transaction('files').objectStore('files').getAllKeys();
-        keys.onsuccess = () => {
-          open.result.close();
-          resolve(keys.result as string[]);
-        };
-      };
-    });
-  });
 
 let server: Server;
 let errors: string[];

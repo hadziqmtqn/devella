@@ -169,3 +169,55 @@ export async function openPage(page: Page): Promise<{ server: Server; errors: st
   await page.evaluate(() => document.querySelector('devella-canvas')?.remove());
   return { server, errors };
 }
+
+/** A viewport half of which is wide enough for the document's name. */
+export const WIDE = { width: 2800, height: 800 };
+
+/** The document of canvas `id` as a `.devella` file for the file picker. */
+export async function archiveOf(page: Page, id: string) {
+  const base64 = await el(page, id).evaluate(async (node: DevellaCanvas) => {
+    const file = await node.editor?.exportArchive();
+    const bytes = new Uint8Array((await file?.arrayBuffer()) ?? new ArrayBuffer(0));
+    return btoa(String.fromCharCode(...bytes));
+  });
+  const buffer = Buffer.from(base64, 'base64');
+  return { name: 'notes.devella', mimeType: 'application/zip', buffer };
+}
+
+/** Opens `file` from the context menu of the left canvas, which is empty: nothing is asked first. */
+export async function openArchive(page: Page, file: Awaited<ReturnType<typeof archiveOf>>) {
+  await page.mouse.click(150, 300, { button: 'right' });
+  const chooser = page.waitForEvent('filechooser');
+  await el(page, 'left').getByRole('menuitem', { name: 'Open .devella file…' }).click();
+  await (await chooser).setFiles(file);
+}
+
+/** Has the app open `file` in the left canvas, called `name`; resolves to what the editor says. */
+export function openAsHost(page: Page, file: Awaited<ReturnType<typeof archiveOf>>, name = '') {
+  return el(page, 'left').evaluate(
+    async (node: DevellaCanvas, [base64, name]) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      return node.editor?.importArchive(name ? new File([bytes], name) : new Blob([bytes]));
+    },
+    [file.buffer.toString('base64'), name] as const,
+  );
+}
+
+/** The ids of the files this browser's own database has, or the records of its `owners`. */
+export const inBrowser = (page: Page, what: 'files' | 'owners' = 'files') =>
+  page.evaluate(async (what) => {
+    const names = (await indexedDB.databases()).map((db) => db.name);
+    if (!names.includes('devella-assets')) return [];
+    return new Promise<unknown[]>((resolve, reject) => {
+      const open = indexedDB.open('devella-assets');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const store = open.result.transaction(what).objectStore(what);
+        const got = what === 'files' ? store.getAllKeys() : store.getAll();
+        got.onsuccess = () => {
+          open.result.close();
+          resolve(got.result);
+        };
+      };
+    });
+  }, what);

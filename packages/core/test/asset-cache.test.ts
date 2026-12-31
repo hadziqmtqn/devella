@@ -276,6 +276,21 @@ describe('the same picture kept in another place', () => {
     await vi.waitFor(() => expect(cache.href(HASH)).toBe('blob:1'));
   });
 
+  test('nor when the picture was added again meanwhile, at a new place', async () => {
+    const server = serverAssets();
+    await server.store.put(file(), meta);
+    const { cache, shown } = setup(() => server.store, showing({ [HASH]: `ws/${HASH}` }));
+    server.slow = true;
+    const asked = cache.file(HASH);
+    await vi.waitFor(() => expect(server.waiting()).toBe(1));
+    cache.keep(HASH, file(), { ref: 'new', doc: shown.document.id });
+    shown.document = { ...showing({ [HASH]: 'new' }), id: shown.document.id };
+    expect(cache.stands(HASH)).toBe(true);
+    server.answer();
+    expect(await asked).not.toBeNull(); // for whoever asked
+    expect(cache.stands(HASH)).toBe(true);
+  });
+
   test('a file at hand is shown whatever the place: the same id is the same picture', async () => {
     const server = serverAssets();
     const ref = await server.store.put(file(), meta);

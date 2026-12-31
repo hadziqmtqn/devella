@@ -30,7 +30,8 @@ export const CONFIRM_STYLE = `
 .devella-confirm button:focus-visible { outline: 2px solid var(--dv-sel); outline-offset: 2px; }
 @media (pointer: coarse) { .devella-confirm button { height: 44px; } }
 .devella-confirm:focus { outline: none; }
-.devella-opening { animation: devella-opening 0.12s 0.3s backwards; }
+/* Over whatever is open: the host opens a file at any time. */
+.devella-opening { z-index: 21; animation: devella-opening 0.12s 0.3s backwards; }
 @keyframes devella-opening { from { opacity: 0; } }
 `;
 

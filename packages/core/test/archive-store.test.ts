@@ -4,32 +4,19 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
   type AssetStore,
-  createEditor,
   createEmptyDocument,
   type Document,
   type Editor,
-  type EditorOptions,
   memoryAssetStore,
   readArchive,
-  writeArchive,
 } from '../src';
 import { STORE_CALLS } from '../src/image/turns';
-import { composeRich, type FakeElement, fakeContainer, richSurface } from './fake-dom';
+import { archive, id, mount, mountOn } from './archive-store-helpers';
+import { composeRich, type FakeElement, richSurface } from './fake-dom';
 import { rect } from './fixtures';
-import { fakeProcessor, picture } from './image-helpers';
+import { picture } from './image-helpers';
 import { serverAssets } from './server-assets';
 import { hello } from './text-helpers';
-
-function mountOn(assets: EditorOptions['assets'], document: Document) {
-  const { container, root } = fakeContainer();
-  const editor = createEditor(container, {
-    ...{ document, assets, toolbar: false, imageProcessor: fakeProcessor() },
-  });
-  return { editor, root };
-}
-
-const mount = (assets: AssetStore, document: Document = createEmptyDocument('Mine')): Editor =>
-  mountOn(assets, document).editor;
 
 /** The mouse or pen on the canvas, which starts at the page's top-left corner. */
 function pointer(root: FakeElement) {
@@ -46,30 +33,6 @@ function composeHello(root: FakeElement): void {
     mouse(type, 310, 305);
   }
   composeRich(richSurface(root) as FakeElement, 'Hello wor');
-}
-
-const id = (i: number) => i.toString(16).padStart(64, '0');
-
-/** A `.devella` file with a picture for each of `ids`. */
-function archive(ids: readonly string[]): Blob {
-  const document: Document = {
-    ...createEmptyDocument('Theirs'),
-    elements: ids.map((assetId, i) => ({
-      ...{ id: `p${i}`, type: 'image', parentId: null, assetId },
-      ...{ x: 0, y: 0, rotation: 0, z: i, locked: false, width: 40, height: 30 },
-    })),
-    assets: Object.fromEntries(
-      ids.map((id) => [
-        id,
-        {
-          ...{ id, kind: 'raster', mime: 'image/webp', width: 4, height: 3, bytes: 1, name: '' },
-          ...{ store: 'local', ref: id },
-        },
-      ]),
-    ),
-  };
-  const files = new Map(ids.map((id) => [id, new TextEncoder().encode(`file ${id}`)]));
-  return new Blob([writeArchive(document, files) as BlobPart]);
 }
 
 describe('while the pictures are being stored', () => {
@@ -223,6 +186,16 @@ describe('while the pictures are being stored', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(server.asked).toHaveLength(STORE_CALLS);
     expect(editor.getDocument()).toBe(before);
+  });
+
+  test('there is nothing to cancel once the document is being replaced', async () => {
+    const { editor, finish } = await opening();
+    editor.setSelection(['r']);
+    const answers: boolean[] = [];
+    editor.on('selectionchange', () => answers.push(editor.cancelImport()));
+    expect(await finish()).toMatchObject({ ok: true });
+    expect(answers).toEqual([false]);
+    expect(editor.getDocument().title).toBe('Theirs');
   });
 
   test('an editor that goes meanwhile leaves no error', async () => {

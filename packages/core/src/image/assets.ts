@@ -53,6 +53,13 @@ export interface AssetStore {
    * cleanup in progress, so it must end.
    */
   retain?(owner: string, used: ReadonlySet<string>): Promise<void>;
+  /**
+   * Optional, for a store with `retain`: the files recorded as `from`'s are `to`'s from now on. With
+   * it, the pictures of a `.devella` file are put for a stand-in (an `owner` that is no document),
+   * handed over once the document is open, and let go of when it is not opened after all. Without
+   * it, they are put for the document right away, and stay.
+   */
+  handOver?(from: string, to: string): Promise<void>;
 }
 
 /**
@@ -68,7 +75,7 @@ const KINDS: readonly unknown[] = ['local', 'vault', 'proxy'] satisfies Asset['s
  * be written into the document, which then could not be opened again.
  */
 export function checkAssetStore(store: AssetStore): void {
-  if (!KINDS.includes(store.kind)) {
+  if (!KINDS.includes(store?.kind)) {
     throw new TypeError("An asset store's `kind` must be 'local', 'vault' or 'proxy'");
   }
   if (typeof store.put !== 'function' || typeof store.get !== 'function') {
@@ -94,12 +101,11 @@ export interface GuardedAssets extends AssetStore {
  * The host's store, with everything that can go wrong in it as a rejection: a method that throws
  * instead of rejecting, a `put` that gives no ref (a document without one could not be opened
  * again), and a `get` that gives something other than a file. When `given` is a function, each call
- * goes to the store it gives by then. Without one, files are kept in memory. Throws a `TypeError` for
- * what is no store.
+ * goes to the store it gives by then. Without one (also null, which hosts in plain JavaScript pass),
+ * files are kept in memory. Throws a `TypeError` for what is no store.
  */
-export function guardedAssets(
-  given: AssetStore | (() => AssetStore) = memoryAssetStore(),
-): GuardedAssets {
+export function guardedAssets(host?: AssetStore | (() => AssetStore) | null): GuardedAssets {
+  const given = host ?? memoryAssetStore();
   const changes = typeof given === 'function';
   const current = (): AssetStore => {
     const store = changes ? given() : given;
@@ -137,6 +143,19 @@ export function guardedAssets(
         await store.retain?.(owner, used);
       };
     },
+    // As `retain`: none when the store has none.
+    get handOver() {
+      let store: AssetStore;
+      try {
+        store = current();
+      } catch {
+        return undefined;
+      }
+      if (!store.handOver) return undefined;
+      return async (from: string, to: string) => {
+        await store.handOver?.(from, to);
+      };
+    },
     now: () => (changes ? guardedAssets(current()) : guarded),
     given: () => (changes ? given() : given),
   };
@@ -172,6 +191,9 @@ export function memoryAssetStore(): AssetStore {
           files.delete(id);
         }
       }
+    },
+    async handOver(from, to) {
+      for (const set of owners.values()) if (set.delete(from)) set.add(to);
     },
   };
 }

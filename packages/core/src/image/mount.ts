@@ -5,13 +5,14 @@
 
 import type { ClipboardEventHandlers } from '../clipboard/events';
 import { visibleWorld } from '../input/viewport';
-import type { Asset, Document } from '../model';
+import type { Document } from '../model';
 import { centerOf, type Point } from '../model/geometry';
 import type { DocumentStore, Frozen } from '../store';
+import { type Adoption, startAdoption } from './adoption';
 import { Images } from './api';
-import { type AssetStore, type GuardedAssets, isAssetId } from './assets';
+import type { AssetStore, GuardedAssets } from './assets';
 import { AssetCache } from './cache';
-import { AssetCleanup, type ImportLease } from './cleanup';
+import { AssetCleanup } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
 import { exportSources } from './export';
 import { pickImageFiles } from './picker';
@@ -19,7 +20,6 @@ import type { ImageProcessor } from './processor';
 import type { ImageSources } from './sources';
 import type { SvgSanitizer } from './svg';
 import { takeTurns } from './turns';
-import { upload } from './upload';
 
 /** The `createEditor` options for pictures. */
 export interface ImageOptions {
@@ -77,20 +77,8 @@ export interface ImageParts {
 export interface ArchiveFiles {
   /** Asset `id`'s file, or null when this browser does not have it. */
   file(id: string): Promise<Blob | null>;
-  /**
-   * Keeps `file` for `asset` of document `owner`; resolves to where it is kept, or null when it is
-   * refused: an SVG without a sanitizer or that the sanitizer refuses, a type pictures are not kept
-   * as, or an id no import gives. Rejects when the store cannot keep it, and when it is not
-   * `wanted` any more by the time it would go there.
-   */
-  adopt(
-    asset: Asset,
-    file: Blob,
-    owner: string,
-    wanted: () => boolean,
-  ): Promise<Pick<Asset, 'store' | 'ref'> | null>;
-  /** Holds the cleanup off until `end`, so files just kept are not let go of before they are used. */
-  lease(): ImportLease;
+  /** Starts keeping the pictures of document `owner`, which is about to be opened. */
+  adoption(owner: string): Adoption;
 }
 
 export function mountImages(host: ImagePartsHost): ImageParts {
@@ -146,29 +134,8 @@ export function mountImages(host: ImagePartsHost): ImageParts {
       ),
     archive: {
       file: (id) => cache.file(id),
-      async adopt(asset, file, owner, wanted) {
-        if (!isAssetId(asset.id)) return null;
-        let kept: Blob = file;
-        // An SVG from a file is cleaned like any SVG import, or refused without a sanitizer.
-        if (asset.kind === 'svg' || /svg/i.test(asset.mime)) {
-          const sanitize = options.svgSanitizer;
-          if (!sanitize) return null;
-          try {
-            kept = new Blob([await sanitize(await file.text())], { type: 'image/svg+xml' });
-          } catch {
-            return null;
-          }
-        } else if (!/^image\/(webp|png|jpeg|gif)$/i.test(asset.mime)) {
-          return null;
-        }
-        const meta = { hash: asset.id, mime: kept.type, width: asset.width, height: asset.height };
-        const where = await upload(assets, kept, { ...meta, owner }, { turn, wanted });
-        // The canvas asks the store for it. Nothing proves that this file belongs to the id, and a
-        // store that had one keeps its own: this one must not show in other documents.
-        cache.stored(asset.id);
-        return where;
-      },
-      lease: () => cleanup.lease(),
+      adoption: (owner) =>
+        startAdoption({ assets, cache, cleanup, turn, sanitizeSvg: options.svgSanitizer }, owner),
     },
     paste: (handlers) => withImagePaste(handlers, () => images.ready, insert),
     destroy() {

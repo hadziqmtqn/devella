@@ -6,10 +6,17 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
-import { focusIsElsewhere } from '../focus';
+import { focusIsElsewhere, hasFocus } from '../focus';
 
 /** Keys and the clipboard's events in the card are not for the editor, which acts on them. */
 const KEPT = ['keydown', 'cut', 'copy', 'paste'] as const;
+
+/** The card on screen. */
+interface Card {
+  has(event: Event): boolean;
+  /** Takes it away; `leaving`: the editor goes as well, so the focus is not for it. */
+  hide(leaving?: boolean): void;
+}
 
 /** Shows the card in `root` while a file is being opened. Returns a function that stops. */
 export function mountOpening(
@@ -19,17 +26,28 @@ export function mountOpening(
   t: Translate,
 ): () => void {
   let name: string | null = null;
-  let hide: ((leaving?: boolean) => void) | null = null;
+  let card: Card | null = null;
   const off = editor.on('activity', ({ opening }) => {
     // Also heard from within: the card takes the focus, which ends typing on the canvas.
     if (opening === name) return;
     name = opening;
-    hide?.();
-    hide = opening === null ? null : show(root, container, editor, t, opening);
+    card?.hide();
+    card = opening === null ? null : show(root, container, editor, t, opening);
   });
+  // A menu left open behind the card takes Esc on the window, from when it opened. Listening since
+  // before that, this one comes first.
+  const win = root.ownerDocument.defaultView;
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !card?.has(event)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    editor.cancelImport();
+  };
+  win?.addEventListener('keydown', onEscape, true);
   return () => {
     off();
-    hide?.(true);
+    win?.removeEventListener('keydown', onEscape, true);
+    card?.hide(true);
   };
 }
 
@@ -39,7 +57,7 @@ function show(
   editor: Editor,
   t: Translate,
   name: string,
-): (leaving?: boolean) => void {
+): Card {
   const doc = root.ownerDocument;
   const backdrop = doc.createElement('div');
   // Its look is that of the question before it (confirm.ts), and it only appears after a moment: with
@@ -69,10 +87,11 @@ function show(
   backdrop.append(card);
 
   cancel.addEventListener('click', () => editor.cancelImport());
+  const has = (event: Event) => backdrop.contains(event.composedPath()[0] as Node);
   // Heard above the container, which takes some keys on their way down (the find bar's).
-  const scope = root.getRootNode();
+  const scope = root.getRootNode() as Document | ShadowRoot;
   const take = (event: Event) => {
-    if (!backdrop.contains(event.composedPath()[0] as Node)) return;
+    if (!has(event)) return;
     event.stopPropagation();
     const { key } = event as KeyboardEvent;
     if (event.type !== 'keydown' || (key !== 'Escape' && key !== 'Tab')) return;
@@ -94,23 +113,27 @@ function show(
   const keep = (event: FocusEvent) => {
     const to = event.composedPath()[0] as Node;
     const behind = root.contains(to) || (to as Element).matches?.('svg.devella-canvas');
-    if (behind && !backdrop.contains(to)) card.focus({ preventScroll: true });
+    if (behind && !has(event)) card.focus({ preventScroll: true });
   };
   container.addEventListener('focusin', keep, true);
 
   // Someone writing in a field of the host's page keeps the focus. A field of the editor does not:
   // what was typed there is in the document once it is left (which gives the focus to the canvas).
   const elsewhere = focusIsElsewhere(container);
+  const before = scope.activeElement as HTMLElement | null;
   root.append(backdrop);
   // Not Cancel: the Enter that pressed Open may still be down.
   if (!elsewhere) card.focus({ preventScroll: true });
 
-  // `leaving`: the editor goes as well, so the focus is not for it.
-  return (leaving = false) => {
-    const had = backdrop.matches(':focus-within');
+  const hide = (leaving = false) => {
+    const had = hasFocus(backdrop);
     for (const type of KEPT) scope.removeEventListener(type, take, true);
     container.removeEventListener('focusin', keep, true);
     backdrop.remove();
-    if (had && !leaving) editor.focus();
+    if (!had || leaving) return;
+    // Back to a dialog or a field of the UI, when it is still there; else to the canvas.
+    if (before && root.contains(before)) before.focus({ preventScroll: true });
+    if (!before || !root.contains(before) || !hasFocus(before)) editor.focus();
   };
+  return { has, hide };
 }

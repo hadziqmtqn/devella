@@ -240,6 +240,15 @@ describe('what is no store', () => {
   });
 });
 
+test('without a store, or with null as plain JavaScript passes it, files are kept in memory', async () => {
+  for (const none of [undefined, null]) {
+    const { editor } = mount(none as unknown as AssetStore);
+    await editor.insertImages([picture(40, 20)]);
+    expect(Object.values(editor.getDocument().assets)).toMatchObject([{ store: 'local' }]);
+  }
+  expect(() => mount((() => null) as unknown as AssetStore)).toThrow(/`kind` must be/);
+});
+
 describe('pasting between editors', () => {
   // The text a copy puts on the system clipboard.
   const copyOf = (editor: Editor, ids: string[]) => {

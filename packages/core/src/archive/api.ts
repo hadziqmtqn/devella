@@ -1,13 +1,14 @@
 // `.devella` export and import on the editor: the document with its picture files in one file
 // (format.ts), to move it to another device or browser. Import replaces the document, as `load`
-// does: the files go into this editor's asset store first, recorded as the document's. The canvas
-// then asks the store for them as it draws the pictures, as for any document.
+// does: the files go into this editor's asset store first (image/adoption.ts). The canvas then
+// asks the store for them as it draws the pictures, as for any document.
 //
 // Keeping the files can take a while (a store behind a slow server). The built-in UI shows that
 // meanwhile and lets nobody edit (ui/archive/opening.ts), but the host may show another note, or
 // have a UI of its own. An import that would replace something else than what was there when it
 // began is dropped: what is on the canvas by then is never thrown away.
 
+import type { Adoption } from '../image/adoption';
 import { assetIdsOf } from '../image/export';
 import type { ArchiveFiles } from '../image/mount';
 import { takeTurns } from '../image/turns';
@@ -68,7 +69,7 @@ export interface ArchiveCommands {
   importArchive(file: Blob): Promise<ArchiveImportResult>;
   /**
    * Gives up opening a `.devella` file: `importArchive` resolves at once, and the document stays.
-   * Returns false when none is being opened (`getActivity().opening`).
+   * Returns false when there is none to give up, also once it is replacing the document.
    */
   cancelImport(): boolean;
 }
@@ -118,7 +119,8 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       dropped ||= run.cancelled || edits.edited();
       return !dropped;
     };
-    let lease: ReturnType<ArchiveFiles['lease']> | undefined;
+    let adoption: Adoption | undefined;
+    let opened = false;
     try {
       let doc: Document;
       let files: Map<string, Uint8Array>;
@@ -133,20 +135,20 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       let notStored = 0;
       // A document also lists pictures that were deleted; nobody misses those.
       const shown = assetIdsOf(doc.elements);
-      lease = host.files.lease();
-      await lease.ready;
+      adoption = host.files.adoption(doc.id);
+      const { adopt, ready } = adoption;
+      await ready;
       const turn = takeTurns();
       const adopting = Object.values(doc.assets).map((asset) =>
         turn(async () => {
-          // Nobody will see the rest. The files kept so far stay: they are recorded as this
-          // document's, and it may be open somewhere else.
+          // Nobody will see the rest.
           if (!wanted()) return;
           const data = files.get(asset.id);
-          let kept: Awaited<ReturnType<ArchiveFiles['adopt']>> = null;
+          let kept: Awaited<ReturnType<Adoption['adopt']>> = null;
           if (data) {
             const blob = new Blob([data as BlobPart], { type: asset.mime });
             try {
-              kept = await host.files.adopt(asset, blob, doc.id, wanted);
+              kept = await adopt(asset, blob, wanted);
             } catch {
               if (shown.has(asset.id)) notStored += 1;
             }
@@ -162,11 +164,14 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
         await Promise.all([store.idle(), activity.released()]);
       }
       if (!wanted()) return refused(run.cancelled ? 'cancelled' : 'changed');
+      // From here on there is no way back, whatever the host's listeners do or throw.
+      runs.delete(run);
+      opened = true;
       host.load(doc);
       return { ok: true, missing, notStored };
     } finally {
       edits.stop();
-      lease?.end();
+      adoption?.end(opened);
     }
   };
 
