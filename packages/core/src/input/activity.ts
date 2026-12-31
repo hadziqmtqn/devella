@@ -23,6 +23,7 @@ export class Activity {
     dragging: false,
   });
   readonly #listeners = new Set<(activity: Readonly<EditorActivity>) => void>();
+  #waiting: (() => void)[] = [];
 
   get state(): Readonly<EditorActivity> {
     return this.#state;
@@ -40,6 +41,16 @@ export class Activity {
       return;
     this.#state = Object.freeze(next);
     for (const listener of [...this.#listeners]) listener(this.#state);
+    if (!next.dragging) this.#release();
+  }
+
+  /**
+   * Resolves when nothing is being dragged, what was dragged being in the document by then; also
+   * when the editor goes.
+   */
+  released(): Promise<void> {
+    if (!this.#state.dragging) return Promise.resolve();
+    return new Promise((resolve) => this.#waiting.push(resolve));
   }
 
   on(listener: (activity: Readonly<EditorActivity>) => void): () => void {
@@ -49,5 +60,10 @@ export class Activity {
 
   clearListeners(): void {
     this.#listeners.clear();
+    this.#release();
+  }
+
+  #release(): void {
+    for (const resolve of this.#waiting.splice(0)) resolve();
   }
 }

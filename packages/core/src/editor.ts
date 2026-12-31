@@ -18,6 +18,7 @@ import { FindHighlights } from './find/overlay';
 import { onFontsLoaded, registerFonts } from './fonts';
 import { createGroupCommands } from './groups/api';
 import { createTranslator } from './i18n';
+import { guardedAssets, memoryAssetStore } from './image/assets';
 import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
@@ -85,6 +86,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     { normalize: withRules(syncLines) },
   );
 
+  // Throws for what is no store, so before anything is on the page.
+  const assets = guardedAssets(options.assets ?? memoryAssetStore());
+
   // Before anything is drawn, so text and the watermark ask for fonts the page already knows.
   registerFonts(doc, options.fonts);
   const svg = mountCanvas(container, t('canvas.label'));
@@ -96,7 +100,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
   const changes = new SettledChanges(store, options.changeDelay ?? 250, leaving);
   // Picture files load as the canvas first draws them; each one loaded draws its pictures again.
   const pictures = mountImages({
-    ...{ store, container, svg, options, size: () => size },
+    ...{ store, assets, container, svg, options, size: () => size },
     settled: (listener) => changes.on(listener),
     changed: () => {
       view.imagesChanged();
@@ -445,6 +449,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     }),
     ...createArchiveCommands({
       store,
+      activity,
       files: pictures.archive,
       commit: () => editing.commit(),
       load: (doc) => editor.load(doc),

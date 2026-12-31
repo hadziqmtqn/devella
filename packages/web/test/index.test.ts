@@ -1,6 +1,5 @@
 import { type AssetStore, SCHEMA_VERSION as coreVersion, memoryAssetStore } from '@devella/core';
 import { expect, test } from 'vitest';
-import { latestAssets } from '../src/images/latest';
 import {
   DevellaCanvas,
   defaultSvgSanitizer,
@@ -71,33 +70,6 @@ test('keeps the host’s asset store, checked when set; null or undefined takes 
   element.assets = own;
   element.assets = undefined;
   expect(element.assets).toBeUndefined();
-});
-
-test('each call goes to the asset store set by then, with or without `retain`', async () => {
-  const calls: string[] = [];
-  const store = (name: string, kind: AssetStore['kind']): AssetStore => ({
-    kind,
-    put: async () => `${name}-ref`,
-    get: async () => new Blob([name]),
-  });
-  const first = store('first', 'proxy');
-  const second: AssetStore = {
-    ...store('second', 'local'),
-    retain: async (owner, used) => void calls.push(`${owner} ${[...used]}`),
-  };
-  let current = first;
-  const latest = latestAssets(() => current);
-  const meta = { hash: 'a', mime: 'image/webp', width: 1, height: 1 };
-  expect(latest.kind).toBe('proxy');
-  expect(await latest.put(new Blob(), meta)).toBe('first-ref');
-  await latest.retain?.('doc', new Set(['a']));
-  expect(calls).toEqual([]);
-  current = second;
-  expect(latest.kind).toBe('local');
-  expect(await latest.put(new Blob(), meta)).toBe('second-ref');
-  expect(await (await latest.get('x'))?.text()).toBe('second');
-  await latest.retain?.('doc', new Set(['a']));
-  expect(calls).toEqual(['doc a']);
 });
 
 test('outside a browser the default sanitizer refuses SVG instead of passing it through', () => {

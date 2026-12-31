@@ -13,7 +13,7 @@
 
 import type { Document } from '../model';
 import type { Frozen } from '../store';
-import type { AssetStore } from './assets';
+import type { AssetStore, GuardedAssets } from './assets';
 import type { ImageSources } from './sources';
 import { takeTurns } from './turns';
 
@@ -21,7 +21,7 @@ import { takeTurns } from './turns';
 export const PREVIEW_RETRY_MS = 30_000;
 
 export interface AssetCacheHost {
-  readonly store: AssetStore;
+  readonly store: AssetStore & Partial<Pick<GuardedAssets, 'now'>>;
   /** The document being drawn: its asset metadata says where each file is kept. */
   document(): Frozen<Document>;
   /** The page's `URL`, for object URLs. */
@@ -166,15 +166,19 @@ export class AssetCache implements ImageSources {
     const asset = this.#host.document().assets[assetId];
     // Whether the canvas has moved on: it is gone, or shows a document without this file.
     const obsolete = () =>
-      this.#destroyed || (asset && this.#host.document().assets[assetId]?.ref !== ref);
+      this.#destroyed || (!!asset && this.#host.document().assets[assetId]?.ref !== ref);
     let file: Blob | null = null;
     let failed: number | null = null;
     let skipped = false;
     try {
+      const { store } = this.#host;
+      const before = store.now?.() ?? store;
       const got = await this.#turn(async () => {
-        // Its turn may come long after another document was loaded, whose pictures wait behind it.
-        skipped = !asked.needed && !!obsolete();
-        return skipped ? null : this.#host.store.get(ref);
+        // Its turn may come long after another document was loaded, whose pictures wait behind it,
+        // and which may have come with a store of its own.
+        const late = obsolete();
+        skipped = late && !asked.needed;
+        return skipped ? null : (late ? before : store).get(ref);
       });
       file = got && typed(got, asset?.mime ?? '');
     } catch {

@@ -1,7 +1,7 @@
-// Pictures in a mounted editor: the asset store (the host's, or one in memory), the files the
-// canvas draws (cache.ts), the commands (api.ts), drops on the canvas, pasted files, the picker,
-// data URLs for exports, and the cleanup of files nothing uses (cleanup.ts), run when the editor
-// starts and each time a burst of changes settles. editor.ts makes this once and wires it in.
+// Pictures in a mounted editor: the files the canvas draws (cache.ts), the commands (api.ts), drops
+// on the canvas, pasted files, the picker, data URLs for exports, and the cleanup of files nothing
+// uses (cleanup.ts), run when the editor starts and each time a burst of changes settles. editor.ts
+// makes this once and wires it in.
 
 import type { ClipboardEventHandlers } from '../clipboard/events';
 import { visibleWorld } from '../input/viewport';
@@ -9,7 +9,7 @@ import type { Asset } from '../model';
 import { centerOf, type Point } from '../model/geometry';
 import type { DocumentStore } from '../store';
 import { Images } from './api';
-import { type AssetStore, guardedAssets, isAssetId, memoryAssetStore } from './assets';
+import { type AssetStore, type GuardedAssets, isAssetId } from './assets';
 import { AssetCache } from './cache';
 import { AssetCleanup, type ImportLease } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
@@ -23,9 +23,10 @@ import type { SvgSanitizer } from './svg';
 export interface ImageOptions {
   /**
    * Where picture files are kept. Default: in memory, gone when the page closes. `@devella/web`
-   * passes IndexedDB.
+   * passes IndexedDB. A function that gives the store is asked at each call, for a host that may
+   * use another one while the editor is open.
    */
-  assets?: AssetStore;
+  assets?: AssetStore | (() => AssetStore);
   /**
    * The Web Worker that hashes, scales and re-encodes imported pictures. Without it, pictures
    * cannot be imported (`canInsertImages()` is false). `@devella/web` passes one.
@@ -37,9 +38,10 @@ export interface ImageOptions {
 
 export interface ImagePartsHost {
   readonly store: DocumentStore;
+  readonly assets: GuardedAssets;
   readonly container: HTMLElement;
   readonly svg: SVGSVGElement;
-  readonly options: ImageOptions;
+  readonly options: Omit<ImageOptions, 'assets'>;
   /** A file finished loading: the canvas draws the pictures again. */
   changed(): void;
   /** Calls `listener` each time a burst of document changes has settled. */
@@ -79,8 +81,7 @@ export interface ArchiveFiles {
 }
 
 export function mountImages(host: ImagePartsHost): ImageParts {
-  const { store, container, svg, options } = host;
-  const assets = guardedAssets(options.assets ?? memoryAssetStore());
+  const { store, assets, container, svg, options } = host;
   const cache = new AssetCache({
     store: assets,
     document: () => store.document,

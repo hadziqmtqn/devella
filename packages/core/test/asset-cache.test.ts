@@ -212,6 +212,37 @@ describe('guardedAssets', () => {
     expect(await store.get(HASH)).toBe(foreign);
     expect(await store.get(HASH)).toBeNull();
   });
+
+  test('each call goes to the store the host gives by then, with or without `retain`', async () => {
+    const calls: string[] = [];
+    const store = (name: string, kind: AssetStore['kind']): AssetStore => ({
+      kind,
+      put: async () => `${name}-ref`,
+      get: async () => new Blob([name]),
+    });
+    const first = store('first', 'proxy');
+    const second: AssetStore = {
+      ...store('second', 'local'),
+      retain: async (owner, used) => void calls.push(`${owner} ${[...used]}`),
+    };
+    let current: AssetStore = first;
+    const latest = guardedAssets(() => current);
+    const meta = { hash: 'a', mime: 'image/webp', width: 1, height: 1 };
+    expect(latest.kind).toBe('proxy');
+    expect(await latest.put(new Blob(), meta)).toBe('first-ref');
+    await latest.retain?.('doc', new Set(['a']));
+    expect(calls).toEqual([]);
+    const before = latest.now();
+    current = second;
+    expect(latest.kind).toBe('local');
+    expect(await latest.put(new Blob(), meta)).toBe('second-ref');
+    expect(await (await latest.get('x'))?.text()).toBe('second');
+    await latest.retain?.('doc', new Set(['a']));
+    expect(calls).toEqual(['doc a']);
+    expect(await (await before.get('x'))?.text()).toBe('first');
+    current = {} as AssetStore;
+    await expect(latest.get('x')).rejects.toThrow(TypeError);
+  });
 });
 
 describe('what the placeholder says', () => {

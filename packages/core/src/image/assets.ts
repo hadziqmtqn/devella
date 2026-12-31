@@ -49,7 +49,8 @@ export interface AssetStore {
    * Optional cleanup. Document `owner` now uses exactly the asset ids `used`: the files recorded
    * as its that are not in `used` stop being its, and a file no document is recorded for any
    * more is deleted. Files in `used` that have owners are recorded as `owner`'s too. Files never
-   * recorded for a document are kept. Without it, files are never deleted.
+   * recorded for a document are kept. Without it, files are never deleted. Imports wait for a
+   * cleanup in progress, so it must end.
    */
   retain?(owner: string, used: ReadonlySet<string>): Promise<void>;
 }
@@ -81,35 +82,49 @@ const isFile = (value: unknown): value is Blob => {
   return typeof file?.type === 'string' && typeof file.slice === 'function';
 };
 
+/** The host's store as the editor uses it. */
+export interface GuardedAssets extends AssetStore {
+  /** The store there is at this moment, for a call that may be made once there is another. */
+  now(): AssetStore;
+}
+
 /**
- * The host's `store`, with everything that can go wrong in it as a rejection: a method that throws
+ * The host's store, with everything that can go wrong in it as a rejection: a method that throws
  * instead of rejecting, a `put` that gives no ref (a document without one could not be opened
- * again), and a `get` that gives something other than a file.
+ * again), and a `get` that gives something other than a file. When `given` is a function, each call
+ * goes to the store it gives by then. Throws a `TypeError` when there is no store to begin with.
  */
-export function guardedAssets(store: AssetStore): AssetStore {
-  checkAssetStore(store);
-  const guarded: AssetStore = {
+export function guardedAssets(given: AssetStore | (() => AssetStore)): GuardedAssets {
+  const changes = typeof given === 'function';
+  const current = (): AssetStore => {
+    const store = changes ? given() : given;
+    checkAssetStore(store);
+    return store;
+  };
+  const guarded: GuardedAssets = {
     get kind() {
-      return store.kind;
+      return current().kind;
     },
     async put(file, meta) {
-      const ref: unknown = await store.put(file, meta);
+      const ref: unknown = await current().put(file, meta);
       if (typeof ref !== 'string' || ref === '') {
         throw new TypeError("An asset store's `put` must resolve to the file's ref, a string");
       }
       return ref;
     },
     async get(ref) {
-      const file: unknown = (await store.get(ref)) ?? null;
+      const file: unknown = (await current().get(ref)) ?? null;
       if (file !== null && !isFile(file)) {
         throw new TypeError("An asset store's `get` must resolve to a Blob or null");
       }
       return file;
     },
+    now: () => (changes ? guardedAssets(current()) : guarded),
   };
-  if (store.retain) {
+  // Without `retain` a store keeps every file; the next one may have it.
+  if (current().retain || changes) {
     guarded.retain = async (owner, used) => {
-      await store.retain?.(owner, used);
+      await current().retain?.(owner, used);
     };
   }
   return guarded;

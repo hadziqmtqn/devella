@@ -8,20 +8,44 @@ import {
   createEmptyDocument,
   type Document,
   type Editor,
+  type EditorOptions,
   memoryAssetStore,
+  readArchive,
   writeArchive,
 } from '../src';
 import { STORE_CALLS } from '../src/image/turns';
-import { fakeContainer } from './fake-dom';
+import { composeRich, type FakeElement, fakeContainer, richSurface } from './fake-dom';
 import { rect } from './fixtures';
 import { fakeProcessor, picture } from './image-helpers';
 import { serverAssets } from './server-assets';
+import { hello } from './text-helpers';
 
-function mount(assets: AssetStore, document: Document = createEmptyDocument('Mine')): Editor {
-  const { container } = fakeContainer();
-  return createEditor(container, {
+function mountOn(assets: EditorOptions['assets'], document: Document) {
+  const { container, root } = fakeContainer();
+  const editor = createEditor(container, {
     ...{ document, assets, toolbar: false, imageProcessor: fakeProcessor() },
   });
+  return { editor, root };
+}
+
+const mount = (assets: AssetStore, document: Document = createEmptyDocument('Mine')): Editor =>
+  mountOn(assets, document).editor;
+
+/** The mouse or pen on the canvas, which starts at the page's top-left corner. */
+function pointer(root: FakeElement) {
+  const svg = root.children[0] as FakeElement;
+  Object.assign(svg, { getBoundingClientRect: () => ({ left: 0, top: 0 }) });
+  return (type: string, clientX: number, clientY: number) =>
+    svg.dispatch({ type, clientX, clientY, pointerId: 1, button: 0, preventDefault() {} });
+}
+
+/** Leaves the text box `hello` in the middle of a word. */
+function composeHello(root: FakeElement): void {
+  const mouse = pointer(root);
+  for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup', 'dblclick']) {
+    mouse(type, 310, 305);
+  }
+  composeRich(richSurface(root) as FakeElement, 'Hello wor');
 }
 
 const id = (i: number) => i.toString(16).padStart(64, '0');
@@ -53,9 +77,9 @@ describe('while the pictures are being stored', () => {
   async function opening() {
     const server = serverAssets();
     server.slow = true;
-    const editor = mount(server.store, {
+    const { editor, root } = mountOn(server.store, {
       ...createEmptyDocument('Mine'),
-      elements: [rect('r', 0, 0)],
+      elements: [rect('r', 0, 0), hello()],
     });
     const done = editor.importArchive(
       archive(Array.from({ length: STORE_CALLS + 4 }, (_, i) => id(i))),
@@ -67,7 +91,7 @@ describe('while the pictures are being stored', () => {
       server.answer();
       return done;
     };
-    return { server, editor, finish };
+    return { server, editor, root, finish };
   }
   const changed = { ok: false, problem: 'changed', missing: 0, notStored: 0 };
 
@@ -111,6 +135,42 @@ describe('while the pictures are being stored', () => {
     expect(editor.getDocument().title).toBe('Theirs');
   });
 
+  test('an edit undone after pictures were left out does not open the file without them', async () => {
+    const { server, editor, finish } = await opening();
+    editor.setCanvas({ color: '#fdf6e3' });
+    // One upload ends: the pictures that waited for its turn are left out.
+    server.answer(1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    editor.undo();
+    expect(await finish()).toEqual(changed);
+    expect(server.asked).toHaveLength(STORE_CALLS);
+    expect(editor.getDocument().title).toBe('Mine');
+  });
+
+  test('a stroke being drawn when the last picture is stored stays', async () => {
+    const { server, editor, root, finish } = await opening();
+    const pen = pointer(root);
+    editor.setTool('pen');
+    pen('pointerdown', 10, 50);
+    pen('pointermove', 60, 50);
+    const done = finish();
+    await vi.waitFor(() => expect(server.asked).toHaveLength(STORE_CALLS + 4));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(editor.getDocument().title).toBe('Mine');
+    pen('pointermove', 90, 50);
+    pen('pointerup', 90, 50);
+    expect(await done).toEqual(changed);
+    expect(editor.getDocument().title).toBe('Mine');
+    expect(editor.getDocument().elements.map((el) => el.type)).toEqual(['shape', 'text', 'stroke']);
+  });
+
+  test('a word being composed when the last picture is stored stays', async () => {
+    const { editor, root, finish } = await opening();
+    composeHello(root);
+    expect(await finish()).toEqual(changed);
+    expect(editor.getDocument().elements[1]).toMatchObject({ text: 'Hello wor' });
+  });
+
   test('a picture added meanwhile stays, however long its own upload takes', async () => {
     const { server, editor, finish } = await opening();
     let land = () => {};
@@ -128,7 +188,7 @@ describe('while the pictures are being stored', () => {
     land();
     expect((await adding).ids).toHaveLength(1);
     expect(await done).toEqual(changed);
-    expect(editor.getDocument().elements.map((el) => el.type)).toEqual(['shape', 'image']);
+    expect(editor.getDocument().elements.map((el) => el.type)).toEqual(['shape', 'text', 'image']);
   });
 
   test('a picture that could not be added does not keep the file from opening', async () => {
@@ -179,18 +239,12 @@ describe('what the store does not take', () => {
 });
 
 describe('a store set again while a file is on its way', () => {
-  // What `<devella-canvas>` does when its `assets` is set: each call goes to the latest one.
+  // What `<devella-canvas>` does when its `assets` is set.
   function swapping() {
     const server = serverAssets();
     server.slow = true;
     let current: AssetStore = server.store;
-    const assets: AssetStore = {
-      get kind() {
-        return current.kind;
-      },
-      put: (file, meta) => current.put(file, meta),
-      get: (ref) => current.get(ref),
-    };
+    const assets = () => current;
     const swap = () => {
       current = memoryAssetStore();
       server.answer();
@@ -204,7 +258,7 @@ describe('a store set again while a file is on its way', () => {
       (editor: Editor) => editor.importArchive(archive([id(1)])),
     ]) {
       const { server, assets, swap } = swapping();
-      const editor = mount(assets);
+      const { editor } = mountOn(assets, createEmptyDocument('Mine'));
       const adding = add(editor);
       await vi.waitFor(() => expect(server.waiting()).toBe(1));
       swap();
@@ -212,5 +266,27 @@ describe('a store set again while a file is on its way', () => {
       const [asset] = Object.values(editor.getDocument().assets);
       expect(asset).toMatchObject({ store: 'proxy', ref: `ws/${asset?.id}` });
     }
+  });
+
+  test('a note being saved gets all its pictures, also after the host shows another one', async () => {
+    const ids = Array.from({ length: STORE_CALLS + 4 }, (_, i) => id(i));
+    const first = serverAssets();
+    const second = serverAssets();
+    let current = first.store;
+    const { editor } = mountOn(() => current, createEmptyDocument('Mine'));
+    await editor.importArchive(archive(ids));
+    const document = JSON.parse(JSON.stringify(editor.getDocument()));
+    // The same note opened anew: none of its files is here yet.
+    first.slow = true;
+    const { editor: reader } = mountOn(() => current, document);
+    const saving = reader.exportArchive();
+    await vi.waitFor(() => expect(first.waiting()).toBe(STORE_CALLS));
+    current = second.store;
+    reader.load(createEmptyDocument('Another'));
+    first.slow = false;
+    first.answer();
+    const saved = await readArchive(new Uint8Array(await (await saving).arrayBuffer()));
+    expect(saved.files.size).toBe(ids.length);
+    expect(second.asked).toEqual([]);
   });
 });

@@ -213,6 +213,10 @@ describe('what is no store', () => {
     for (const store of bad as unknown as AssetStore[]) {
       expect(() => checkAssetStore(store)).toThrow(TypeError);
       expect(() => mount(store)).toThrow(TypeError);
+      // Nothing is left on the page: the host may try again in the same place.
+      const { container, root } = fakeContainer();
+      expect(() => createEditor(container, { assets: () => store })).toThrow(TypeError);
+      expect(root.children).toHaveLength(0);
     }
   });
 });

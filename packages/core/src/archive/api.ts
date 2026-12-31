@@ -9,6 +9,7 @@
 
 import type { ArchiveFiles } from '../image/mount';
 import { takeTurns } from '../image/turns';
+import type { Activity } from '../input/activity';
 import { type Document, loadDocument } from '../model';
 import type { DocumentStore, Frozen } from '../store';
 import { readArchive, writeArchive } from './format';
@@ -58,6 +59,7 @@ export interface ArchiveCommands {
 export interface ArchiveHost {
   readonly store: DocumentStore;
   readonly files: ArchiveFiles;
+  readonly activity: Pick<Activity, 'state' | 'released'>;
   /** Ends typing, keeping the text, so it is in the file. */
   commit(): void;
   /** Replaces the document (the editor's `load`). */
@@ -78,7 +80,7 @@ const unchanged = (before: Frozen<Document>, now: Frozen<Document>): boolean =>
   );
 
 export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
-  const { store } = host;
+  const { store, activity } = host;
   return {
     async exportArchive() {
       host.commit();
@@ -96,6 +98,8 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
     async importArchive(file) {
       const before = store.document;
       const stale = () => store.destroyed || !unchanged(before, store.document);
+      // Set once a picture was left out: the import cannot go on, even if the edit is undone.
+      let dropped = false;
       let doc: Document;
       let files: Map<string, Uint8Array>;
       try {
@@ -115,7 +119,8 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
           turn(async () => {
             // Nobody will see the rest. The files kept so far stay: they are recorded as this
             // document's, and it may be open somewhere else.
-            if (stale()) return;
+            dropped ||= stale();
+            if (dropped) return;
             const data = files.get(asset.id);
             let kept: Awaited<ReturnType<ArchiveFiles['adopt']>> = null;
             if (data) {
@@ -131,10 +136,12 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
           }),
         );
         await Promise.all(adopting);
-        // A picture the user adds meanwhile is not in the document before it is stored, and a load
-        // would drop it: see whether it lands.
-        while (!stale() && store.pending) await store.idle();
-        if (stale()) return refused('changed');
+        // Not everything the user does is in the document at once, and a load would drop the rest:
+        // a picture lands when it is stored, a stroke when the pen is lifted.
+        while (!stale() && (store.pending || activity.state.dragging)) {
+          await Promise.all([store.idle(), activity.released()]);
+        }
+        if (dropped || stale()) return refused('changed');
         host.load(doc);
       } finally {
         lease.end();

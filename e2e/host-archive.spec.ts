@@ -106,6 +106,34 @@ test('what the user writes while a .devella file is being stored stays', async (
   expect(elements).toMatchObject([{ type: 'text', text: 'Shopping' }]);
 });
 
+test('a stroke being drawn when a .devella file is ready is finished, and stays', async ({
+  page,
+}) => {
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  const file = await archiveOf(page, 'left');
+  await add(page, 'left', 'ws2');
+  server.hold();
+  await openArchive(page, file);
+  await expect.poll(() => server.waiting).toBe(1);
+
+  await el(page, 'left').locator('svg.devella-canvas').focus();
+  await page.keyboard.press('p');
+  await page.mouse.move(150, 300);
+  await page.mouse.down();
+  await page.mouse.move(200, 320, { steps: 4 });
+  server.answer();
+  await expect.poll(() => server.files.size).toBe(2);
+  await page.waitForTimeout(300);
+  await expect(toast(page, 'left')).toBeHidden();
+  await page.mouse.move(260, 300, { steps: 4 });
+  await page.mouse.up();
+  await expect(toast(page, 'left')).toContainText('notes.devella was not opened');
+  const { elements } = await documentOf(page, 'left');
+  expect(elements).toMatchObject([{ type: 'stroke' }]);
+});
+
 test('a .devella file whose pictures the server does not take says so', async ({ page }) => {
   await add(page, 'left', 'ws1');
   await drop(page, 'left', '#e5484d');

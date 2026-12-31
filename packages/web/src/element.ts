@@ -24,7 +24,6 @@ import { type DocumentStorage, indexedDbStorage } from './autosave/indexeddb';
 import { browserClipboard } from './clipboard';
 import { indexedDbIconPacks } from './icon-packs';
 import { indexedDbAssets } from './images/assets';
-import { latestAssets } from './images/latest';
 import { defaultSvgSanitizer } from './images/sanitize';
 import { imageWorker } from './images/worker';
 
@@ -258,7 +257,7 @@ export class DevellaCanvas extends Base {
       fonts: this.#fonts,
       clipboard: browserClipboard(),
       // Asked at each call, so a store set later still applies.
-      assets: latestAssets(() => this.#assets ?? browserAssets()),
+      assets: () => this.#assets ?? browserAssets(),
       imageProcessor: imageProcessor(),
       iconPacks: iconPacks(),
       // Read at each import, so a sanitizer set later still applies.

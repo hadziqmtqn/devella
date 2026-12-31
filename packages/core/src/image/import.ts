@@ -92,11 +92,11 @@ export async function importImage(
   deps.signal?.throwIfAborted();
   const meta: AssetMeta = { hash, mime, width, height };
   if (deps.owner !== undefined) meta.owner = deps.owner;
-  // Together with `put`: the host may set another store while the file is on its way to this one.
-  const { kind } = deps.store;
-  let ref: string;
+  let where: Pick<Asset, 'store' | 'ref'>;
   try {
-    ref = await deps.store.put(blob, meta);
+    // Read before the upload: the host may set another store while the file is on its way.
+    const { kind } = deps.store;
+    where = { store: kind, ref: await deps.store.put(blob, meta) };
   } catch (error) {
     throw failure(error, 'not-stored');
   }
@@ -109,8 +109,7 @@ export async function importImage(
     height,
     bytes: blob.size,
     name: file.name ?? '',
-    store: kind,
-    ref,
+    ...where,
   };
   if (kept.monochrome) asset.monochrome = true;
   return asset;

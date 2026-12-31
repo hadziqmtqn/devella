@@ -11,7 +11,8 @@ export interface ServerAssets {
   readonly store: AssetStore;
   /** How many calls wait for an answer. */
   waiting(): number;
-  answer(): void;
+  /** Answers the first `count` of them, or all. */
+  answer(count?: number): void;
 }
 
 export function serverAssets(): ServerAssets {
@@ -26,8 +27,8 @@ export function serverAssets(): ServerAssets {
     down: false,
     asked: [],
     waiting: () => held.length,
-    answer() {
-      for (const go of held.splice(0)) go();
+    answer(count = held.length) {
+      for (const go of held.splice(0, count)) go();
     },
     store: {
       kind: 'proxy',
