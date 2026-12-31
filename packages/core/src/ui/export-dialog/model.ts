@@ -31,10 +31,14 @@ export const FIRST_CHOICE: Readonly<ExportChoice> = Object.freeze({
   background: 'transparent',
 });
 
-/** `choice` with what cannot apply replaced; `available` says which scopes have anything. */
+/**
+ * `choice` with what cannot apply replaced; `available` says which scopes have anything, `hasPage`
+ * which pages there are. Without its page, it is for the one most in view.
+ */
 export function settle(
   choice: ExportChoice,
   available: (scope: ExportScope) => boolean,
+  hasPage: (id: string) => boolean,
 ): ExportChoice {
   const next = { ...choice };
   if (!available(next.scope)) {
@@ -43,7 +47,7 @@ export function settle(
     );
     next.scope = fallback ?? next.scope;
   }
-  if (next.scope !== 'page') delete next.sheet;
+  if (next.scope !== 'page' || (next.sheet && !hasPage(next.sheet))) delete next.sheet;
   if (next.background === 'transparent' && next.format !== 'png') next.background = 'paper';
   return next;
 }

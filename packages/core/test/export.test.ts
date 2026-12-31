@@ -501,11 +501,18 @@ describe('export dialog choices', () => {
   const all = () => true;
   test('transparent only for PNG; fallbacks when a scope has nothing', () => {
     const jpg: ExportChoice = { ...FIRST_CHOICE, format: 'jpg' };
-    expect(settle(jpg, all).background).toBe('paper');
+    expect(settle(jpg, all, all).background).toBe('paper');
     const noSelection = (scope: string) => scope !== 'selection';
-    expect(settle({ ...FIRST_CHOICE, scope: 'selection' }, noSelection).scope).toBe('page');
+    expect(settle({ ...FIRST_CHOICE, scope: 'selection' }, noSelection, all).scope).toBe('page');
     const canvasOnly = (scope: string) => scope === 'canvas';
-    expect(settle({ ...FIRST_CHOICE, scope: 'pages' }, canvasOnly).scope).toBe('canvas');
+    expect(settle({ ...FIRST_CHOICE, scope: 'pages' }, canvasOnly, all).scope).toBe('canvas');
+  });
+
+  test('the page is kept while it is there, and for this scope only', () => {
+    const choice: ExportChoice = { ...FIRST_CHOICE, sheet: 'p1' };
+    expect(settle(choice, all, (id) => id === 'p1')).toEqual(choice);
+    expect(settle(choice, all, () => false)).toEqual(FIRST_CHOICE);
+    expect(settle({ ...choice, scope: 'canvas' }, all, all)).not.toHaveProperty('sheet');
   });
 
   test('options: quality not for PDF, background only for the selection', () => {

@@ -2,7 +2,7 @@
 // it would keep the export itself waiting on a slow phone, so only Export may do that.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createEditor, createEmptyDocument, type ExportOptions } from '../src';
+import { createEditor, createEmptyDocument, type Document, type ExportOptions } from '../src';
 import { FakeDocument, type FakeElement, FakeEventTarget } from './fake-dom';
 import { rect } from './fixtures';
 
@@ -77,6 +77,7 @@ function openDialog() {
       section.find('data-value', value)[0]?.dispatch({ type: 'click' });
     },
     isOpen: () => !part('devella-export-backdrop').hidden,
+    message: () => root.find('role', 'status').map((el) => (el as Part).textContent),
     /** The file the preview shows. */
     shown: () => files.get(image.src ?? ''),
   };
@@ -145,5 +146,56 @@ describe("the export dialog's preview", () => {
     await vi.waitFor(() => expect(image.style.background).toBe('#ffffff'));
     choose('format', 'png');
     await vi.waitFor(() => expect(image.style.background).toBe(''));
+  });
+});
+
+describe('when the document changes while the dialog is open', () => {
+  const plain = (doc: unknown): Document => JSON.parse(JSON.stringify(doc));
+  /** The words of what `page` shows. */
+  const shows = async (page: ReturnType<typeof openDialog>) => (await page.shown()?.text()) ?? '';
+
+  test('another note closes it, and a preview still on its way is not shown', async () => {
+    const page = openDialog();
+    await vi.waitFor(() => expect(page.shown()).toBeDefined());
+    page.choose('format', 'jpg');
+    page.editor.load(createEmptyDocument('Budget'));
+    // The next frame, long before `change`.
+    await vi.advanceTimersByTimeAsync(20);
+    expect(page.isOpen()).toBe(false);
+    expect(page.files.size).toBe(0);
+  });
+
+  test('a save under way goes on without it, and says so when it fails', async () => {
+    const page = openDialog();
+    let fail = (_error: Error) => {};
+    page.made.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    page.press('devella-export-go');
+    page.editor.load(createEmptyDocument('Budget'));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(page.isOpen()).toBe(false);
+    fail(new Error('no picture'));
+    await vi.waitFor(() => expect(page.message()).toContain('Export failed. Try a lower quality.'));
+  });
+
+  test('a newer version of the note is shown, also when it no longer has the page', async () => {
+    const page = openDialog();
+    await vi.waitFor(async () => expect(await shows(page)).toContain('data-id="a"'));
+    const newer = plain(page.editor.getDocument());
+    page.editor.load({
+      ...newer,
+      sheets: [{ ...PAGE, id: 'p2', width: 200, height: 300 }],
+      elements: [{ ...rect('b', 40, 40, 100, 50), parentId: 'p2' }],
+    });
+    await vi.advanceTimersByTimeAsync(300);
+    await vi.waitFor(async () => expect(await shows(page)).toContain('data-id="b"'));
+    expect(page.isOpen()).toBe(true);
+    page.press('devella-export-go');
+    await vi.waitFor(() => expect(page.isOpen()).toBe(false));
+    // The page most in view, as nothing says which.
+    expect(page.made.mock.calls).toEqual([[{ scope: 'page', format: 'png', scale: 2 }]]);
   });
 });

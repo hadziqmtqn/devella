@@ -2,8 +2,9 @@
 // fits (the selection, else the page most in view) or the one asked for, keeps the format,
 // quality and background between openings, shows a preview of the result, and exports, or copies
 // the picture where the browser allows it. It closes once the file is saved (ui/file-saver.ts).
-// Esc, Cancel, × or a click beside it close it too, but do not stop a save under way: if that
-// fails, a message says so. Only the public editor API is used.
+// Esc, Cancel, × or a click beside it close it too, and so does another document being loaded, but
+// none of them stops a save under way: if that fails, a message says so. Only the public editor API
+// is used.
 
 import type { Editor } from '../../api';
 import type { ExportScope } from '../../export/scope';
@@ -52,6 +53,9 @@ export class ExportDialog {
   #busy = false;
   /** Counts openings, so what ends late leaves a dialog opened again meanwhile alone. */
   #openings = 0;
+  /** The id of the document it was opened on. */
+  #of = '';
+  readonly #offs: (() => void)[];
 
   constructor(root: HTMLElement, editor: Editor, t: Translate, host: ExportHost) {
     this.#editor = editor;
@@ -104,6 +108,17 @@ export class ExportDialog {
     parts.dialog.addEventListener('keydown', (event) => this.#key(event));
     // An SVG that cannot be drawn: an empty preview, not the browser's broken picture.
     parts.preview.addEventListener('error', () => this.#setPreview(null));
+    this.#offs = [
+      // Another document: what was chosen, and what is being saved, is of the one that is gone.
+      // `change` tells it too, but later: the host sets how long it waits.
+      editor.on('draw', () => {
+        if (this.isOpen && editor.getDocument().id !== this.#of) this.close();
+      }),
+      // The same one, changed: a picture has landed, or the host has loaded a newer version of it.
+      editor.on('change', () => {
+        if (this.isOpen) this.#update();
+      }),
+    ];
   }
 
   get isOpen(): boolean {
@@ -117,6 +132,7 @@ export class ExportDialog {
   open(request: ExportRequest = {}): void {
     if (this.isOpen && this.#busy) return;
     this.#openings += 1;
+    this.#of = this.#editor.getDocument().id;
     this.#setBusy(false);
     const start = request.scope ? request : this.#editor.getExportScope();
     this.#choice = { ...this.#choice, scope: start.scope ?? 'page' };
@@ -143,12 +159,14 @@ export class ExportDialog {
   }
 
   destroy(): void {
+    for (const off of this.#offs) off();
     this.#previewRun += 1;
     this.#setPreview(null);
     this.#parts.backdrop.remove();
   }
 
   #available = (scope: ExportScope) => this.#editor.measureExport({ scope }) !== null;
+  #hasPage = (id: string) => this.#editor.getDocument().sheets.some((sheet) => sheet.id === id);
 
   #choose(row: string, value: string): void {
     const choice = { ...this.#choice };
@@ -168,7 +186,7 @@ export class ExportDialog {
 
   #update(): void {
     const parts = this.#parts;
-    const choice = settle(this.#choice, this.#available);
+    const choice = settle(this.#choice, this.#available, this.#hasPage);
     this.#choice = choice;
     for (const scope of SCOPES) parts.scope.enable(scope, this.#available(scope));
     parts.background.enable('transparent', choice.format === 'png');
