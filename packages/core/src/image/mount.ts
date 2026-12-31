@@ -71,9 +71,9 @@ export interface ArchiveFiles {
   /** Asset `id`'s file, or null when this browser does not have it. */
   file(id: string): Promise<Blob | null>;
   /**
-   * Keeps `file` for `asset` of document `owner`, shown at once; resolves to where it is kept, or
-   * null when it is refused: an SVG without a sanitizer or that the sanitizer refuses, a type
-   * pictures are not kept as, or an id no import gives. Rejects when the store cannot keep it.
+   * Keeps `file` for `asset` of document `owner`; resolves to where it is kept, or null when it is
+   * refused: an SVG without a sanitizer or that the sanitizer refuses, a type pictures are not kept
+   * as, or an id no import gives. Rejects when the store cannot keep it.
    */
   adopt(asset: Asset, file: Blob, owner: string): Promise<Pick<Asset, 'store' | 'ref'> | null>;
   /** Holds the cleanup off until `end`, so files just kept are not let go of before they are used. */
@@ -149,7 +149,9 @@ export function mountImages(host: ImagePartsHost): ImageParts {
         // Read before the upload, as in import.ts.
         const { kind } = assets;
         const ref = await assets.put(kept, { ...meta, owner });
-        cache.keep(asset.id, kept);
+        // The canvas asks the store for it. Nothing proves that this file belongs to the id, and a
+        // store that had one keeps its own: this one must not show in other documents.
+        cache.stored(asset.id);
         return { store: kind, ref };
       },
       lease: () => cleanup.lease(),

@@ -92,9 +92,12 @@ export interface GuardedAssets extends AssetStore {
  * The host's store, with everything that can go wrong in it as a rejection: a method that throws
  * instead of rejecting, a `put` that gives no ref (a document without one could not be opened
  * again), and a `get` that gives something other than a file. When `given` is a function, each call
- * goes to the store it gives by then. Throws a `TypeError` when there is no store to begin with.
+ * goes to the store it gives by then. Without one, files are kept in memory. Throws a `TypeError` for
+ * what is no store.
  */
-export function guardedAssets(given: AssetStore | (() => AssetStore)): GuardedAssets {
+export function guardedAssets(
+  given: AssetStore | (() => AssetStore) = memoryAssetStore(),
+): GuardedAssets {
   const changes = typeof given === 'function';
   const current = (): AssetStore => {
     const store = changes ? given() : given;

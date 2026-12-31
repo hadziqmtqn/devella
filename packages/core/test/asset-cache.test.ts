@@ -120,6 +120,35 @@ describe('files still waiting for their turn', () => {
   });
 });
 
+describe('a file stored after it was not to be had', () => {
+  test('is asked for anew, whether the answer was there or still on its way', async () => {
+    const server = serverAssets();
+    const { cache, shown } = setup(server.store, showing({ [HASH]: `ws/${HASH}` }));
+    expect(await cache.file(HASH)).toBeNull();
+    expect(cache.href(HASH)).toBeNull();
+    await server.store.put(file(), meta);
+    const { changed } = shown;
+    cache.stored(HASH);
+    expect(shown.changed).toBe(changed + 1);
+    expect(await cache.file(HASH)).not.toBeNull();
+
+    const late = serverAssets();
+    late.slow = true;
+    const other = setup(late.store, showing({ [HASH]: `ws/${HASH}` }));
+    expect(other.cache.href(HASH)).toBeUndefined();
+    late.down = true;
+    other.cache.stored(HASH);
+    late.answer();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    late.down = false;
+    late.slow = false;
+    await late.store.put(file(), meta);
+    // The old answer does not count as missing.
+    expect(other.cache.href(HASH)).toBeUndefined();
+    expect(await other.cache.file(HASH)).not.toBeNull();
+  });
+});
+
 describe('the same picture kept in another place', () => {
   test('one place not having it says nothing about the next', async () => {
     const server = serverAssets();

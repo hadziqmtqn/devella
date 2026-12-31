@@ -110,6 +110,12 @@ export class AssetCache implements ImageSources {
     this.#host.changed();
   }
 
+  /** The store has asset `assetId`'s file from now on, whatever it answered before. */
+  stored(assetId: string): void {
+    const asked = this.#loading.delete(assetId);
+    if ((this.#missing.delete(assetId) || asked) && !this.#destroyed) this.#host.changed();
+  }
+
   /**
    * Lets go of the files of assets not in `used`: a cleanup may have deleted them from the store,
    * so an import of the same file stores it again rather than trusting this copy.
