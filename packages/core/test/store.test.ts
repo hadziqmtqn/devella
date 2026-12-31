@@ -452,6 +452,28 @@ describe('async work goes through the same queue', () => {
     expect(titles).toEqual(['first', 'second']);
   });
 
+  test('says how many were started: while anything is pending, the last one is', async () => {
+    const store = createDocumentStore(doc());
+    const first = later<string>();
+    const second = later<string>();
+    expect([store.started, store.pending]).toEqual([0, false]);
+    const one = store.task(
+      () => first.promise,
+      () => {},
+    );
+    const two = store.task(
+      () => second.promise,
+      () => {},
+    );
+    expect([store.started, store.pending]).toEqual([2, true]);
+    first.resolve('');
+    await one;
+    expect([store.started, store.pending]).toEqual([2, true]);
+    second.reject(new Error('failed'));
+    await expect(two).rejects.toThrow('failed');
+    expect([store.started, store.pending]).toEqual([2, false]);
+  });
+
   test('a late result after a quick undo leaves history and the saved document consistent', async () => {
     const store = createDocumentStore(doc());
     const events = saver(store);

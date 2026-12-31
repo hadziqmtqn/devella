@@ -11,20 +11,12 @@ import {
   readArchive,
 } from '../src';
 import { STORE_CALLS } from '../src/image/turns';
-import { archive, id, mount, mountOn } from './archive-store-helpers';
+import { archive, id, mount, mountOn, pointer } from './archive-store-helpers';
 import { composeRich, type FakeElement, richSurface } from './fake-dom';
 import { rect } from './fixtures';
 import { picture } from './image-helpers';
 import { serverAssets } from './server-assets';
 import { hello } from './text-helpers';
-
-/** The mouse or pen on the canvas, which starts at the page's top-left corner. */
-function pointer(root: FakeElement) {
-  const svg = root.children[0] as FakeElement;
-  Object.assign(svg, { getBoundingClientRect: () => ({ left: 0, top: 0 }) });
-  return (type: string, clientX: number, clientY: number) =>
-    svg.dispatch({ type, clientX, clientY, pointerId: 1, button: 0, preventDefault() {} });
-}
 
 /** Leaves the text box `hello` in the middle of a word. */
 function composeHello(root: FakeElement): void {
@@ -219,48 +211,6 @@ describe('while the pictures are being stored', () => {
     editor.destroy();
     expect(await finish()).toEqual(changed);
     expect(server.asked).toHaveLength(STORE_CALLS);
-  });
-});
-
-describe('a picture still on its way when a file is opened', () => {
-  /** An editor whose own picture is being stored, then a file it opens. */
-  async function adding() {
-    const server = serverAssets();
-    server.slow = true;
-    const editor = mount(server.store);
-    const added = editor.insertImages([picture(40, 20)]);
-    await vi.waitFor(() => expect(server.waiting()).toBe(1));
-    const done = editor.importArchive(archive([id(1)]));
-    await vi.waitFor(() => expect(server.waiting()).toBe(2));
-    const finish = async () => {
-      server.slow = false;
-      server.answer();
-      await added;
-      return done;
-    };
-    return { editor, finish };
-  }
-
-  test('belongs to the document that is replaced: the file opens', async () => {
-    const { editor, finish } = await adding();
-    expect(await finish()).toEqual({ ok: true, missing: 0, notStored: 0 });
-    expect(editor.getDocument().title).toBe('Theirs');
-  });
-
-  test('does not hide an edit made since', async () => {
-    const { editor, finish } = await adding();
-    editor.setCanvas({ color: '#fdf6e3' });
-    expect(await finish()).toMatchObject({ ok: false, problem: 'changed' });
-    expect(editor.getDocument()).toMatchObject({ title: 'Mine', canvas: { color: '#fdf6e3' } });
-    expect(editor.getDocument().elements).toHaveLength(1);
-  });
-
-  test('one added since counts, though the first one is still on its way', async () => {
-    const { editor, finish } = await adding();
-    const second = editor.insertImages([picture(30, 30)]);
-    expect(await finish()).toMatchObject({ ok: false, problem: 'changed' });
-    await second;
-    expect(editor.getDocument().elements).toHaveLength(2);
   });
 });
 

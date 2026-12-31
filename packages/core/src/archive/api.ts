@@ -159,9 +159,10 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       );
       await Promise.all(adopting);
       // Not everything the user does is in the document at once, and a load would drop the rest:
-      // a picture lands when it is stored, a stroke when the pen is lifted.
-      while (!run.cancelled && !edits.edited() && (store.pending || activity.pressed)) {
-        await Promise.all([store.idle(), activity.released()]);
+      // a picture lands when it is stored, a stroke when the pen is lifted. What began before the
+      // import is for the document that goes: nobody waits for that.
+      while (!run.cancelled && !edits.edited() && (edits.pending() || activity.pressed)) {
+        await (edits.pending() ? store.idle() : activity.released());
       }
       if (!wanted()) return refused(run.cancelled ? 'cancelled' : 'changed');
       // From here on there is no way back, whatever the host's listeners do or throw.

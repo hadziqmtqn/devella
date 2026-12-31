@@ -6,6 +6,8 @@ import type { DocumentStore, Frozen } from '../store';
 export interface EditWatch {
   /** Whether the document is another one than when the watch began, or the editor is gone. */
   edited(): boolean;
+  /** Whether something started since the watch began has yet to land. */
+  pending(): boolean;
   stop(): void;
 }
 
@@ -32,12 +34,14 @@ export function watchEdits(store: DocumentStore): EditWatch {
     };
     store.task(async () => {}, passed).catch(() => {});
   }
+  const { started } = store;
   const stop = store.on('change', ({ document, late }) => {
     if (late && earlier && unchanged(before, last)) before = document;
     last = document;
   });
   return {
     edited: () => store.destroyed || !unchanged(before, store.document),
+    pending: () => store.pending && store.started > started,
     stop,
   };
 }

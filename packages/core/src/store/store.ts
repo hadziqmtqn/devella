@@ -65,6 +65,11 @@ export interface DocumentStore {
   ): Promise<boolean>;
   /** Whether a task was started whose result is not applied yet. */
   readonly pending: boolean;
+  /**
+   * How many tasks were started so far. Results are applied in that order, so while anything is
+   * pending, the task started last is.
+   */
+  readonly started: number;
   /** Resolves when every task started so far has been applied or dropped. */
   idle(): Promise<void>;
   /**
@@ -140,6 +145,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
   let destroyed = false;
   let queue: Promise<unknown> = Promise.resolve();
   const tasks = new Set<AbortController>();
+  let started = 0;
   const listeners = new Set<(event: ChangeEvent) => void>();
   const outbox: ChangeEvent[] = [];
   let emitting = false;
@@ -210,6 +216,9 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     get pending() {
       return tasks.size > 0;
     },
+    get started() {
+      return started;
+    },
 
     change(recipe, { origin = 'api', key } = {}) {
       guard('change the document');
@@ -254,6 +263,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       guard('start a task');
       const controller = new AbortController();
       tasks.add(controller);
+      started += 1;
       let result: Promise<Awaited<ReturnType<typeof work>>>;
       try {
         result = Promise.resolve(work(controller.signal));

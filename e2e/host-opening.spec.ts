@@ -95,6 +95,26 @@ test('the editor cannot be used while a .devella file is being stored', async ({
   await expect(text).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a picture still being stored does not hold up a .devella file, nor end up in it', async ({
+  page,
+}) => {
+  await add(page, 'left', 'ws1');
+  const file = await archiveOf(page, 'left');
+  server.hold();
+  await drop(page, 'left', '#e5484d');
+  await expect.poll(() => server.waiting).toBe(1);
+  await openArchive(page, file);
+  await expect(toast(page, 'left')).toContainText('Opened notes.devella');
+  await expect(cardOf(page, 'notes.devella')).toHaveCount(0);
+  expect(server.waiting).toBe(1);
+  const answered = page.waitForResponse((response) => response.url().includes('/ws1/'));
+  server.answer();
+  await (await answered).finished();
+  await page.waitForTimeout(200);
+  expect(await documentOf(page, 'left')).toMatchObject({ elements: [], title: 'Pictures' });
+  await expect(pictures(page, 'left')).toHaveCount(0);
+});
+
 for (const how of ['Cancel', 'Esc'] as const) {
   test(`${how} gives up opening a .devella file at once, whatever the server does`, async ({
     page,
