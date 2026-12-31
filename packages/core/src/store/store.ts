@@ -70,7 +70,7 @@ export interface DocumentStore {
    * pending, the task started last is.
    */
   readonly started: number;
-  /** Resolves when every task started so far has been applied or dropped. */
+  /** Resolves when every task started so far has been applied or dropped, its work over or not. */
   idle(): Promise<void>;
   /**
    * The document and every version of it undo or redo can bring back (with repeats), also once an
@@ -283,7 +283,12 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
           tasks.delete(controller);
         }
       });
-      queue = applied.catch(() => {});
+      // The next task's turn. A dropped one gives up its own at once: it is not applied, however
+      // long its work goes on.
+      queue = new Promise((done) => {
+        applied.then(done, done);
+        controller.signal.addEventListener('abort', done);
+      });
       return applied;
     },
 

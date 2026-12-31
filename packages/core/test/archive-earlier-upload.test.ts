@@ -100,6 +100,22 @@ describe('a picture the store takes its time for', () => {
     expect(editor.getDocument().assets).toEqual({});
   });
 
+  test('the document that was opened takes pictures and exports them meanwhile', async () => {
+    const { server, editor, land } = await stuck();
+    server.slow = false;
+    await editor.importArchive(archive([]));
+    editor.addSheet();
+    const { ids } = await editor.insertImages([picture(30, 30)]);
+    expect(ids).toHaveLength(1);
+    const pages = await editor.exportSvg({ scope: 'pages' });
+    expect(pages).toHaveLength(1);
+    expect(server.waiting()).toBe(1);
+    const shown = editor.getDocument();
+    await land();
+    await later();
+    expect(editor.getDocument()).toBe(shown);
+  });
+
   test('a picture added since still counts, and is waited for', async () => {
     const { server, editor, land } = await stuck();
     const done = editor.importArchive(archive([]));
