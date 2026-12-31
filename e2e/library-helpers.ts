@@ -54,6 +54,11 @@ export async function openLibrary(page: Page) {
       // Only this test's pack (the playground registers a sample one).
       for (const p of el.editor?.getIconPacks() ?? []) el.editor?.unregisterIconPack(p.prefix);
       el.editor?.registerIconPack(pack);
+      // Heard after the panel, which draws My assets anew at a `change`.
+      el.editor?.on('change', ({ document: { elements } }) => {
+        const pictures = elements.filter((e) => e.type === 'image').length;
+        el.setAttribute('data-told', String(pictures));
+      });
     },
     { doc: empty, pack: PACK },
   );
@@ -64,4 +69,13 @@ export async function openLibrary(page: Page) {
     .getByRole('menuitem', { name: /^Library/ })
     .click();
   await expect(panel(page)).toBeVisible();
+}
+
+/**
+ * Waits for `count` pictures on the canvas, and for the `change` that says so, which comes a moment
+ * later: My assets is drawn anew then, also between a press and its click.
+ */
+export async function settled(page: Page, count: number) {
+  await expect(pictures(page)).toHaveCount(count);
+  await expect(canvas(page)).toHaveAttribute('data-told', String(count));
 }

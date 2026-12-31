@@ -1,6 +1,6 @@
 import { expect, type JSHandle, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
-import { bar, canvas, openLibrary, panel, pictures, svg, tiles } from './library-helpers';
+import { bar, canvas, openLibrary, panel, pictures, settled, svg, tiles } from './library-helpers';
 
 // The Library (#259): Insert → Library opens the panel at the left; search finds icons by name
 // and alias; a click places an icon in the middle of the screen, a drag where it is let go, Enter
@@ -94,7 +94,7 @@ test('a script in a pack never runs, and My assets lists what the document has',
   await openLibrary(page);
   await panel(page).getByRole('searchbox', { name: 'Search icons' }).fill('sneaky');
   await tiles(page).click();
-  await expect(pictures(page)).toHaveCount(1);
+  await settled(page, 1);
   const stored = await pictures(page).evaluate(async (image) =>
     (await fetch(image.getAttribute('href') ?? '')).text(),
   );

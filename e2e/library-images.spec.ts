@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
-import { bar, canvas, frame, openLibrary, panel, pictures, tiles } from './library-helpers';
+import {
+  bar,
+  canvas,
+  frame,
+  openLibrary,
+  panel,
+  pictures,
+  settled,
+  tiles,
+} from './library-helpers';
 
 // The pictures of the Library's tiles (#312): they are drawn in turns, so that a slow phone does
 // not freeze. Every tile gets its own, keeps it when the panel is drawn again, and one that could
@@ -132,7 +141,7 @@ test('My assets keeps its pictures while the document changes', async ({ page })
   await openLibrary(page);
   await tiles(page).nth(0).click();
   await tiles(page).nth(1).click();
-  await expect(pictures(page)).toHaveCount(2);
+  await settled(page, 2);
   await panel(page).getByRole('tab', { name: 'My assets' }).click();
   const shown = panel(page).locator('.devella-library-item img[src]');
   await expect(shown).toHaveCount(2);
