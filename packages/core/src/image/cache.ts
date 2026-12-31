@@ -37,15 +37,19 @@ const typed = (file: Blob, mime: string): Blob =>
     ? file
     : file.slice(0, file.size, mime);
 
-/** A file that did not come from `ref`. */
-interface Miss {
-  ref: string;
-  /** When the store failed to give it; null when the store does not have it. */
-  failed: number | null;
+/** Where a file was looked for: under `ref`, for document `doc`, whose store may be its own. */
+interface Place {
+  readonly ref: string;
+  readonly doc: string;
 }
 
-interface Loading {
-  readonly ref: string;
+/** A file that was not to be had there. */
+interface Miss extends Place {
+  /** When the store failed to give it; null when the store does not have it. */
+  readonly failed: number | null;
+}
+
+interface Loading extends Place {
   file: Promise<Blob | null>;
   /** Someone needs the file itself, whatever the canvas shows by the time its turn comes. */
   needed: boolean;
@@ -147,20 +151,25 @@ export class AssetCache implements ImageSources {
   // That the file was not to be had from where the document says it is, if so.
   #miss(assetId: string): Miss | undefined {
     const miss = this.#missing.get(assetId);
-    return miss?.ref === this.#ref(assetId) ? miss : undefined;
+    return miss && this.#current(assetId, miss) ? miss : undefined;
+  }
+
+  // Whether the document shown now has asset `assetId` in that place.
+  #current(assetId: string, { doc, ref }: Place): boolean {
+    return doc === this.#host.document().id && ref === this.#ref(assetId);
   }
 
   #ask(assetId: string, needed: boolean): Promise<Blob | null> {
     const known = this.#files.get(assetId);
     if (known) return Promise.resolve(known);
     if (this.#miss(assetId)?.failed === null) return Promise.resolve(null);
-    const ref = this.#ref(assetId);
     const loading = this.#loading.get(assetId);
-    if (loading?.ref === ref) {
+    if (loading && this.#current(assetId, loading)) {
       loading.needed ||= needed;
       return loading.file;
     }
-    const asked: Loading = { ref, needed, file: Promise.resolve(null) };
+    const place = { ref: this.#ref(assetId), doc: this.#host.document().id };
+    const asked: Loading = { ...place, needed, file: Promise.resolve(null) };
     this.#loading.set(assetId, asked);
     asked.file = this.#load(assetId, asked);
     return asked.file;
@@ -168,11 +177,8 @@ export class AssetCache implements ImageSources {
 
   // Never rejects.
   async #load(assetId: string, asked: Loading): Promise<Blob | null> {
-    const { ref } = asked;
-    const asset = this.#host.document().assets[assetId];
-    // Whether the canvas has moved on: it is gone, or shows a document without this file.
-    const obsolete = () =>
-      this.#destroyed || (!!asset && this.#host.document().assets[assetId]?.ref !== ref);
+    const { ref, doc } = asked;
+    const mime = this.#host.document().assets[assetId]?.mime ?? '';
     let file: Blob | null = null;
     let failed: number | null = null;
     let skipped = false;
@@ -182,11 +188,11 @@ export class AssetCache implements ImageSources {
       const got = await this.#turn(async () => {
         // Its turn may come long after another document was loaded, whose pictures wait behind it,
         // and which may have come with a store of its own.
-        const late = obsolete();
+        const late = this.#destroyed || !this.#current(assetId, asked);
         skipped = late && !asked.needed;
         return skipped ? null : (late ? before : store).get(ref);
       });
-      file = got && typed(got, asset?.mime ?? '');
+      file = got && typed(got, mime);
     } catch {
       failed = Date.now();
     }
@@ -196,7 +202,7 @@ export class AssetCache implements ImageSources {
     if (file) this.keep(assetId, file);
     else if (latest && !skipped && !this.#destroyed && !this.#files.has(assetId)) {
       const shown = this.#miss(assetId) !== undefined;
-      this.#missing.set(assetId, { ref, failed });
+      this.#missing.set(assetId, { ref, doc, failed });
       if (!shown) this.#host.changed();
     }
     return file;

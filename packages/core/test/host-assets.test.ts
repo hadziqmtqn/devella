@@ -145,9 +145,10 @@ describe('a store that fails', () => {
     await server.store.put(new Blob(['x']), { hash: 'a', mime: 'image/webp', width: 1, height: 1 });
     server.asked.length = 0;
     let changed = 0;
+    const document = createEmptyDocument('x');
     const cache = new AssetCache({
       store: server.store,
-      document: () => createEmptyDocument('x'),
+      document: () => document,
       urls: { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} },
       changed: () => changed++,
     });

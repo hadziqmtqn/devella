@@ -122,14 +122,22 @@ export function guardedAssets(
       }
       return file;
     },
+    // None when the store has none: it keeps every file.
+    get retain() {
+      let store: AssetStore;
+      try {
+        store = current();
+      } catch {
+        return undefined; // `put` and `get` say what is wrong with it
+      }
+      if (!store.retain) return undefined;
+      return async (owner: string, used: ReadonlySet<string>) => {
+        await store.retain?.(owner, used);
+      };
+    },
     now: () => (changes ? guardedAssets(current()) : guarded),
   };
-  // Without `retain` a store keeps every file; the next one may have it.
-  if (current().retain || changes) {
-    guarded.retain = async (owner, used) => {
-      await current().retain?.(owner, used);
-    };
-  }
+  current(); // throws now rather than at the first picture
   return guarded;
 }
 

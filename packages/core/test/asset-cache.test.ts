@@ -38,7 +38,7 @@ function showing(refs: Record<string, string>): Document {
   });
 }
 
-function setup(store: AssetStore, document: Document) {
+function setup(store: AssetStore | (() => AssetStore), document: Document) {
   const shown = { document, changed: 0 };
   let urls = 0;
   const cache = new AssetCache({
@@ -91,7 +91,7 @@ describe('files still waiting for their turn', () => {
     server.asked.length = 0;
     server.answer();
     await vi.waitFor(() => expect(server.waiting()).toBe(2));
-    expect(server.asked).toEqual(['get p7', 'get next']);
+    expect(server.asked).toEqual(['get next', 'get p7']);
 
     // Back at the first document, they are looked for, not taken for missing.
     shown.document = showing(refs);
@@ -117,6 +117,36 @@ describe('files still waiting for their turn', () => {
     server.answer();
     await needed;
     expect(server.asked.slice(STORE_CALLS)).toEqual(['get p8']);
+  });
+});
+
+describe('two documents with the same picture, each in a store of its own', () => {
+  test('the second asks its own store, whatever the first one answers', async () => {
+    const [first, second] = [serverAssets(), serverAssets()];
+    await second.store.put(file(), meta);
+    first.slow = true;
+    let current = first.store;
+    const { cache, shown } = setup(() => current, showing({ [HASH]: `ws/${HASH}` }));
+    expect(cache.href(HASH)).toBeUndefined();
+    current = second.store;
+    shown.document = showing({ [HASH]: `ws/${HASH}` });
+    expect(cache.href(HASH)).toBeUndefined();
+    expect(second.asked).toContain(`get ws/${HASH}`);
+    first.answer(); // it has no such file
+    await vi.waitFor(() => expect(cache.href(HASH)).toBe('blob:1'));
+  });
+
+  test('what one store does not have is looked for again in the other', async () => {
+    const [first, second] = [serverAssets(), serverAssets()];
+    await second.store.put(file(), meta);
+    let current = first.store;
+    const { cache, shown } = setup(() => current, showing({ [HASH]: `ws/${HASH}` }));
+    cache.href(HASH);
+    await vi.waitFor(() => expect(cache.href(HASH)).toBeNull());
+    current = second.store;
+    shown.document = showing({ [HASH]: `ws/${HASH}` });
+    expect(cache.href(HASH)).toBeUndefined();
+    await vi.waitFor(() => expect(cache.href(HASH)).toBe('blob:1'));
   });
 });
 

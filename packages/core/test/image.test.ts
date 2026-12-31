@@ -418,9 +418,10 @@ describe('files for the canvas and exports', () => {
     });
     let changed = 0;
     let made = 0;
+    const document = createEmptyDocument('x');
     const cache = new AssetCache({
       store,
-      document: () => createEmptyDocument('x'),
+      document: () => document,
       urls: {
         createObjectURL: () => `blob:${++made}`,
         revokeObjectURL: () => {},
