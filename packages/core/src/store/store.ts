@@ -274,7 +274,8 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       }
       result.catch(() => {}); // rejections are reported when the queue reaches this task
 
-      const applied = queue.then(async () => {
+      const turn = queue;
+      const applied = turn.then(async () => {
         try {
           const value = await result;
           if (controller.signal.aborted) return false;
@@ -285,9 +286,9 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
           tasks.delete(controller);
         }
       });
-      // The next task's turn. A dropped one gives up its own at once: it is not applied, however
-      // long its work goes on.
-      queue = Promise.race([applied.catch(() => {}), dropped]);
+      // The next task's turn. A dropped one gives up its own, since it is not applied however long
+      // its work goes on; what is before it in the queue still goes first.
+      queue = Promise.race([applied.catch(() => {}), dropped.then(() => turn)]);
       return applied;
     },
 

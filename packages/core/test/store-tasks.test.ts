@@ -232,6 +232,44 @@ describe('async work goes through the same queue', () => {
     expect(store.document.title).toBe('Other notes');
   });
 
+  test('what such a load starts in turn keeps its place in the queue', async () => {
+    const store = createDocumentStore(doc());
+    const titles: string[] = [];
+    const nested = later<string>();
+    const rename = (work: Promise<string>) =>
+      store.task(
+        () => work,
+        (d, t) => d.set('title', t),
+      );
+    let started = false;
+    store.on('change', ({ document }) => {
+      titles.push(document.title);
+      if (started) return;
+      started = true;
+      void rename(nested.promise);
+    });
+    const never = new Promise<string>(() => {});
+    void store.task(
+      () => {
+        store.load({ ...doc(), title: 'Other notes' });
+        return never;
+      },
+      (d, t) => d.set('title', t),
+    );
+    let idle = false;
+    const done = store.idle().then(() => {
+      idle = true;
+    });
+    const last = rename(Promise.resolve('last'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect([idle, store.pending]).toEqual([false, true]);
+    nested.resolve('nested');
+    await done;
+    expect(await last).toBe(true);
+    expect(titles).toEqual(['Other notes', 'nested', 'last']);
+    expect(store.pending).toBe(false);
+  });
+
   test('a failed task rejects its own promise and the queue carries on', async () => {
     const store = createDocumentStore(doc());
     const failing = store.task(
