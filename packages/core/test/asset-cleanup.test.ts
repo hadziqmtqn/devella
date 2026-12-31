@@ -45,6 +45,25 @@ describe('a cleanup', () => {
     expect(forget.mock.calls).toEqual([[new Set(['a', 'b'])]]);
   });
 
+  test('a store of another kind set since is told, the same one is not told again', async () => {
+    const store = createDocumentStore(listing('doc_a', 'a', 'a2'));
+    const told: string[] = [];
+    const storeOf = (kind: Asset['store']) => ({
+      ...{ ...memoryAssetStore(), kind },
+      retain: async (owner: string) => void told.push(`${kind} ${owner}`),
+    });
+    let kind: Asset['store'] = 'local';
+    // Made anew at each call, as a host may do.
+    const assets = guardedAssets(() => storeOf(kind));
+    const cleanup = new AssetCleanup({ store, assets, forget: () => {} });
+    await cleanup.run();
+    await cleanup.run();
+    kind = 'proxy';
+    await cleanup.run();
+    await cleanup.run();
+    expect(told).toEqual(['local doc_a', 'proxy doc_a']);
+  });
+
   test('without retain the copies of all the document lists stay, those of others go', async () => {
     const store = createDocumentStore(listing('doc_a', 'a', 'a2'));
     const { retain: _, ...plain } = memoryAssetStore();

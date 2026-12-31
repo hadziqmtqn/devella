@@ -113,6 +113,10 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       const stale = () => store.destroyed || !unchanged(before, store.document);
       // Set once a picture was left out: the import cannot go on, even if the edit is undone.
       let dropped = false;
+      const wanted = () => {
+        dropped ||= stale();
+        return !dropped;
+      };
       let doc: Document;
       let files: Map<string, Uint8Array>;
       try {
@@ -134,14 +138,13 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
           turn(async () => {
             // Nobody will see the rest. The files kept so far stay: they are recorded as this
             // document's, and it may be open somewhere else.
-            dropped ||= stale();
-            if (dropped) return;
+            if (!wanted()) return;
             const data = files.get(asset.id);
             let kept: Awaited<ReturnType<ArchiveFiles['adopt']>> = null;
             if (data) {
               const blob = new Blob([data as BlobPart], { type: asset.mime });
               try {
-                kept = await host.files.adopt(asset, blob, doc.id);
+                kept = await host.files.adopt(asset, blob, doc.id, wanted);
               } catch {
                 if (shown.has(asset.id)) notStored += 1;
               }
@@ -157,8 +160,8 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
           await Promise.all([store.idle(), activity.released()]);
         }
         // The document's name is changed in a field, and set once that is left.
-        if (!dropped && !stale()) host.leaveField();
-        if (dropped || stale()) return refused('changed');
+        if (wanted()) host.leaveField();
+        if (!wanted()) return refused('changed');
         host.load(doc);
       } finally {
         lease.end();

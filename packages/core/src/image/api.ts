@@ -30,6 +30,7 @@ import { type ImageImportDeps, type ImageImportProblem, importImage } from './im
 import { type ImageProblem, ImageProblems, leftOut, nameOf } from './problems';
 import { acceptedImages, type ImageProcessor, imageFormat } from './processor';
 import type { SvgSanitizer } from './svg';
+import type { Turn } from './upload';
 
 /** What an import did. */
 export interface ImageImportResult {
@@ -97,6 +98,8 @@ export interface ImageCommands {
 export interface ImagesHost {
   readonly store: DocumentStore;
   readonly assets: AssetStore;
+  /** Uploads take turns, with those of a `.devella` file too. */
+  readonly turn?: Turn;
   readonly cache: AssetCache;
   readonly cleanup: AssetCleanup;
   readonly processor?: ImageProcessor;
@@ -288,14 +291,16 @@ export class Images {
   }
 
   #deps(signal: AbortSignal): ImageImportDeps {
-    const { processor, assets, sanitizeSvg, cache, store } = this.#host;
+    const { processor, assets, turn, sanitizeSvg, cache, store } = this.#host;
+    const owner = store.document.id;
     return {
       processor: processor as ImageProcessor,
       store: assets,
+      turn,
       sanitizeSvg,
-      known: (id: string) => (cache.has(id) ? store.document.assets[id] : undefined),
-      kept: (id: string, file: Blob) => cache.keep(id, file),
-      owner: store.document.id,
+      known: (id: string) => (cache.stands(id) ? store.document.assets[id] : undefined),
+      kept: (id: string, file: Blob, ref: string) => cache.keep(id, file, { ref, doc: owner }),
+      owner,
       signal,
     };
   }

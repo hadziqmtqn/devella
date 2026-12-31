@@ -35,7 +35,7 @@ export class AssetCleanup {
   #running: Promise<void> | null = null;
   // A cleanup was asked for while it had to wait.
   #wanted = false;
-  // The owner and files of the last cleanup: the same again has nothing to do.
+  // The store, owner and files of the last cleanup: the same again has nothing to do.
   #last = '';
   // Asset ids per element list: lists are frozen and shared between undo steps, so each is read
   // once.
@@ -90,9 +90,11 @@ export class AssetCleanup {
     this.#wanted = false;
     const owner = store.document.id;
     const used = this.used();
-    const key = `${owner} ${[...used].sort().join(' ')}`;
-    if (key === this.#last) return Promise.resolve();
     const keepsAll = !assets.retain;
+    // The host may have set another kind of store since the last one, which has not been told. By
+    // kind, since a host may make its store anew at each call.
+    const key = [keepsAll ? 'none' : assets.kind, owner, ...[...used].sort()].join(' ');
+    if (key === this.#last) return Promise.resolve();
     const running = (assets.retain?.(owner, used) ?? Promise.resolve())
       .then(
         () => {

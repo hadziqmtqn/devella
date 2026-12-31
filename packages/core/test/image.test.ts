@@ -436,7 +436,7 @@ describe('files for the canvas and exports', () => {
     expect(cache.href('a')).toBe('blob:1');
     expect(cache.href('b')).toBeNull();
     expect(changed).toBe(2);
-    cache.keep('b', new Blob(['y']));
+    cache.keep('b', new Blob(['y']), { ref: 'b', doc: document.id });
     expect(cache.href('b')).toBe('blob:2');
     cache.destroy();
   });

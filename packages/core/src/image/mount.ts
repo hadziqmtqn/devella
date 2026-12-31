@@ -18,6 +18,8 @@ import { pickImageFiles } from './picker';
 import type { ImageProcessor } from './processor';
 import type { ImageSources } from './sources';
 import type { SvgSanitizer } from './svg';
+import { takeTurns } from './turns';
+import { upload } from './upload';
 
 /** The `createEditor` options for pictures. */
 export interface ImageOptions {
@@ -73,9 +75,15 @@ export interface ArchiveFiles {
   /**
    * Keeps `file` for `asset` of document `owner`; resolves to where it is kept, or null when it is
    * refused: an SVG without a sanitizer or that the sanitizer refuses, a type pictures are not kept
-   * as, or an id no import gives. Rejects when the store cannot keep it.
+   * as, or an id no import gives. Rejects when the store cannot keep it, and when it is not
+   * `wanted` any more by the time it would go there.
    */
-  adopt(asset: Asset, file: Blob, owner: string): Promise<Pick<Asset, 'store' | 'ref'> | null>;
+  adopt(
+    asset: Asset,
+    file: Blob,
+    owner: string,
+    wanted: () => boolean,
+  ): Promise<Pick<Asset, 'store' | 'ref'> | null>;
   /** Holds the cleanup off until `end`, so files just kept are not let go of before they are used. */
   lease(): ImportLease;
 }
@@ -93,9 +101,11 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     assets,
     forget: (used) => cache.forgetExcept(used),
   });
+  const turn = takeTurns();
   const images = new Images({
     store,
     assets,
+    turn,
     cache,
     cleanup,
     processor: options.imageProcessor,
@@ -130,7 +140,7 @@ export function mountImages(host: ImagePartsHost): ImageParts {
       ),
     archive: {
       file: (id) => cache.file(id),
-      async adopt(asset, file, owner) {
+      async adopt(asset, file, owner, wanted) {
         if (!isAssetId(asset.id)) return null;
         let kept: Blob = file;
         // An SVG from a file is cleaned like any SVG import, or refused without a sanitizer.
@@ -146,13 +156,11 @@ export function mountImages(host: ImagePartsHost): ImageParts {
           return null;
         }
         const meta = { hash: asset.id, mime: kept.type, width: asset.width, height: asset.height };
-        // Read before the upload, as in import.ts.
-        const { kind } = assets;
-        const ref = await assets.put(kept, { ...meta, owner });
+        const where = await upload(assets, kept, { ...meta, owner }, { turn, wanted });
         // The canvas asks the store for it. Nothing proves that this file belongs to the id, and a
         // store that had one keeps its own: this one must not show in other documents.
         cache.stored(asset.id);
-        return { store: kind, ref };
+        return where;
       },
       lease: () => cleanup.lease(),
     },

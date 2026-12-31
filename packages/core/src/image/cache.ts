@@ -38,7 +38,7 @@ const typed = (file: Blob, mime: string): Blob =>
     : file.slice(0, file.size, mime);
 
 /** Where a file was looked for: under `ref`, for document `doc`, whose store may be its own. */
-interface Place {
+export interface Place {
   readonly ref: string;
   readonly doc: string;
 }
@@ -61,6 +61,8 @@ export class AssetCache implements ImageSources {
   // Each by asset id.
   readonly #urls = new Map<string, string>();
   readonly #files = new Map<string, Blob>();
+  // Where the store had the file, or got it.
+  readonly #places = new Map<string, Place>();
   readonly #missing = new Map<string, Miss>();
   readonly #loading = new Map<string, Loading>();
   #destroyed = false;
@@ -105,9 +107,29 @@ export class AssetCache implements ImageSources {
     return this.#files.has(assetId);
   }
 
-  /** Holds `file` as asset `assetId`'s (an import's local copy, or a file the store gave). */
-  keep(assetId: string, file: Blob): void {
-    if (this.#destroyed || this.#files.has(assetId)) return;
+  /**
+   * Whether it is at hand, and the store has it where the document says. A copy that came with
+   * another document proves nothing about that, nor does a document from when the host kept its
+   * files in another kind of store. By kind, since a host may make its store anew at each call.
+   */
+  stands(assetId: string): boolean {
+    const place = this.#places.get(assetId);
+    if (!place || !this.#current(assetId, place)) return false;
+    try {
+      return this.#host.document().assets[assetId]?.store === this.#host.store.kind;
+    } catch {
+      return false; // no store: `put` says so
+    }
+  }
+
+  /**
+   * Holds `file` as asset `assetId`'s: an import's local copy, or a file the store gave. `place` is
+   * where the store has it.
+   */
+  keep(assetId: string, file: Blob, place: Place): void {
+    if (this.#destroyed) return;
+    this.#places.set(assetId, place);
+    if (this.#files.has(assetId)) return;
     this.#files.set(assetId, file);
     this.#urls.set(assetId, this.#host.urls.createObjectURL(file));
     this.#missing.delete(assetId);
@@ -131,6 +153,7 @@ export class AssetCache implements ImageSources {
       this.#host.urls.revokeObjectURL(url);
       this.#urls.delete(id);
       this.#files.delete(id);
+      this.#places.delete(id);
     }
   }
 
@@ -140,6 +163,7 @@ export class AssetCache implements ImageSources {
     for (const url of this.#urls.values()) this.#host.urls.revokeObjectURL(url);
     this.#urls.clear();
     this.#files.clear();
+    this.#places.clear();
     this.#missing.clear();
   }
 
@@ -199,7 +223,7 @@ export class AssetCache implements ImageSources {
     // Asked for from another place meanwhile: that answer is the one that counts.
     const latest = this.#loading.get(assetId) === asked;
     if (latest) this.#loading.delete(assetId);
-    if (file) this.keep(assetId, file);
+    if (file) this.keep(assetId, file, { ref, doc });
     else if (latest && !skipped && !this.#destroyed && !this.#files.has(assetId)) {
       const shown = this.#miss(assetId) !== undefined;
       this.#missing.set(assetId, { ref, doc, failed });
