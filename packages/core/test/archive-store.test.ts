@@ -111,6 +111,39 @@ describe('while the pictures are being stored', () => {
     expect(editor.getDocument().title).toBe('Theirs');
   });
 
+  test('a picture added meanwhile stays, however long its own upload takes', async () => {
+    const { server, editor, finish } = await opening();
+    let land = () => {};
+    const { put } = server.store;
+    server.store.put = async (file, meta) => {
+      if (file.size === 4) await new Promise<void>((resolve) => (land = resolve)); // the added one
+      return put(file, meta);
+    };
+    const adding = editor.insertImages([picture(40, 20)]);
+    const done = finish();
+    // The file's own pictures are all there: the import waits for this one only.
+    await vi.waitFor(() => expect(server.asked).toHaveLength(STORE_CALLS + 4));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(editor.getDocument().title).toBe('Mine');
+    land();
+    expect((await adding).ids).toHaveLength(1);
+    expect(await done).toEqual(changed);
+    expect(editor.getDocument().elements.map((el) => el.type)).toEqual(['shape', 'image']);
+  });
+
+  test('a picture that could not be added does not keep the file from opening', async () => {
+    const { server, editor, finish } = await opening();
+    const { put } = server.store;
+    server.store.put = async (file, meta) => {
+      if (file.size === 4) throw new Error('413');
+      return put(file, meta);
+    };
+    const adding = editor.insertImages([picture(40, 20)]);
+    expect(await finish()).toMatchObject({ ok: true });
+    expect((await adding).failed).toHaveLength(1);
+    expect(editor.getDocument().title).toBe('Theirs');
+  });
+
   test('an editor that goes meanwhile leaves no error', async () => {
     const { server, editor, finish } = await opening();
     editor.destroy();

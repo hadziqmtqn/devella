@@ -126,6 +126,29 @@ test('a .devella file whose pictures the server does not take says so', async ({
   await expect(pictures(page, 'left')).toHaveCount(1);
 });
 
+test('the message counts all pictures that are missing, and those that could not be saved', async ({
+  page,
+}) => {
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  // A second picture, whose file the server has lost: it is not in the .devella file.
+  const doc = await documentOf(page, 'left');
+  const [picture] = doc.elements;
+  const lost = 'f'.repeat(64);
+  doc.elements.push({ ...picture, id: 'lost', assetId: lost, x: picture.x + 40 });
+  doc.assets[lost] = { ...doc.assets[picture.assetId], id: lost, ref: `ws1/${lost}` };
+  await add(page, 'left', 'ws1', doc);
+  const file = await archiveOf(page, 'left');
+  await add(page, 'left', 'ws2');
+  server.down = true;
+  await openArchive(page, file);
+  await expect(toast(page, 'left')).toContainText(
+    'Opened. 2 pictures are missing. Could not save 1 of them',
+  );
+  await expect(placeholder(page, 'left', 'missing')).toHaveCount(2);
+});
+
 test('a .devella file that fails to open because of an error says so, and the error is reported', async ({
   page,
 }) => {

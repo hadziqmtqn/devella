@@ -18,6 +18,10 @@
     "one": "Opened. Could not save {count} picture. The storage may be full or out of reach.",
     "other": "Opened. Could not save {count} pictures. The storage may be full or out of reach."
   },
+  "archive.notStoredSome": {
+    "one": "Opened. {count} picture is missing. Could not save {notStored} of them: the storage may be full or out of reach.",
+    "other": "Opened. {count} pictures are missing. Could not save {notStored} of them: the storage may be full or out of reach."
+  },
   "archive.openFailed": "Could not open {name}",
   "archive.opened": "Opened {name}",
   "archive.saveFailed": "Could not save the .devella file",

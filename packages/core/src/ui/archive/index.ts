@@ -57,6 +57,12 @@ export function archiveActions(
     await save(new File([blob], name, { type: blob.type }));
     return name;
   };
+  const opened = (name: string, { missing, notStored }: ArchiveImportResult): string => {
+    if (missing === 0) return t('archive.opened', { name });
+    if (notStored === 0) return t('archive.missing', { count: missing });
+    if (notStored === missing) return t('archive.notStored', { count: missing });
+    return t('archive.notStoredSome', { count: missing, notStored });
+  };
   return {
     save() {
       void saveArchive().then(
@@ -82,9 +88,7 @@ export function archiveActions(
         // `changed` is also what an editor that is gone answers: its messages go nowhere.
         if (result.problem === 'changed') notify(t('archive.changed', { name }));
         else if (!result.ok) notify(t('archive.unreadable', { name }));
-        else if (result.notStored > 0) notify(t('archive.notStored', { count: result.notStored }));
-        else if (result.missing > 0) notify(t('archive.missing', { count: result.missing }));
-        else notify(t('archive.opened', { name }));
+        else notify(opened(name, result));
       });
     },
   };

@@ -61,6 +61,8 @@ export interface DocumentStore {
     apply: (draft: Draft, result: T) => void,
     options?: ChangeOptions,
   ): Promise<boolean>;
+  /** Whether a task was started whose result is not applied yet. */
+  readonly pending: boolean;
   /** Resolves when every task started so far has been applied or dropped. */
   idle(): Promise<void>;
   /**
@@ -200,6 +202,9 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     },
     get destroyed() {
       return destroyed;
+    },
+    get pending() {
+      return tasks.size > 0;
     },
 
     change(recipe, { origin = 'api', key } = {}) {

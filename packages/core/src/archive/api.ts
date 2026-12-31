@@ -131,6 +131,9 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
           }),
         );
         await Promise.all(adopting);
+        // A picture the user adds meanwhile is not in the document before it is stored, and a load
+        // would drop it: see whether it lands.
+        while (!stale() && store.pending) await store.idle();
         if (stale()) return refused('changed');
         host.load(doc);
       } finally {
