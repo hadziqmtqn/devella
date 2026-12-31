@@ -28,6 +28,16 @@ export const mount = (
   document: Document = createEmptyDocument('Mine'),
 ): Editor => mountOn(assets, document).editor;
 
+/** The mouse or pen on the canvas, which starts at the page's top-left corner. */
+export function pointer(
+  root: FakeElement,
+): (type: string, clientX: number, clientY: number) => void {
+  const svg = root.children[0] as FakeElement;
+  Object.assign(svg, { getBoundingClientRect: () => ({ left: 0, top: 0 }) });
+  return (type, clientX, clientY) =>
+    svg.dispatch({ type, clientX, clientY, pointerId: 1, button: 0, preventDefault() {} });
+}
+
 export const id = (i: number): string => i.toString(16).padStart(64, '0');
 
 /** A `.devella` file with a picture for each of `ids`. */

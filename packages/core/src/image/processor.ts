@@ -25,7 +25,10 @@ export interface ProcessedImage {
  * `no-processor`; any other error counts as a file that cannot be read.
  */
 export interface ImageProcessor {
-  /** SHA-256 of `file`'s bytes, as 64 lower-case hex digits. */
+  /**
+   * SHA-256 of `file`'s bytes, as 64 lower-case hex digits: the picture's asset id. With anything
+   * else the picture is refused, as `no-processor`.
+   */
   hash(file: Blob): Promise<string>;
   /**
    * Decodes a PNG, JPEG, WebP or GIF (its first frame), scales it so its longest side is at most

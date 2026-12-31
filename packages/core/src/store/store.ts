@@ -67,7 +67,12 @@ export interface DocumentStore {
   ): Promise<boolean>;
   /** Whether a task was started whose result is not applied yet. */
   readonly pending: boolean;
-  /** Resolves when every task started so far has been applied or dropped. */
+  /**
+   * How many tasks were started so far. Results are applied in that order, so while anything is
+   * pending, the task started last is.
+   */
+  readonly started: number;
+  /** Resolves when every task started so far has been applied or dropped, its work over or not. */
   idle(): Promise<void>;
   /**
    * The document and every version of it undo or redo can bring back (with repeats), also once an
@@ -142,6 +147,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
   let destroyed = false;
   let queue: Promise<unknown> = Promise.resolve();
   const tasks = new Set<AbortController>();
+  let started = 0;
   const listeners = new Set<(event: ChangeEvent) => void>();
   const outbox: ChangeEvent[] = [];
   let emitting = false;
@@ -212,6 +218,9 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     get pending() {
       return tasks.size > 0;
     },
+    get started() {
+      return started;
+    },
 
     change(recipe, { origin = 'api', key } = {}) {
       guard('change the document');
@@ -256,6 +265,9 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       guard('start a task');
       const controller = new AbortController();
       tasks.add(controller);
+      started += 1;
+      // Heard from here on: `work` may load another document itself.
+      const dropped = new Promise((done) => controller.signal.addEventListener('abort', done));
       let result: Promise<Awaited<ReturnType<typeof work>>>;
       try {
         result = Promise.resolve(work(controller.signal));
@@ -264,7 +276,8 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       }
       result.catch(() => {}); // rejections are reported when the queue reaches this task
 
-      const applied = queue.then(async () => {
+      const turn = queue;
+      const applied = turn.then(async () => {
         try {
           const value = await result;
           if (controller.signal.aborted) return false;
@@ -275,7 +288,9 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
           tasks.delete(controller);
         }
       });
-      queue = applied.catch(() => {});
+      // The next task's turn. A dropped one gives up its own, since it is not applied however long
+      // its work goes on; what is before it in the queue still goes first.
+      queue = Promise.race([applied.catch(() => {}), dropped.then(() => turn)]);
       return applied;
     },
 
