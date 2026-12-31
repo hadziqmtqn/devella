@@ -137,3 +137,22 @@ test('a preview does not put a cleanup off', async () => {
   editor.load({ ...document, elements: [], assets: {} });
   await vi.waitFor(() => expect(retain).toHaveBeenCalledOnce());
 });
+
+test('a cleanup that waits for an export does not run once the editor is gone', async () => {
+  const { server, trip: document } = await trip();
+  server.slow = false;
+  const retain = vi.fn(async () => {});
+  const { editor, fonts } = mount({ assets: { ...server.store, retain }, document });
+  await settled();
+  const done = fonts.busy();
+  const exporting = editor.exportSvg({ scope: 'pages' });
+  editor.deleteElements(['pic_p1']);
+  retain.mockClear();
+  // Another editor may have opened the document by the time the export has its files: this one no
+  // longer knows which are used.
+  editor.destroy();
+  done();
+  expect((await exporting)[1]).toContain(PICTURE);
+  await settled();
+  expect(retain).not.toHaveBeenCalled();
+});

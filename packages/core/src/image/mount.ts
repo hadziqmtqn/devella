@@ -155,6 +155,7 @@ export function mountImages(host: ImagePartsHost): ImageParts {
       unbindDrop();
       unwatch();
       images.problems.clear();
+      cleanup.destroy();
       cache.destroy();
     },
   };

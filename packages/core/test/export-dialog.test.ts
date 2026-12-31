@@ -83,6 +83,7 @@ function openDialog(options: EditorOptions = {}) {
       const section = root.find('data-row', row)[0] as FakeElement;
       section.find('data-value', value)[0]?.dispatch({ type: 'click' });
     },
+    cancel: part('devella-export-cancel'),
     isOpen: () => !part('devella-export-backdrop').hidden,
     busy: () => part('devella-export-go').getAttribute('aria-disabled') === 'true',
     status: () => part('devella-export-status').textContent,
@@ -230,12 +231,16 @@ describe('when the document changes while the dialog is open', () => {
 
   test('it opens for the other note at once, also while the first one is being saved', async () => {
     const page = openDialog();
+    await vi.waitFor(() => expect(page.shown()).toBeDefined());
     page.made.mockReturnValueOnce(new Promise(() => {}));
     page.press('devella-export-go');
     page.press('devella-export-button'); // busy: this one goes on
     expect(page.busy()).toBe(true);
     page.editor.load({ ...plain(page.editor.getDocument()), id: 'budget', title: 'Budget' });
+    expect(page.shown()).toBeDefined();
     page.press('devella-export-button');
+    // Not the picture of the note before.
+    expect(page.shown()).toBeUndefined();
     await vi.advanceTimersByTimeAsync(300);
     expect([page.isOpen(), page.busy()]).toEqual([true, false]);
   });
@@ -253,6 +258,33 @@ describe('when the document changes while the dialog is open', () => {
       expect(copied).not.toHaveBeenCalled();
     },
   );
+
+  test('Export and Copy, pressed right after a newer version is loaded, go by that one', async () => {
+    const page = openDialog();
+    page.press('devella-export-cancel');
+    page.editor.setSelection(['a']);
+    page.press('devella-export-button');
+    const copied = vi.spyOn(page.editor, 'copyImage').mockResolvedValue(true);
+    const newer = plain(page.editor.getDocument());
+    page.editor.load({ ...newer, sheets: [{ ...PAGE, id: 'p2' }], elements: [] });
+    page.press('devella-export-copy');
+    await vi.waitFor(() => expect(page.status()).toMatch(/^Image copied/));
+    page.editor.load({ ...newer, sheets: [{ ...PAGE, id: 'p3' }], elements: [] });
+    page.press('devella-export-go');
+    const options = { scope: 'page', format: 'png', scale: 2 };
+    expect(copied.mock.calls).toEqual([[{ ...options, sheet: 'p2' }]]);
+    expect(page.made.mock.calls).toEqual([[{ ...options, sheet: 'p3' }]]);
+  });
+
+  test('nor is there an export when the newer version is empty', async () => {
+    const page = openDialog();
+    const newer = plain(page.editor.getDocument());
+    Object.assign(page.cancel, { focus() {} });
+    page.editor.load({ ...newer, sheets: [], elements: [] });
+    page.press('devella-export-go');
+    expect(page.made).not.toHaveBeenCalled();
+    expect(page.isOpen()).toBe(true);
+  });
 
   test('a pan makes no new preview, and an export does not have to share with one', async () => {
     const page = openDialog();
@@ -304,7 +336,9 @@ describe('when the document changes while the dialog is open', () => {
     expect(page.isOpen()).toBe(true);
     page.press('devella-export-go');
     await vi.waitFor(() => expect(page.isOpen()).toBe(false));
-    // The page most in view, as nothing says which.
-    expect(page.made.mock.calls).toEqual([[{ scope: 'page', format: 'png', scale: 2 }]]);
+    // The page most in view, and it stays that one whatever is in view by the time it is saved.
+    expect(page.made.mock.calls).toEqual([
+      [{ scope: 'page', sheet: 'p2', format: 'png', scale: 2 }],
+    ]);
   });
 });

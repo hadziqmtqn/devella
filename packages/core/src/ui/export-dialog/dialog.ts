@@ -129,10 +129,9 @@ export class ExportDialog {
    * while it is open and busy with this document, so that what it is doing goes on.
    */
   open(request: ExportRequest = {}): void {
-    const { id } = this.#editor.getDocument();
-    if (this.isOpen && this.#busy && id === this.#of) return;
+    if (this.#isCurrent() && this.#busy) return;
     this.#openings += 1;
-    this.#of = id;
+    this.#of = this.#editor.getDocument().id;
     this.#setBusy(false);
     const start = request.scope ? request : this.#editor.getExportScope();
     this.#choice = { ...this.#choice, scope: start.scope ?? 'page' };
@@ -187,6 +186,14 @@ export class ExportDialog {
     if (focused && (focused.disabled || focused.offsetParent === null)) this.#focusStart();
   }
 
+  // Before a file is made: catches up with a change `change` has not told of yet. Whether there is
+  // anything to make.
+  #ready(): boolean {
+    if (this.#busy) return false;
+    this.#refresh();
+    return this.isOpen && !this.#parts.go.disabled;
+  }
+
   // On the chosen scope; on Cancel when there is nothing to export.
   #focusStart(): void {
     const { scope, go, cancel } = this.#parts;
@@ -230,6 +237,8 @@ export class ExportDialog {
     parts.background.row.hidden = !showsBackground(choice);
 
     const measure = this.#editor.measureExport(exportOptions(choice));
+    // The page in the preview is the one that is saved, whatever is in view by then.
+    if (choice.scope === 'page' && measure?.sheet) choice.sheet = measure.sheet;
     parts.info.textContent = infoText(choice, measure, this.#t);
     parts.go.disabled = !measure;
     parts.copy.hidden = !copies(choice) || !this.#editor.canCopyImage();
@@ -293,7 +302,7 @@ export class ExportDialog {
   }
 
   async #export(): Promise<void> {
-    if (this.#busy || !this.#isCurrent()) return;
+    if (!this.#ready()) return;
     const opening = this.#openings;
     this.#setBusy(true);
     this.#parts.status.textContent = '';
@@ -327,7 +336,7 @@ export class ExportDialog {
 
   // Not async before the write: Safari takes a clipboard write only inside the click.
   #copy(): Promise<void> {
-    if (this.#busy || !this.#isCurrent()) return Promise.resolve();
+    if (!this.#ready()) return Promise.resolve();
     const opening = this.#openings;
     const copying = this.#editor.copyImage(exportOptions(this.#choice));
     this.#setBusy(true);

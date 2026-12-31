@@ -39,6 +39,7 @@ export class AssetCleanup {
   #running: Promise<void> | null = null;
   // A cleanup was asked for while it had to wait.
   #wanted = false;
+  #destroyed = false;
   // The store, owner and files of the last cleanup: the same again has nothing to do.
   #last = '';
   // Asset ids per element list: lists are frozen and shared between undo steps, so each is read
@@ -87,6 +88,7 @@ export class AssetCleanup {
    */
   run(): Promise<void> {
     const { store, assets } = this.#host;
+    if (this.#destroyed) return Promise.resolve();
     if (this.#leases > 0 || this.#running) {
       this.#wanted = true;
       return this.#running ?? Promise.resolve();
@@ -116,6 +118,14 @@ export class AssetCleanup {
       });
     this.#running = running;
     return running;
+  }
+
+  /**
+   * No cleanup starts from now on, not even one that waits: another editor may have the document
+   * open by then, and only that one knows which files are used. It looks for the others itself.
+   */
+  destroy(): void {
+    this.#destroyed = true;
   }
 
   /** Resolves when no cleanup is running. */
