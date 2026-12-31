@@ -104,7 +104,7 @@ editor.on('imageproblem', ({ files }) => {
 | `unreadable` | The file could not be read |
 | `svg-unusable` | Nothing to show was left of the SVG once it was sanitized |
 | `no-sanitizer` | An SVG, and the editor has no `svgSanitizer` |
-| `no-processor` | Nothing on this page can process pictures; the file may be fine |
+| `no-processor` | Nothing on this page can process pictures, or the `hash` of your `imageProcessor` does not give 64 lower-case hex digits; the file may be fine |
 | `not-stored` | The asset store could not keep the file: it is full, or your server did not take it |
 
 `insertImages` does not fire the event: its result has the same reasons in `failed`, and counts the files of the first two rows in `skipped`.

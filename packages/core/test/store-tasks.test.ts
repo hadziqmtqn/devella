@@ -216,6 +216,22 @@ describe('async work goes through the same queue', () => {
     expect(store.pending).toBe(false);
   });
 
+  test('nor does one whose own work loads another document', async () => {
+    const store = createDocumentStore(doc());
+    const slow = later<string>();
+    const dropped = store.task(
+      () => {
+        store.load({ ...doc(), title: 'Other notes' });
+        return slow.promise;
+      },
+      (d, t) => d.set('title', t),
+    );
+    await store.idle();
+    slow.resolve('stale');
+    expect(await dropped).toBe(false);
+    expect(store.document.title).toBe('Other notes');
+  });
+
   test('a failed task rejects its own promise and the queue carries on', async () => {
     const store = createDocumentStore(doc());
     const failing = store.task(

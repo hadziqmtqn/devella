@@ -264,6 +264,8 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       const controller = new AbortController();
       tasks.add(controller);
       started += 1;
+      // Heard from here on: `work` may load another document itself.
+      const dropped = new Promise((done) => controller.signal.addEventListener('abort', done));
       let result: Promise<Awaited<ReturnType<typeof work>>>;
       try {
         result = Promise.resolve(work(controller.signal));
@@ -285,10 +287,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       });
       // The next task's turn. A dropped one gives up its own at once: it is not applied, however
       // long its work goes on.
-      queue = new Promise((done) => {
-        applied.then(done, done);
-        controller.signal.addEventListener('abort', done);
-      });
+      queue = Promise.race([applied.catch(() => {}), dropped]);
       return applied;
     },
 
