@@ -127,9 +127,9 @@ export class AssetCache implements ImageSources {
   }
 
   /**
-   * The files of the document shown now, for work that may still want them once another one is shown:
-   * from then on it is given the copies there are now, and the rest by the store there is now. None of
-   * that is kept, and a preview, which nobody will see, gets nothing.
+   * The files of the document shown now, for work that may still ask for them once another one is
+   * loaded. It then gets the copies that are at hand now, and the rest from the store there is now.
+   * The canvas gets none of that, and a preview, which nobody will see any more, gets nothing.
    */
   hold(): HeldFiles {
     const opened = this.#opened;

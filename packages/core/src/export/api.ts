@@ -51,7 +51,8 @@ export interface ExportOptions {
 export interface ExportPreviewOptions extends ExportOptions {
   /**
    * For a preview made again and again: a picture whose store failed to give it moments ago shows as
-   * missing at once, rather than being waited for once more.
+   * missing at once, rather than being waited for once more. So do those not asked for yet when
+   * another document is loaded.
    */
   preview?: boolean;
 }

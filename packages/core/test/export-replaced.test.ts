@@ -224,9 +224,8 @@ test('another document, with a store of its own, is loaded between two pages', a
 });
 
 describe('another document is loaded before the export has begun to draw', () => {
-  test('while a picture is still being imported', async () => {
+  test('while a picture is still being imported, and the store is replaced as well', async () => {
     const notes = await trip();
-    notes.server.slow = false;
     const imageProcessor = slowProcessor();
     let store = notes.server.store;
     const options = { imageProcessor, assets: () => store, document: notes.trip };
@@ -234,9 +233,13 @@ describe('another document is loaded before the export has begun to draw', () =>
     void editor.insertImages([picture(30, 30, 'late.png')]);
     await vi.waitFor(() => expect(imageProcessor.waiting()).toBe(1));
     const exporting = editor.exportSvg({ scope: 'pages' });
+    // The canvas has asked for the picture too, and has not got it yet.
+    expect(notes.server.waiting()).toBe(1);
     store = { kind: 'proxy', put: async () => 'x', get: async () => null };
     editor.load(notes.budget);
     imageProcessor.release();
+    notes.server.slow = false;
+    notes.server.answer();
     expectTrip(await exporting, ['p1', 'p2']);
   });
 
@@ -304,6 +307,21 @@ describe('another document is loaded before the export has begun to draw', () =>
     expect(svg).not.toContain('Trip p1');
     expect(svg).not.toContain('Budget');
   });
+});
+
+test('a picture that lands meanwhile, selected, is on the exported page and not all there is', async () => {
+  const notes = await trip();
+  notes.server.slow = false;
+  const imageProcessor = slowProcessor();
+  const { editor } = mount({ imageProcessor, assets: notes.server.store, document: notes.trip });
+  const importing = editor.insertImages([picture(30, 30, 'late.png')]);
+  await vi.waitFor(() => expect(imageProcessor.waiting()).toBe(1));
+  expect(editor.getExportScope()).toEqual({ scope: 'page', sheet: 'p1' });
+  const exporting = editor.exportSvg();
+  imageProcessor.release();
+  const { ids } = await importing;
+  expect(editor.getSelection()).toEqual(ids);
+  expectTrip(await exporting, ['p1']);
 });
 
 test('text is measured again once its font is there, also when the document was replaced', async () => {
