@@ -171,6 +171,39 @@ describe('<DevellaCanvas>', () => {
     expect(ref.current).toBe(editor);
   });
 
+  test('assets that change together with toolbar: the new editor asks the new store', async () => {
+    const asked: string[] = [];
+    const store = (name: string): AssetStore => ({
+      kind: 'proxy',
+      put: async (_, { hash }) => hash,
+      get: async (ref) => {
+        asked.push(`${name} ${ref}`);
+        throw new Error('401');
+      },
+    });
+    const withPicture = {
+      ...saved,
+      elements: [
+        {
+          ...{ id: 'p', type: 'image', parentId: null, assetId: 'a', rotation: 0, z: 0 },
+          ...{ x: 0, y: 0, width: 40, height: 30, locked: false },
+        },
+      ],
+      assets: {
+        a: {
+          ...{ id: 'a', kind: 'raster', mime: 'image/webp', width: 4, height: 3, bytes: 1 },
+          ...{ name: '', store: 'proxy', ref: 'ws/a' },
+        },
+      },
+    };
+    const { ref, rerender } = mount({ assets: store('signed out'), document: withPicture });
+    await waitFor(() => expect(asked).toEqual(['signed out ws/a']));
+    const first = ref.current;
+    rerender({ assets: store('signed in'), document: withPicture, toolbar: false });
+    expect(ref.current).not.toBe(first);
+    await waitFor(() => expect(asked).toEqual(['signed out ws/a', 'signed in ws/a']));
+  });
+
   test('fileSaver is passed to the element and follows the prop, without a new editor', () => {
     const first = () => {};
     const second = () => {};

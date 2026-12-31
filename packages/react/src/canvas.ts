@@ -69,6 +69,12 @@ export const DevellaCanvas: ForwardRefExoticComponent<
     };
   }, []);
 
+  // Before the two effects below that draw anew, a rebuilt editor or another document: pictures are
+  // looked for as soon as they are drawn, in the store given in the same render.
+  useClientLayoutEffect(() => {
+    if (canvas.current) canvas.current.assets = props.assets;
+  }, [props.assets]);
+
   // `toolbar` and `ui` are read when the element joins the page: put it back to apply them.
   useClientLayoutEffect(() => {
     const el = canvas.current;
@@ -85,11 +91,6 @@ export const DevellaCanvas: ForwardRefExoticComponent<
   useClientLayoutEffect(() => {
     if (canvas.current) canvas.current.ui = latest.current.ui;
   }, [insetsKey(props)]);
-
-  // Before `document`: the pictures of a new document are looked for in the store given with it.
-  useClientLayoutEffect(() => {
-    if (canvas.current) canvas.current.assets = props.assets;
-  }, [props.assets]);
 
   useClientLayoutEffect(() => {
     const el = canvas.current;
