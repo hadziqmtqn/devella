@@ -5,7 +5,7 @@
 
 import type { Asset } from '../model';
 import type { Frozen } from '../store';
-import type { AssetMeta, AssetStore } from './assets';
+import { type AssetMeta, type AssetStore, isAssetId } from './assets';
 import { type ImageProcessor, imageFormat, MAX_IMAGE_SIDE } from './processor';
 import { isMonochrome, type SvgSanitizer, svgSize } from './svg';
 import { type Turn, upload } from './upload';
@@ -15,7 +15,8 @@ import { type Turn, upload } from './upload';
  * root, or nothing drawn once the unsafe parts were removed). `no-processor`: nothing here could
  * process it, and the file itself may be fine: the host passed no image processor, or its worker
  * could not start (a Content Security Policy without `worker-src blob:`), stopped, or lacks what it
- * needs in this browser (`crypto.subtle` on a page that is neither HTTPS nor localhost).
+ * needs in this browser (`crypto.subtle` on a page that is neither HTTPS nor localhost). Also when
+ * the processor's `hash` gives something other than an asset id.
  * `not-stored`: the asset store could not keep it (it is full, or out of reach).
  */
 export type ImageImportProblem =
@@ -73,6 +74,11 @@ export async function importImage(
     hash = await deps.processor.hash(file);
   } catch (error) {
     throw failure(error);
+  }
+  // The picture would show here, but no `.devella` file could bring it back (adoption.ts).
+  if (!isAssetId(hash)) {
+    const cause = new TypeError("An image processor's `hash` must give 64 lower-case hex digits");
+    throw new ImageImportError('no-processor', cause);
   }
   const known = deps.known(hash);
   if (known) return structuredClone(known) as Asset;
