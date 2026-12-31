@@ -330,6 +330,25 @@ describe('when the document changes while the dialog is open', () => {
     expect(page.status()).toBe('Export failed. Try a lower quality.');
   });
 
+  test('nor when Export is pressed right after a change: its preview comes afterwards', async () => {
+    const page = openDialog();
+    await vi.waitFor(() => expect(page.shown()).toBeDefined());
+    const previews = vi.spyOn(page.editor, 'exportSvg');
+    let fail = (_error: Error) => {};
+    page.made.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    page.editor.setTitle('Trip, renamed');
+    page.press('devella-export-go');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(page.made).toHaveBeenCalledOnce();
+    expect(previews).not.toHaveBeenCalled();
+    fail(new Error('no picture'));
+    await vi.waitFor(() => expect(previews).toHaveBeenCalledOnce());
+  });
+
   test('what it says about a copy goes when a newer version is shown', async () => {
     const page = openDialog();
     vi.spyOn(page.editor, 'copyImage').mockResolvedValueOnce(true);

@@ -31,6 +31,8 @@ export interface CleanupLease {
    * does nothing.
    */
   end(): void;
+  /** Ends by itself in `ms`, unless this is called again before that. */
+  endIn(ms: number): void;
 }
 
 export class AssetCleanup {
@@ -50,8 +52,10 @@ export class AssetCleanup {
     this.#host = host;
   }
 
-  /** Starts an import or export: cleanups wait until `end()`, or for `limit` ms at the most. */
-  lease(limit?: number): CleanupLease {
+  /**
+   * Starts an import, or an export, which `stores` no files: cleanups wait until it ends.
+   */
+  lease(stores = true): CleanupLease {
     this.#leases += 1;
     let ended = false;
     let late: ReturnType<typeof setTimeout> | undefined;
@@ -61,11 +65,14 @@ export class AssetCleanup {
       clearTimeout(late);
       this.#leases -= 1;
       // The import may have stored a file that did not land: look again.
-      this.#last = '';
+      if (stores) this.#last = '';
       if (this.#leases === 0 && this.#wanted) void this.run();
     };
-    if (limit !== undefined) late = setTimeout(end, limit);
-    return { ready: this.#running ?? Promise.resolve(), end };
+    const endIn = (ms: number) => {
+      clearTimeout(late);
+      if (!ended) late = setTimeout(end, ms);
+    };
+    return { ready: this.#running ?? Promise.resolve(), end, endIn };
   }
 
   /** The asset ids the document and every version undo or redo can bring back show. */

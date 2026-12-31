@@ -60,6 +60,8 @@ export function mount(options: EditorOptions): {
   const page = root.ownerDocument;
   page.defaultView = Object.assign(new FakeEventTarget(), {
     document: { fonts },
+    setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
+    clearTimeout: (id: number) => clearTimeout(id),
     getComputedStyle: () => ({
       position: 'relative',
       backgroundColor: '#ffffff',

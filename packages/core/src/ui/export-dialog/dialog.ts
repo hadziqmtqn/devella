@@ -56,7 +56,7 @@ export class ExportDialog {
   #openings = 0;
   /** The id of the document it was opened on. */
   #of = '';
-  /** That document as the dialog shows it. */
+  /** That document as it is in the preview. */
   #shown: ReturnType<Editor['getDocument']>;
   readonly #offs: (() => void)[];
 
@@ -174,7 +174,8 @@ export class ExportDialog {
 
   // The document has changed: a picture has landed, or the host has loaded a newer version of it. Not
   // while a file is made, which a preview would keep waiting (see `#preview`); `#ended` does it then.
-  #refresh(): void {
+  // Nor is there a new `preview` when one is about to be.
+  #refresh(preview = true): void {
     if (!this.#isCurrent() || this.#busy) return;
     if (onlyViewport(this.#shown, this.#editor.getDocument())) return;
     // What it says is about the document before.
@@ -184,7 +185,7 @@ export class ExportDialog {
     const { dialog } = this.#parts;
     const active = () => (dialog.getRootNode() as Document | ShadowRoot).activeElement;
     const focused = hasFocus(dialog) ? (active() as HTMLButtonElement | null) : null;
-    this.#update();
+    this.#update(preview);
     if (focused && (focused.disabled || focused.offsetParent === null)) this.#focusStart();
   }
 
@@ -192,7 +193,7 @@ export class ExportDialog {
   // anything to make.
   #ready(): boolean {
     if (this.#busy) return false;
-    this.#refresh();
+    this.#refresh(false);
     return this.isOpen && !this.#parts.go.disabled;
   }
 
@@ -224,9 +225,8 @@ export class ExportDialog {
     this.#update();
   }
 
-  #update(): void {
+  #update(preview = true): void {
     const parts = this.#parts;
-    this.#shown = this.#editor.getDocument();
     const choice = settle(this.#choice, this.#available, this.#hasPage);
     this.#choice = choice;
     for (const scope of SCOPES) parts.scope.enable(scope, this.#available(scope));
@@ -248,7 +248,7 @@ export class ExportDialog {
     const many = choice.scope === 'pages' && (measure?.pages ?? 0) > 1;
     parts.badge.hidden = !many;
     if (many) parts.badge.textContent = this.#t('export.pages', { count: measure?.pages ?? 0 });
-    void this.#preview(choice, measure);
+    if (preview) void this.#preview(choice, measure);
   }
 
   // A small picture of the result: for all pages, the first page. It is the SVG that `export` would
@@ -256,6 +256,7 @@ export class ExportDialog {
   // and keeps the export itself waiting (#311).
   async #preview(choice: ExportChoice, measure: ReturnType<Editor['measureExport']>) {
     const run = ++this.#previewRun;
+    this.#shown = this.#editor.getDocument();
     if (!measure) {
       this.#setPreview(null);
       return;

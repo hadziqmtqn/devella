@@ -136,11 +136,12 @@ export class AssetCache implements ImageSources {
   /**
    * The files of the document shown now, for work that may still ask for them once another one is
    * loaded. It then gets the copies that were at hand up to that moment, and the rest from the store
-   * there is now. The canvas gets none of that. A preview is out of date by then: it only goes on to
-   * ask for what a newer version of the same document shows as well.
+   * there is now. The canvas gets none of that, unless a newer version of the same document shows the
+   * picture as well: then they share it. A preview is out of date by then, and asks for nothing else.
    */
   hold(): HeldFiles {
     const shown = this.#shown;
+    const from = this.#from();
     const { store } = this.#host;
     let before: AssetStore | null = null;
     try {
@@ -154,9 +155,9 @@ export class AssetCache implements ImageSources {
       if (copy) return copy;
       const asset = document.assets[assetId];
       const ref = asset?.ref ?? assetId;
-      if (preview) {
-        return this.#current(assetId, { doc: document.id, ref }) ? this.preview(assetId) : null;
-      }
+      const current = this.#current(assetId, { doc: document.id, ref });
+      if (preview) return current ? this.preview(assetId) : null;
+      if (current && this.#from() === from) return this.file(assetId);
       const file = await this.#turn(async () => before?.get(ref) ?? null);
       return file && typed(file, asset?.mime ?? '');
     };

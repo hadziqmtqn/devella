@@ -143,18 +143,24 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     return `dvx${exports}`;
   };
 
-  // What `options` ask for, by the document, the selection and the screen as they are now.
-  const request = (options: ExportOptions = {}) => {
-    const doc = host.store.document;
-    const scope = options.scope ?? defaultScope(doc, host.selection(), host.visible()).scope;
+  /** What the user has selected and in view, which says what an export is of by default. */
+  const look = () => ({ selection: host.selection(), visible: host.visible() });
+
+  // What `options` ask for in `doc`, by what the user had selected and in view.
+  const request = (
+    doc: Frozen<Document>,
+    { selection, visible }: ReturnType<typeof look>,
+    options: ExportOptions = {},
+  ) => {
+    const scope = options.scope ?? defaultScope(doc, selection, visible).scope;
     const sheet =
-      scope === 'page' ? (options.sheet ?? defaultScope(doc, [], host.visible()).sheet) : undefined;
+      scope === 'page' ? (options.sheet ?? defaultScope(doc, [], visible).sheet) : undefined;
     const format = options.format ?? 'png';
     const background: ExportBackground =
       options.background === 'transparent' && format !== 'png'
         ? 'paper'
         : (options.background ?? (format === 'png' ? 'transparent' : 'paper'));
-    return { scope, sheet, ids: options.ids ?? host.selection(), format, background };
+    return { scope, sheet, ids: options.ids ?? selection, format, background };
   };
 
   /** An export that can be drawn. */
@@ -172,7 +178,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
   // `most` frames are drawn: it does not wait for the pictures of the others.
   const start = async (options: ExportPreviewOptions = {}, most?: number) => {
     host.commit();
-    const asked = request(options);
+    const looked = look();
     const theme = host.theme();
     const images = host.images?.(options.preview ?? false);
     const held = holdDocument(host.store);
@@ -182,6 +188,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       // Text is laid out with the page's fonts: let any still loading finish first.
       await win?.document.fonts?.ready;
       const doc = held.document;
+      const asked = request(doc, looked, options);
       const frames = resolveScope(doc, asked).slice(0, most);
       // Asked for once, for all frames: a server that does not answer would otherwise be waited for
       // on every page.
@@ -304,9 +311,10 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     },
 
     measureExport(options = {}) {
-      const asked = request(options);
+      const doc = host.store.document;
+      const asked = request(doc, look(), options);
       const { scope } = asked;
-      const frames = resolveScope(host.store.document, asked);
+      const frames = resolveScope(doc, asked);
       const first = frames[0];
       if (!first) return null;
       const sheet = first.sheet?.id ?? asked.sheet;

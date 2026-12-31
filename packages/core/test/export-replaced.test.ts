@@ -3,9 +3,11 @@
 // was started for (#356).
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { type AssetStore, type Editor, setTextMeasurer } from '../src';
+import { type AssetStore, createDocumentStore, type Editor, setTextMeasurer } from '../src';
+import { createExportCommands } from '../src/export/api';
+import { removeSheet } from '../src/pages/commands';
 import { estimateMeasurer } from '../src/text/measure';
-import { expectTrip, mount, PICTURE, plain, settled, trip } from './export-helpers';
+import { expectTrip, mount, note, PICTURE, plain, settled, trip } from './export-helpers';
 import { picture, slowProcessor } from './image-helpers';
 
 // Pixels need a browser: what would be drawn is kept here, and `between` runs before each picture.
@@ -190,6 +192,36 @@ describe('another document is loaded before the export has begun to draw', () =>
     expect(svg).not.toContain('Image not available');
   });
 
+  test('while fonts load: a picture that came for a newer version of the document is used', async () => {
+    const notes = await trip();
+    const { editor, fonts } = mount({ assets: notes.server.store, document: notes.trip });
+    await settled();
+    const done = fonts.busy();
+    const exporting = editor.exportSvg({ scope: 'pages' });
+    editor.load({ ...notes.trip, title: 'Trip, newer' });
+    notes.server.answer();
+    await settled();
+    notes.server.down = true;
+    done();
+    expectTrip(await exporting, ['p1', 'p2']);
+    expect(notes.server.asked).toHaveLength(1);
+  });
+
+  test('while fonts load: a newer version with another store says nothing about the first one', async () => {
+    const notes = await trip();
+    let store = notes.server.store;
+    const { editor, fonts } = mount({ assets: () => store, document: notes.trip });
+    await settled();
+    const done = fonts.busy();
+    const exporting = editor.exportSvg({ scope: 'pages' });
+    store = { kind: 'proxy', put: async () => 'x', get: async () => null };
+    editor.load({ ...notes.trip, title: 'Trip, newer' });
+    notes.server.slow = false;
+    notes.server.answer();
+    done();
+    expectTrip(await exporting, ['p1', 'p2']);
+  });
+
   test('a picture its store does not give is missing, in the words for where it is kept', async () => {
     const notes = await trip();
     notes.server.slow = false;
@@ -274,4 +306,28 @@ test('an export asked for while older changes are still being told is of the lat
   const [svg] = (await exporting) ?? [];
   expect(svg).toContain('Budget p1');
   expect(svg).not.toContain('Trip');
+});
+
+test('what is exported by default is still there once the export begins', async () => {
+  const notes = await trip();
+  notes.server.slow = false;
+  const { editor } = mount({ assets: notes.server.store, document: notes.trip });
+  editor.setSelection(['text_p2']);
+  const exporting = editor.exportSvg();
+  editor.deleteElements(['text_p2']);
+  expectTrip(await exporting, ['p1']);
+});
+
+test('the page most in view is gone: the next one in view is exported, not the first', async () => {
+  const store = createDocumentStore(note('Trip', ['p1', 'p2', 'p3'], {}));
+  const commands = createExportCommands({
+    ...{ store, t: (key) => key, fonts: [], win: null },
+    ...{ selection: () => [], theme: () => 'light', commit() {}, relayout() {} },
+    visible: () => ({ x: 700, y: 0, width: 800, height: 300 }), // half of p2, and p3
+  });
+  expect(commands.getExportScope()).toEqual({ scope: 'page', sheet: 'p3' });
+  const exporting = commands.exportSvg();
+  store.change((draft) => removeSheet(draft, 'p3'));
+  const [svg] = await exporting;
+  expect(svg).toContain('Trip p2');
 });
