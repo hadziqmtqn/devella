@@ -46,6 +46,8 @@ export interface DocumentStore {
   readonly version: number;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** Whether `destroy` was called. For work that finishes later and is no `task`. */
+  readonly destroyed: boolean;
   /** Runs `recipe` on a draft of the current document. Returns whether anything changed. */
   change(recipe: (draft: Draft) => void, options?: ChangeOptions): boolean;
   /**
@@ -195,6 +197,9 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
     },
     get canRedo() {
       return future.length > 0;
+    },
+    get destroyed() {
+      return destroyed;
     },
 
     change(recipe, { origin = 'api', key } = {}) {

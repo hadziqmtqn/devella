@@ -20,41 +20,7 @@ import {
 import { AssetCache } from '../src/image/cache';
 import { fakeContainer } from './fake-dom';
 import { fakeProcessor, picture } from './image-helpers';
-
-/** A server's store: `put` and `get` wait until `answer()`, and fail while `down`. */
-function serverAssets() {
-  const files = new Map<string, Blob>();
-  let held: (() => void)[] = [];
-  const server = {
-    slow: false,
-    down: false,
-    asked: [] as string[],
-    waiting: () => held.length,
-    answer() {
-      for (const go of held.splice(0)) go();
-    },
-    store: {
-      kind: 'proxy',
-      async put(file, { hash }) {
-        server.asked.push(`put ${hash.slice(0, 4)}`);
-        await turn();
-        files.set(`ws/${hash}`, file);
-        return `ws/${hash}`;
-      },
-      async get(ref) {
-        server.asked.push(`get ${ref}`);
-        await turn();
-        return files.get(ref) ?? null;
-      },
-    } as AssetStore,
-  };
-  const turn = async () => {
-    if (server.slow) await new Promise<void>((resolve) => held.push(resolve));
-    if (server.down) throw new Error('503');
-  };
-  held = [];
-  return server;
-}
+import { serverAssets } from './server-assets';
 
 function mount(assets: AssetStore, options: EditorOptions = {}) {
   const { container } = fakeContainer();
@@ -116,7 +82,7 @@ describe('a store that answers late', () => {
     const opening = there.editor.importArchive(await archive);
     await vi.waitFor(() => expect(other.waiting()).toBe(2));
     other.answer();
-    expect(await opening).toEqual({ ok: true, missing: 0 });
+    expect(await opening).toEqual({ ok: true, missing: 0, notStored: 0 });
     expect(there.pictures()).toHaveLength(2);
   });
 });

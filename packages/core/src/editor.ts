@@ -444,7 +444,7 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       images: pictures.exportSources,
     }),
     ...createArchiveCommands({
-      document: () => store.document,
+      store,
       files: pictures.archive,
       commit: () => editing.commit(),
       load: (doc) => editor.load(doc),

@@ -4,6 +4,7 @@
 // message says how it went. Only the public editor API: `exportArchive`, `importArchive`.
 
 import type { Editor } from '../../api';
+import type { ArchiveImportResult } from '../../archive';
 import { slugify } from '../../export/names';
 import type { Translate } from '../../i18n';
 import type { FileSaver } from '../file-saver';
@@ -70,12 +71,20 @@ export function archiveActions(
         const doc = editor.getDocument();
         const empty = doc.elements.length === 0 && doc.sheets.length === 0;
         if (!empty && !(await confirmOpen(root, t, file.name))) return;
-        // Rejects when the editor went while the pictures were being stored: nobody is left to tell.
-        const result = await editor.importArchive(file).catch(() => null);
-        if (!result) return;
-        if (!result.ok) notify(t('archive.unreadable', { name: file.name }));
+        const { name } = file;
+        let result: ArchiveImportResult;
+        try {
+          result = await editor.importArchive(file);
+        } catch (error) {
+          notify(t('archive.openFailed', { name }));
+          throw error; // a bug, here or in the host's code: it is for whoever watches for those
+        }
+        // `changed` is also what an editor that is gone answers: its messages go nowhere.
+        if (result.problem === 'changed') notify(t('archive.changed', { name }));
+        else if (!result.ok) notify(t('archive.unreadable', { name }));
+        else if (result.notStored > 0) notify(t('archive.notStored', { count: result.notStored }));
         else if (result.missing > 0) notify(t('archive.missing', { count: result.missing }));
-        else notify(t('archive.opened', { name: file.name }));
+        else notify(t('archive.opened', { name }));
       });
     },
   };

@@ -2,25 +2,41 @@
 // (format.ts), to move it to another device or browser. Import replaces the document, as `load`
 // does: the files go into this editor's asset store first, recorded as the document's, and the
 // pictures show from them at once.
+//
+// Keeping the files can take a while (a store behind a slow server), and the user goes on
+// meanwhile, or the host shows another note. An import that would replace something else than what
+// was there when it began is dropped: what is on the canvas by then is never thrown away.
 
 import type { ArchiveFiles } from '../image/mount';
+import { takeTurns } from '../image/turns';
 import { type Document, loadDocument } from '../model';
-import type { Frozen } from '../store';
+import type { DocumentStore, Frozen } from '../store';
 import { readArchive, writeArchive } from './format';
 
 /** The `.devella` file's type: a ZIP. */
 export const ARCHIVE_MIME = 'application/zip';
 export const ARCHIVE_EXTENSION = '.devella';
 
+/**
+ * Why an import left the document as it was. `unreadable`: the file is not a `.devella` this version
+ * reads. `changed`: while its pictures were being kept, the document was edited, another one was
+ * loaded, or the editor was destroyed; the same import again would go through.
+ */
+export type ArchiveImportProblem = 'changed' | 'unreadable';
+
 /** What an import did. */
 export interface ArchiveImportResult {
-  /** Whether the document was loaded. False: the file is not a `.devella` this version reads. */
+  /** Whether the document was loaded. */
   ok: boolean;
+  /** Why it was not, when `ok` is false. */
+  problem?: ArchiveImportProblem;
   /**
-   * Pictures whose file was not in it, or was refused (an SVG with no sanitizer, or one it would
-   * not pass): they show as missing.
+   * Pictures that show as missing: their file was not in it, was refused (an SVG with no sanitizer,
+   * or one it would not pass), or could not be kept (`notStored`).
    */
   missing: number;
+  /** Those of `missing` whose file is in it, but the asset store could not keep. */
+  notStored: number;
 }
 
 export interface ArchiveCommands {
@@ -32,14 +48,15 @@ export interface ArchiveCommands {
   /**
    * Opens a `.devella` file in place of the document (it is checked and migrated, as `load`; undo
    * history starts again). Its pictures' files are kept in the asset store; SVG files are cleaned
-   * by the `svgSanitizer` again, and refused without one. Resolves with `ok`
-   * false, and the document unchanged, when the file is not one.
+   * by the `svgSanitizer` again, and refused without one. Resolves with `ok` false, and the
+   * document unchanged, when the file is not one, and when the document was edited or replaced
+   * before all files were kept.
    */
   importArchive(file: Blob): Promise<ArchiveImportResult>;
 }
 
 export interface ArchiveHost {
-  document(): Frozen<Document>;
+  readonly store: DocumentStore;
   readonly files: ArchiveFiles;
   /** Ends typing, keeping the text, so it is in the file. */
   commit(): void;
@@ -49,13 +66,25 @@ export interface ArchiveHost {
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
+const refused = (problem: ArchiveImportProblem): ArchiveImportResult => {
+  return { ok: false, problem, missing: 0, notStored: 0 };
+};
+
+// Whether `now` is `before`, except for the viewport: panning is no edit. A change shares what it
+// leaves alone, undo brings the same parts back, and a load makes all of them anew.
+const unchanged = (before: Frozen<Document>, now: Frozen<Document>): boolean =>
+  (Object.keys({ ...before, ...now }) as (keyof Document)[]).every(
+    (key) => key === 'viewport' || before[key] === now[key],
+  );
+
 export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
+  const { store } = host;
   return {
     async exportArchive() {
       host.commit();
-      const doc = host.document();
+      const doc = store.document;
       const files = new Map<string, Uint8Array>();
-      // All at once: a store behind a server takes a round trip for each.
+      // Asked for together, before another document can be loaded; the store gets them in turns.
       const ids = Object.keys(doc.assets);
       const found = await Promise.all(ids.map((id) => host.files.file(id).catch(() => null)));
       for (const [i, id] of ids.entries()) {
@@ -65,6 +94,8 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       return new Blob([writeArchive(doc, files) as BlobPart], { type: ARCHIVE_MIME });
     },
     async importArchive(file) {
+      const before = store.document;
+      const stale = () => store.destroyed || !unchanged(before, store.document);
       let doc: Document;
       let files: Map<string, Uint8Array>;
       try {
@@ -72,25 +103,40 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
         doc = loadDocument(archive.document);
         files = archive.files;
       } catch {
-        return { ok: false, missing: 0 };
+        return refused('unreadable');
       }
       let missing = 0;
+      let notStored = 0;
       const lease = host.files.lease();
       try {
         await lease.ready;
-        const adopting = Object.values(doc.assets).map(async (asset) => {
-          const data = files.get(asset.id);
-          const blob = data && new Blob([data as BlobPart], { type: asset.mime });
-          const kept = blob && (await host.files.adopt(asset, blob, doc.id).catch(() => null));
-          if (kept) Object.assign(asset, kept);
-          else missing += 1;
-        });
+        const turn = takeTurns();
+        const adopting = Object.values(doc.assets).map((asset) =>
+          turn(async () => {
+            // Nobody will see the rest. The files kept so far stay: they are recorded as this
+            // document's, and it may be open somewhere else.
+            if (stale()) return;
+            const data = files.get(asset.id);
+            let kept: Awaited<ReturnType<ArchiveFiles['adopt']>> = null;
+            if (data) {
+              const blob = new Blob([data as BlobPart], { type: asset.mime });
+              try {
+                kept = await host.files.adopt(asset, blob, doc.id);
+              } catch {
+                notStored += 1;
+              }
+            }
+            if (kept) Object.assign(asset, kept);
+            else missing += 1;
+          }),
+        );
         await Promise.all(adopting);
+        if (stale()) return refused('changed');
         host.load(doc);
       } finally {
         lease.end();
       }
-      return { ok: true, missing };
+      return { ok: true, missing, notStored };
     },
   };
 }
