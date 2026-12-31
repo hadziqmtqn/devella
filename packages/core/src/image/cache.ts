@@ -45,8 +45,10 @@ interface Miss {
 }
 
 interface Loading {
-  ref: string;
+  readonly ref: string;
   file: Promise<Blob | null>;
+  /** Someone needs the file itself, whatever the canvas shows by the time its turn comes. */
+  needed: boolean;
 }
 
 export class AssetCache implements ImageSources {
@@ -67,7 +69,7 @@ export class AssetCache implements ImageSources {
     const url = this.#urls.get(assetId);
     if (url) return url;
     if (this.#miss(assetId)) return null;
-    void this.file(assetId);
+    void this.#ask(assetId, false);
     return undefined;
   }
 
@@ -81,22 +83,17 @@ export class AssetCache implements ImageSources {
    * when the store fails, which the next call tries again.
    */
   file(assetId: string): Promise<Blob | null> {
-    const known = this.#files.get(assetId);
-    if (known) return Promise.resolve(known);
-    if (this.#miss(assetId)?.failed === null) return Promise.resolve(null);
-    const ref = this.#ref(assetId);
-    const loading = this.#loading.get(assetId);
-    if (loading?.ref === ref) return loading.file;
-    const file = this.#load(assetId, ref);
-    this.#loading.set(assetId, { ref, file });
-    return file;
+    return this.#ask(assetId, true);
   }
 
-  /** As `file`, for a preview drawn again and again: a store that just failed is left alone. */
+  /**
+   * As `file`, for a preview drawn again and again: a store that just failed is left alone. Null
+   * also when the document is gone before the file's turn comes.
+   */
   preview(assetId: string): Promise<Blob | null> {
     const failed = this.#miss(assetId)?.failed ?? null;
     const rests = failed !== null && Date.now() - failed < PREVIEW_RETRY_MS;
-    return rests ? Promise.resolve(null) : this.file(assetId);
+    return rests ? Promise.resolve(null) : this.#ask(assetId, false);
   }
 
   /** Whether asset `assetId`'s file is at hand. */
@@ -147,22 +144,47 @@ export class AssetCache implements ImageSources {
     return miss?.ref === this.#ref(assetId) ? miss : undefined;
   }
 
+  #ask(assetId: string, needed: boolean): Promise<Blob | null> {
+    const known = this.#files.get(assetId);
+    if (known) return Promise.resolve(known);
+    if (this.#miss(assetId)?.failed === null) return Promise.resolve(null);
+    const ref = this.#ref(assetId);
+    const loading = this.#loading.get(assetId);
+    if (loading?.ref === ref) {
+      loading.needed ||= needed;
+      return loading.file;
+    }
+    const asked: Loading = { ref, needed, file: Promise.resolve(null) };
+    this.#loading.set(assetId, asked);
+    asked.file = this.#load(assetId, asked);
+    return asked.file;
+  }
+
   // Never rejects.
-  async #load(assetId: string, ref: string): Promise<Blob | null> {
-    const mime = this.#host.document().assets[assetId]?.mime ?? '';
+  async #load(assetId: string, asked: Loading): Promise<Blob | null> {
+    const { ref } = asked;
+    const asset = this.#host.document().assets[assetId];
+    // Whether the canvas has moved on: it is gone, or shows a document without this file.
+    const obsolete = () =>
+      this.#destroyed || (asset && this.#host.document().assets[assetId]?.ref !== ref);
     let file: Blob | null = null;
     let failed: number | null = null;
+    let skipped = false;
     try {
-      const got = await this.#turn(() => this.#host.store.get(ref));
-      file = got && typed(got, mime);
+      const got = await this.#turn(async () => {
+        // Its turn may come long after another document was loaded, whose pictures wait behind it.
+        skipped = !asked.needed && !!obsolete();
+        return skipped ? null : this.#host.store.get(ref);
+      });
+      file = got && typed(got, asset?.mime ?? '');
     } catch {
       failed = Date.now();
     }
     // Asked for from another place meanwhile: that answer is the one that counts.
-    const latest = this.#loading.get(assetId)?.ref === ref;
+    const latest = this.#loading.get(assetId) === asked;
     if (latest) this.#loading.delete(assetId);
     if (file) this.keep(assetId, file);
-    else if (latest && !this.#destroyed && !this.#files.has(assetId)) {
+    else if (latest && !skipped && !this.#destroyed && !this.#files.has(assetId)) {
       const shown = this.#miss(assetId) !== undefined;
       this.#missing.set(assetId, { ref, failed });
       if (!shown) this.#host.changed();

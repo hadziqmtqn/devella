@@ -69,6 +69,57 @@ describe('a few files at a time', () => {
   });
 });
 
+describe('files still waiting for their turn', () => {
+  /** A canvas that shows more pictures than are asked for at once, none of them here yet. */
+  function waiting() {
+    const server = serverAssets();
+    server.slow = true;
+    const ids = Array.from({ length: STORE_CALLS + 3 }, (_, i) => `p${i}`);
+    const refs = Object.fromEntries(ids.map((id) => [id, id]));
+    const parts = setup(server.store, showing(refs));
+    for (const id of ids) parts.cache.href(id);
+    expect(server.asked).toHaveLength(STORE_CALLS);
+    return { ...parts, server, refs };
+  }
+
+  test('are not asked for once another document is shown, whose pictures are next', async () => {
+    const { server, cache, shown, refs } = waiting();
+    // It has one of the pictures too.
+    shown.document = showing({ next: 'next', p7: 'p7' });
+    expect(cache.href('next')).toBeUndefined();
+    expect(cache.href('p7')).toBeUndefined();
+    server.asked.length = 0;
+    server.answer();
+    await vi.waitFor(() => expect(server.waiting()).toBe(2));
+    expect(server.asked).toEqual(['get p7', 'get next']);
+
+    // Back at the first document, they are looked for, not taken for missing.
+    shown.document = showing(refs);
+    server.asked.length = 0;
+    expect(cache.href('p8')).toBeUndefined();
+    expect(server.asked).toEqual(['get p8']);
+  });
+
+  test('are not asked for once the canvas is gone', async () => {
+    const { server, cache } = waiting();
+    const preview = cache.preview('p8');
+    cache.destroy();
+    server.answer();
+    expect(await preview).toBeNull();
+    expect(server.asked).toHaveLength(STORE_CALLS);
+  });
+
+  test('are asked for all the same when an export needs them', async () => {
+    const { server, cache, shown } = waiting();
+    const needed = cache.file('p8');
+    shown.document = showing({});
+    server.slow = false;
+    server.answer();
+    await needed;
+    expect(server.asked.slice(STORE_CALLS)).toEqual(['get p8']);
+  });
+});
+
 describe('the same picture kept in another place', () => {
   test('one place not having it says nothing about the next', async () => {
     const server = serverAssets();
