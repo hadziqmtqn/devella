@@ -207,3 +207,33 @@ test('a store set again takes the calls from then on', async ({ page }) => {
     /^ws1\//,
   );
 });
+
+test('an export asks once for a picture the server does not give, not once for each page', async ({
+  page,
+}) => {
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  // The same picture on three pages.
+  const doc = await documentOf(page, 'left');
+  const [picture] = doc.elements;
+  const paper = { color: '#fffdf9', template: 'blank', spacing: 32, lineColor: '#d8d4e8' };
+  const pages = ['p1', 'p2', 'p3'];
+  doc.sheets = pages.map((id, order) => ({
+    ...{ id, name: id, x: order * 500, y: 0, width: 400, height: 300, paper, order },
+  }));
+  doc.elements = pages.map((parentId) => ({
+    ...picture,
+    ...{ id: `on_${parentId}`, parentId, x: 40, y: 40 },
+  }));
+  server.down = true;
+  await add(page, 'left', 'ws1', doc);
+  await expect(placeholder(page, 'left', 'missing').first()).toBeAttached();
+  server.asked.length = 0;
+  const bytes = await el(page, 'left').evaluate(async (node: DevellaCanvas) => {
+    const file = await node.editor?.export({ scope: 'pages', format: 'pdf' });
+    return file?.size ?? 0;
+  });
+  expect(bytes).toBeGreaterThan(1000);
+  expect(server.asked).toEqual(['GET ws1']);
+});
