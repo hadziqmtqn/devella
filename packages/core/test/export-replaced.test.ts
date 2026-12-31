@@ -3,7 +3,13 @@
 // was started for (#356).
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { type AssetStore, createDocumentStore, type Editor, setTextMeasurer } from '../src';
+import {
+  type AssetStore,
+  createDocumentStore,
+  type Document,
+  type Editor,
+  setTextMeasurer,
+} from '../src';
 import { createExportCommands } from '../src/export/api';
 import { removeSheet } from '../src/pages/commands';
 import { estimateMeasurer } from '../src/text/measure';
@@ -218,6 +224,31 @@ describe('another document is loaded before the export has begun to draw', () =>
     editor.load({ ...notes.trip, title: 'Trip, newer' });
     notes.server.slow = false;
     notes.server.answer();
+    done();
+    expectTrip(await exporting, ['p1', 'p2']);
+  });
+
+  test('while fonts load: a picture the newer version does not have keeps its type', async () => {
+    const notes = await trip();
+    const [[id, asset] = ['', undefined]] = Object.entries(notes.trip.assets);
+    // A server that names files by their id, and does not say what they are.
+    const file = new Blob(['webp'], { type: 'application/octet-stream' });
+    let asked = 0;
+    const store: AssetStore = {
+      kind: 'proxy',
+      put: async () => id,
+      get: () => {
+        asked += 1;
+        return asked > 1 ? Promise.resolve(file) : new Promise(() => {}); // not in time for the canvas
+      },
+    };
+    const document = { ...notes.trip, assets: { [id]: { ...asset, ref: id } } } as Document;
+    const { editor, fonts } = mount({ assets: store, document });
+    await settled();
+    const done = fonts.busy();
+    const exporting = editor.exportSvg({ scope: 'pages' });
+    const elements = document.elements.filter((el) => el.type !== 'image');
+    editor.load({ ...document, elements, assets: {} });
     done();
     expectTrip(await exporting, ['p1', 'p2']);
   });

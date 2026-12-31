@@ -18,6 +18,8 @@ export interface ExportChoice {
   scope: ExportScope;
   /** With `page`: the page. */
   sheet?: string;
+  /** With `selection`: the blocks, whatever is selected by the time they are exported. */
+  ids?: readonly string[];
   format: ExportFormat;
   scale: number;
   background: ExportBackground;
@@ -63,6 +65,7 @@ export const copies = (choice: ExportChoice): boolean => choice.scope !== 'pages
 export function exportOptions(choice: ExportChoice): ExportOptions {
   const options: ExportOptions = { scope: choice.scope, format: choice.format };
   if (choice.sheet) options.sheet = choice.sheet;
+  if (choice.scope === 'selection' && choice.ids) options.ids = choice.ids;
   if (showsQuality(choice)) options.scale = choice.scale;
   if (showsBackground(choice)) options.background = choice.background;
   return options;

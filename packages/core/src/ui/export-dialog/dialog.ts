@@ -136,6 +136,7 @@ export class ExportDialog {
     const start = request.scope ? request : this.#editor.getExportScope();
     this.#choice = { ...this.#choice, scope: start.scope ?? 'page' };
     delete this.#choice.sheet; // the page of the last time
+    this.#choice.ids = this.#editor.getSelection();
     if (start.sheet) this.#choice.sheet = start.sheet;
     else if (this.#choice.scope === 'page') {
       const fit = this.#editor.getExportScope();
@@ -210,7 +211,8 @@ export class ExportDialog {
     start.focus({ preventScroll: true });
   }
 
-  #available = (scope: ExportScope) => this.#editor.measureExport({ scope }) !== null;
+  #available = (scope: ExportScope) =>
+    this.#editor.measureExport(exportOptions({ ...this.#choice, scope })) !== null;
   #hasPage = (id: string) => this.#editor.getDocument().sheets.some((sheet) => sheet.id === id);
 
   #choose(row: string, value: string): void {

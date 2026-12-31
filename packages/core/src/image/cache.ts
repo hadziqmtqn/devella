@@ -155,7 +155,9 @@ export class AssetCache implements ImageSources {
       if (copy) return copy;
       const asset = document.assets[assetId];
       const ref = asset?.ref ?? assetId;
-      const current = this.#current(assetId, { doc: document.id, ref });
+      // A document without the picture cannot say what its file is.
+      const listed = this.#host.document().assets[assetId] !== undefined;
+      const current = listed && this.#current(assetId, { doc: document.id, ref });
       if (preview) return current ? this.preview(assetId) : null;
       if (current && this.#from() === from) return this.file(assetId);
       const file = await this.#turn(async () => before?.get(ref) ?? null);
