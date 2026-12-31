@@ -63,6 +63,8 @@ export interface InputHost {
   getViewport(): Viewport;
   /** Pan and zoom only change the viewport, which is saved but is not an undo step. */
   setViewport(viewport: Viewport): void;
+  /** A press with a tool began or ended, moved or not. Pans don't count. */
+  pressed?(pressed: boolean): void;
   /** A press with a tool started (on its first move) or stopped being dragged. Pans don't count. */
   dragging?(dragging: boolean): void;
   /** Whether Space presses a focused button (controls.ts): it is not the pan key then. */
@@ -194,7 +196,7 @@ export class InputController {
     const current = this.#gesture;
     if (!current) return;
     this.#gesture = null;
-    this.#dragEnded(current);
+    this.#pressEnded(current);
     if (this.#svg.hasPointerCapture?.(current.pointerId)) {
       this.#svg.releasePointerCapture(current.pointerId);
     }
@@ -256,6 +258,7 @@ export class InputController {
     if (!gesture) return;
     event.preventDefault(); // no text selection, no middle-click autoscroll
     this.#gesture = { pointerId: event.pointerId, gesture, drag: gesture.pan ? 'no' : 'ready' };
+    if (!gesture.pan) this.#host.pressed?.(true);
     this.#svg.setPointerCapture?.(event.pointerId);
     this.#cursor();
   }
@@ -288,8 +291,11 @@ export class InputController {
     const current = this.#gesture;
     if (!current || event.pointerId !== current.pointerId) return;
     this.#gesture = null;
-    current.gesture.end(this.#info(event));
-    this.#dragEnded(current);
+    try {
+      current.gesture.end(this.#info(event));
+    } finally {
+      this.#pressEnded(current);
+    }
     this.#cursor();
   }
 
@@ -311,7 +317,9 @@ export class InputController {
     return true;
   }
 
-  #dragEnded(gesture: { drag: 'no' | 'ready' | 'moving' }): void {
+  #pressEnded(gesture: { drag: 'no' | 'ready' | 'moving' }): void {
+    // First: a listener of the host's hears of the drag, and may throw.
+    if (gesture.drag !== 'no') this.#host.pressed?.(false);
     if (gesture.drag === 'moving') this.#host.dragging?.(false);
   }
 

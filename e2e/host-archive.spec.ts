@@ -64,6 +64,30 @@ async function openArchive(page: Page, file: Awaited<ReturnType<typeof archiveOf
   await (await chooser).setFiles(file);
 }
 
+test('a note saved from a slow store has its own name, also when another one is shown meanwhile', async ({
+  page,
+}) => {
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  const trip = { ...(await documentOf(page, 'left')), title: 'Trip' };
+  server.hold();
+  await add(page, 'left', 'ws1', trip);
+  await page.mouse.click(150, 300, { button: 'right' });
+  const download = page.waitForEvent('download');
+  await el(page, 'left').getByRole('menuitem', { name: 'Save as .devella file' }).click();
+  await expect.poll(() => server.waiting).toBe(1);
+  await el(page, 'left').evaluate(
+    (node: DevellaCanvas, doc) => {
+      node.document = doc;
+    },
+    { ...trip, id: 'budget', title: 'Budget', elements: [], assets: {} },
+  );
+  server.answer();
+  expect((await download).suggestedFilename()).toBe('trip.devella');
+  await expect(toast(page, 'left')).toContainText('trip.devella');
+});
+
 test('a canvas that goes while a .devella file is being stored leaves no error', async ({
   page,
 }) => {

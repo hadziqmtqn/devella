@@ -147,18 +147,25 @@ describe('while the pictures are being stored', () => {
     expect(editor.getDocument().title).toBe('Mine');
   });
 
-  test('a stroke being drawn when the last picture is stored stays', async () => {
+  test.each([
+    ['that has begun', [60]],
+    ['whose pen has not moved yet', []],
+  ])('a stroke %s when the last picture is stored stays', async (_, moves) => {
     const { server, editor, root, finish } = await opening();
     const pen = pointer(root);
     editor.setTool('pen');
     pen('pointerdown', 10, 50);
-    pen('pointermove', 60, 50);
+    for (const x of moves) pen('pointermove', x, 50);
     const done = finish();
     await vi.waitFor(() => expect(server.asked).toHaveLength(STORE_CALLS + 4));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(editor.getDocument().title).toBe('Mine');
     pen('pointermove', 90, 50);
-    pen('pointerup', 90, 50);
+    // A listener of the host's that throws does not leave the import waiting.
+    editor.on('activity', () => {
+      throw new Error('host');
+    });
+    expect(() => pen('pointerup', 90, 50)).toThrow('host');
     expect(await done).toEqual(changed);
     expect(editor.getDocument().title).toBe('Mine');
     expect(editor.getDocument().elements.map((el) => el.type)).toEqual(['shape', 'text', 'stroke']);
@@ -235,6 +242,20 @@ describe('what the store does not take', () => {
     const result = await editor.importArchive(archive([...bad, id(1)]));
     expect(result).toEqual({ ok: true, missing: bad.length, notStored: 0 });
     expect(put.mock.calls.map(([, meta]) => meta.hash)).toEqual([id(1)]);
+  });
+});
+
+describe('a file made to show a false picture', () => {
+  test('shows what the store has under that id, here and in the next document', async () => {
+    const store = memoryAssetStore();
+    const meta = { hash: id(1), mime: 'image/webp', width: 4, height: 3 };
+    await store.put(new Blob(['the real one'], { type: 'image/webp' }), meta);
+    const editor = mount(store);
+    const text = async () => (await editor.getAssetFile(id(1)))?.text();
+    expect(await editor.importArchive(archive([id(1)]))).toMatchObject({ ok: true, missing: 0 });
+    expect(await text()).toBe('the real one');
+    editor.load({ ...editor.getDocument(), id: 'doc_victim' } as Document);
+    expect(await text()).toBe('the real one');
   });
 });
 

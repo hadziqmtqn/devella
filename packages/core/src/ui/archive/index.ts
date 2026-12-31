@@ -52,8 +52,9 @@ export function archiveActions(
   save: FileSaver,
 ): ArchiveActions {
   const saveArchive = async (): Promise<string> => {
-    const blob = await editor.exportArchive();
+    // Read first: by the time the pictures are there, the host may show another document.
     const name = `${slugify(editor.getDocument().title) || 'untitled'}.devella`;
+    const blob = await editor.exportArchive();
     await save(new File([blob], name, { type: blob.type }));
     return name;
   };

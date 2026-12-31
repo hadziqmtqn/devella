@@ -23,6 +23,7 @@ export class Activity {
     dragging: false,
   });
   readonly #listeners = new Set<(activity: Readonly<EditorActivity>) => void>();
+  #pressed = false;
   #waiting: (() => void)[] = [];
 
   get state(): Readonly<EditorActivity> {
@@ -41,15 +42,25 @@ export class Activity {
       return;
     this.#state = Object.freeze(next);
     for (const listener of [...this.#listeners]) listener(this.#state);
-    if (!next.dragging) this.#release();
+  }
+
+  /** Whether a tool holds a press on the canvas (not a pan), also one that has not moved yet. */
+  get pressed(): boolean {
+    return this.#pressed;
+  }
+
+  /** A press with a tool began or ended. */
+  press(pressed: boolean): void {
+    this.#pressed = pressed;
+    if (!pressed) this.#release();
   }
 
   /**
-   * Resolves when nothing is being dragged, what was dragged being in the document by then; also
-   * when the editor goes.
+   * Resolves when no tool holds a press, what it did being in the document by then; also when the
+   * editor goes.
    */
   released(): Promise<void> {
-    if (!this.#state.dragging) return Promise.resolve();
+    if (!this.#pressed) return Promise.resolve();
     return new Promise((resolve) => this.#waiting.push(resolve));
   }
 
