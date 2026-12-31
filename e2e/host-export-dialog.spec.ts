@@ -100,3 +100,25 @@ test('a newer version of the note shows in the dialog, also without the chosen p
   expect(apart(picture, RED)).toBeLessThan(8);
   expect(apart(paper, BLUE)).toBeLessThan(8);
 });
+
+test('the dialog keeps its keys when the newer version has nothing selected any more', async ({
+  page,
+}) => {
+  const { trip } = await openTrip(page, server);
+  server.answer();
+  await el(page, 'left').evaluate((node: DevellaCanvas) => node.editor?.setSelection(['on_p1']));
+  await button(page).click();
+  const scope = (value: string) =>
+    dialog(page).locator(`[data-row="scope"] [data-value="${value}"]`);
+  await expect(scope('selection')).toBeFocused();
+  await el(page, 'left').evaluate(
+    (node: DevellaCanvas, doc) => {
+      node.document = doc;
+    },
+    { ...trip, elements: [trip.elements[1]] },
+  );
+  await expect(scope('selection')).toBeDisabled();
+  await expect(scope('page')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+});

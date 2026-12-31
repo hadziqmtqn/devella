@@ -2,7 +2,13 @@
 // it would keep the export itself waiting on a slow phone, so only Export may do that.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createEditor, createEmptyDocument, type Document, type ExportOptions } from '../src';
+import {
+  createEditor,
+  createEmptyDocument,
+  type Document,
+  type EditorOptions,
+  type ExportOptions,
+} from '../src';
 import { FakeDocument, type FakeElement, FakeEventTarget } from './fake-dom';
 import { rect } from './fixtures';
 
@@ -27,7 +33,7 @@ const PAGE = {
 type Part = FakeElement & { hidden: boolean; className: string; src?: string };
 
 /** The dialog, open on a 400 × 300 page, in a page that keeps the files behind its blob URLs. */
-function openDialog() {
+function openDialog(options: EditorOptions = {}) {
   const doc = new FakeDocument();
   const files = new Map<string, Blob>();
   let urls = 0;
@@ -54,6 +60,7 @@ function openDialog() {
       elements: [{ ...rect('a', 40, 40, 100, 50), parentId: 'p1' }],
     },
     fileSaver: () => {},
+    ...options,
   });
   // Node cannot draw a picture.
   const made = vi.spyOn(editor, 'export').mockResolvedValue(new File(['png'], 'trip-notes.png'));
@@ -77,7 +84,9 @@ function openDialog() {
       section.find('data-value', value)[0]?.dispatch({ type: 'click' });
     },
     isOpen: () => !part('devella-export-backdrop').hidden,
-    message: () => root.find('role', 'status').map((el) => (el as Part).textContent),
+    busy: () => part('devella-export-go').getAttribute('aria-disabled') === 'true',
+    /** The message beside the dialog, which is there without it. */
+    toast: () => part('devella-toast').textContent,
     /** The file the preview shows. */
     shown: () => files.get(image.src ?? ''),
   };
@@ -165,7 +174,17 @@ describe('when the document changes while the dialog is open', () => {
     expect(page.files.size).toBe(0);
   });
 
-  test('a save under way goes on without it, and says so when it fails', async () => {
+  test('another note closes it also where nothing is drawn, without a look at that note', async () => {
+    const page = openDialog({ changeDelay: 0 });
+    await vi.waitFor(() => expect(page.shown()).toBeDefined());
+    const asked = vi.spyOn(page.editor, 'exportSvg');
+    page.editor.load(createEmptyDocument('Budget'));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(page.isOpen()).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  test('what is under way goes on without it, and says so when it fails', async () => {
     const page = openDialog();
     let fail = (_error: Error) => {};
     page.made.mockReturnValueOnce(
@@ -178,7 +197,36 @@ describe('when the document changes while the dialog is open', () => {
     await vi.advanceTimersByTimeAsync(20);
     expect(page.isOpen()).toBe(false);
     fail(new Error('no picture'));
-    await vi.waitFor(() => expect(page.message()).toContain('Export failed. Try a lower quality.'));
+    await vi.waitFor(() => expect(page.toast()).toBe('Export failed. Try a lower quality.'));
+  });
+
+  test('so does a copy', async () => {
+    const page = openDialog();
+    let end = (_ok: boolean) => {};
+    vi.spyOn(page.editor, 'copyImage').mockReturnValueOnce(
+      new Promise((resolve) => {
+        end = resolve;
+      }),
+    );
+    page.press('devella-export-copy');
+    page.editor.load(createEmptyDocument('Budget'));
+    await vi.advanceTimersByTimeAsync(20);
+    end(false);
+    await vi.waitFor(() =>
+      expect(page.toast()).toBe("This browser didn't allow copying the image. Use Export instead."),
+    );
+  });
+
+  test('it opens for the other note at once, also while the first one is being saved', async () => {
+    const page = openDialog();
+    page.made.mockReturnValueOnce(new Promise(() => {}));
+    page.press('devella-export-go');
+    page.press('devella-export-button'); // busy: this one goes on
+    expect(page.busy()).toBe(true);
+    page.editor.load({ ...plain(page.editor.getDocument()), id: 'budget', title: 'Budget' });
+    page.press('devella-export-button');
+    await vi.advanceTimersByTimeAsync(300);
+    expect([page.isOpen(), page.busy()]).toEqual([true, false]);
   });
 
   test('a newer version of the note is shown, also when it no longer has the page', async () => {

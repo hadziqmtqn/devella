@@ -11,7 +11,7 @@ import type { ExportScope } from '../../export/scope';
 import type { Translate } from '../../i18n';
 import { pageOrder } from '../../pages/layout';
 import type { FileSaver } from '../file-saver';
-import { focusIsElsewhere } from '../focus';
+import { focusIsElsewhere, hasFocus } from '../focus';
 import type { ExportRequest } from '../state';
 import {
   BACKGROUNDS,
@@ -36,7 +36,7 @@ const PREVIEW_SIDE = 520;
 export interface ExportHost {
   /** Saves the exported file (ui/file-saver.ts). */
   save: FileSaver;
-  /** Shows a short message: an export failed after its dialog was closed. */
+  /** Shows a short message: an export or a copy failed after its dialog was closed. */
   notify(text: string): void;
 }
 
@@ -108,16 +108,11 @@ export class ExportDialog {
     parts.dialog.addEventListener('keydown', (event) => this.#key(event));
     // An SVG that cannot be drawn: an empty preview, not the browser's broken picture.
     parts.preview.addEventListener('error', () => this.#setPreview(null));
+    // `draw` tells of another document first, as the host sets how long `change` waits. Not always:
+    // a page in the background draws nothing.
     this.#offs = [
-      // Another document: what was chosen, and what is being saved, is of the one that is gone.
-      // `change` tells it too, but later: the host sets how long it waits.
-      editor.on('draw', () => {
-        if (this.isOpen && editor.getDocument().id !== this.#of) this.close();
-      }),
-      // The same one, changed: a picture has landed, or the host has loaded a newer version of it.
-      editor.on('change', () => {
-        if (this.isOpen) this.#update();
-      }),
+      editor.on('draw', () => this.#follow(false)),
+      editor.on('change', () => this.#follow(true)),
     ];
   }
 
@@ -127,12 +122,13 @@ export class ExportDialog {
 
   /**
    * Opens on `request`'s scope, or on the one that fits what is selected and in view. Does nothing
-   * while it is open and busy, so that what it is doing goes on.
+   * while it is open and busy with this document, so that what it is doing goes on.
    */
   open(request: ExportRequest = {}): void {
-    if (this.isOpen && this.#busy) return;
+    const { id } = this.#editor.getDocument();
+    if (this.isOpen && this.#busy && id === this.#of) return;
     this.#openings += 1;
-    this.#of = this.#editor.getDocument().id;
+    this.#of = id;
     this.#setBusy(false);
     const start = request.scope ? request : this.#editor.getExportScope();
     this.#choice = { ...this.#choice, scope: start.scope ?? 'page' };
@@ -144,8 +140,7 @@ export class ExportDialog {
     this.#parts.status.textContent = '';
     this.#parts.backdrop.hidden = false;
     this.#update();
-    const checked = this.#parts.scope.row.querySelector<HTMLElement>('[aria-checked="true"]');
-    (checked ?? this.#parts.go).focus({ preventScroll: true });
+    this.#focusStart();
   }
 
   close(): void {
@@ -163,6 +158,32 @@ export class ExportDialog {
     this.#previewRun += 1;
     this.#setPreview(null);
     this.#parts.backdrop.remove();
+  }
+
+  // Another document: what was chosen, and what is being saved, is of the one that is gone. The same
+  // one, `changed`: a picture has landed, or the host has loaded a newer version of it.
+  #follow(changed: boolean): void {
+    if (!this.isOpen) return;
+    if (this.#editor.getDocument().id !== this.#of) this.close();
+    else if (changed) this.#refresh();
+  }
+
+  // The button with the focus may not be there for the changed document. The focus stays in the
+  // dialog then: without it, the dialog gets no keys.
+  #refresh(): void {
+    const { dialog } = this.#parts;
+    const active = () => (dialog.getRootNode() as Document | ShadowRoot).activeElement;
+    const focused = hasFocus(dialog) ? (active() as HTMLButtonElement | null) : null;
+    this.#update();
+    if (focused && (focused.disabled || focused.offsetParent === null)) this.#focusStart();
+  }
+
+  // On the chosen scope; on Cancel when there is nothing to export.
+  #focusStart(): void {
+    const { scope, go, cancel } = this.#parts;
+    const chosen = scope.row.querySelector<HTMLButtonElement>('[aria-checked="true"]');
+    const start = [chosen, go].find((button) => button && !button.disabled) ?? cancel;
+    start.focus({ preventScroll: true });
   }
 
   #available = (scope: ExportScope) => this.#editor.measureExport({ scope }) !== null;
@@ -290,7 +311,10 @@ export class ExportDialog {
     const copying = this.#editor.copyImage(exportOptions(this.#choice));
     this.#setBusy(true);
     return copying.then((ok) => {
-      if (opening !== this.#openings) return;
+      if (!this.isOpen || opening !== this.#openings) {
+        if (!ok) this.#host.notify(this.#t('export.copyFailed'));
+        return;
+      }
       this.#setBusy(false);
       this.#parts.status.textContent = this.#t(ok ? 'export.copied' : 'export.copyFailed');
     });

@@ -160,6 +160,18 @@ describe('another document is loaded before the export has begun to draw', () =>
     expect(notes.server.asked).toEqual([]);
   });
 
+  test('while fonts load: a preview of the same document still gets its picture', async () => {
+    const notes = await trip();
+    notes.server.slow = false;
+    const { editor, fonts } = mount({ assets: notes.server.store });
+    editor.load(notes.trip);
+    const done = fonts.busy();
+    const preview = editor.exportSvg({ scope: 'pages', preview: true });
+    editor.load({ ...notes.trip, title: 'Trip, newer' });
+    done();
+    expectTrip(await preview, ['p1', 'p2']);
+  });
+
   test('while fonts load: a picture that came in the meantime does not need its store', async () => {
     const notes = await trip();
     notes.server.slow = false;
