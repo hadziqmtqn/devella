@@ -260,3 +260,40 @@ test("this browser keeps nothing of a file that was cancelled, and the pictures 
   await expect.poll(() => inBrowser(page, 'owners')).toEqual([{ owners: [id] }, { owners: [id] }]);
   expect(await inBrowser(page)).toHaveLength(2);
 });
+
+test('what a closed tab left of a file in this browser goes a day later', async ({ page }) => {
+  await add(page, 'left', null);
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  const file = await archiveOf(page, 'left');
+  await el(page, 'left').evaluate((node: DevellaCanvas) => {
+    node.editor?.load({ ...node.editor.getDocument(), elements: [], assets: {} });
+  });
+  await expect.poll(() => inBrowser(page)).toEqual([]);
+
+  /** Closes the tab in the middle of opening the file, `hours` ago, and comes back. */
+  const leave = async (hours: number) => {
+    await page.evaluate((hours) => {
+      const now = Date.now() - hours * 3_600_000;
+      Date.now = () => now;
+      // The database has the picture, but says so to nobody.
+      const { transaction } = IDBDatabase.prototype;
+      IDBDatabase.prototype.transaction = function (...args) {
+        const tx = transaction.apply(this, args);
+        if (args[1] === 'readwrite') Object.defineProperty(tx, 'oncomplete', { set() {} });
+        return tx;
+      };
+    }, hours);
+    void openAsHost(page, file, 'trip.devella').catch(() => {});
+    await expect.poll(() => inBrowser(page)).toHaveLength(1);
+    await page.reload();
+    await expect(page.locator('devella-canvas svg.devella-canvas')).toHaveCount(1);
+    await page.evaluate(() => document.querySelector('devella-canvas')?.remove());
+    await add(page, 'left', null);
+  };
+  await leave(25);
+  await expect.poll(() => inBrowser(page)).toEqual([]);
+  await leave(23);
+  await page.waitForTimeout(500);
+  expect(await inBrowser(page)).toHaveLength(1); // another tab may still be at it
+});

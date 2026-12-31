@@ -178,6 +178,32 @@ describe('a canvas that shows one document after another', () => {
     expect(a.asked).toEqual([]);
   });
 
+  test('loaded anew, it asks again for what the store failed to give, not for what it lacks', async () => {
+    const { cache, a, first, load } = await between();
+    const lacking = showing({ [HASH]: `ws/${HASH}`, ['cd34'.repeat(16)]: 'ws/none' });
+    load({ ...lacking, id: first.id });
+    const drawn = () => [cache.href(HASH), cache.href('cd34'.repeat(16))];
+    drawn();
+    await vi.waitFor(() => expect(cache.href('cd34'.repeat(16))).toBeNull());
+    load({ ...first, id: 'doc_between' });
+    a.down = true;
+    load({ ...lacking, id: first.id });
+    drawn();
+    await vi.waitFor(() => expect(drawn()).toEqual([null, null]));
+    a.down = false;
+    // Drawing it again does not ask, or each redraw would.
+    a.asked.length = 0;
+    drawn();
+    expect(a.asked).toEqual([]);
+    load({ ...lacking, id: first.id });
+    drawn();
+    await vi.waitFor(() => expect(drawn()).toEqual(['blob:2', null]));
+    a.asked.length = 0;
+    load({ ...lacking, id: first.id });
+    expect(drawn()).toEqual(['blob:2', null]);
+    expect(a.asked).toEqual([]);
+  });
+
   test('a picture kept for a document that is gone is not shown', async () => {
     const { cache, first, load } = await between();
     load(showing({ [HASH]: `ws/${HASH}` }));

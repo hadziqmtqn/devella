@@ -198,6 +198,22 @@ describe('while the pictures are being stored', () => {
     expect(editor.getDocument().title).toBe('Theirs');
   });
 
+  test('of two files the one chosen last opens, whichever is ready first', async () => {
+    const { server, editor, finish } = await opening();
+    const last = editor.importArchive(new File([archive([id(90)])], 'last.devella'));
+    expect(editor.getActivity().opening).toBe('last.devella');
+    // The first one's calls are over, the rest of its pictures is not sent, and the last one's is.
+    server.answer();
+    await vi.waitFor(() => expect(server.waiting()).toBe(1));
+    expect(server.asked).toHaveLength(STORE_CALLS + 1);
+    expect(editor.getDocument().title).toBe('Mine');
+    expect(editor.getActivity().opening).toBe('last.devella');
+    expect(await finish()).toEqual({ ...changed, problem: 'cancelled' });
+    expect(await last).toEqual({ ok: true, missing: 0, notStored: 0 });
+    expect(Object.keys(editor.getDocument().assets)).toEqual([id(90)]);
+    expect(editor.getActivity().opening).toBeNull();
+  });
+
   test('an editor that goes meanwhile leaves no error', async () => {
     const { server, editor, finish } = await opening();
     editor.destroy();

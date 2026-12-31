@@ -57,7 +57,8 @@ export interface AssetStore {
    * Optional, for a store with `retain`: the files recorded as `from`'s are `to`'s from now on. With
    * it, the pictures of a `.devella` file are put for a stand-in (an `owner` that is no document),
    * handed over once the document is open, and let go of when it is not opened after all. Without
-   * it, they are put for the document right away, and stay.
+   * it, they are put for the document right away, and stay. When the page goes away in the middle,
+   * nobody says so: a store that outlives it goes by `standInAge`.
    */
   handOver?(from: string, to: string): Promise<void>;
 }

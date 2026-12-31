@@ -5,10 +5,10 @@
 // they are for, and keeps them: it may be open somewhere else. Runs without a DOM.
 
 import type { Asset } from '../model';
-import { newId } from '../model';
 import { type AssetStore, type GuardedAssets, isAssetId } from './assets';
 import type { AssetCache } from './cache';
 import type { AssetCleanup } from './cleanup';
+import { newStandIn } from './stand-in';
 import type { SvgSanitizer } from './svg';
 import { type Turn, upload } from './upload';
 
@@ -43,7 +43,7 @@ export interface Adoption {
 export function startAdoption(host: AdoptionHost, owner: string): Adoption {
   const { assets, cache, sanitizeSvg, turn } = host;
   const lease = host.cleanup.lease();
-  const standIn = newId('opening');
+  const standIn = newStandIn();
   // The stores that keep files for the stand-in: the host may set another one in the middle.
   const holding = new Map<AssetStore, AssetStore>();
   const store: AssetStore = {

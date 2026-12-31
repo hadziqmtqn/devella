@@ -37,4 +37,5 @@ export {
 } from './processor';
 export { renderImage } from './render';
 export { type ImageSources, mapSources } from './sources';
+export { STAND_IN, standInAge } from './stand-in';
 export { isMonochrome, type SvgSanitizer, svgSize } from './svg';

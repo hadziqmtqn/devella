@@ -7,8 +7,11 @@
 // lets a document go of the files it no longer uses, and deletes a file once no document is left.
 // Files without an owners record (kept before version 2, or without an owner) are never deleted:
 // some document saved elsewhere may still show them.
+//
+// The pictures of a `.devella` file that is being opened are kept for a stand-in (#345). When the tab
+// is closed in the middle they stay behind, and are let go of a day later.
 
-import type { AssetStore } from '@devella/core';
+import { type AssetStore, STAND_IN, standInAge } from '@devella/core';
 import { committed, databaseOpener, ensureStore, settle } from '../idb';
 
 export const ASSETS_DB = 'devella-assets';
@@ -23,6 +26,9 @@ interface StoredOwners {
 const FILES = 'files';
 const OWNERS = 'owners';
 const BY_OWNER = 'owner';
+/** After this long, no tab is still opening the file a stand-in keeps pictures of. */
+const STAND_IN_MS = 24 * 60 * 60 * 1000;
+const leftBehind = (owner: string) => (standInAge(owner) ?? 0) > STAND_IN_MS;
 
 /** An asset store that keeps files in this browser's IndexedDB. */
 export function indexedDbAssets(name: string = ASSETS_DB): AssetStore {
@@ -46,6 +52,35 @@ export function indexedDbAssets(name: string = ASSETS_DB): AssetStore {
   ) => {
     const reading = owners.get(id);
     reading.onsuccess = () => then(reading.result as StoredOwners | undefined);
+  };
+
+  // Records that asset `id` is for `rest` only, and deletes its file when that is nobody.
+  const keepFor = (owners: IDBObjectStore, files: IDBObjectStore, id: string, rest: string[]) => {
+    if (rest.length > 0) {
+      owners.put({ owners: rest } satisfies StoredOwners, id);
+      return;
+    }
+    owners.delete(id);
+    files.delete(id);
+  };
+
+  // Lets go of what tabs left behind, once for each page.
+  let swept = false;
+  const sweep = async () => {
+    if (swept) return;
+    swept = true;
+    const { tx, files, owners } = await write();
+    const names = IDBKeyRange.bound(STAND_IN, `${STAND_IN}\uffff`);
+    const listing = owners.index(BY_OWNER).getAllKeys(names);
+    listing.onsuccess = () => {
+      for (const id of new Set(listing.result as string[])) {
+        withOwners(owners, id, (record) => {
+          const rest = (record?.owners ?? []).filter((owner) => !leftBehind(owner));
+          if (rest.length !== record?.owners.length) keepFor(owners, files, id, rest);
+        });
+      }
+    };
+    await committed(tx);
   };
 
   return {
@@ -89,12 +124,7 @@ export function indexedDbAssets(name: string = ASSETS_DB): AssetStore {
           if (used.has(id)) continue;
           withOwners(owners, id, (record) => {
             const rest = (record?.owners ?? []).filter((o) => o !== owner);
-            if (rest.length > 0) {
-              owners.put({ owners: rest } satisfies StoredOwners, id);
-              return;
-            }
-            owners.delete(id);
-            files.delete(id);
+            keepFor(owners, files, id, rest);
           });
         }
         for (const id of used) {
@@ -106,6 +136,8 @@ export function indexedDbAssets(name: string = ASSETS_DB): AssetStore {
         }
       };
       await committed(tx);
+      // After it: the document's files are recorded as its by now, whatever became of a stand-in.
+      await sweep().catch(() => {});
     },
     async handOver(from, to) {
       const { tx, owners } = await write();

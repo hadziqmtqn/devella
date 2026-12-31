@@ -153,7 +153,8 @@ export class AssetCache implements ImageSources {
 
   /**
    * `document` is about to be loaded, maybe with a store of its own set first: what did not come from
-   * where it says is let go of, and looked for there when it is drawn.
+   * where it says is let go of, and looked for there when it is drawn. So is what the store failed
+   * to give: it may be back.
    */
   loading(document: Frozen<Document>): void {
     const from = this.#from();
@@ -161,7 +162,9 @@ export class AssetCache implements ImageSources {
       origin?.doc === document.id &&
       origin.from === from &&
       origin.ref === document.assets[id]?.ref;
-    for (const [id, miss] of this.#missing) if (!stays(id, miss)) this.#missing.delete(id);
+    for (const [id, miss] of this.#missing) {
+      if (miss.failed !== null || !stays(id, miss)) this.#missing.delete(id);
+    }
     for (const [id, asked] of this.#loading) if (!stays(id, asked)) this.#loading.delete(id);
     for (const id of this.#files.keys()) if (!stays(id, this.#places.get(id))) this.#drop(id);
   }

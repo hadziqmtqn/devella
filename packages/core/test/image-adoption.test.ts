@@ -2,7 +2,7 @@
 // was opened are (image/adoption.ts).
 
 import { describe, expect, test, vi } from 'vitest';
-import { type AssetStore, createEmptyDocument, memoryAssetStore } from '../src';
+import { type AssetStore, createEmptyDocument, memoryAssetStore, standInAge } from '../src';
 import { archive, id, mount } from './archive-store-helpers';
 import { serverAssets } from './server-assets';
 
@@ -91,4 +91,24 @@ describe('a store that can hand files over, as the one in this browser', () => {
     expect(await has(1)).toBe(true);
     expect(owners[0]).toMatch(/^doc_/);
   });
+});
+
+test('the name of a stand-in says how old it is; no document has such a name', async () => {
+  const names: string[] = [];
+  const memory = memoryAssetStore();
+  const editor = mount({
+    ...memory,
+    put(file, meta) {
+      names.push(meta.owner ?? '');
+      return memory.put(file, meta);
+    },
+  });
+  const before = Date.now();
+  await editor.importArchive(archive([id(1)]));
+  const age = standInAge(names[0] ?? '', before + 60_000);
+  expect(age).toBeGreaterThan(50_000);
+  expect(age).toBeLessThanOrEqual(60_000);
+  for (const owner of [editor.getDocument().id, 'opening_1', 'devella-opening', '']) {
+    expect(standInAge(owner)).toBeNull();
+  }
 });

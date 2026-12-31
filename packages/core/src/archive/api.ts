@@ -26,7 +26,7 @@ export const ARCHIVE_EXTENSION = '.devella';
  * Why an import left the document as it was. `unreadable`: the file is not a `.devella` this version
  * reads. `changed`: while its pictures were being kept, the document was edited, another one was
  * loaded, or the editor was destroyed; the same import again would go through. `cancelled`: by
- * `cancelImport`, or the user.
+ * `cancelImport`, the user, or another file that was opened after it.
  */
 export type ArchiveImportProblem = 'cancelled' | 'changed' | 'unreadable';
 
@@ -64,7 +64,7 @@ export interface ArchiveCommands {
    * history starts again). Its pictures' files are kept in the asset store; SVG files are cleaned
    * by the `svgSanitizer` again, and refused without one. Resolves with `ok` false, and the
    * document unchanged, when the file is not one, and when the document was edited or replaced
-   * before all files were kept.
+   * before all files were kept. A file still being opened is given up for this one.
    */
   importArchive(file: Blob): Promise<ArchiveImportResult>;
   /**
@@ -99,10 +99,10 @@ interface Run {
 
 export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
   const { store, activity } = host;
-  const runs = new Set<Run>();
+  let current: Run | null = null;
   const tell = () => {
     try {
-      activity.set({ opening: [...runs].at(-1)?.name ?? null });
+      activity.set({ opening: current?.name ?? null });
     } catch (error) {
       // A listener's, of the host: the import goes on.
       queueMicrotask(() => {
@@ -165,7 +165,7 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       }
       if (!wanted()) return refused(run.cancelled ? 'cancelled' : 'changed');
       // From here on there is no way back, whatever the host's listeners do or throw.
-      runs.delete(run);
+      current = null;
       opened = true;
       host.load(doc);
       return { ok: true, missing, notStored };
@@ -199,21 +199,22 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
           resolve(refused('cancelled'));
         };
       });
-      runs.add(run);
+      // Of two files, the one chosen last is the one to see, whichever is ready first.
+      current?.cancel();
+      current = run;
       // The UI covers the editor now, which ends what the user was typing around the canvas.
       tell();
       try {
         // Uploads under way end by themselves; nobody has to wait for them.
         return await Promise.race([open(file, run), cancelled]);
       } finally {
-        runs.delete(run);
+        if (current === run) current = null;
         tell();
       }
     },
     cancelImport() {
-      const going = runs.size > 0;
-      for (const run of runs) run.cancel();
-      return going;
+      current?.cancel();
+      return current !== null;
     },
   };
 }
