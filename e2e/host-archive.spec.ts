@@ -1,5 +1,5 @@
 // `.devella` files into and out of a store on the app's own server (#345), which may be slow or
-// down: what the user does meanwhile stays, and they are told how it went.
+// down: the editor waits for the file, which can be given up, and the user is told how it went.
 
 import { expect, type Page, test } from '@playwright/test';
 import type { DevellaCanvas } from '../packages/web/src/element';
@@ -110,7 +110,8 @@ test('a canvas that goes while a .devella file is being stored leaves no error',
   await page.waitForTimeout(200);
 });
 
-test('what the user writes while a .devella file is being stored stays', async ({ page }) => {
+/** The left canvas in the middle of opening a file with one picture, which the server holds back. */
+async function opening(page: Page) {
   await add(page, 'left', 'ws1');
   await drop(page, 'left', '#e5484d');
   await expect(pictures(page, 'left')).toHaveCount(1);
@@ -119,84 +120,153 @@ test('what the user writes while a .devella file is being stored stays', async (
   server.hold();
   await openArchive(page, file);
   await expect.poll(() => server.waiting).toBe(1);
+  const card = el(page, 'left').getByRole('dialog', { name: 'Opening notes.devella…' });
+  await expect(card).toBeVisible();
+  return { file, card };
+}
 
-  // Still typing when the file is ready.
-  await el(page, 'left').locator('svg.devella-canvas').focus();
+test('the editor cannot be used while a .devella file is being stored', async ({ page }) => {
+  const { card } = await opening(page);
+  await expect(card).toBeFocused();
+  const canvas = el(page, 'left').locator('svg.devella-canvas');
+  const text = el(page, 'left').locator('[data-tool="text"]');
+
+  // Not by the keyboard: shortcuts, Tab, a paste, or the host that hands it the focus.
   await page.keyboard.press('t');
-  await page.mouse.click(200, 200);
-  await page.keyboard.type('Shop');
-  server.answer();
-  await expect(toast(page, 'left')).toContainText('notes.devella was not opened');
-  await page.keyboard.type('ping');
-  await page.keyboard.press('Escape');
-  const { elements } = await documentOf(page, 'left');
-  expect(elements).toMatchObject([{ type: 'text', text: 'Shopping' }]);
-});
+  await expect(text).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(el(page, 'left').getByRole('search')).toBeHidden();
+  await card.evaluate((node) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'pasted');
+    const init = { bubbles: true, cancelable: true, composed: true, clipboardData: data };
+    node.dispatchEvent(new ClipboardEvent('paste', init));
+  });
+  for (const _ of [1, 2]) {
+    await page.keyboard.press('Tab');
+    await expect(card.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  }
+  await el(page, 'left').evaluate((node: DevellaCanvas) => node.editor?.focus());
+  await expect(card).toBeFocused();
+  await expect(canvas).not.toBeFocused();
 
-test('a stroke being drawn when a .devella file is ready is finished, and stays', async ({
-  page,
-}) => {
-  await add(page, 'left', 'ws1');
-  await drop(page, 'left', '#e5484d');
+  // Nor by the mouse, and a press beside the card does not take the focus out of it.
+  await page.mouse.dblclick(120, 200);
+  const box = await text.boundingBox();
+  if (!box) throw new Error('no toolbar');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(text).toHaveAttribute('aria-pressed', 'false');
+  await expect(card).toBeFocused();
+  expect((await documentOf(page, 'left')).elements).toEqual([]);
+
+  server.answer();
+  await expect(toast(page, 'left')).toContainText('Opened notes.devella');
+  await expect(card).toHaveCount(0);
   await expect(pictures(page, 'left')).toHaveCount(1);
-  const file = await archiveOf(page, 'left');
-  await add(page, 'left', 'ws2');
-  server.hold();
-  await openArchive(page, file);
-  await expect.poll(() => server.waiting).toBe(1);
-
-  await el(page, 'left').locator('svg.devella-canvas').focus();
-  await page.keyboard.press('p');
-  await page.mouse.move(150, 300);
-  await page.mouse.down();
-  await page.mouse.move(200, 320, { steps: 4 });
-  server.answer();
-  await expect.poll(() => server.files.size).toBe(2);
-  await page.waitForTimeout(300);
-  await expect(toast(page, 'left')).toBeHidden();
-  await page.mouse.move(260, 300, { steps: 4 });
-  await page.mouse.up();
-  await expect(toast(page, 'left')).toContainText('notes.devella was not opened');
-  const { elements } = await documentOf(page, 'left');
-  expect(elements).toMatchObject([{ type: 'stroke' }]);
+  await expect(canvas).toBeFocused();
+  await page.keyboard.press('t');
+  await expect(text).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('a name being typed when a .devella file is ready stays, and is not given to that file', async ({
+for (const how of ['Cancel', 'Esc'] as const) {
+  test(`${how} gives up opening a .devella file at once, whatever the server does`, async ({
+    page,
+  }) => {
+    const { file, card } = await opening(page);
+    if (how === 'Esc') await page.keyboard.press('Escape');
+    else await card.getByRole('button', { name: 'Cancel' }).click();
+    await expect(card).toHaveCount(0);
+    await expect(el(page, 'left').locator('svg.devella-canvas')).toBeFocused();
+    const answered = page.waitForResponse((response) => response.url().includes('/ws2/'));
+    server.answer();
+    await (await answered).finished();
+    await page.waitForTimeout(200);
+    await expect(toast(page, 'left')).toBeHidden();
+    expect((await documentOf(page, 'left')).elements).toEqual([]);
+
+    await openArchive(page, file);
+    await expect(pictures(page, 'left')).toHaveCount(1);
+  });
+}
+
+test('a file the host opens covers the editor too, and ends what was being typed there', async ({
   page,
 }) => {
   await page.setViewportSize(WIDE);
   await add(page, 'left', 'ws1');
   await drop(page, 'left', '#e5484d');
   await expect(pictures(page, 'left')).toHaveCount(1);
-  const file = await archiveOf(page, 'left');
+  const file = (await archiveOf(page, 'left')).buffer.toString('base64');
+  await add(page, 'left', 'ws2');
+  await el(page, 'left').locator('.devella-brand-title').dblclick();
+  await el(page, 'left').locator('.devella-brand-field').fill('Budget');
+  server.hold();
+  const result = el(page, 'left').evaluate(async (node: DevellaCanvas, base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return node.editor?.importArchive(new Blob([bytes]));
+  }, file);
+  const card = el(page, 'left').getByRole('dialog', { name: 'Opening a .devella file…' });
+  await expect(card).toBeFocused();
+  await expect(el(page, 'left').locator('.devella-brand-field')).toHaveCount(0);
+  expect((await documentOf(page, 'left')).title).toBe('Budget');
+  await expect.poll(() => server.waiting).toBe(1);
+  server.answer();
+  // The name was typed before: it does not keep the file from opening, nor end up on it.
+  expect(await result).toMatchObject({ ok: true });
+  expect((await documentOf(page, 'left')).title).toBe('Pictures');
+});
+
+test('text being typed on the canvas is kept when the host opens a file, and Cancel leaves it', async ({
+  page,
+}) => {
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  const file = (await archiveOf(page, 'left')).buffer.toString('base64');
+  await add(page, 'left', 'ws2');
+  await page.mouse.dblclick(200, 300);
+  await page.keyboard.type('Groceries');
+  server.hold();
+  const result = el(page, 'left').evaluate(async (node: DevellaCanvas, base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return node.editor?.importArchive(new File([bytes], 'trip.devella'));
+  }, file);
+  const card = el(page, 'left').getByRole('dialog');
+  await expect(card).toHaveCount(1);
+  await expect(card).toBeFocused();
+  await expect.poll(() => server.waiting).toBe(1);
+  await page.keyboard.press('Escape');
+  expect(await result).toMatchObject({ ok: false, problem: 'cancelled' });
+  await expect(card).toHaveCount(0);
+  expect(JSON.stringify((await documentOf(page, 'left')).elements)).toContain('Groceries');
+  server.answer();
+});
+
+test('it does not take the focus from a field of the page', async ({ page }) => {
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  const file = (await archiveOf(page, 'left')).buffer.toString('base64');
   await add(page, 'left', 'ws2');
   server.hold();
-  await openArchive(page, file);
+  const result = el(page, 'left').evaluate(async (node: DevellaCanvas, base64) => {
+    const field = document.createElement('input');
+    field.id = 'chat';
+    field.style.cssText = 'position: fixed; right: 0; top: 0';
+    document.body.append(field);
+    field.focus();
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return node.editor?.importArchive(new File([bytes], 'trip.devella'));
+  }, file);
+  await expect(
+    el(page, 'left').getByRole('dialog', { name: 'Opening trip.devella…' }),
+  ).toBeVisible();
+  await page.keyboard.type('hello');
   await expect.poll(() => server.waiting).toBe(1);
-  const title = el(page, 'left').locator('.devella-brand-title');
-  await title.dblclick();
-  const field = el(page, 'left').locator('.devella-brand-field');
-  await field.fill('Budget');
   server.answer();
-  await expect(toast(page, 'left')).toContainText('notes.devella was not opened');
-  await expect(field).toHaveCount(0);
-  expect(await documentOf(page, 'left')).toMatchObject({ title: 'Budget', elements: [] });
-
-  // A field nothing was typed in does not keep the file from opening.
-  server.hold();
-  await openArchive(page, file);
-  await expect.poll(() => server.waiting).toBe(1);
-  await title.dblclick();
-  await expect(field).toBeFocused();
-  server.answer();
-  await expect(pictures(page, 'left')).toHaveCount(1);
-  await expect(field).toHaveCount(0);
-  expect((await documentOf(page, 'left')).title).toBe('Pictures');
-  await page.keyboard.press('t'); // the canvas has the keys
-  await expect(el(page, 'left').locator('[data-tool="text"]')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  expect(await result).toMatchObject({ ok: true });
+  await expect(page.locator('#chat')).toBeFocused();
+  await expect(page.locator('#chat')).toHaveValue('hello');
 });
 
 test('a name being typed is not given to another note the host shows', async ({ page }) => {

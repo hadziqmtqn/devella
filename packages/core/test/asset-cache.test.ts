@@ -120,6 +120,72 @@ describe('files still waiting for their turn', () => {
   });
 });
 
+describe('a canvas that shows one document after another', () => {
+  /** Two servers with a file of their own under the same id and ref; the first one's is shown. */
+  async function between() {
+    const [a, b] = [serverAssets(), serverAssets()];
+    await a.store.put(new Blob(['false'], { type: 'image/webp' }), meta);
+    await b.store.put(new Blob(['real'], { type: 'image/webp' }), meta);
+    const host = { store: a.store };
+    const first = showing({ [HASH]: `ws/${HASH}` });
+    const parts = setup(() => host.store, first);
+    const load = (document: Document, store = host.store) => {
+      host.store = store;
+      parts.cache.loading(document);
+      parts.shown.document = document;
+    };
+    const text = async () => (await parts.cache.file(HASH))?.text();
+    return { ...parts, a, b, first, load, text };
+  }
+
+  test("the picture of one never passes for the other's", async () => {
+    const { cache, b, first, load, text } = await between();
+    expect(await text()).toBe('false');
+    expect(cache.href(HASH)).toBe('blob:1');
+    load(showing({ [HASH]: `ws/${HASH}` }), b.store);
+    expect(cache.href(HASH)).toBeUndefined();
+    expect(await text()).toBe('real');
+    // Nor when it is a copy with the same document id.
+    load(first);
+    expect(await text()).toBe('real');
+  });
+
+  test('a copy of a document in another store does not get its pictures', async () => {
+    const { b, first, load, text } = await between();
+    expect(await text()).toBe('false');
+    load({ ...first }, b.store);
+    expect(await text()).toBe('real');
+  });
+
+  test('an answer that comes after the other one is shown does not get there', async () => {
+    const { cache, a, b, first, load, text } = await between();
+    a.slow = true;
+    const asked = text();
+    await vi.waitFor(() => expect(a.waiting()).toBe(1));
+    load({ ...first }, b.store);
+    a.answer();
+    expect(await asked).toBe('false'); // for whoever asked, such as an export
+    expect(cache.has(HASH)).toBe(false);
+    expect(await text()).toBe('real');
+  });
+
+  test('the same document loaded anew keeps what is here', async () => {
+    const { cache, a, first, load, text } = await between();
+    await text();
+    a.asked.length = 0;
+    load({ ...first });
+    expect(cache.href(HASH)).toBe('blob:1');
+    expect(a.asked).toEqual([]);
+  });
+
+  test('a picture kept for a document that is gone is not shown', async () => {
+    const { cache, first, load } = await between();
+    load(showing({ [HASH]: `ws/${HASH}` }));
+    cache.keep(HASH, file(), { ref: `ws/${HASH}`, doc: first.id });
+    expect(cache.has(HASH)).toBe(false);
+  });
+});
+
 describe('two documents with the same picture, each in a store of its own', () => {
   test('the second asks its own store, whatever the first one answers', async () => {
     const [first, second] = [serverAssets(), serverAssets()];

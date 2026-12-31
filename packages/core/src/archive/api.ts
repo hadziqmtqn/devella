@@ -3,16 +3,18 @@
 // does: the files go into this editor's asset store first, recorded as the document's. The canvas
 // then asks the store for them as it draws the pictures, as for any document.
 //
-// Keeping the files can take a while (a store behind a slow server), and the user goes on
-// meanwhile, or the host shows another note. An import that would replace something else than what
-// was there when it began is dropped: what is on the canvas by then is never thrown away.
+// Keeping the files can take a while (a store behind a slow server). The built-in UI shows that
+// meanwhile and lets nobody edit (ui/archive/opening.ts), but the host may show another note, or
+// have a UI of its own. An import that would replace something else than what was there when it
+// began is dropped: what is on the canvas by then is never thrown away.
 
 import { assetIdsOf } from '../image/export';
 import type { ArchiveFiles } from '../image/mount';
 import { takeTurns } from '../image/turns';
 import type { Activity } from '../input/activity';
 import { type Document, loadDocument } from '../model';
-import type { DocumentStore, Frozen } from '../store';
+import type { DocumentStore } from '../store';
+import { watchEdits } from './edits';
 import { readArchive, writeArchive } from './format';
 
 /** The `.devella` file's type: a ZIP. */
@@ -22,9 +24,10 @@ export const ARCHIVE_EXTENSION = '.devella';
 /**
  * Why an import left the document as it was. `unreadable`: the file is not a `.devella` this version
  * reads. `changed`: while its pictures were being kept, the document was edited, another one was
- * loaded, or the editor was destroyed; the same import again would go through.
+ * loaded, or the editor was destroyed; the same import again would go through. `cancelled`: by
+ * `cancelImport`, or the user.
  */
-export type ArchiveImportProblem = 'changed' | 'unreadable';
+export type ArchiveImportProblem = 'cancelled' | 'changed' | 'unreadable';
 
 export interface ArchiveExportOptions {
   /**
@@ -63,16 +66,19 @@ export interface ArchiveCommands {
    * before all files were kept.
    */
   importArchive(file: Blob): Promise<ArchiveImportResult>;
+  /**
+   * Gives up opening a `.devella` file: `importArchive` resolves at once, and the document stays.
+   * Returns false when none is being opened (`getActivity().opening`).
+   */
+  cancelImport(): boolean;
 }
 
 export interface ArchiveHost {
   readonly store: DocumentStore;
   readonly files: ArchiveFiles;
-  readonly activity: Pick<Activity, 'pressed' | 'released'>;
+  readonly activity: Pick<Activity, 'pressed' | 'released' | 'set'>;
   /** Ends typing, keeping the text, so it is in the file. */
   commit(): void;
-  /** Leaves the UI's text field that is being typed in, if any, keeping its text. */
-  leaveField(): void;
   /** Replaces the document (the editor's `load`). */
   load(doc: Document): void;
 }
@@ -83,15 +89,87 @@ const refused = (problem: ArchiveImportProblem): ArchiveImportResult => {
   return { ok: false, problem, missing: 0, notStored: 0 };
 };
 
-// Whether `now` is `before`, except for the viewport: panning is no edit. A change shares what it
-// leaves alone, undo brings the same parts back, and a load makes all of them anew.
-const unchanged = (before: Frozen<Document>, now: Frozen<Document>): boolean =>
-  (Object.keys({ ...before, ...now }) as (keyof Document)[]).every(
-    (key) => key === 'viewport' || before[key] === now[key],
-  );
+/** An import under way. */
+interface Run {
+  readonly name: string;
+  cancelled: boolean;
+  cancel(): void;
+}
 
 export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
   const { store, activity } = host;
+  const runs = new Set<Run>();
+  const tell = () => {
+    try {
+      activity.set({ opening: [...runs].at(-1)?.name ?? null });
+    } catch (error) {
+      // A listener's, of the host: the import goes on.
+      queueMicrotask(() => {
+        throw error;
+      });
+    }
+  };
+
+  const open = async (file: Blob, run: Run): Promise<ArchiveImportResult> => {
+    const edits = watchEdits(store);
+    // Set once a picture was left out: the import cannot go on, even if the edit is undone.
+    let dropped = false;
+    const wanted = () => {
+      dropped ||= run.cancelled || edits.edited();
+      return !dropped;
+    };
+    let lease: ReturnType<ArchiveFiles['lease']> | undefined;
+    try {
+      let doc: Document;
+      let files: Map<string, Uint8Array>;
+      try {
+        const archive = await readArchive(await bytesOf(file));
+        doc = loadDocument(archive.document);
+        files = archive.files;
+      } catch {
+        return refused('unreadable');
+      }
+      let missing = 0;
+      let notStored = 0;
+      // A document also lists pictures that were deleted; nobody misses those.
+      const shown = assetIdsOf(doc.elements);
+      lease = host.files.lease();
+      await lease.ready;
+      const turn = takeTurns();
+      const adopting = Object.values(doc.assets).map((asset) =>
+        turn(async () => {
+          // Nobody will see the rest. The files kept so far stay: they are recorded as this
+          // document's, and it may be open somewhere else.
+          if (!wanted()) return;
+          const data = files.get(asset.id);
+          let kept: Awaited<ReturnType<ArchiveFiles['adopt']>> = null;
+          if (data) {
+            const blob = new Blob([data as BlobPart], { type: asset.mime });
+            try {
+              kept = await host.files.adopt(asset, blob, doc.id, wanted);
+            } catch {
+              if (shown.has(asset.id)) notStored += 1;
+            }
+          }
+          if (kept) Object.assign(asset, kept);
+          else if (shown.has(asset.id)) missing += 1;
+        }),
+      );
+      await Promise.all(adopting);
+      // Not everything the user does is in the document at once, and a load would drop the rest:
+      // a picture lands when it is stored, a stroke when the pen is lifted.
+      while (!run.cancelled && !edits.edited() && (store.pending || activity.pressed)) {
+        await Promise.all([store.idle(), activity.released()]);
+      }
+      if (!wanted()) return refused(run.cancelled ? 'cancelled' : 'changed');
+      host.load(doc);
+      return { ok: true, missing, notStored };
+    } finally {
+      edits.stop();
+      lease?.end();
+    }
+  };
+
   return {
     async exportArchive(options = {}) {
       host.commit();
@@ -109,64 +187,28 @@ export function createArchiveCommands(host: ArchiveHost): ArchiveCommands {
       return new Blob([writeArchive(doc, files) as BlobPart], { type: ARCHIVE_MIME });
     },
     async importArchive(file) {
-      const before = store.document;
-      const stale = () => store.destroyed || !unchanged(before, store.document);
-      // Set once a picture was left out: the import cannot go on, even if the edit is undone.
-      let dropped = false;
-      const wanted = () => {
-        dropped ||= stale();
-        return !dropped;
-      };
-      let doc: Document;
-      let files: Map<string, Uint8Array>;
+      const run: Run = { name: (file as File).name ?? '', cancelled: false, cancel: () => {} };
+      const cancelled = new Promise<ArchiveImportResult>((resolve) => {
+        run.cancel = () => {
+          run.cancelled = true;
+          resolve(refused('cancelled'));
+        };
+      });
+      runs.add(run);
+      // The UI covers the editor now, which ends what the user was typing around the canvas.
+      tell();
       try {
-        const archive = await readArchive(await bytesOf(file));
-        doc = loadDocument(archive.document);
-        files = archive.files;
-      } catch {
-        return refused('unreadable');
-      }
-      let missing = 0;
-      let notStored = 0;
-      // A document also lists pictures that were deleted; nobody misses those.
-      const shown = assetIdsOf(doc.elements);
-      const lease = host.files.lease();
-      try {
-        await lease.ready;
-        const turn = takeTurns();
-        const adopting = Object.values(doc.assets).map((asset) =>
-          turn(async () => {
-            // Nobody will see the rest. The files kept so far stay: they are recorded as this
-            // document's, and it may be open somewhere else.
-            if (!wanted()) return;
-            const data = files.get(asset.id);
-            let kept: Awaited<ReturnType<ArchiveFiles['adopt']>> = null;
-            if (data) {
-              const blob = new Blob([data as BlobPart], { type: asset.mime });
-              try {
-                kept = await host.files.adopt(asset, blob, doc.id, wanted);
-              } catch {
-                if (shown.has(asset.id)) notStored += 1;
-              }
-            }
-            if (kept) Object.assign(asset, kept);
-            else if (shown.has(asset.id)) missing += 1;
-          }),
-        );
-        await Promise.all(adopting);
-        // Not everything the user does is in the document at once, and a load would drop the rest:
-        // a picture lands when it is stored, a stroke when the pen is lifted.
-        while (!stale() && (store.pending || activity.pressed)) {
-          await Promise.all([store.idle(), activity.released()]);
-        }
-        // The document's name is changed in a field, and set once that is left.
-        if (wanted()) host.leaveField();
-        if (!wanted()) return refused('changed');
-        host.load(doc);
+        // Uploads under way end by themselves; nobody has to wait for them.
+        return await Promise.race([open(file, run), cancelled]);
       } finally {
-        lease.end();
+        runs.delete(run);
+        tell();
       }
-      return { ok: true, missing, notStored };
+    },
+    cancelImport() {
+      const going = runs.size > 0;
+      for (const run of runs) run.cancel();
+      return going;
     },
   };
 }

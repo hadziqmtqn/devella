@@ -46,6 +46,14 @@ export interface ExportOptions {
   background?: ExportBackground;
 }
 
+export interface ExportPreviewOptions extends ExportOptions {
+  /**
+   * For a preview made again and again: a picture whose store failed to give it moments ago shows as
+   * missing at once, rather than being waited for once more.
+   */
+  preview?: boolean;
+}
+
 /** What an export covers: the scope it resolves to, how many pictures, and the first one's size. */
 export interface ExportMeasure {
   scope: ExportScope;
@@ -71,7 +79,7 @@ export interface ExportCommands {
    * The export as standalone SVG documents, one per picture, with the fonts their text uses
    * embedded: what `export` rasterises.
    */
-  exportSvg(options?: ExportOptions): Promise<string[]>;
+  exportSvg(options?: ExportPreviewOptions): Promise<string[]>;
   /** What `export(options)` would cover; null when there is nothing to export. */
   measureExport(options?: ExportOptions): ExportMeasure | null;
   /** The scope an export starts with: the selection, else the page most in view, else the canvas. */
@@ -101,8 +109,8 @@ export interface ExportHost {
   commit(): void;
   /** Forgets text laid out with a fallback font, once the real one has loaded. */
   relayout(): void;
-  /** The files of pictures `assetIds`, as data URLs for the export to embed. */
-  images?(assetIds: ReadonlySet<string>): Promise<ImageSources>;
+  /** The files of pictures `assetIds`, as data URLs for the export (or its `preview`) to embed. */
+  images?(assetIds: ReadonlySet<string>, preview?: boolean): Promise<ImageSources>;
 }
 
 const MIME: Record<ExportFormat, string> = {
@@ -143,10 +151,11 @@ export function createExportCommands(host: ExportHost): ExportCommands {
 
   // Pictures for the frames of one export: a file that was not to be had for one of them is not
   // asked for again for the next. A server that does not answer would be waited for on every page.
-  const picturesOnce = (): Pictures => {
+  const picturesOnce = (preview = false): Pictures => {
     const lost = new Set<string>();
     return async (assetIds) => {
-      const images = await host.images?.(new Set([...assetIds].filter((id) => !lost.has(id))));
+      const wanted = new Set([...assetIds].filter((id) => !lost.has(id)));
+      const images = await host.images?.(wanted, preview);
       for (const id of assetIds) if (!images?.href(id)) lost.add(id);
       return images;
     };
@@ -282,7 +291,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       await ready();
       const { background, frames } = request(options);
       const scale = options.scale ?? 1;
-      const pictures = picturesOnce();
+      const pictures = picturesOnce(options.preview);
       return Promise.all(
         frames.map(async (frame) => toSvgString(await svgOf(frame, scale, background, pictures))),
       );

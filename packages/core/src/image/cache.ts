@@ -8,8 +8,10 @@
 // a preview (the Library) does too, but only once in a while. When the file comes, the canvas shows
 // it as well.
 //
-// A file is the same whatever document shows it, but where it is kept is the document's to say (its
-// asset's `ref`): that one place did not have it says nothing about another.
+// Where a file is kept is the document's to say (its asset's `ref`), and the host may keep each
+// document's pictures in a store of its own. What one place gave, or did not have, says nothing about
+// another: nothing proves that a file belongs to its id, so one document's picture may be made to
+// pass for another's. When a document is loaded, only what came from its own place stays.
 
 import type { Document } from '../model';
 import type { Frozen } from '../store';
@@ -21,7 +23,7 @@ import { takeTurns } from './turns';
 export const PREVIEW_RETRY_MS = 30_000;
 
 export interface AssetCacheHost {
-  readonly store: AssetStore & Partial<Pick<GuardedAssets, 'now'>>;
+  readonly store: AssetStore & Partial<Pick<GuardedAssets, 'given' | 'now'>>;
   /** The document being drawn: its asset metadata says where each file is kept. */
   document(): Frozen<Document>;
   /** The page's `URL`, for object URLs. */
@@ -43,13 +45,18 @@ export interface Place {
   readonly doc: string;
 }
 
+/** The place, and the store it was looked for in. */
+interface Origin extends Place {
+  readonly from: AssetStore | null;
+}
+
 /** A file that was not to be had there. */
-interface Miss extends Place {
+interface Miss extends Origin {
   /** When the store failed to give it; null when the store does not have it. */
   readonly failed: number | null;
 }
 
-interface Loading extends Place {
+interface Loading extends Origin {
   file: Promise<Blob | null>;
   /** Someone needs the file itself, whatever the canvas shows by the time its turn comes. */
   needed: boolean;
@@ -62,7 +69,7 @@ export class AssetCache implements ImageSources {
   readonly #urls = new Map<string, string>();
   readonly #files = new Map<string, Blob>();
   // Where the store had the file, or got it.
-  readonly #places = new Map<string, Place>();
+  readonly #places = new Map<string, Origin>();
   readonly #missing = new Map<string, Miss>();
   readonly #loading = new Map<string, Loading>();
   #destroyed = false;
@@ -124,11 +131,11 @@ export class AssetCache implements ImageSources {
 
   /**
    * Holds `file` as asset `assetId`'s: an import's local copy, or a file the store gave. `place` is
-   * where the store has it.
+   * where the store has it. Not when another document is shown by now.
    */
-  keep(assetId: string, file: Blob, place: Place): void {
-    if (this.#destroyed) return;
-    this.#places.set(assetId, place);
+  keep(assetId: string, file: Blob, place: Place & Partial<Origin>): void {
+    if (this.#destroyed || place.doc !== this.#host.document().id) return;
+    this.#places.set(assetId, { from: this.#from(), ...place });
     if (this.#files.has(assetId)) return;
     this.#files.set(assetId, file);
     this.#urls.set(assetId, this.#host.urls.createObjectURL(file));
@@ -143,18 +150,27 @@ export class AssetCache implements ImageSources {
   }
 
   /**
+   * `document` is about to be loaded, maybe with a store of its own set first: what did not come from
+   * where it says is let go of, and looked for there when it is drawn.
+   */
+  loading(document: Frozen<Document>): void {
+    const from = this.#from();
+    const stays = (id: string, origin: Origin | undefined) =>
+      origin?.doc === document.id &&
+      origin.from === from &&
+      origin.ref === document.assets[id]?.ref;
+    for (const [id, miss] of this.#missing) if (!stays(id, miss)) this.#missing.delete(id);
+    for (const [id, asked] of this.#loading) if (!stays(id, asked)) this.#loading.delete(id);
+    for (const id of this.#files.keys()) if (!stays(id, this.#places.get(id))) this.#drop(id);
+  }
+
+  /**
    * Lets go of the files of assets not in `used`: a cleanup may have deleted them from the store,
    * so an import of the same file stores it again rather than trusting this copy.
    */
   forgetExcept(used: ReadonlySet<string>): void {
     for (const id of this.#missing.keys()) if (!used.has(id)) this.#missing.delete(id);
-    for (const [id, url] of this.#urls) {
-      if (used.has(id)) continue;
-      this.#host.urls.revokeObjectURL(url);
-      this.#urls.delete(id);
-      this.#files.delete(id);
-      this.#places.delete(id);
-    }
+    for (const id of this.#files.keys()) if (!used.has(id)) this.#drop(id);
   }
 
   /** Lets go of every object URL. */
@@ -165,6 +181,24 @@ export class AssetCache implements ImageSources {
     this.#files.clear();
     this.#places.clear();
     this.#missing.clear();
+  }
+
+  #drop(assetId: string): void {
+    const url = this.#urls.get(assetId);
+    if (url) this.#host.urls.revokeObjectURL(url);
+    this.#urls.delete(assetId);
+    this.#files.delete(assetId);
+    this.#places.delete(assetId);
+  }
+
+  // The host's store at this moment; null when that cannot be told.
+  #from(): AssetStore | null {
+    const { store } = this.#host;
+    try {
+      return store.given ? store.given() : store;
+    } catch {
+      return null;
+    }
   }
 
   // Where the document says asset `assetId`'s file is.
@@ -193,7 +227,7 @@ export class AssetCache implements ImageSources {
       return loading.file;
     }
     const place = { ref: this.#ref(assetId), doc: this.#host.document().id };
-    const asked: Loading = { ...place, needed, file: Promise.resolve(null) };
+    const asked: Loading = { ...place, from: this.#from(), needed, file: Promise.resolve(null) };
     this.#loading.set(assetId, asked);
     asked.file = this.#load(assetId, asked);
     return asked.file;
@@ -201,7 +235,7 @@ export class AssetCache implements ImageSources {
 
   // Never rejects.
   async #load(assetId: string, asked: Loading): Promise<Blob | null> {
-    const { ref, doc } = asked;
+    const { ref, doc, from } = asked;
     const mime = this.#host.document().assets[assetId]?.mime ?? '';
     let file: Blob | null = null;
     let failed: number | null = null;
@@ -212,7 +246,8 @@ export class AssetCache implements ImageSources {
       const got = await this.#turn(async () => {
         // Its turn may come long after another document was loaded, whose pictures wait behind it,
         // and which may have come with a store of its own.
-        const late = this.#destroyed || !this.#current(assetId, asked);
+        const latest = this.#loading.get(assetId) === asked;
+        const late = this.#destroyed || !latest || !this.#current(assetId, asked);
         skipped = late && !asked.needed;
         return skipped ? null : (late ? before : store).get(ref);
       });
@@ -223,10 +258,11 @@ export class AssetCache implements ImageSources {
     // Asked for from another place meanwhile: that answer is the one that counts.
     const latest = this.#loading.get(assetId) === asked;
     if (latest) this.#loading.delete(assetId);
-    if (file) this.keep(assetId, file, { ref, doc });
-    else if (latest && !skipped && !this.#destroyed && !this.#files.has(assetId)) {
+    if (!latest) return file;
+    if (file) this.keep(assetId, file, { ref, doc, from });
+    else if (!skipped && !this.#destroyed && !this.#files.has(assetId)) {
       const shown = this.#miss(assetId) !== undefined;
-      this.#missing.set(assetId, { ref, doc, failed });
+      this.#missing.set(assetId, { ref, doc, from, failed });
       if (!shown) this.#host.changed();
     }
     return file;

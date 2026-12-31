@@ -1,7 +1,8 @@
 // Saving the document as a `.devella` file and opening one, from the canvas's context menu: the
 // file is saved as the export dialog's files are (ui/file-saver.ts), and opened from the system
 // file picker, after asking (confirm.ts) when it would replace a document with something in it. A
-// message says how it went. Only the public editor API: `exportArchive`, `importArchive`.
+// message says how it went. While one is being opened, the editor waits behind a card with Cancel
+// (opening.ts). Only the public editor API: `exportArchive`, `importArchive`, `cancelImport`.
 
 import type { Editor } from '../../api';
 import type { ArchiveImportResult } from '../../archive';
@@ -10,7 +11,8 @@ import type { Translate } from '../../i18n';
 import type { FileSaver } from '../file-saver';
 import { confirmOpen } from './confirm';
 
-export { ARCHIVE_STYLE } from './confirm';
+export { CONFIRM_STYLE } from './confirm';
+export { mountOpening } from './opening';
 
 export interface ArchiveActions {
   /** Saves the document as a `.devella` file. */
@@ -93,6 +95,7 @@ export function archiveActions(
           notify(t('archive.openFailed', { name }));
           throw error; // a bug, here or in the host's code: it is for whoever watches for those
         }
+        if (result.problem === 'cancelled') return; // by the user, who knows
         // `changed` is also what an editor that is gone answers: its messages go nowhere.
         if (result.problem === 'changed') notify(t('archive.changed', { name }));
         else if (!result.ok) notify(t('archive.unreadable', { name }));

@@ -145,7 +145,7 @@ export class DevellaCanvas extends Base {
    * own server. Without one, in this browser's IndexedDB; setting null or undefined brings that
    * back. Set it before `document`, or before the element joins the page: pictures are looked for
    * as soon as they are drawn. Set later, it takes the calls from then on, but pictures already
-   * looked for are not looked for again.
+   * looked for are not looked for again until a document is loaded.
    */
   get assets(): AssetStore | undefined {
     return this.#assets;

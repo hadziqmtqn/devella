@@ -9,7 +9,7 @@ import { READING_SIDE_STYLE } from './side';
 
 /** Always in the UI's stylesheet: whatever parts are shown, they hide while reading. */
 export const READING_CHROME_STYLE = `
-.devella-ui[data-reading] > :not(.devella-read):not(.devella-toast):not(style) {
+.devella-ui[data-reading] > :not(.devella-read):not(.devella-toast):not(.devella-opening):not(style) {
   display: none !important;
 }
 `;

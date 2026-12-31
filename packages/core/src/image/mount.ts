@@ -5,9 +5,9 @@
 
 import type { ClipboardEventHandlers } from '../clipboard/events';
 import { visibleWorld } from '../input/viewport';
-import type { Asset } from '../model';
+import type { Asset, Document } from '../model';
 import { centerOf, type Point } from '../model/geometry';
-import type { DocumentStore } from '../store';
+import type { DocumentStore, Frozen } from '../store';
 import { Images } from './api';
 import { type AssetStore, type GuardedAssets, isAssetId } from './assets';
 import { AssetCache } from './cache';
@@ -59,8 +59,13 @@ export interface ImageParts {
   readonly images: Images;
   /** What the canvas draws pictures from. */
   readonly sources: ImageSources;
-  /** Data URLs of pictures' files, for an export. */
-  exportSources(assetIds: ReadonlySet<string>): Promise<ImageSources>;
+  /** `document` is about to be loaded: pictures of the one shown now are let go of. */
+  loading(document: Frozen<Document>): void;
+  /**
+   * Data URLs of pictures' files, for an export; for its `preview`, a store that just failed to give
+   * one is left alone.
+   */
+  exportSources(assetIds: ReadonlySet<string>, preview?: boolean): Promise<ImageSources>;
   /** Picture files for `.devella` files (archive/). */
   readonly archive: ArchiveFiles;
   /** The editor's clipboard handlers, with pasted picture files imported. */
@@ -132,10 +137,11 @@ export function mountImages(host: ImagePartsHost): ImageParts {
   return {
     images,
     sources: cache,
-    exportSources: (ids) =>
+    loading: (document) => cache.loading(document),
+    exportSources: (ids, preview) =>
       exportSources(
         ids,
-        (id) => cache.file(id),
+        (id) => (preview ? cache.preview(id) : cache.file(id)),
         (id) => cache.elsewhere(id),
       ),
     archive: {

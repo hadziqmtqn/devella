@@ -22,6 +22,10 @@
     "one": "Opened. {count} picture is missing. Could not save {notStored} of them: the storage may be full or out of reach.",
     "other": "Opened. {count} pictures are missing. Could not save {notStored} of them: the storage may be full or out of reach."
   },
+  "archive.opening": "Opening {name}…",
+  "archive.opening.cancel": "Cancel",
+  "archive.opening.text": "Its pictures are being saved. Cancel keeps the document you have open.",
+  "archive.opening.unnamed": "Opening a .devella file…",
   "archive.openFailed": "Could not open {name}",
   "archive.opened": "Opened {name}",
   "archive.saveFailed": "Could not save the .devella file",

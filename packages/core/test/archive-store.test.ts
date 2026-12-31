@@ -162,8 +162,8 @@ describe('while the pictures are being stored', () => {
     expect(editor.getDocument().title).toBe('Mine');
     pen('pointermove', 90, 50);
     // A listener of the host's that throws does not leave the import waiting.
-    editor.on('activity', () => {
-      throw new Error('host');
+    editor.on('activity', ({ opening }) => {
+      if (opening !== null) throw new Error('host');
     });
     expect(() => pen('pointerup', 90, 50)).toThrow('host');
     expect(await done).toEqual(changed);
@@ -211,11 +211,67 @@ describe('while the pictures are being stored', () => {
     expect(editor.getDocument().title).toBe('Theirs');
   });
 
+  test('cancelling answers at once, and nothing more is sent', async () => {
+    const { server, editor, finish } = await opening();
+    expect(editor.getActivity().opening).toBe('');
+    expect(editor.cancelImport()).toBe(true);
+    // The server has not answered yet.
+    await vi.waitFor(() => expect(editor.getActivity().opening).toBeNull());
+    expect(editor.cancelImport()).toBe(false);
+    const before = editor.getDocument();
+    expect(await finish()).toEqual({ ...changed, problem: 'cancelled' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(server.asked).toHaveLength(STORE_CALLS);
+    expect(editor.getDocument()).toBe(before);
+  });
+
   test('an editor that goes meanwhile leaves no error', async () => {
     const { server, editor, finish } = await opening();
     editor.destroy();
     expect(await finish()).toEqual(changed);
     expect(server.asked).toHaveLength(STORE_CALLS);
+  });
+});
+
+describe('a picture still on its way when a file is opened', () => {
+  /** An editor whose own picture is being stored, then a file it opens. */
+  async function adding() {
+    const server = serverAssets();
+    server.slow = true;
+    const editor = mount(server.store);
+    const added = editor.insertImages([picture(40, 20)]);
+    await vi.waitFor(() => expect(server.waiting()).toBe(1));
+    const done = editor.importArchive(archive([id(1)]));
+    await vi.waitFor(() => expect(server.waiting()).toBe(2));
+    const finish = async () => {
+      server.slow = false;
+      server.answer();
+      await added;
+      return done;
+    };
+    return { editor, finish };
+  }
+
+  test('belongs to the document that is replaced: the file opens', async () => {
+    const { editor, finish } = await adding();
+    expect(await finish()).toEqual({ ok: true, missing: 0, notStored: 0 });
+    expect(editor.getDocument().title).toBe('Theirs');
+  });
+
+  test('does not hide an edit made since', async () => {
+    const { editor, finish } = await adding();
+    editor.setCanvas({ color: '#fdf6e3' });
+    expect(await finish()).toMatchObject({ ok: false, problem: 'changed' });
+    expect(editor.getDocument()).toMatchObject({ title: 'Mine', canvas: { color: '#fdf6e3' } });
+    expect(editor.getDocument().elements).toHaveLength(1);
+  });
+
+  test('one added since counts, though the first one is still on its way', async () => {
+    const { editor, finish } = await adding();
+    const second = editor.insertImages([picture(30, 30)]);
+    expect(await finish()).toMatchObject({ ok: false, problem: 'changed' });
+    await second;
+    expect(editor.getDocument().elements).toHaveLength(2);
   });
 });
 

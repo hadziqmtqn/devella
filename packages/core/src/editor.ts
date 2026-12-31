@@ -22,7 +22,6 @@ import { guardedAssets } from './image/assets';
 import { mountImages } from './image/mount';
 import { Activity } from './input/activity';
 import { createViewCommands } from './input/api';
-import { leaveField } from './input/field';
 import { onLeaving } from './input/leaving';
 import { mountInput } from './input/mount';
 import { visibleWorld } from './input/viewport';
@@ -432,7 +431,6 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
       activity,
       files: pictures.archive,
       commit: () => editing.commit(),
-      leaveField: () => leaveField(container, svg),
       load: (doc) => editor.load(doc),
     }),
     ...createInsetCommands(options.ui?.insets, (insets) => {
@@ -443,7 +441,9 @@ export function createEditor(container: HTMLElement, options: EditorOptions = {}
     load(document) {
       opening.cancel();
       editing.commit();
-      store.load(read(document));
+      const next = read(document);
+      pictures.loading(next);
+      store.load(next);
     },
     getDocument() {
       return store.document;

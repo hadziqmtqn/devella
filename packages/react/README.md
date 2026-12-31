@@ -105,7 +105,7 @@ const pictures = {
 
 What each part has to do, and what to check on the server, is in the [README of `@devella/web`](../web/README.md#pictures-on-your-own-server).
 
-The latest `assets` is always called, so a store made in your component can use the current session. Pictures already looked for are not looked for again, though: to show a document from another place, give the component another `key`. A picture still being uploaded when the canvas goes, or when a change of `toolbar` or `ui` rebuilds it, is not added.
+The latest `assets` is always called, so a store made in your component can use the current session. Pictures already looked for are not looked for again until a document is loaded: then only those stay that came from the same `assets` object, for the same document. So keep one object for as long as you can (`useMemo`), or every document you pass asks for all its pictures anew. A picture still being uploaded when the canvas goes, or when a change of `toolbar` or `ui` rebuilds it, is not added.
 
 ### Several notes
 

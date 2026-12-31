@@ -35,8 +35,8 @@ export interface DevellaCanvasProps {
   svgSanitizer?: SvgSanitizer;
   /**
    * Where picture files are kept, for example on the app's own server; in this browser's IndexedDB
-   * by default. The latest one is always called, so it can be written inline. To show the pictures
-   * of another place, give the component another `key`.
+   * by default. The latest one is always called, so it can be written inline, but a document given
+   * together with a new one asks for all its pictures anew.
    */
   assets?: AssetStore;
   /**

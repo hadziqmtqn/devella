@@ -207,7 +207,7 @@ export class ExportDialog {
     }
     const scale = Math.min(2, PREVIEW_SIDE / Math.max(measure.width, measure.height, 1));
     try {
-      const [svg] = await this.#editor.exportSvg({ ...options, scale });
+      const [svg] = await this.#editor.exportSvg({ ...options, scale, preview: true });
       if (run !== this.#previewRun) return;
       this.#setPreview(svg ?? null);
       // Only a PNG can be see-through: the others get white under them (export/raster.ts).

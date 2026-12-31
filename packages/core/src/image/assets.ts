@@ -86,6 +86,8 @@ const isFile = (value: unknown): value is Blob => {
 export interface GuardedAssets extends AssetStore {
   /** The store there is at this moment, for a call that may be made once there is another. */
   now(): AssetStore;
+  /** The host's own object for it, to tell whether it has set another one. */
+  given(): AssetStore;
 }
 
 /**
@@ -136,6 +138,7 @@ export function guardedAssets(
       };
     },
     now: () => (changes ? guardedAssets(current()) : guarded),
+    given: () => (changes ? given() : given),
   };
   current(); // throws now rather than at the first picture
   return guarded;

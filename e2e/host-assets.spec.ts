@@ -237,3 +237,37 @@ test('an export asks once for a picture the server does not give, not once for e
   expect(bytes).toBeGreaterThan(1000);
   expect(server.asked).toEqual(['GET ws1']);
 });
+
+test('a picture of one note never passes for that of another, kept in another store', async ({
+  page,
+}) => {
+  await add(page, 'left', 'ws1');
+  await drop(page, 'left', '#e5484d');
+  await expect(pictures(page, 'left')).toHaveCount(1);
+  const first = await documentOf(page, 'left');
+  const [asset] = Object.values(first.assets) as [{ id: string }];
+  await add(page, 'right', 'ws2');
+  await drop(page, 'right', '#3b7fc4');
+  await expect(pictures(page, 'right')).toHaveCount(1);
+  // On the other server someone's blue picture has the id of the red one.
+  const [blue] = [...server.files]
+    .filter(([key]) => key.startsWith('ws2/'))
+    .map(([, file]) => file);
+  if (!blue) throw new Error('not stored');
+  server.files.set(`ws2/${asset.id}`, blue);
+
+  await expect.poll(() => offBy(page, 'left', RED)).toBeLessThan(8);
+  const second = JSON.parse(JSON.stringify(first));
+  second.assets[asset.id].ref = `ws2/${asset.id}`;
+  // As an app does that shows a note of another workspace, here one with the same id.
+  await page.evaluate((second) => {
+    const [left, right] = ['left', 'right'].map((id) => document.getElementById(id));
+    const canvas = left as DevellaCanvas;
+    canvas.assets = (right as DevellaCanvas).assets;
+    canvas.document = second;
+  }, second);
+  // Until the other one is here, there is no picture at all.
+  await expect(async () => {
+    expect(await offBy(page, 'left', BLUE)).toBeLessThan(8);
+  }).toPass();
+});

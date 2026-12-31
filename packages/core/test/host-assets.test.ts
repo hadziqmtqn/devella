@@ -134,6 +134,24 @@ describe('a store that fails', () => {
     }
   });
 
+  test("an export's preview leaves a server alone that just failed; the export does not", async () => {
+    const server = serverAssets();
+    const { editor } = mount(server.store);
+    await editor.insertImages([picture(40, 20)]);
+    server.down = true;
+    server.asked.length = 0;
+    const other = mount(server.store, { document: plain(editor.getDocument()) }).editor;
+    const draw = async (preview: boolean) =>
+      (await other.exportSvg({ scope: 'canvas', preview }))[0]?.includes('data:image/webp');
+    expect(await draw(true)).toBe(false);
+    const { length } = server.asked;
+    expect(length).toBeGreaterThan(0);
+    expect(await draw(true)).toBe(false);
+    expect(server.asked).toHaveLength(length);
+    server.down = false;
+    expect(await draw(false)).toBe(true);
+  });
+
   test('a cleanup that throws stops neither the editor nor the imports', async () => {
     const { editor, pictures } = mount({ ...memoryAssetStore(), retain: throwing });
     await editor.insertImages([picture(40, 20)]);
