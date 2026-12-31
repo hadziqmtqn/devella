@@ -5,21 +5,40 @@ import type { Document, Element } from '../model';
 import type { Frozen } from '../store';
 import { type ImageSources, mapSources } from './sources';
 
+/** Data URLs of pictures `assetIds`, for one page of an export to draw. */
+export type PictureUrls = (assetIds: ReadonlySet<string>) => Promise<ImageSources>;
+
 /**
- * Data URLs of the files of pictures `assetIds` of `document`, for an export of it; for its `preview`,
- * a store that just failed to give one is left alone.
+ * Finds the files of pictures `assetIds` of `document`, for an export of it; for its `preview`, a store
+ * that just failed to give one is left alone. The export holds the files, and makes data URLs of
+ * them page by page: as text they take far more memory.
  */
 export type ExportPictures = (
   document: Frozen<Document>,
   assetIds: ReadonlySet<string>,
   preview?: boolean,
-) => Promise<ImageSources>;
+) => Promise<PictureUrls>;
 
 /** The asset ids the pictures among `elements` show. */
 export function assetIdsOf(elements: Iterable<Frozen<Element>>): Set<string> {
   const ids = new Set<string>();
   for (const el of elements) if (el.type === 'image') ids.add(el.assetId);
   return ids;
+}
+
+/** The files `file` finds of pictures `assetIds`, by asset id. */
+export async function filesOf(
+  assetIds: Iterable<string>,
+  file: (assetId: string) => Promise<Blob | null>,
+): Promise<Map<string, Blob>> {
+  const files = new Map<string, Blob>();
+  await Promise.all(
+    [...assetIds].map(async (id) => {
+      const blob = await file(id).catch(() => null);
+      if (blob) files.set(id, blob);
+    }),
+  );
+  return files;
 }
 
 /** `blob` as a `data:` URL. */

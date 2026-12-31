@@ -66,6 +66,12 @@ export type HeldFiles = (
   preview?: boolean,
 ) => Promise<Blob | null>;
 
+/** The time one document is shown, until another one is loaded. */
+interface Shown {
+  /** The files that were at hand at its end; null until then. */
+  left: ReadonlyMap<string, Blob> | null;
+}
+
 /** Whether `document` has asset `assetId` somewhere else than in a browser. */
 export function keptElsewhere(document: Frozen<Document>, assetId: string): boolean {
   const store = document.assets[assetId]?.store;
@@ -88,8 +94,9 @@ export class AssetCache implements ImageSources {
   readonly #places = new Map<string, Origin>();
   readonly #missing = new Map<string, Miss>();
   readonly #loading = new Map<string, Loading>();
-  // Goes up with every document that is loaded.
-  #opened = 0;
+  // Another one with every document that is loaded. The one before is then only known to work that
+  // holds it, and its files go when that work is done.
+  #shown: Shown = { left: null };
   #destroyed = false;
 
   constructor(host: AssetCacheHost) {
@@ -128,12 +135,11 @@ export class AssetCache implements ImageSources {
 
   /**
    * The files of the document shown now, for work that may still ask for them once another one is
-   * loaded. It then gets the copies that are at hand now, and the rest from the store there is now.
-   * The canvas gets none of that, and a preview, which nobody will see any more, gets nothing.
+   * loaded. It then gets the copies that were at hand up to that moment, and the rest from the store
+   * there is now, but not for a preview, which is out of date. The canvas gets none of that.
    */
   hold(): HeldFiles {
-    const opened = this.#opened;
-    const copies = new Map(this.#files);
+    const shown = this.#shown;
     const { store } = this.#host;
     let before: AssetStore | null = null;
     try {
@@ -142,10 +148,9 @@ export class AssetCache implements ImageSources {
       // No store: there is nothing but the copies.
     }
     return async (document, assetId, preview = false) => {
-      if (this.#opened === opened) return preview ? this.preview(assetId) : this.file(assetId);
-      if (preview) return null;
-      const copy = copies.get(assetId);
-      if (copy) return copy;
+      if (!shown.left) return preview ? this.preview(assetId) : this.file(assetId);
+      const copy = shown.left.get(assetId);
+      if (copy || preview) return copy ?? null;
       const asset = document.assets[assetId];
       const file = await this.#turn(async () => before?.get(asset?.ref ?? assetId) ?? null);
       return file && typed(file, asset?.mime ?? '');
@@ -200,7 +205,8 @@ export class AssetCache implements ImageSources {
    * to give: it may be back.
    */
   loading(document: Frozen<Document>): void {
-    this.#opened += 1;
+    this.#shown.left = new Map(this.#files);
+    this.#shown = { left: null };
     const from = this.#from();
     const stays = (id: string, origin: Origin | undefined) =>
       origin?.doc === document.id &&

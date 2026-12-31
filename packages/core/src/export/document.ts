@@ -23,7 +23,7 @@ import { h, num, SVG_NS, type SvgNode } from '../render/svg';
 import { INK, inkStyle, TEXT_LIGATURES, TEXT_RENDERING } from '../render/text';
 import type { Frozen } from '../store';
 import { renderWatermark } from '../watermark';
-import type { ExportFrame } from './scope';
+import { type ExportFrame, frameElements } from './scope';
 
 /**
  * Behind the selected blocks: nothing (`transparent`), the colour of the page they sit on
@@ -70,7 +70,8 @@ export function renderExportSvg(
   let layers: SvgNode[];
   let under: string | null;
   if (frame.sheet) {
-    layers = [sheetGroup(doc, frame.sheet, ctx, sheetElements(doc, frame.sheet.id), 'pattern')];
+    const elements = [...frameElements(doc, frame)].sort((a, b) => a.z - b.z);
+    layers = [sheetGroup(doc, frame.sheet, ctx, elements, 'pattern')];
     under = paperColor(frame.sheet);
   } else if (frame.elements) {
     ({ layers, under } = selectionLayers(doc, frame.elements, box, ctx, theme, options.background));
@@ -96,11 +97,6 @@ export function renderExportSvg(
       renderWatermark(box, tone, t),
     ],
   );
-}
-
-/** The blocks on page `sheetId`, by z. */
-function sheetElements(doc: Frozen<Document>, sheetId: string): Frozen<Element>[] {
-  return doc.elements.filter((el) => el.parentId === sheetId).sort((a, b) => a.z - b.z);
 }
 
 /**

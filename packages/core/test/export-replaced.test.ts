@@ -3,21 +3,10 @@
 // was started for (#356).
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import {
-  type AssetStore,
-  createEditor,
-  createEmptyDocument,
-  type Document,
-  type Editor,
-  type EditorOptions,
-  type Sheet,
-  setTextMeasurer,
-} from '../src';
+import { type AssetStore, type Editor, setTextMeasurer } from '../src';
 import { estimateMeasurer } from '../src/text/measure';
-import { FakeEventTarget, fakeContainer } from './fake-dom';
-import { textBox } from './fixtures';
-import { fakeProcessor, picture, slowProcessor } from './image-helpers';
-import { serverAssets } from './server-assets';
+import { expectTrip, mount, PICTURE, plain, settled, trip } from './export-helpers';
+import { picture, slowProcessor } from './image-helpers';
 
 // Pixels need a browser: what would be drawn is kept here, and `between` runs before each picture.
 const raster = vi.hoisted(() => ({ drawn: [] as string[], between: () => {} }));
@@ -35,128 +24,6 @@ afterEach(() => {
   raster.between = () => {};
   setTextMeasurer(null);
 });
-
-/** The page's fonts: `missing` is one that nothing on screen has asked for yet. */
-function pageFonts() {
-  let ready: Promise<unknown> = Promise.resolve();
-  const fonts = Object.assign(new FakeEventTarget(), {
-    missing: false,
-    status: 'loaded',
-    add() {},
-    check: () => !fonts.missing,
-    load: async () => {
-      await fonts.arrives();
-      fonts.missing = false;
-      return [];
-    },
-    arrives: async () => {},
-    /** Fonts load from now on, until what it returns is called. */
-    busy() {
-      let done = () => {};
-      ready = new Promise<void>((resolve) => {
-        done = resolve;
-      });
-      return done;
-    },
-  });
-  Object.defineProperty(fonts, 'ready', { get: () => ready });
-  return fonts;
-}
-
-function mount(options: EditorOptions) {
-  const { container, root } = fakeContainer();
-  const fonts = pageFonts();
-  const page = root.ownerDocument;
-  page.defaultView = Object.assign(new FakeEventTarget(), {
-    document: { fonts },
-    getComputedStyle: () => ({
-      position: 'relative',
-      backgroundColor: '#ffffff',
-      getPropertyValue: () => '',
-    }),
-    URL: { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} },
-  });
-  const copied: Blob[] = [];
-  const editor = createEditor(container, {
-    toolbar: false,
-    imageProcessor: fakeProcessor(),
-    clipboard: {
-      write: async () => {},
-      read: async () => null,
-      writeImage: async (png) => void copied.push(await png),
-    } as EditorOptions['clipboard'],
-    ...options,
-  });
-  return { editor, fonts, copied };
-}
-
-const plain = (doc: unknown): Document => JSON.parse(JSON.stringify(doc));
-
-const sheet = (id: string, order: number): Sheet => ({
-  ...{ id, name: `Page ${id}`, x: order * 500, y: 0, width: 400, height: 300, order },
-  paper: { color: '#fffdf9', template: 'blank', spacing: 32, lineColor: '#d8d4e8' },
-});
-
-/** A note with the pages `ids`, each with its own words and picture `assetId` on it. */
-function note(title: string, ids: string[], assets: Document['assets']): Document {
-  const [assetId = ''] = Object.keys(assets);
-  const common = { rotation: 0, locked: false, x: 40, y: 40 };
-  return {
-    ...createEmptyDocument(title),
-    sheets: ids.map(sheet),
-    elements: ids.flatMap((id) => [
-      { ...textBox(`text_${id}`, 20, 200, `${title} ${id}`, 300), parentId: id },
-      {
-        ...common,
-        id: `pic_${id}`,
-        type: 'image',
-        parentId: id,
-        assetId,
-        z: 1,
-        width: 40,
-        height: 20,
-      },
-    ]),
-    assets,
-  };
-}
-
-/**
- * A slow store with a picture in it, a note "Trip" of two pages that shows it, and a note "Budget"
- * that has the same picture somewhere else, where there is none.
- */
-async function trip() {
-  const server = serverAssets();
-  const { editor } = mount({ assets: server.store });
-  await editor.insertImages([picture(40, 20)]);
-  const assets = plain(editor.getDocument()).assets;
-  editor.destroy();
-  const elsewhere = Object.fromEntries(
-    Object.entries(assets).map(([id, asset]) => [id, { ...asset, ref: `gone/${id}` }]),
-  );
-  server.asked.length = 0;
-  server.slow = true;
-  return {
-    server,
-    trip: note('Trip', ['p1', 'p2'], assets),
-    budget: note('Budget', ['p1', 'b2', 'b3'], elsewhere),
-  };
-}
-
-/** Lets what needs nothing from outside go on: the export then waits for the picture. */
-const settled = () => new Promise((resolve) => setTimeout(resolve));
-
-const PICTURE = 'href="data:image/webp;base64,';
-
-/** That each of `svgs` is of the note "Trip", with the words of page `pages[i]` and the picture. */
-function expectTrip(svgs: readonly string[] | undefined, pages: readonly string[]) {
-  expect(svgs).toHaveLength(pages.length);
-  for (const [i, svg] of (svgs ?? []).entries()) {
-    expect(svg).toContain(`Trip ${pages[i]}`);
-    expect(svg).not.toContain('Budget');
-    expect(svg).toContain(PICTURE);
-  }
-}
 
 describe('another document is loaded while a picture is on its way', () => {
   const cases: [
@@ -272,9 +139,43 @@ describe('another document is loaded before the export has begun to draw', () =>
     notes.server.asked.length = 0;
     done();
     expectTrip(await exporting, ['p1', 'p2']);
-    // Nobody sees the preview of a document that is gone: nothing is asked for it.
-    expect((await preview)[0]).not.toContain(PICTURE);
+    expectTrip(await preview, ['p1', 'p2']);
     expect(notes.server.asked).not.toContain(`get ws/${id}`);
+  });
+
+  test('while fonts load: a preview, out of date by now, asks for nothing', async () => {
+    const notes = await trip();
+    notes.server.slow = false;
+    const { editor, fonts } = mount({ assets: notes.server.store });
+    editor.load(notes.trip);
+    const done = fonts.busy();
+    const preview = editor.exportSvg({ scope: 'pages', preview: true });
+    editor.load(notes.budget);
+    await settled();
+    notes.server.asked.length = 0;
+    done();
+    const [svg] = await preview;
+    expect(svg).toContain('Trip p1');
+    expect(svg).toContain('Image not available');
+    expect(notes.server.asked).toEqual([]);
+  });
+
+  test('while fonts load: a picture that came in the meantime does not need its store', async () => {
+    const notes = await trip();
+    notes.server.slow = false;
+    const { editor, fonts } = mount({ assets: notes.server.store, document: notes.trip });
+    const [id = ''] = Object.keys(notes.trip.assets);
+    const done = fonts.busy();
+    const exporting = editor.exportSvg({ scope: 'canvas' });
+    // One is imported, and the canvas gets the other from the server.
+    await editor.insertImages([picture(30, 30, 'late.png')]);
+    expect(await editor.getAssetFile(id)).not.toBeNull();
+    editor.load(notes.budget);
+    notes.server.down = true;
+    done();
+    const [svg] = await exporting;
+    expect(svg?.split(PICTURE)).toHaveLength(4);
+    expect(svg).not.toContain('Image not available');
   });
 
   test('a picture its store does not give is missing, in the words for where it is kept', async () => {
@@ -341,4 +242,24 @@ test('text is measured again once its font is there, also when the document was 
   expect(svg).toContain('>one<');
   expect(svg).not.toContain('one two');
   expect(svg).not.toContain('Budget');
+});
+
+test('an export asked for while older changes are still being told is of the latest document', async () => {
+  const notes = await trip();
+  notes.server.slow = false;
+  const { editor } = mount({ assets: notes.server.store, document: notes.trip });
+  editor.setSelection(['text_p1']);
+  let exporting: Promise<string[]> | undefined;
+  // It fires in the middle of the change that takes the selected block away: the listeners of the
+  // document hear of these two changes only after that.
+  editor.on('selectionchange', () => {
+    if (exporting) return;
+    editor.setTitle('Trip second');
+    editor.load(notes.budget);
+    exporting = editor.exportSvg({ scope: 'canvas' });
+  });
+  editor.deleteElements(['text_p1']);
+  const [svg] = (await exporting) ?? [];
+  expect(svg).toContain('Budget p1');
+  expect(svg).not.toContain('Trip');
 });

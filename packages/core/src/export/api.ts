@@ -8,8 +8,7 @@ import type { EditorClipboard } from '../clipboard/host';
 import type { Tone } from '../color';
 import { type FontSource, resolveFonts } from '../fonts';
 import type { Translate } from '../i18n';
-import { assetIdsOf, type ExportPictures } from '../image/export';
-import type { ImageSources } from '../image/sources';
+import { assetIdsOf, type ExportPictures, type PictureUrls } from '../image/export';
 import { visibleWorld } from '../input/viewport';
 import type { Document } from '../model';
 import type { Box } from '../model/geometry';
@@ -24,7 +23,13 @@ import { holdDocument } from './held';
 import { type ExportFormat, exportFileName, zipEntryName } from './names';
 import { PX_TO_PT, writePdf } from './pdf';
 import { fitScale, type RasterType, rasterize } from './raster';
-import { defaultScope, type ExportFrame, type ExportScope, resolveScope } from './scope';
+import {
+  defaultScope,
+  type ExportFrame,
+  type ExportScope,
+  frameElements,
+  resolveScope,
+} from './scope';
 import { writeZip } from './zip';
 
 export interface ExportOptions {
@@ -51,8 +56,8 @@ export interface ExportOptions {
 export interface ExportPreviewOptions extends ExportOptions {
   /**
    * For a preview made again and again: a picture whose store failed to give it moments ago shows as
-   * missing at once, rather than being waited for once more. So do those not asked for yet when
-   * another document is loaded.
+   * missing at once, rather than being waited for once more. So does one that is not at hand yet
+   * when another document is loaded.
    */
   preview?: boolean;
 }
@@ -158,8 +163,8 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     frames: ExportFrame[];
     background: ExportBackground;
     theme: Tone;
-    /** The files of all its pictures. */
-    images: ImageSources | undefined;
+    /** Its pictures, whose files are there or not to be had. */
+    pictures: PictureUrls | undefined;
   }
 
   // Starts an export, and waits for what it draws. Another document may be loaded at each `await`,
@@ -168,7 +173,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     host.commit();
     const asked = request(options);
     const theme = host.theme();
-    const pictures = host.images?.();
+    const find = host.images?.();
     const held = holdDocument(host.store);
     try {
       // Pictures still being imported land first, so the export shows them (#37).
@@ -182,15 +187,16 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     const frames = resolveScope(doc, asked);
     // Asked for once, for all frames: a server that does not answer would otherwise be waited for on
     // every page.
-    const shown = frames.flatMap((frame) => frame.elements ?? doc.elements);
-    const images = await pictures?.(doc, assetIdsOf(shown), options.preview);
-    const drawing: Drawing = { doc, frames, background: asked.background, theme, images };
+    const shown = frames.flatMap((frame) => frameElements(doc, frame));
+    const pictures = await find?.(doc, assetIdsOf(shown), options.preview);
+    const drawing: Drawing = { doc, frames, background: asked.background, theme, pictures };
     return { ...asked, drawing };
   };
 
   // One frame as an SVG node, its fonts embedded.
   const svgOf = async (drawing: Drawing, frame: ExportFrame, scale: number): Promise<SvgNode> => {
-    const { doc, background, theme, images } = drawing;
+    const { doc, background, theme } = drawing;
+    const images = await drawing.pictures?.(assetIdsOf(frameElements(doc, frame)));
     const render = () =>
       renderExportSvg(doc, frame, {
         ...{ background, theme, scale, images },

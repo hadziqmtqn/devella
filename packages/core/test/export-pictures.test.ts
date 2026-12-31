@@ -1,0 +1,98 @@
+// Which pictures an export asks for, and when it turns their files into data URLs: as text, all those
+// of a long notebook at once take hundreds of megabytes (#356).
+
+import { afterEach, expect, test, vi } from 'vitest';
+import type { AssetStore } from '../src';
+import { mount, note, PICTURE, settled, trip } from './export-helpers';
+
+/** What happened, in order: a file asked for, one made into a data URL, a page drawn. */
+const log = vi.hoisted((): string[] => []);
+vi.mock('../src/export/raster', async (original) => ({
+  ...(await original<typeof import('../src/export/raster')>()),
+  rasterize: async (_win: Window, svg: string, options: { type: string }) => {
+    const [page] = /Album \w+/.exec(svg) ?? [];
+    log.push(`draw ${page} with ${svg.split('href="data:image/webp;base64,').length - 1}`);
+    return { blob: new Blob(['pixels'], { type: options.type }), width: 8, height: 6 };
+  },
+}));
+
+afterEach(() => {
+  log.length = 0;
+});
+
+/**
+ * An album of two pages with a picture of its own on each, `pic_a` on `a` and `pic_b` on `b`. The
+ * store gives a file once the test lets it.
+ */
+function album(answers: (ref: string) => Promise<void> = async () => {}) {
+  const pageOf = (id: string) =>
+    note('Album', [id], {
+      [`pic_${id}`]: {
+        ...{ id: `pic_${id}`, kind: 'raster', bytes: 4, mime: 'image/webp', name: `${id}.png` },
+        ...{ width: 40, height: 20, store: 'proxy', ref: `ws/${id}` },
+      },
+    });
+  const [first, second] = [pageOf('a'), pageOf('b')];
+  const store: AssetStore = {
+    kind: 'proxy',
+    put: async () => 'x',
+    async get(ref) {
+      log.push(`get ${ref}`);
+      await answers(ref);
+      const file = new Blob(['webp'], { type: 'image/webp' });
+      const read = file.arrayBuffer.bind(file);
+      file.arrayBuffer = () => {
+        log.push(`encode ${ref}`);
+        return read();
+      };
+      return file;
+    },
+  };
+  const document = {
+    ...first,
+    sheets: [...first.sheets, ...second.sheets.map((s) => ({ ...s, x: 500, order: 1 }))],
+    elements: [...first.elements, ...second.elements],
+    assets: { ...first.assets, ...second.assets },
+  };
+  return mount({ assets: store, document }).editor;
+}
+
+test.each(['pdf', 'png'] as const)(
+  'all pages as %s: each page makes data URLs of its own pictures, once it is drawn',
+  async (format) => {
+    const editor = album();
+    await editor.export({ scope: 'pages', format });
+    expect(log).toEqual([
+      ...['get ws/a', 'get ws/b'],
+      ...['encode ws/a', 'draw Album a with 1'],
+      ...['encode ws/b', 'draw Album b with 1'],
+    ]);
+  },
+);
+
+test('one page does not wait for the pictures of the others', async () => {
+  const editor = album((ref) => (ref === 'ws/b' ? new Promise(() => {}) : Promise.resolve()));
+  const exporting = editor.export({ scope: 'page', sheet: 'a' });
+  await settled();
+  expect(log).toContain('draw Album a with 1');
+  expect((await exporting).name).toBe('album-page-a.png');
+});
+
+test('the selection and the canvas have the pictures of every page they show', async () => {
+  const editor = album();
+  const [selection] = await editor.exportSvg({ scope: 'selection', ids: ['pic_a', 'pic_b'] });
+  expect(selection?.split(PICTURE)).toHaveLength(3);
+  const [canvas] = await editor.exportSvg({ scope: 'canvas' });
+  expect(canvas?.split(PICTURE)).toHaveLength(3);
+});
+
+test('a picture its server does not give is asked for once, not for every page that shows it', async () => {
+  const { server, trip: document } = await trip();
+  server.slow = false;
+  server.down = true;
+  const { editor } = mount({ assets: server.store, document });
+  await settled(); // the canvas has asked for it
+  server.asked.length = 0;
+  await editor.export({ scope: 'pages', format: 'pdf' });
+  expect(server.asked).toEqual([`get ${Object.values(document.assets)[0]?.ref}`]);
+});

@@ -15,7 +15,11 @@ export interface HeldDocument {
 /** Follows the document `store` has now, through its changes but not to another document. */
 export function holdDocument(store: DocumentStore): HeldDocument {
   let document = store.document;
+  const { version } = store;
   const release = store.on('change', (event) => {
+    // From before: what listeners change is told in order, so held inside one, events of older
+    // documents can still be on their way.
+    if (event.version <= version) return;
     if (event.loaded) release();
     else document = event.document;
   });

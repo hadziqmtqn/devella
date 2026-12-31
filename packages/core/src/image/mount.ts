@@ -14,7 +14,7 @@ import type { AssetStore, GuardedAssets } from './assets';
 import { AssetCache, keptElsewhere } from './cache';
 import { AssetCleanup } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
-import { type ExportPictures, exportSources } from './export';
+import { type ExportPictures, exportSources, filesOf } from './export';
 import { pickImageFiles } from './picker';
 import type { ImageProcessor } from './processor';
 import type { ImageSources } from './sources';
@@ -127,13 +127,16 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     sources: cache,
     loading: (document) => cache.loading(document),
     exportPictures() {
-      const file = cache.hold();
-      return (document, ids, preview) =>
-        exportSources(
-          ids,
-          (id) => file(document, id, preview),
-          (id) => keptElsewhere(document, id),
-        );
+      const held = cache.hold();
+      return async (document, wanted, preview) => {
+        const files = await filesOf(wanted, (id) => held(document, id, preview));
+        return (ids) =>
+          exportSources(
+            ids,
+            async (id) => files.get(id) ?? null,
+            (id) => keptElsewhere(document, id),
+          );
+      };
     },
     archive: {
       file: (id) => cache.file(id),

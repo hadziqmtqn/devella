@@ -92,6 +92,15 @@ export function resolveScope(doc: Frozen<Document>, request: ScopeRequest): Expo
   }
 }
 
+/** What `frame` of `doc` draws: the blocks on its page, those selected, or all there are. */
+export function frameElements(
+  doc: Frozen<Document>,
+  { sheet, elements }: ExportFrame,
+): readonly Frozen<Element>[] {
+  if (sheet) return doc.elements.filter((el) => el.parentId === sheet.id);
+  return elements ?? doc.elements;
+}
+
 function pageFrame(doc: Frozen<Document>, sheet: Frozen<Sheet>): ExportFrame {
   return { box: sheetBox(doc, sheet), sheet };
 }
