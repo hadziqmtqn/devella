@@ -1,28 +1,29 @@
 // Export on the editor: `export()` makes the PNG, JPG, PDF or ZIP file, `copyImage()` puts a PNG on
 // the clipboard, and `measureExport()` / `getExportScope()` tell a dialog what an export would
-// cover. The steps live in their own modules: scope.ts (what is drawn), document.ts (the SVG),
-// fonts.ts (fonts embedded in it), raster.ts (pixels; the one browser-only step), pdf.ts, zip.ts
-// and names.ts (file names).
+// cover. The steps live in their own modules: start.ts (what is asked for, and the wait for it),
+// scope.ts (what is drawn), draw.ts (a page or other frame of it), document.ts (the SVG), fonts.ts
+// (fonts embedded in it), raster.ts (pixels; the one browser-only step), pdf.ts, zip.ts and names.ts
+// (file names).
 
 import type { EditorClipboard } from '../clipboard/host';
 import type { Tone } from '../color';
 import { type FontSource, resolveFonts } from '../fonts';
 import type { Translate } from '../i18n';
-import { assetIdsOf } from '../image/export';
-import type { ImageSources } from '../image/sources';
+import type { ExportPictures } from '../image/export';
 import { visibleWorld } from '../input/viewport';
 import type { Box } from '../model/geometry';
 import { pageOrder } from '../pages';
-import { h, type SvgNode, toSvgString } from '../render/svg';
+import { toSvgString } from '../render/svg';
 import { themeTone } from '../render/theme';
 import type { DocumentStore } from '../store';
 import { resetTextLayouts } from '../text/layout';
-import { type ExportBackground, renderExportSvg } from './document';
-import { FontEmbedder, type FontFetch, fontsFor } from './fonts';
+import type { ExportBackground } from './document';
+import { exportDrawer } from './draw';
 import { type ExportFormat, exportFileName, zipEntryName } from './names';
 import { PX_TO_PT, writePdf } from './pdf';
-import { fitScale, type RasterType, rasterize } from './raster';
+import type { RasterType } from './raster';
 import { defaultScope, type ExportFrame, type ExportScope, resolveScope } from './scope';
+import { exportStarter } from './start';
 import { writeZip } from './zip';
 
 export interface ExportOptions {
@@ -49,7 +50,8 @@ export interface ExportOptions {
 export interface ExportPreviewOptions extends ExportOptions {
   /**
    * For a preview made again and again: a picture whose store failed to give it moments ago shows as
-   * missing at once, rather than being waited for once more.
+   * missing at once, rather than being waited for once more. So does one that is not at hand yet
+   * when another document is loaded.
    */
   preview?: boolean;
 }
@@ -66,7 +68,10 @@ export interface ExportMeasure {
   height: number;
 }
 
-/** Export commands on the editor. */
+/**
+ * Export commands on the editor. Each export is of the document there is when it is asked for, also
+ * when another one is loaded before it is done.
+ */
 export interface ExportCommands {
   /**
    * Exports as a file named after the document's title and the scope: one picture or PDF, or a
@@ -109,8 +114,8 @@ export interface ExportHost {
   commit(): void;
   /** Forgets text laid out with a fallback font, once the real one has loaded. */
   relayout(): void;
-  /** The files of pictures `assetIds`, as data URLs for the export (or its `preview`) to embed. */
-  images?(assetIds: ReadonlySet<string>, preview?: boolean): Promise<ImageSources>;
+  /** The pictures of the document there is now, for an export (or `preview`) that starts to embed. */
+  images?(preview: boolean): ExportPictures;
 }
 
 const MIME: Record<ExportFormat, string> = {
@@ -121,124 +126,19 @@ const MIME: Record<ExportFormat, string> = {
 const DEFAULT_SCALE = 2;
 const PDF_SCALE = 3;
 
-let exports = 0;
-
 export function createExportCommands(host: ExportHost): ExportCommands {
   const win = host.win;
-  const fetcher: FontFetch | null = win?.fetch ? (url) => win.fetch(url) : null;
-  const embedder = fetcher ? new FontEmbedder(fetcher) : null;
-  const prefix = () => {
-    exports += 1;
-    return `dvx${exports}`;
-  };
-
-  const request = (options: ExportOptions = {}) => {
-    const doc = host.store.document;
-    const scope = options.scope ?? defaultScope(doc, host.selection(), host.visible()).scope;
-    const sheet =
-      scope === 'page' ? (options.sheet ?? defaultScope(doc, [], host.visible()).sheet) : undefined;
-    const format = options.format ?? 'png';
-    const background =
-      options.background === 'transparent' && format !== 'png'
-        ? 'paper'
-        : (options.background ?? (format === 'png' ? 'transparent' : 'paper'));
-    const frames = resolveScope(doc, { scope, sheet, ids: options.ids ?? host.selection() });
-    return { doc, scope, sheet: frames[0]?.sheet?.id ?? sheet, format, background, frames };
-  };
-
-  /** The pictures `assetIds`, for one export. */
-  type Pictures = (assetIds: ReadonlySet<string>) => Promise<ImageSources | undefined>;
-
-  // Pictures for the frames of one export: a file that was not to be had for one of them is not
-  // asked for again for the next. A server that does not answer would be waited for on every page.
-  const picturesOnce = (preview = false): Pictures => {
-    const lost = new Set<string>();
-    return async (assetIds) => {
-      const wanted = new Set([...assetIds].filter((id) => !lost.has(id)));
-      const images = await host.images?.(wanted, preview);
-      for (const id of assetIds) if (!images?.href(id)) lost.add(id);
-      return images;
-    };
-  };
-
-  // One frame as an SVG node, its fonts embedded.
-  const svgOf = async (
-    frame: ExportFrame,
-    scale: number,
-    background: ExportBackground,
-    pictures: Pictures,
-  ): Promise<SvgNode> => {
-    const doc = host.store.document;
-    const shown = frame.elements ?? doc.elements;
-    const images = await pictures(assetIdsOf(shown));
-    const render = () =>
-      renderExportSvg(host.store.document, frame, {
-        background,
-        theme: host.theme(),
-        scale,
-        t: host.t,
-        idPrefix: prefix(),
-        images,
-      });
-    let node = render();
-    // A font nothing on screen has asked for yet is not loaded, and text was laid out with a
-    // fallback: load it, let the editor lay text out again (it does when fonts finish loading),
-    // and draw once more.
-    if (await loadFonts(node)) node = render();
-    const css = embedder ? await embedder.css(node, host.fonts) : '';
-    if (css) node.children.unshift(h('style', {}, [css]));
-    return node;
-  };
-
-  // Whether any font `node` uses had to be loaded first.
-  const loadFonts = async (node: SvgNode): Promise<boolean> => {
-    const set = win?.document.fonts;
-    if (!set?.load) return false;
-    const missing = fontsFor(node, host.fonts)
-      .map((font) => `${font.style === 'italic' ? 'italic ' : ''}16px "${font.name.trim()}"`)
-      .filter((spec) => !set.check(spec));
-    if (missing.length === 0) return false;
-    await Promise.all(missing.map((spec) => set.load(spec).catch(() => [])));
-    await set.ready;
-    host.relayout();
-    return true;
-  };
-
-  const ready = async () => {
-    host.commit();
-    // Pictures still being imported land first, so the export shows them (#37); their files are
-    // then loaded as data URLs before anything is drawn (`images`).
-    await host.store.idle();
-    // Text is laid out with the page's fonts: let any still loading finish first.
-    await win?.document.fonts?.ready;
-  };
-
-  const picture = async (
-    frame: ExportFrame,
-    type: RasterType,
-    scale: number,
-    background: ExportBackground,
-    pictures: Pictures,
-  ) => {
-    if (!win) throw new Error('export: pictures need a browser window');
-    const k = fitScale(frame.box.width, frame.box.height, scale);
-    const svg = toSvgString(await svgOf(frame, k, background, pictures));
-    return rasterize(win, svg, {
-      type,
-      width: frame.box.width * k,
-      height: frame.box.height * k,
-    });
-  };
+  const { asked, start } = exportStarter(host);
+  const { svgOf, picture } = exportDrawer(host);
 
   const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
   const commands: ExportCommands = {
     async export(options = {}) {
-      await ready();
-      const { doc, scope, format, background, frames } = request(options);
+      const { scope, format, drawing } = await start(options);
+      const { doc, frames } = drawing;
       if (frames.length === 0) throw new Error('export: nothing to export');
       const title = doc.title;
-      const pictures = picturesOnce();
       const order = pageOrder(doc);
       const indexOf = (id?: string) =>
         Math.max(
@@ -256,7 +156,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
         const scale = options.scale ?? PDF_SCALE;
         const pages = [];
         for (const frame of frames) {
-          const raster = await picture(frame, 'image/jpeg', scale, background, pictures);
+          const raster = await picture(drawing, frame, 'image/jpeg', scale);
           pages.push({
             width: frame.box.width * PX_TO_PT,
             height: frame.box.height * PX_TO_PT,
@@ -272,12 +172,12 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       const type = MIME[format] as RasterType;
       const scale = options.scale ?? DEFAULT_SCALE;
       if (frames.length === 1) {
-        const raster = await picture(first, type, scale, background, pictures);
+        const raster = await picture(drawing, first, type, scale);
         return new File([raster.blob], name(), { type });
       }
       const entries = [];
       for (const frame of frames) {
-        const raster = await picture(frame, type, scale, background, pictures);
+        const raster = await picture(drawing, frame, type, scale);
         const sheet = frame.sheet;
         entries.push({
           name: sheet ? zipEntryName(sheet, indexOf(sheet.id), format, host.t) : name(),
@@ -288,19 +188,20 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     },
 
     async exportSvg(options = {}) {
-      await ready();
-      const { background, frames } = request(options);
+      const { drawing } = await start(options);
       const scale = options.scale ?? 1;
-      const pictures = picturesOnce(options.preview);
       return Promise.all(
-        frames.map(async (frame) => toSvgString(await svgOf(frame, scale, background, pictures))),
+        drawing.frames.map(async (frame) => toSvgString(await svgOf(drawing, frame, scale))),
       );
     },
 
     measureExport(options = {}) {
-      const { scope, sheet, frames } = request(options);
+      const request = asked(options);
+      const { scope } = request;
+      const frames = resolveScope(host.store.document, request);
       const first = frames[0];
       if (!first) return null;
+      const sheet = first.sheet?.id ?? request.sheet;
       const measure: ExportMeasure = {
         scope,
         pages: frames.length,
@@ -324,17 +225,11 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       const clipboard = host.clipboard;
       if (!commands.canCopyImage() || !clipboard?.writeImage) return false;
       const png = (async () => {
-        await ready();
-        const { frames, background } = request({ ...options, format: 'png' });
-        const frame = frames[0];
+        const { drawing } = await start({ ...options, format: 'png' }, 1);
+        const frame = drawing.frames[0];
         if (!frame) throw new Error('export: nothing to copy');
-        const raster = await picture(
-          frame,
-          'image/png',
-          options.scale ?? DEFAULT_SCALE,
-          background,
-          picturesOnce(),
-        );
+        const scale = options.scale ?? DEFAULT_SCALE;
+        const raster = await picture(drawing, frame, 'image/png', scale);
         return raster.blob;
       })();
       png.catch(() => {}); // a failure is reported through writeImage
@@ -364,7 +259,7 @@ export interface EditorExportParts {
   size(): { width: number; height: number } | null;
   /** The text editor: typing ends before an export. */
   editing: { commit(): void };
-  /** Pictures' files as data URLs (see `ExportHost.images`). */
+  /** Pictures' files (see `ExportHost.images`). */
   images?: ExportHost['images'];
 }
 

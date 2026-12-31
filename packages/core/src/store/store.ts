@@ -25,6 +25,8 @@ export interface ChangeEvent {
   version: number;
   /** Whether it is the result of a `task`, which may have been started a while ago. */
   late: boolean;
+  /** Whether another document was loaded, rather than the one there was changed. */
+  loaded: boolean;
 }
 
 export interface StoreOptions {
@@ -152,9 +154,9 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
   // The next change is the result of a task.
   let landing = false;
 
-  function emit(origin: ChangeOrigin, late = false): void {
+  function emit(origin: ChangeOrigin, { late = false, loaded = false } = {}): void {
     version += 1;
-    outbox.push({ document: current, origin, version, late });
+    outbox.push({ document: current, origin, version, late, loaded });
     if (emitting) return; // a listener changed the document: deliver in order after this one
     emitting = true;
     try {
@@ -255,7 +257,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       current = next;
       if (open && same(withViewport(open.step.before), next, ROUNDING)) takeBack(open);
       if (current === previous) return false;
-      emit(origin, late);
+      emit(origin, { late });
       return true;
     },
 
@@ -351,7 +353,7 @@ export function createDocumentStore(document: Document, options: StoreOptions = 
       past = [];
       future = [];
       open = null;
-      emit(origin);
+      emit(origin, { loaded: true });
     },
 
     on(_type, listener) {

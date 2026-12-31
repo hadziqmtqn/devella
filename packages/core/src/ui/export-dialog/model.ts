@@ -18,6 +18,8 @@ export interface ExportChoice {
   scope: ExportScope;
   /** With `page`: the page. */
   sheet?: string;
+  /** With `selection`: the blocks, whatever is selected by the time they are exported. */
+  ids?: readonly string[];
   format: ExportFormat;
   scale: number;
   background: ExportBackground;
@@ -31,10 +33,14 @@ export const FIRST_CHOICE: Readonly<ExportChoice> = Object.freeze({
   background: 'transparent',
 });
 
-/** `choice` with what cannot apply replaced; `available` says which scopes have anything. */
+/**
+ * `choice` with what cannot apply replaced; `available` says which scopes have anything, `hasPage`
+ * which pages there are. Without its page, it is for the one most in view.
+ */
 export function settle(
   choice: ExportChoice,
   available: (scope: ExportScope) => boolean,
+  hasPage: (id: string) => boolean,
 ): ExportChoice {
   const next = { ...choice };
   if (!available(next.scope)) {
@@ -43,7 +49,7 @@ export function settle(
     );
     next.scope = fallback ?? next.scope;
   }
-  if (next.scope !== 'page') delete next.sheet;
+  if (next.scope !== 'page' || (next.sheet && !hasPage(next.sheet))) delete next.sheet;
   if (next.background === 'transparent' && next.format !== 'png') next.background = 'paper';
   return next;
 }
@@ -59,6 +65,7 @@ export const copies = (choice: ExportChoice): boolean => choice.scope !== 'pages
 export function exportOptions(choice: ExportChoice): ExportOptions {
   const options: ExportOptions = { scope: choice.scope, format: choice.format };
   if (choice.sheet) options.sheet = choice.sheet;
+  if (choice.scope === 'selection' && choice.ids) options.ids = choice.ids;
   if (showsQuality(choice)) options.scale = choice.scale;
   if (showsBackground(choice)) options.background = choice.background;
   return options;

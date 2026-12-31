@@ -2,9 +2,8 @@
 // it would keep the export itself waiting on a slow phone, so only Export may do that.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createEditor, createEmptyDocument, type ExportOptions } from '../src';
-import { FakeDocument, type FakeElement, FakeEventTarget } from './fake-dom';
-import { rect } from './fixtures';
+import type { ExportOptions } from '../src';
+import { openDialog } from './export-dialog-helpers';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame'] });
@@ -12,75 +11,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-const PAGE = {
-  id: 'p1',
-  name: 'Page 1',
-  x: 0,
-  y: 0,
-  width: 400,
-  height: 300,
-  paper: { color: '#fffdf9', template: 'lined', spacing: 32, lineColor: '#d8d4e8' },
-  order: 0,
-} as const;
-
-type Part = FakeElement & { hidden: boolean; className: string; src?: string };
-
-/** The dialog, open on a 400 × 300 page, in a page that keeps the files behind its blob URLs. */
-function openDialog() {
-  const doc = new FakeDocument();
-  const files = new Map<string, Blob>();
-  let urls = 0;
-  doc.defaultView = Object.assign(new FakeEventTarget(), {
-    document: doc,
-    URL: {
-      createObjectURL: (file: Blob) => {
-        urls += 1;
-        files.set(`blob:${urls}`, file);
-        return `blob:${urls}`;
-      },
-      revokeObjectURL: (href: string) => void files.delete(href),
-    },
-    setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
-    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-    getComputedStyle: () => ({ position: 'relative', backgroundColor: '' }),
-  });
-  Object.assign(doc, { body: doc.createElement('body') });
-  const root = doc.createElement('div');
-  const editor = createEditor(root as unknown as HTMLElement, {
-    document: {
-      ...createEmptyDocument('Trip notes'),
-      sheets: [PAGE],
-      elements: [{ ...rect('a', 40, 40, 100, 50), parentId: 'p1' }],
-    },
-    fileSaver: () => {},
-  });
-  // Node cannot draw a picture.
-  const made = vi.spyOn(editor, 'export').mockResolvedValue(new File(['png'], 'trip-notes.png'));
-
-  const part = (name: string) =>
-    root.descendants().find((el) => (el as Part).className === name) as Part;
-  // What opening it asks of the browser: where the focus goes.
-  Object.assign(root.find('data-row', 'scope')[0] as object, { querySelector: () => null });
-  Object.assign(part('devella-export-go'), { focus() {} });
-  const press = (name: string) => part(name).dispatch({ type: 'click' });
-  press('devella-export-button');
-  const image = part('devella-export-preview').children[0] as Part;
-  return {
-    editor,
-    made,
-    files,
-    image,
-    press,
-    choose(row: string, value: string) {
-      const section = root.find('data-row', row)[0] as FakeElement;
-      section.find('data-value', value)[0]?.dispatch({ type: 'click' });
-    },
-    isOpen: () => !part('devella-export-backdrop').hidden,
-    /** The file the preview shows. */
-    shown: () => files.get(image.src ?? ''),
-  };
-}
 
 describe("the export dialog's preview", () => {
   test('shows the SVG of the export, with its watermark', async () => {

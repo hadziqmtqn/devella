@@ -11,15 +11,21 @@ import type { DocumentStore, Frozen } from '../store';
 import { type Adoption, startAdoption } from './adoption';
 import { Images } from './api';
 import type { AssetStore, GuardedAssets } from './assets';
-import { AssetCache } from './cache';
+import { AssetCache, keptElsewhere } from './cache';
 import { AssetCleanup } from './cleanup';
 import { bindImageDrop, withImagePaste } from './drop';
-import { exportSources } from './export';
+import { type ExportPictures, exportSources, filesOf } from './export';
 import { pickImageFiles } from './picker';
 import type { ImageProcessor } from './processor';
 import type { ImageSources } from './sources';
 import type { SvgSanitizer } from './svg';
 import { takeTurns } from './turns';
+
+/**
+ * How long an export holds cleanups off without getting any file, in ms. A store that never answers
+ * would do so for good, and no file would be deleted any more.
+ */
+const EXPORT_WAIT = 60_000;
 
 /** The `createEditor` options for pictures. */
 export interface ImageOptions {
@@ -62,10 +68,11 @@ export interface ImageParts {
   /** `document` is about to be loaded: pictures of the one shown now are let go of. */
   loading(document: Frozen<Document>): void;
   /**
-   * Data URLs of pictures' files, for an export; for its `preview`, a store that just failed to give
-   * one is left alone.
+   * The pictures of the document shown now, for an export that starts: they stay to be had once
+   * another document is loaded. Not all of them for a `preview`, which also leaves a store alone
+   * that just failed to give one.
    */
-  exportSources(assetIds: ReadonlySet<string>, preview?: boolean): Promise<ImageSources>;
+  exportPictures(preview: boolean): ExportPictures;
   /** Picture files for `.devella` files (archive/). */
   readonly archive: ArchiveFiles;
   /** The editor's clipboard handlers, with pasted picture files imported. */
@@ -126,12 +133,27 @@ export function mountImages(host: ImagePartsHost): ImageParts {
     images,
     sources: cache,
     loading: (document) => cache.loading(document),
-    exportSources: (ids, preview) =>
-      exportSources(
-        ids,
-        (id) => (preview ? cache.preview(id) : cache.file(id)),
-        (id) => cache.elsewhere(id),
-      ),
+    exportPictures(preview) {
+      const held = cache.hold();
+      // The host may load a newer version of the document, without a picture that this one shows:
+      // its file is not deleted before the export has it.
+      const lease = preview ? null : cleanup.lease(false);
+      return {
+        async find(document, wanted) {
+          lease?.endIn(EXPORT_WAIT);
+          const files = await filesOf(wanted, (id) =>
+            held(document, id, preview).finally(() => lease?.endIn(EXPORT_WAIT)),
+          );
+          return (ids) =>
+            exportSources(
+              ids,
+              async (id) => files.get(id) ?? null,
+              (id) => keptElsewhere(document, id),
+            );
+        },
+        end: () => lease?.end(),
+      };
+    },
     archive: {
       file: (id) => cache.file(id),
       adoption: (owner) =>
@@ -142,6 +164,7 @@ export function mountImages(host: ImagePartsHost): ImageParts {
       unbindDrop();
       unwatch();
       images.problems.clear();
+      cleanup.destroy();
       cache.destroy();
     },
   };
