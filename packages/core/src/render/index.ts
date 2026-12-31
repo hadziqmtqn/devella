@@ -1,3 +1,4 @@
+export { onlyViewport } from './arrange';
 export { DESK_THEME, deskSpacing, renderDesk } from './desk';
 export { LINED_MARGIN, LINED_TOP } from './paper';
 export { loosePalette, paperColor, type RenderContext, renderScene } from './scene';

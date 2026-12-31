@@ -1,35 +1,29 @@
 // Export on the editor: `export()` makes the PNG, JPG, PDF or ZIP file, `copyImage()` puts a PNG on
 // the clipboard, and `measureExport()` / `getExportScope()` tell a dialog what an export would
-// cover. The steps live in their own modules: scope.ts (what is drawn), document.ts (the SVG),
-// fonts.ts (fonts embedded in it), raster.ts (pixels; the one browser-only step), pdf.ts, zip.ts
-// and names.ts (file names).
+// cover. The steps live in their own modules: start.ts (what is asked for, and the wait for it),
+// scope.ts (what is drawn), draw.ts (a page or other frame of it), document.ts (the SVG), fonts.ts
+// (fonts embedded in it), raster.ts (pixels; the one browser-only step), pdf.ts, zip.ts and names.ts
+// (file names).
 
 import type { EditorClipboard } from '../clipboard/host';
 import type { Tone } from '../color';
 import { type FontSource, resolveFonts } from '../fonts';
 import type { Translate } from '../i18n';
-import { assetIdsOf, type ExportPictures, type PictureUrls } from '../image/export';
+import type { ExportPictures } from '../image/export';
 import { visibleWorld } from '../input/viewport';
-import type { Document } from '../model';
 import type { Box } from '../model/geometry';
 import { pageOrder } from '../pages';
-import { h, type SvgNode, toSvgString } from '../render/svg';
+import { toSvgString } from '../render/svg';
 import { themeTone } from '../render/theme';
-import type { DocumentStore, Frozen } from '../store';
+import type { DocumentStore } from '../store';
 import { resetTextLayouts } from '../text/layout';
-import { type ExportBackground, renderExportSvg } from './document';
-import { FontEmbedder, type FontFetch, fontsFor } from './fonts';
-import { holdDocument } from './held';
+import type { ExportBackground } from './document';
+import { exportDrawer } from './draw';
 import { type ExportFormat, exportFileName, zipEntryName } from './names';
 import { PX_TO_PT, writePdf } from './pdf';
-import { fitScale, type RasterType, rasterize } from './raster';
-import {
-  defaultScope,
-  type ExportFrame,
-  type ExportScope,
-  frameElements,
-  resolveScope,
-} from './scope';
+import type { RasterType } from './raster';
+import { defaultScope, type ExportFrame, type ExportScope, resolveScope } from './scope';
+import { exportStarter } from './start';
 import { writeZip } from './zip';
 
 export interface ExportOptions {
@@ -132,119 +126,10 @@ const MIME: Record<ExportFormat, string> = {
 const DEFAULT_SCALE = 2;
 const PDF_SCALE = 3;
 
-let exports = 0;
-
 export function createExportCommands(host: ExportHost): ExportCommands {
   const win = host.win;
-  const fetcher: FontFetch | null = win?.fetch ? (url) => win.fetch(url) : null;
-  const embedder = fetcher ? new FontEmbedder(fetcher) : null;
-  const prefix = () => {
-    exports += 1;
-    return `dvx${exports}`;
-  };
-
-  /** What the user has selected and in view, which says what an export is of by default. */
-  const look = () => ({ selection: host.selection(), visible: host.visible() });
-
-  // What `options` ask for in `doc`, by what the user had selected and in view.
-  const request = (
-    doc: Frozen<Document>,
-    { selection, visible }: ReturnType<typeof look>,
-    options: ExportOptions = {},
-  ) => {
-    const scope = options.scope ?? defaultScope(doc, selection, visible).scope;
-    const sheet =
-      scope === 'page' ? (options.sheet ?? defaultScope(doc, [], visible).sheet) : undefined;
-    const format = options.format ?? 'png';
-    const background: ExportBackground =
-      options.background === 'transparent' && format !== 'png'
-        ? 'paper'
-        : (options.background ?? (format === 'png' ? 'transparent' : 'paper'));
-    return { scope, sheet, ids: options.ids ?? selection, format, background };
-  };
-
-  /** An export that can be drawn. */
-  interface Drawing {
-    doc: Frozen<Document>;
-    frames: ExportFrame[];
-    background: ExportBackground;
-    theme: Tone;
-    /** Its pictures, whose files are there or not to be had. */
-    pictures: PictureUrls | undefined;
-  }
-
-  // Starts an export, and waits for what it draws. Another document may be loaded at each `await`,
-  // here and while it is drawn, so nothing after the first one asks the editor what it shows. At most
-  // `most` frames are drawn: it does not wait for the pictures of the others.
-  const start = async (options: ExportPreviewOptions = {}, most?: number) => {
-    host.commit();
-    const looked = look();
-    const theme = host.theme();
-    const images = host.images?.(options.preview ?? false);
-    const held = holdDocument(host.store);
-    try {
-      // Pictures still being imported land first, so the export shows them (#37).
-      await host.store.idle();
-      // Text is laid out with the page's fonts: let any still loading finish first.
-      await win?.document.fonts?.ready;
-      const doc = held.document;
-      const asked = request(doc, looked, options);
-      const frames = resolveScope(doc, asked).slice(0, most);
-      // Asked for once, for all frames: a server that does not answer would otherwise be waited for
-      // on every page.
-      const shown = frames.flatMap((frame) => frameElements(doc, frame));
-      const pictures = await images?.find(doc, assetIdsOf(shown));
-      const drawing: Drawing = { doc, frames, background: asked.background, theme, pictures };
-      return { ...asked, drawing };
-    } finally {
-      held.release();
-      images?.end();
-    }
-  };
-
-  // One frame as an SVG node, its fonts embedded.
-  const svgOf = async (drawing: Drawing, frame: ExportFrame, scale: number): Promise<SvgNode> => {
-    const { doc, background, theme } = drawing;
-    const images = await drawing.pictures?.(assetIdsOf(frameElements(doc, frame)));
-    const render = () =>
-      renderExportSvg(doc, frame, {
-        ...{ background, theme, scale, images },
-        t: host.t,
-        idPrefix: prefix(),
-      });
-    let node = render();
-    // A font nothing on screen has asked for yet is not loaded, and text was laid out with a
-    // fallback: load it, forget those layouts (they are not in the document), and draw once more.
-    if (await loadFonts(node)) node = render();
-    const css = embedder ? await embedder.css(node, host.fonts) : '';
-    if (css) node.children.unshift(h('style', {}, [css]));
-    return node;
-  };
-
-  // Whether any font `node` uses had to be loaded first.
-  const loadFonts = async (node: SvgNode): Promise<boolean> => {
-    const set = win?.document.fonts;
-    if (!set?.load) return false;
-    const missing = fontsFor(node, host.fonts)
-      .map((font) => `${font.style === 'italic' ? 'italic ' : ''}16px "${font.name.trim()}"`)
-      .filter((spec) => !set.check(spec));
-    if (missing.length === 0) return false;
-    await Promise.all(missing.map((spec) => set.load(spec).catch(() => [])));
-    await set.ready;
-    host.relayout();
-    return true;
-  };
-
-  const picture = async (drawing: Drawing, frame: ExportFrame, type: RasterType, scale: number) => {
-    if (!win) throw new Error('export: pictures need a browser window');
-    const k = fitScale(frame.box.width, frame.box.height, scale);
-    const svg = toSvgString(await svgOf(drawing, frame, k));
-    return rasterize(win, svg, {
-      type,
-      width: frame.box.width * k,
-      height: frame.box.height * k,
-    });
-  };
+  const { asked, start } = exportStarter(host);
+  const { svgOf, picture } = exportDrawer(host);
 
   const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -311,13 +196,12 @@ export function createExportCommands(host: ExportHost): ExportCommands {
     },
 
     measureExport(options = {}) {
-      const doc = host.store.document;
-      const asked = request(doc, look(), options);
-      const { scope } = asked;
-      const frames = resolveScope(doc, asked);
+      const request = asked(options);
+      const { scope } = request;
+      const frames = resolveScope(host.store.document, request);
       const first = frames[0];
       if (!first) return null;
-      const sheet = first.sheet?.id ?? asked.sheet;
+      const sheet = first.sheet?.id ?? request.sheet;
       const measure: ExportMeasure = {
         scope,
         pages: frames.length,

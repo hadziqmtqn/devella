@@ -280,7 +280,7 @@ describe('when the document changes while the dialog is open', () => {
     },
   );
 
-  test('Export and Copy, pressed right after a newer version is loaded, go by that one', async () => {
+  test('Export and Copy show first what they would be of, when that is not what it showed', async () => {
     const page = openDialog();
     page.press('devella-export-cancel');
     page.editor.setSelection(['a']);
@@ -288,9 +288,22 @@ describe('when the document changes while the dialog is open', () => {
     const copied = vi.spyOn(page.editor, 'copyImage').mockResolvedValue(true);
     const newer = plain(page.editor.getDocument());
     page.editor.load({ ...newer, sheets: [{ ...PAGE, id: 'p2' }], elements: [] });
+    // Not of the page instead of the selection, before the user has seen that.
+    const previews = vi.spyOn(page.editor, 'exportSvg');
+    page.press('devella-export-copy');
+    expect(copied).not.toHaveBeenCalled();
+    expect(previews).toHaveBeenCalledOnce(); // at once, however long `change` waits
+    await vi.waitFor(async () => expect(await shows(page)).not.toContain('data-id="a"'));
     page.press('devella-export-copy');
     await vi.waitFor(() => expect(page.status()).toMatch(/^Image copied/));
-    page.editor.load({ ...newer, sheets: [{ ...PAGE, id: 'p3' }], elements: [] });
+    page.editor.load({
+      ...newer,
+      sheets: [{ ...PAGE, id: 'p3' }],
+      elements: [{ ...rect('c', 40, 40, 100, 50), parentId: 'p3' }],
+    });
+    page.press('devella-export-go');
+    expect(page.made).not.toHaveBeenCalled();
+    await vi.waitFor(async () => expect(await shows(page)).toContain('data-id="c"'));
     page.press('devella-export-go');
     const options = { scope: 'page', format: 'png', scale: 2 };
     expect(copied.mock.calls).toEqual([[{ ...options, sheet: 'p2' }]]);

@@ -189,12 +189,17 @@ export class ExportDialog {
     if (focused && (focused.disabled || focused.offsetParent === null)) this.#focusStart();
   }
 
-  // Before a file is made: catches up with a change `change` has not told of yet. Whether there is
-  // anything to make.
+  // Before a file is made: catches up with a change `change` has not told of yet. Whether the file
+  // can be made: not when there is nothing to export any more, or when it would be of another page or
+  // scope than the dialog showed. That is shown first, for the user to press again.
   #ready(): boolean {
     if (this.#busy) return false;
+    const { scope, sheet } = this.#choice;
     this.#refresh(false);
-    return this.isOpen && !this.#parts.go.disabled;
+    const same = this.#choice.scope === scope && this.#choice.sheet === sheet;
+    if (same && !this.#parts.go.disabled) return this.isOpen;
+    this.#refresh();
+    return false;
   }
 
   // On the chosen scope; on Cancel when there is nothing to export.
