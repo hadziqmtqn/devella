@@ -5,7 +5,8 @@ import { canvasRect } from '../render/canvas';
 import { hasModifier, isEditable, targetOf } from './controls';
 import { panGesture } from './pan';
 import { TouchPinch } from './touch-pinch';
-import { type Point, screenToWorld, type Viewport, wheelViewport, zoomAt } from './viewport';
+import { TrackpadPinch } from './trackpad-pinch';
+import { type Point, screenToWorld, type Viewport, wheelViewport } from './viewport';
 
 /** A pointer event, in screen px (from the canvas's top-left corner) and in world units. */
 export interface PointerInfo {
@@ -89,8 +90,7 @@ export class InputController {
   #gesture: { pointerId: number; gesture: Gesture; drag: 'no' | 'ready' | 'moving' } | null = null;
   #space = false;
   #hovered = false;
-  // Safari reports a trackpad pinch as gesture events; ctrl + wheel is ignored meanwhile.
-  #pinch: { zoom: number } | null = null;
+  readonly #pinch: TrackpadPinch;
   readonly #touch = new TouchPinch();
   // Where the canvas is on the page. Reading it forces a layout, which in WebKit lays out every
   // SVG node after a pan, so a burst of events reuses it.
@@ -103,6 +103,13 @@ export class InputController {
     this.#host = host;
     this.#win = svg.ownerDocument.defaultView;
     svg.style.touchAction = 'none';
+    this.#pinch = new TrackpadPinch({
+      getViewport: () => host.getViewport(),
+      setViewport: (viewport) => host.setViewport(viewport),
+      pans: () => this.#pans,
+      touching: () => this.#touch.pinching,
+      point: (event) => this.#point(event),
+    });
 
     this.#listen(svg, 'pointerdown', this.#down);
     this.#listen(svg, 'pointermove', this.#move);
@@ -121,9 +128,9 @@ export class InputController {
     });
     this.#listen(svg, 'dblclick', this.#double);
     this.#listen(svg, 'wheel', this.#wheel, { passive: false });
-    this.#listen(svg, 'gesturestart', this.#pinchStart);
-    this.#listen(svg, 'gesturechange', this.#pinchChange);
-    this.#listen(svg, 'gestureend', this.#pinchEnd);
+    this.#listen(svg, 'gesturestart', (event) => this.#pinch.start(event));
+    this.#listen(svg, 'gesturechange', (event) => this.#pinch.change(event));
+    this.#listen(svg, 'gestureend', (event) => this.#pinch.end(event));
     if (this.#win) {
       this.#listen(this.#win, 'keydown', this.#keyDown);
       this.#listen(this.#win, 'keyup', this.#keyUp);
@@ -341,29 +348,9 @@ export class InputController {
   #wheel(event: WheelEvent): void {
     event.preventDefault(); // the canvas owns the wheel: no page scroll, no browser zoom
     if (this.#active?.wheel?.(event)) return;
-    if (this.#pinch && (event.ctrlKey || event.metaKey)) return;
+    if (this.#pinch.pinching && (event.ctrlKey || event.metaKey)) return;
     const next = wheelViewport(this.#host.getViewport(), event, this.#point(event));
     this.#host.setViewport(next);
-  }
-
-  #pinchStart(event: Event): void {
-    event.preventDefault();
-    if (!this.#pans) return;
-    this.#pinch = { zoom: this.#host.getViewport().zoom };
-  }
-
-  #pinchChange(event: Event): void {
-    event.preventDefault();
-    // On iOS a touch pinch sends these and pointer events; the pointer events lead.
-    if (!this.#pinch || this.#touch.pinching) return;
-    const { scale } = event as Event & { scale: number };
-    const at = this.#point(event as MouseEvent);
-    this.#host.setViewport(zoomAt(this.#host.getViewport(), at, this.#pinch.zoom * scale));
-  }
-
-  #pinchEnd(event: Event): void {
-    event.preventDefault();
-    this.#pinch = null;
   }
 
   #keyDown(event: KeyboardEvent): void {
@@ -388,7 +375,7 @@ export class InputController {
 
   #blur(): void {
     this.#space = false;
-    this.#pinch = null;
+    this.#pinch.reset();
     this.#touch.reset();
     this.cancel();
   }
