@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   type Asset,
   acceptedImages,
@@ -28,7 +28,7 @@ import {
 import { AssetCache } from '../src/image/cache';
 import { renderElement } from '../src/render/scene';
 import { applyResize } from '../src/selection/transform';
-import { fakeProcessor, picture, SVG_ICON, svgFile } from './image-helpers';
+import { assetIdOf, fakeProcessor, picture, SVG_ICON, svgFile } from './image-helpers';
 
 const asset = (id: string, width = 400, height = 200, extra: Partial<Asset> = {}): Asset => ({
   id,
@@ -189,6 +189,24 @@ describe('importImage', () => {
       await expect(importImage(picture(10, 10), deps({ processor }))).rejects.toMatchObject({
         problem: 'no-processor',
       });
+    }
+  });
+
+  test('a hash that is no asset id is refused before anything is kept (#357)', async () => {
+    const real = await assetIdOf(picture(10, 10));
+    for (const hash of [real.toUpperCase(), real.slice(1), `${real}\n`, '', undefined]) {
+      const processor = { ...fakeProcessor(), hash: async () => hash as string };
+      const given = deps({ processor, sanitizeSvg: (text) => text });
+      const put = vi.spyOn(given.store, 'put');
+      const known = vi.spyOn(given, 'known');
+      for (const file of [picture(10, 10), svgFile()]) {
+        await expect(importImage(file, given)).rejects.toMatchObject({
+          problem: 'no-processor',
+          cause: expect.any(TypeError),
+        });
+      }
+      expect(known).not.toHaveBeenCalled();
+      expect(put).not.toHaveBeenCalled();
     }
   });
 

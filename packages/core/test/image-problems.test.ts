@@ -123,6 +123,22 @@ describe('the imageproblem event', () => {
     expect(told).toHaveLength(2);
   });
 
+  test('a processor whose hash is no asset id (#357): the picture is not added', async () => {
+    const { editor, told, hand, pictures } = mount({
+      imageProcessor: {
+        ...fakeProcessor(),
+        hash: async (file) => (await fakeProcessor().hash(file)).toUpperCase(),
+      },
+    });
+    const refused = { name: 'pic.png', problem: 'no-processor' };
+    hand('drop', [picture(40, 20)]);
+    await vi.waitFor(() => expect(told).toEqual([[refused]]));
+    const result = await editor.insertImages([picture(40, 20)]);
+    expect(result).toEqual({ ids: [], failed: [refused], skipped: 0 });
+    expect(pictures()).toHaveLength(0);
+    expect(editor.getDocument().assets).toEqual({});
+  });
+
   test('nothing for a replacement that another document made pointless', async () => {
     const processor = slowProcessor();
     const { editor, told } = mount({ imageProcessor: processor });

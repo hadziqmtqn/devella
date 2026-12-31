@@ -44,7 +44,7 @@ The container should have a size; the editor fills it. Useful options:
 - `ui: { insets: { bottom: 56 } }` keeps the built-in UI and the watermark clear of a bar you draw over the canvas (see below).
 - `fonts` adds fonts or replaces bundled ones: `[{ name: 'Caveat', url: '/fonts/caveat.woff2' }]`.
 - `svgSanitizer` is required to import SVG files: without one, SVG imports are refused, never inserted unsanitized. `@devella/web` passes DOMPurify.
-- `assets` is where imported pictures are kept ([pictures on your own server](../web/README.md#pictures-on-your-own-server)); without it they are gone when the page closes. `imageProcessor` re-encodes them; `clipboard` connects Cut, Copy and Paste in the menu to the system clipboard.
+- `assets` is where imported pictures are kept ([pictures on your own server](../web/README.md#pictures-on-your-own-server)); without it they are gone when the page closes. `imageProcessor` hashes and re-encodes them (its `hash` must give the SHA-256 as 64 lower-case hex digits, or every picture is refused); `clipboard` connects Cut, Copy and Paste in the menu to the system clipboard.
 - `preferences` is where the built-in UI keeps what it remembers (saved stickers, recent colours, the theme picked in the UI, the settings panel's pin): any `{ getItem, setItem }` object, `localStorage` by default. Editors given the same one share saved stickers.
 - `fileSaver` saves the files the built-in UI makes; without it the browser downloads them (see below).
 
