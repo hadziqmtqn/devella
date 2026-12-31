@@ -71,18 +71,25 @@ After an unmount it is not called any more, because your code may be showing ano
 A document does not contain its picture files, only where they are kept. By default that is this browser, so a document you save on a server opens without its pictures on another device. Pass a store of your own:
 
 ```jsx
-const url = (ref) => `/api/pictures/${ref}`;
+// A ref comes from the document, which someone else may have made: only a hash goes into the address.
+const url = (ref) => {
+  if (!/^[0-9a-f]{64}$/.test(ref)) throw new Error('Not a picture');
+  return `/api/pictures/${ref}`;
+};
 
 const pictures = {
   kind: 'proxy',
   async put(file, { hash }) {
     const response = await fetch(url(hash), {
       method: 'PUT',
-      headers: { 'Content-Type': file.type },
+      // Only if it is not there yet: the server answers 412 when it is, and keeps the one it has.
+      headers: { 'Content-Type': file.type, 'If-None-Match': '*' },
       body: file,
       signal: AbortSignal.timeout(60_000),
     });
-    if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+    if (!response.ok && response.status !== 412) {
+      throw new Error(`Upload failed: ${response.status}`);
+    }
     return hash;
   },
   async get(ref) {

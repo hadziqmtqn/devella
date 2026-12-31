@@ -99,18 +99,25 @@ canvas.addEventListener('devella-change', (event) => {
 A document does not contain its picture files, only where they are kept. By default that is this browser, so a document you save on a server opens without its pictures on another device. Give the canvas a store of your own, before you set its `document`:
 
 ```js
-const url = (ref) => `/api/pictures/${ref}`;
+// A ref comes from the document, which someone else may have made: only a hash goes into the address.
+const url = (ref) => {
+  if (!/^[0-9a-f]{64}$/.test(ref)) throw new Error('Not a picture');
+  return `/api/pictures/${ref}`;
+};
 
 canvas.assets = {
   kind: 'proxy',
   async put(file, { hash }) {
     const response = await fetch(url(hash), {
       method: 'PUT',
-      headers: { 'Content-Type': file.type },
+      // Only if it is not there yet: the server answers 412 when it is, and keeps the one it has.
+      headers: { 'Content-Type': file.type, 'If-None-Match': '*' },
       body: file,
       signal: AbortSignal.timeout(60_000),
     });
-    if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+    if (!response.ok && response.status !== 412) {
+      throw new Error(`Upload failed: ${response.status}`);
+    }
     return hash;
   },
   async get(ref) {
@@ -124,12 +131,14 @@ canvas.document = saved;
 ```
 
 - **`kind`** is `'proxy'` for files behind your own server. The document records it.
-- **`put`** gets the picture as it is kept (WebP, or a cleaned SVG) and `{ hash, mime, width, height, owner }`, where `owner` is the document's id. It resolves to the `ref` the document records: a string that is enough to find the file again, also from another canvas, because a pasted picture keeps its `ref`. Use a key, not an address that expires. The same picture has the same `hash`, so it needs to be kept only once.
-- The picture appears once `put` resolves, and the user can go on meanwhile. When `put` rejects, the UI says that the picture could not be saved, the [`imageproblem` event](../core/README.md#pictures-that-could-not-be-imported) fires, and nothing is added. An upload that never ends holds up the pictures and exports after it, so give it a time limit. A picture still being uploaded when the canvas goes is not added.
-- **`get`** resolves to the file, or to `null` when there is none. When it rejects, the picture shows as missing, and is asked for again by the next export or when the canvas is made again.
+- **`put`** gets the picture as it is kept (WebP, or a cleaned SVG) and `{ hash, mime, width, height, owner }`, where `owner` is the document's id. It resolves to the `ref` the document records: a string that is enough to find the file again, also from another canvas, because a pasted picture keeps its `ref`. Use a key, not an address that expires. The same picture has the same `hash` (64 hex digits), so it needs to be kept only once.
+- The picture appears once `put` resolves, and the user can go on meanwhile. When `put` rejects, the UI says that the picture could not be saved, the [`imageproblem` event](../core/README.md#pictures-that-could-not-be-imported) fires, and nothing is added. An upload that never ends holds up the pictures and exports after it, so give it a time limit. Opening a `.devella` file sends its pictures a few at a time. A picture still being uploaded when the canvas goes is not added.
+- **`get`** resolves to the file, or to `null` when there is none. A few files are asked for at a time, so give this a time limit too. When it rejects, the picture shows as missing, and is asked for again by the next export or when the canvas is made again.
 - **`retain(owner, used)`** is optional and tells you which pictures (by `hash`) the open document still needs, undo included. It does not know about other tabs, other people or older versions you keep, so do not delete files on a server by it. Go by the `assets` of the documents you have saved.
 
-On the server, check who is asking in both directions, and the type and size of what is sent. Send `Content-Security-Policy: sandbox` with the files: someone can upload an SVG file without this editor, and opened by its address it would run its scripts on your site.
+On the server, never replace a picture that is there. The `hash` is that of the file the user added, not of the picture sent, so the two cannot be checked against each other, and a `.devella` file made to do harm can send any picture under a hash that other documents use. The header in `put` above does not protect you from someone who leaves it out. For the same reason, keep the pictures of different users or teams apart.
+
+Check who is asking in both directions, and the type and size of what is sent. Send `Content-Security-Policy: sandbox` with the files: someone can upload an SVG file without this editor, and opened by its address it would run its scripts on your site.
 
 The bucket (S3, R2) stays private that way: only your server has its keys.
 
