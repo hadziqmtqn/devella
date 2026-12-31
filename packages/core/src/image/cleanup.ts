@@ -50,21 +50,22 @@ export class AssetCleanup {
     this.#host = host;
   }
 
-  /** Starts an import or export: cleanups wait until `end()`. */
-  lease(): CleanupLease {
+  /** Starts an import or export: cleanups wait until `end()`, or for `limit` ms at the most. */
+  lease(limit?: number): CleanupLease {
     this.#leases += 1;
     let ended = false;
-    return {
-      ready: this.#running ?? Promise.resolve(),
-      end: () => {
-        if (ended) return;
-        ended = true;
-        this.#leases -= 1;
-        // The import may have stored a file that did not land: look again.
-        this.#last = '';
-        if (this.#leases === 0 && this.#wanted) void this.run();
-      },
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(late);
+      this.#leases -= 1;
+      // The import may have stored a file that did not land: look again.
+      this.#last = '';
+      if (this.#leases === 0 && this.#wanted) void this.run();
     };
+    if (limit !== undefined) late = setTimeout(end, limit);
+    return { ready: this.#running ?? Promise.resolve(), end };
   }
 
   /** The asset ids the document and every version undo or redo can bring back show. */

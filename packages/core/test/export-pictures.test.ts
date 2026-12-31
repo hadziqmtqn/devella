@@ -78,6 +78,14 @@ test('one page does not wait for the pictures of the others', async () => {
   expect((await exporting).name).toBe('album-page-a.png');
 });
 
+test('nor does a copy of all pages, which is of the first one', async () => {
+  const editor = album((ref) => (ref === 'ws/b' ? new Promise(() => {}) : Promise.resolve()));
+  await settled();
+  log.length = 0;
+  void editor.copyImage({ scope: 'pages' });
+  await vi.waitFor(() => expect(log).toContain('draw Album a with 1'));
+});
+
 test('the selection and the canvas have the pictures of every page they show', async () => {
   const editor = album();
   const [selection] = await editor.exportSvg({ scope: 'selection', ids: ['pic_a', 'pic_b'] });
@@ -123,6 +131,25 @@ test('a file is not deleted while an export of a document that shows it still ne
   expectTrip(await exporting, ['p1', 'p2']);
   // The cleanup was only put off.
   await vi.waitFor(() => expect([...deleted]).toEqual([ref]));
+});
+
+test('an export that never gets its pictures does not put cleanups off for good', async () => {
+  const { server, trip: document } = await trip(); // `slow`, and never answers
+  const retain = vi.fn(async () => {});
+  const { editor } = mount({ assets: { ...server.store, retain }, document, changeDelay: 0 });
+  await settled();
+  retain.mockClear();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    void editor.exportSvg({ scope: 'pages' });
+    editor.load({ ...document, elements: [], assets: {} });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(retain).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(retain).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('a preview does not put a cleanup off', async () => {

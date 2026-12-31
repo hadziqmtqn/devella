@@ -168,8 +168,9 @@ export function createExportCommands(host: ExportHost): ExportCommands {
   }
 
   // Starts an export, and waits for what it draws. Another document may be loaded at each `await`,
-  // here and while it is drawn, so nothing after the first one asks the editor what it shows.
-  const start = async (options: ExportPreviewOptions = {}) => {
+  // here and while it is drawn, so nothing after the first one asks the editor what it shows. At most
+  // `most` frames are drawn: it does not wait for the pictures of the others.
+  const start = async (options: ExportPreviewOptions = {}, most?: number) => {
     host.commit();
     const asked = request(options);
     const theme = host.theme();
@@ -181,7 +182,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       // Text is laid out with the page's fonts: let any still loading finish first.
       await win?.document.fonts?.ready;
       const doc = held.document;
-      const frames = resolveScope(doc, asked);
+      const frames = resolveScope(doc, asked).slice(0, most);
       // Asked for once, for all frames: a server that does not answer would otherwise be waited for
       // on every page.
       const shown = frames.flatMap((frame) => frameElements(doc, frame));
@@ -332,7 +333,7 @@ export function createExportCommands(host: ExportHost): ExportCommands {
       const clipboard = host.clipboard;
       if (!commands.canCopyImage() || !clipboard?.writeImage) return false;
       const png = (async () => {
-        const { drawing } = await start({ ...options, format: 'png' });
+        const { drawing } = await start({ ...options, format: 'png' }, 1);
         const frame = drawing.frames[0];
         if (!frame) throw new Error('export: nothing to copy');
         const scale = options.scale ?? DEFAULT_SCALE;

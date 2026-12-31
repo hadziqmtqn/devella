@@ -21,6 +21,12 @@ import type { ImageSources } from './sources';
 import type { SvgSanitizer } from './svg';
 import { takeTurns } from './turns';
 
+/**
+ * How long an export holds cleanups off, in ms. A store that never answers would do so for good, and
+ * no file would be deleted any more.
+ */
+const EXPORT_WAIT = 60_000;
+
 /** The `createEditor` options for pictures. */
 export interface ImageOptions {
   /**
@@ -131,7 +137,7 @@ export function mountImages(host: ImagePartsHost): ImageParts {
       const held = cache.hold();
       // The host may load a newer version of the document, without a picture that this one shows:
       // its file is not deleted before the export has it.
-      const lease = preview ? null : cleanup.lease();
+      const lease = preview ? null : cleanup.lease(EXPORT_WAIT);
       return {
         async find(document, wanted) {
           const files = await filesOf(wanted, (id) => held(document, id, preview));

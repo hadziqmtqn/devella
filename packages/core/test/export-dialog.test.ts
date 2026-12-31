@@ -48,6 +48,7 @@ function openDialog(options: EditorOptions = {}) {
       revokeObjectURL: (href: string) => void files.delete(href),
     },
     setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
+    clearTimeout: (id: number) => clearTimeout(id),
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
     getComputedStyle: () => ({ position: 'relative', backgroundColor: '' }),
   });
@@ -83,6 +84,8 @@ function openDialog(options: EditorOptions = {}) {
       const section = root.find('data-row', row)[0] as FakeElement;
       section.find('data-value', value)[0]?.dispatch({ type: 'click' });
     },
+    /** What a host does to open it. */
+    ask: (detail: object) => root.dispatch({ type: 'devella-export', detail }),
     cancel: part('devella-export-cancel'),
     isOpen: () => !part('devella-export-backdrop').hidden,
     busy: () => part('devella-export-go').getAttribute('aria-disabled') === 'true',
@@ -229,6 +232,24 @@ describe('when the document changes while the dialog is open', () => {
     expect(page.isOpen()).toBe(false);
   });
 
+  test('nothing is drawn or told any more once the editor is gone', async () => {
+    const page = openDialog();
+    let end = (_ok: boolean) => {};
+    vi.spyOn(page.editor, 'copyImage').mockReturnValueOnce(
+      new Promise((resolve) => {
+        end = resolve;
+      }),
+    );
+    page.press('devella-export-copy');
+    page.editor.setTitle('Trip, renamed');
+    page.editor.destroy();
+    const previews = vi.spyOn(page.editor, 'exportSvg');
+    end(true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(previews).not.toHaveBeenCalled();
+    expect(page.files.size).toBe(0);
+  });
+
   test('it opens for the other note at once, also while the first one is being saved', async () => {
     const page = openDialog();
     await vi.waitFor(() => expect(page.shown()).toBeDefined());
@@ -337,6 +358,30 @@ describe('when the document changes while the dialog is open', () => {
     page.press('devella-export-go');
     await vi.waitFor(() => expect(page.isOpen()).toBe(false));
     // The page most in view, and it stays that one whatever is in view by the time it is saved.
+    expect(page.made.mock.calls).toEqual([
+      [{ scope: 'page', sheet: 'p2', format: 'png', scale: 2 }],
+    ]);
+  });
+
+  test('it does not come back to the page it showed when it was open before', async () => {
+    const page = openDialog();
+    page.press('devella-export-cancel');
+    // With a block selected, the scope that fits says no page.
+    page.editor.setSelection(['a']);
+    page.press('devella-export-button');
+    page.choose('scope', 'page');
+    page.press('devella-export-cancel');
+    // Another page is the one to take now: the first, as nothing has a size here.
+    page.editor.load({
+      ...plain(page.editor.getDocument()),
+      sheets: [
+        { ...PAGE, id: 'p2', x: 500 },
+        { ...PAGE, order: 1 },
+      ],
+    });
+    page.editor.setSelection(['a']);
+    page.ask({ scope: 'page' });
+    page.press('devella-export-go');
     expect(page.made.mock.calls).toEqual([
       [{ scope: 'page', sheet: 'p2', format: 'png', scale: 2 }],
     ]);

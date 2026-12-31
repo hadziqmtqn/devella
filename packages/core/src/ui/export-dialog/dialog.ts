@@ -135,6 +135,7 @@ export class ExportDialog {
     this.#setBusy(false);
     const start = request.scope ? request : this.#editor.getExportScope();
     this.#choice = { ...this.#choice, scope: start.scope ?? 'page' };
+    delete this.#choice.sheet; // the page of the last time
     if (start.sheet) this.#choice.sheet = start.sheet;
     else if (this.#choice.scope === 'page') {
       const fit = this.#editor.getExportScope();
@@ -158,6 +159,7 @@ export class ExportDialog {
 
   destroy(): void {
     for (const off of this.#offs) off();
+    this.#parts.backdrop.hidden = true; // no longer open for what is still under way
     this.#previewRun += 1;
     this.#setPreview(null);
     this.#parts.backdrop.remove();
