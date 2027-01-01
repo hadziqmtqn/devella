@@ -115,6 +115,23 @@ export function outlineExit(box: Box, kind: OutlineKind, toward: Point, gap = 0)
 }
 
 /**
+ * Which way the outline of `kind` drawn in `box` runs at `p`, a point on it: a side's direction,
+ * an ellipse's tangent. A diamond's corner counts as flat.
+ */
+export function outlineDirection(box: Box, kind: OutlineKind, p: Point): Point {
+  const a = Math.max(0.5, box.width / 2);
+  const h = Math.max(0.5, box.height / 2);
+  const u = (p.x - (box.x + box.width / 2)) / a;
+  const v = (p.y - (box.y + box.height / 2)) / h;
+  if (kind === 'ellipse') return { x: -v / h, y: u / a };
+  if (kind === 'diamond') {
+    const side = (n: number) => (Math.abs(n) < 0.01 ? 0 : Math.sign(n));
+    return { x: -side(v) / h, y: side(u) / a };
+  }
+  return Math.abs(u) >= Math.abs(v) ? { x: 0, y: 1 } : { x: 1, y: 0 };
+}
+
+/**
  * Where a ray from the shape's centre towards `toward` crosses its outline (grown by `gap`), in
  * the parent's coordinates before rotation. The centre itself when `toward` is the centre.
  */

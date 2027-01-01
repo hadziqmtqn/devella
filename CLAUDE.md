@@ -52,7 +52,7 @@ Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and the relevant `pnpm test:e2e` 
 3. **SVG imports are sanitized by a sanitizer the host passes in.** `@devella/web` passes DOMPurify. If no sanitizer is given, core refuses SVG imports; it never skips sanitizing. SVG is shown as an image, never inserted into the DOM.
 4. **Every document change goes through one command queue.** Undo/redo, autosave and async work (image hashing, IndexedDB) must not interleave. Never mutate the document outside a command.
 5. **The built-in UI only calls the public editor API.** The UI can be turned off (`toolbar: false`) or hidden part by part (`ui: { … }`), and may later move to its own package.
-6. **Schema changes bump `schemaVersion` and ship a migration with tests.** The current version is 2 (lines store `startBinding` / `endBinding` as `{ elementId, row? }`; `row` is optional, so it needs no new version).
+6. **Schema changes bump `schemaVersion` and ship a migration with tests.** The current version is 2 (lines store `startBinding` / `endBinding` as `{ elementId, row? }`; `row` is optional, so it needs no new version; the same goes for `startHead` / `endHead`, the heads at a line's ends).
 7. **All UI text goes through `t('key')`** from `locales/en.json`. Use placeholders (`{count} elements selected`), never string concatenation; plurals via `Intl.PluralRules`, numbers and dates via `Intl`. CI fails on keys used in code but missing from `en.json`. English only for the MVP.
 8. **The Devella watermark** is rendered on the canvas and in every export, bottom-right, and cannot be disabled through options.
 

@@ -344,6 +344,8 @@ test('table, line, pen, highlighter and washi tape', async ({ page }) => {
   expect(await rows(page)).toEqual([
     'ink',
     'line-type',
+    'start-head',
+    'end-head',
     'route',
     'curve-hint',
     'stroke-style',

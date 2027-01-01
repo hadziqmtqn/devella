@@ -74,6 +74,7 @@ const base: { [K in keyof BaseElement]-?: Check<BaseElement[K]> } = {
   groupId: optional(string),
 };
 
+const lineHead = optional(literal('none', 'arrow', 'one', 'many', 'one-or-many'));
 const binding = optional(object<Binding>({ elementId: string, row: optional(index) }));
 
 const element = tagged<Element, 'type'>('type', {
@@ -136,9 +137,13 @@ const element = tagged<Element, 'type'>('type', {
     strokeDash: optional(literal('solid', 'dashed', 'dotted')),
     route: optional(literal('straight', 'curve', 'elbow', 'smooth')),
     bend: optional(number),
+    startHead: lineHead,
+    endHead: lineHead,
     startBinding: binding,
     endBinding: binding,
     axis: optional(literal('x', 'y')),
+    startEdge: optional(number),
+    endEdge: optional(number),
     label: optional(
       object<NonNullable<ShapeElement['label']>>({
         text: string,

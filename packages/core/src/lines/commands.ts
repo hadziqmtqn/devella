@@ -4,11 +4,12 @@
 
 import { newId } from '../model/create';
 import { isLine, type Point } from '../model/geometry';
-import type { Binding, LineRoute, ShapeElement, TextStyle } from '../model/types';
+import type { Binding, LineHead, LineRoute, ShapeElement, TextStyle } from '../model/types';
 import { sheetOrigins } from '../pages';
 import { maxZ, sheetAt } from '../selection/commands';
 import { newSeed } from '../shapes/commands';
 import type { Draft } from '../store';
+import { setHeads } from './heads';
 import { DEFAULT_LINE_LABEL_STYLE } from './label';
 import { drawingBend, isLineRoute } from './route';
 
@@ -32,9 +33,17 @@ export interface LineStyle {
   fontSize?: number;
 }
 
-/** What `updateLines` changes: a style, and whether the line has an arrowhead. */
+/** What `updateLines` changes: a style, and what is at the line's ends. */
 export interface LineChanges extends LineStyle {
+  /**
+   * A plain line, which has no heads, or an arrow, with an arrowhead at its end. `line` removes
+   * the heads of both ends; `arrow` takes the place of the end's and keeps the start's.
+   */
   shape?: LineKind;
+  /** The head at the start: none, an arrowhead, or a crow's foot. */
+  startHead?: LineHead;
+  /** The head at the end. `none` makes an arrow a line, and `arrow` a line an arrow. */
+  endHead?: LineHead;
 }
 
 /** What a new line or arrow looks like. */
@@ -179,7 +188,7 @@ export function updateLines(draft: Draft, ids: Iterable<string>, changes: LineCh
 }
 
 function applyChanges(el: ShapeElement, c: LineChanges): void {
-  if (c.shape === 'line' || c.shape === 'arrow') el.shape = c.shape;
+  setHeads(el, c);
   if (color(c.stroke)) {
     el.stroke = c.stroke;
     if (el.label) el.label.style.color = c.stroke;

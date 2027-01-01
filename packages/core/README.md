@@ -139,6 +139,16 @@ Devella reads the format of [Iconify](https://iconify.design), an open-source ic
 
 The Library helps you keep track: it shows each icon's set and licence, and every placed icon keeps them in `asset.source`, so you can list which icons a document uses and credit the ones that need it.
 
+## Heads of lines and arrows
+
+Each end of a line or arrow has a head of its own: `none`, `arrow`, or a crow's foot for a data model: `one`, `many` or `one-or-many`. People choose them in the settings panel; your code uses `updateLines`:
+
+```js
+editor.updateLines({ startHead: 'one', endHead: 'many' }, [lineId]);
+```
+
+In the document they are the optional fields `startHead` and `endHead` of a line or arrow. Without them an arrow has an arrowhead at its end and a line has nothing, as before. A crow's foot stands on the edge of the block its end is attached to; for that the editor keeps the edge's direction in `startEdge` and `endEdge`, which your code need not set. An older editor opens such a document and keeps the fields, but does not draw a crow's foot.
+
 ## Without a DOM
 
 The document model, commands, layout and export rendering run in Node and in Web Workers:

@@ -1,6 +1,7 @@
 // The panel's rows for shapes and lines, the prototype's: Shape, Edges, Fill style, Line type,
-// Line shape (with the hint about the middle dot), Stroke style and Sloppiness. Pure.
+// Line start, Line end, Line shape (with the hint about the middle dot), Stroke style and Sloppiness. Pure.
 
+import { LINE_HEADS } from '../../../lines/heads';
 import type { LineRoute } from '../../../model';
 import type { BoxShapeKind, FillStyle } from '../../../shapes/paths';
 import type { PropScope } from '../../props/scope';
@@ -68,6 +69,26 @@ export function lineTypeRow(scope: PropScope): PanelRow | null {
     face: { icon: kind, text: t(`menu.kind.${kind}`) },
   }));
   return propRow(scope, 'lineKind', 'line-type', t('panel.lineType'), options);
+}
+
+/** What is at each end of selected lines: nothing, an arrowhead or a crow's foot. */
+export function lineHeadRows(scope: PropScope): PanelRow[] {
+  const { t } = scope;
+  if (!scope.has('line') || scope.kind !== 'selection') return [];
+  return (['start', 'end'] as const).map((side) => {
+    const options = LINE_HEADS.map((head) => ({
+      value: head,
+      label: t(`panel.lineHead.${head}`),
+      face: { icon: head === 'none' ? ('head-none' as const) : (`head-${side}-${head}` as const) },
+    }));
+    return propRow(
+      scope,
+      `${side}Head`,
+      `${side}-head`,
+      side === 'start' ? t('panel.startHead') : t('panel.endHead'),
+      options,
+    );
+  });
 }
 
 /** Straight, curved, elbow or S-curve; then, for selected lines not all S-curves, the hint. */

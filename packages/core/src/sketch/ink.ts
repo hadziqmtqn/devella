@@ -42,7 +42,7 @@ export const INK_SHAPES: Readonly<{
   retrace: InkShape;
   /** A line's or arrow's shaft. */
   line: InkShape;
-  /** An arrowhead. */
+  /** An arrowhead, or a part of a crow's foot. */
   head: InkShape;
   /** A table's row and column rules. */
   rule: InkShape;
@@ -217,6 +217,11 @@ const bowPoint = (p: P, q: P, k: number): P => [
   (p[0] + q[0]) / 2 - (q[1] - p[1]) * k,
   (p[1] + q[1]) / 2 + (q[0] - p[0]) * k,
 ];
+
+/** A short bar across a line's end (a crow's foot's "one"), from `a` to `b`, curving a little. */
+export function barInk(a: P, b: P, rand: Rand, width: number): string {
+  return inkStroke(quadPoints(a, bowPoint(a, b, 0.06), b, 8), width, rand, INK_SHAPES.head);
+}
 
 /**
  * An arrowhead as one stroke: from the barb end `a` in to the `tip` and back out to `b`, each

@@ -177,6 +177,8 @@ export interface Binding {
 
 export type ShapeKind = 'rect' | 'ellipse' | 'diamond' | 'line' | 'arrow' | 'star';
 export type LineRoute = 'straight' | 'curve' | 'elbow' | 'smooth';
+/** What is drawn at a line's end: nothing, an arrowhead, or a crow's foot. */
+export type LineHead = 'none' | 'arrow' | 'one' | 'many' | 'one-or-many';
 
 /**
  * A shape, optionally with a label inside. Lines and arrows run from (x, y) to
@@ -202,11 +204,21 @@ export interface ShapeElement extends BaseElement {
   /** Lines and arrows only. */
   route?: LineRoute;
   bend?: number;
+  /** Default `none`. */
+  startHead?: LineHead;
+  /** Default `arrow` for an arrow, `none` for a line. */
+  endHead?: LineHead;
   /** Ends attached to blocks. */
   startBinding?: Binding;
   endBinding?: Binding;
   /** Direction an attached elbow line leaves in. */
   axis?: 'x' | 'y';
+  /**
+   * Which way the edge runs that an attached end with a crow's foot stands on, in degrees from
+   * the x axis (0 up to 180). Worked out from the block, like `axis`.
+   */
+  startEdge?: number;
+  endEdge?: number;
   label?: { text: string; style: TextStyle; verticalAlign: 'top' | 'middle' };
 }
 

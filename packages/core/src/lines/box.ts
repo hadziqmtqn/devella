@@ -1,12 +1,13 @@
-// The box a line or arrow takes as drawn: its path (curves and elbows included), arrowhead and
+// The box a line or arrow takes as drawn: its path (curves and elbows included), heads and
 // label, with room for the stroke and a hand-drawn wobble. Culling, box selection and the
 // selection outline use it through `localBox`.
 
 import type { ShapeElement } from '../model';
 import type { Box, Point } from '../model/geometry';
 import type { Frozen } from '../store';
+import { headStrokes } from './heads';
 import { hasLineLabel, lineLabelLayout } from './label';
-import { arrivalFrom, arrowHeadPoints, headLength, lineGeometry, linePolyline } from './route';
+import { lineGeometry, linePolyline } from './route';
 
 /** Room around the path for the stroke and its wobble, px. */
 const PAD = 3;
@@ -14,11 +15,7 @@ const PAD = 3;
 /** The box `el` (a line or arrow) is drawn in, in its parent's coordinates. */
 export function lineBox(el: Frozen<ShapeElement>): Box {
   const g = lineGeometry(el);
-  const points: Point[] = [...linePolyline(g)];
-  if (el.shape === 'arrow') {
-    const length = Math.hypot(el.width, el.height);
-    points.push(...arrowHeadPoints(arrivalFrom(g), g.end, headLength(length)));
-  }
+  const points: Point[] = [...linePolyline(g), ...headStrokes(el, g).flat()];
   let x1 = Infinity;
   let y1 = Infinity;
   let x2 = -Infinity;

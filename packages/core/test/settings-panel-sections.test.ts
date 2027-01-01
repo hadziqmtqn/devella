@@ -246,12 +246,23 @@ describe('selection rows, in the prototype order', () => {
     expect(ids(sections, 'block')).toEqual([
       'ink',
       'line-type',
+      'start-head',
+      'end-head',
       'route',
       'curve-hint',
       'stroke-style',
       'sloppiness',
     ]);
     expect(rowOf(sections, 'curve-hint').hint).toMatch(/blue dot/);
+    expect(rowOf(sections, 'start-head').label).toBe('Line start');
+    expect(rowOf(sections, 'end-head').label).toBe('Line end');
+    expect(rowOf(sections, 'end-head').entries.map((e) => e.label)).toEqual([
+      'No head',
+      'Arrowhead',
+      'Crow’s foot: one',
+      'Crow’s foot: many',
+      'Crow’s foot: one or many',
+    ]);
   });
 
   test('a to-do list: card colour, check style, tasks', () => {

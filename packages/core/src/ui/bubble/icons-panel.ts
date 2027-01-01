@@ -25,6 +25,15 @@ export type PanelIconName =
   | 'dash-solid'
   | 'dash-dashed'
   | 'dash-dotted'
+  | 'head-none'
+  | 'head-start-arrow'
+  | 'head-start-one'
+  | 'head-start-many'
+  | 'head-start-one-or-many'
+  | 'head-end-arrow'
+  | 'head-end-one'
+  | 'head-end-many'
+  | 'head-end-one-or-many'
   | 'distribute-h'
   | 'distribute-v'
   | 'list-bullet'
@@ -80,6 +89,15 @@ const ICONS: Readonly<Record<PanelIconName, readonly IconShape[]>> = {
     ['dot', 14, 10, 1.2],
     ['dot', 17, 10, 1.2],
   ],
+  'head-none': [['path', 'M3.5 10h13']],
+  'head-start-arrow': [['path', 'M16.5 10h-13M7.5 6l-4 4 4 4']],
+  'head-start-one': [['path', 'M16.5 10h-13M6.5 6v8']],
+  'head-start-many': [['path', 'M16.5 10h-13M3.5 5.5 9.5 10l-6 4.5']],
+  'head-start-one-or-many': [['path', 'M16.5 10h-13M3.5 5.5 9.5 10l-6 4.5M12 6v8']],
+  'head-end-arrow': [['path', 'M3.5 10h13M12.5 6l4 4-4 4']],
+  'head-end-one': [['path', 'M3.5 10h13M13.5 6v8']],
+  'head-end-many': [['path', 'M3.5 10h13M16.5 5.5 10.5 10l6 4.5']],
+  'head-end-one-or-many': [['path', 'M3.5 10h13M16.5 5.5 10.5 10l6 4.5M8 6v8']],
   'distribute-h': [
     ['path', 'M3 4v12M17 4v12'],
     ['rect', 8.25, 6, 3.5, 8, 1],
