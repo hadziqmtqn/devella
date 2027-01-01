@@ -1,12 +1,12 @@
 // A line or arrow as SVG path data, without a DOM, in the line's parent coordinates. Neat lines
 // are exact; hand-drawn ones bow and wobble a little, from a generator seeded with the line's
 // `seed` and scaled by its `wobble`, so they look the same every time they are drawn. Elbows turn
-// with rounded corners (radius 18). The body and the arrowhead are separate paths, so a dashed
-// arrow keeps a whole head.
+// with rounded corners (radius 18). The body and the heads are separate paths, so a dashed
+// line keeps whole heads.
 //
 // Hand-drawn, a line is drawn in ink (sketch/ink.ts): its shaft one pen stroke along the same
-// path, an arrowhead one stroke in to the tip and back out. Dashed and dotted lines keep the plain
-// strokes. Hand-drawn paths are cached by everything they depend on.
+// path, each head a stroke or two (an arrowhead: in to the tip and back out). Dashed and dotted
+// lines keep the plain strokes. Hand-drawn paths are cached by everything they depend on.
 
 import type { ShapeElement } from '../model';
 import type { Point } from '../model/geometry';
@@ -14,6 +14,7 @@ import { num } from '../render/svg';
 import { INK_WIDTH, wobbleOf } from '../shapes/paths';
 import { clamp } from '../shapes/sketch';
 import {
+  barInk,
   cubicPoints,
   headInk,
   jit,
@@ -24,25 +25,23 @@ import {
   type Rand,
   seededRandom,
 } from '../sketch';
+import { type HeadStroke, headStrokes } from './heads';
 import {
   arrivalFrom,
-  arrowHeadPoints,
-  headLength,
+  departureTo,
+  ELBOW_RADIUS,
   type LineGeometry,
   type LineShape,
   lineGeometry,
 } from './route';
 
-/** Radius of an elbow's corners, px. */
-export const ELBOW_RADIUS = 18;
-
 export interface LinePaths {
   /** The line itself. */
   body: string;
-  /** The arrowhead: two strokes meeting at the end. Empty for a line. */
+  /** The heads at its ends (heads.ts). Empty for a plain line. */
   head: string;
   /**
-   * Hand-drawn: the line and its arrowhead in ink, closed polygons to fill, drawn in place of
+   * Hand-drawn: the line and its heads in ink, closed polygons to fill, drawn in place of
    * `body` and `head` unless the line is dashed or dotted. Empty for neat lines.
    */
   ink: string;
@@ -51,7 +50,7 @@ export interface LinePaths {
 /** What a line's paths depend on. */
 export type LineLook = LineShape &
   Pick<ShapeElement, 'shape' | 'strokeStyle' | 'seed'> &
-  Partial<Pick<ShapeElement, 'wobble'>>;
+  Partial<Pick<ShapeElement, 'wobble' | 'startHead' | 'endHead'>>;
 
 const pt = (p: Point) => `${num(p.x)} ${num(p.y)}`;
 
@@ -107,8 +106,9 @@ const xy = (p: Point): P => [p.x, p.y];
 
 interface Body {
   d: string;
-  /** Where the path arrives at its end from. */
+  /** Where the path arrives at its end from, and where it leaves its start towards. */
   from: Point;
+  to: Point;
   /** Hand-drawn: points along the path, for its ink. */
   shaft: P[] | null;
 }
@@ -123,6 +123,7 @@ function body(g: LineGeometry, rand: Rand | null, w: number, length: number): Bo
     return {
       d: roundedPolyline(points, ELBOW_RADIUS),
       from: arrivalFrom({ ...g, points }),
+      to: departureTo({ ...g, points }),
       shaft: rand ? roundedPoints(points, ELBOW_RADIUS) : null,
     };
   }
@@ -133,11 +134,12 @@ function body(g: LineGeometry, rand: Rand | null, w: number, length: number): Bo
     return {
       d: `M${pt(start)}C${pt(c1)} ${pt(c2)} ${pt(end)}`,
       from: c2,
+      to: c1,
       shaft: rand ? cubicPoints(xy(start), xy(c1), xy(c2), xy(end), steps) : null,
     };
   }
   if (g.route === 'straight' && !rand) {
-    return { d: `M${pt(start)}L${pt(end)}`, from: start, shaft: null };
+    return { d: `M${pt(start)}L${pt(end)}`, from: start, to: end, shaft: null };
   }
   // A straight line drawn by hand bows a little: a quadratic through a point just off its middle.
   let c = g.route === 'curve' ? g.control : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
@@ -152,6 +154,7 @@ function body(g: LineGeometry, rand: Rand | null, w: number, length: number): Bo
   return {
     d: `M${pt(s)}Q${pt(c)} ${pt(end)}`,
     from: c,
+    to: c,
     shaft: rand ? quadPoints(xy(s), xy(c), xy(end), steps) : null,
   };
 }
@@ -163,31 +166,40 @@ function computeLinePaths(el: LineLook): LinePaths {
   const w = wobbleOf(el.wobble);
   const length = Math.hypot(el.width, el.height) || 1;
   const line = body(g, rand, w, length);
-  let head = '';
-  let ends: [Point, Point] | null = null;
-  if (el.shape === 'arrow') {
-    ends = arrowHeadPoints(line.from, g.end, headLength(length)).map((p) =>
-      nudge(p, rand, 0.8 * w),
-    ) as [Point, Point];
-    head = `M${pt(ends[0])}L${pt(g.end)}L${pt(ends[1])}`;
-  }
+  const drawn = line.shaft
+    ? { points: line.shaft.map(([x, y]) => ({ x, y })), from: line.from, to: line.to }
+    : undefined;
+  // Each stroke's outer points wobble; an arrow's tip and a crow's foot's heel stay on the line.
+  const heads = headStrokes(el, g, drawn).map(
+    (stroke) =>
+      stroke.map((p, i) =>
+        i === 0 || i === stroke.length - 1 ? nudge(p, rand, 0.8 * w) : p,
+      ) as unknown as HeadStroke,
+  );
+  const head = heads.map((stroke) => `M${stroke.map(pt).join('L')}`).join('');
   if (!rand || !line.shaft) return { body: line.d, head, ink: '' };
-  // Drawn after the plain paths, from the same generator: the shaft, then the head.
+  // Drawn after the plain paths, from the same generator: the shaft, then the heads.
   let ink = lineInk(line.shaft, rand, INK_WIDTH);
-  if (ends) ink += headInk(xy(ends[0]), xy(g.end), xy(ends[1]), rand, INK_WIDTH);
+  for (const [a, b, c] of heads) {
+    ink += c
+      ? headInk(xy(a), xy(b), xy(c), rand, INK_WIDTH)
+      : barInk(xy(a), xy(b), rand, INK_WIDTH);
+  }
   return { body: line.d, head, ink };
 }
 
 const handCache = new PathCache<LinePaths>();
 
 /**
- * The body and arrowhead of a line or arrow, in its parent's coordinates, and its ink when it is
+ * The body and heads of a line or arrow, in its parent's coordinates, and its ink when it is
  * hand-drawn. Hand-drawn paths are cached by everything they depend on.
  */
 export function linePaths(el: LineLook): LinePaths {
   if (el.strokeStyle !== 'hand') return computeLinePaths(el);
   const key = [
     el.shape,
+    el.startHead ?? '',
+    el.endHead ?? '',
     el.x,
     el.y,
     el.width,

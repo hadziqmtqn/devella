@@ -7,7 +7,7 @@ import type { Editor } from '../../api';
 import { type DrawingTool, isDrawingTool, type TapePattern } from '../../drawing/settings';
 import type { Translate } from '../../i18n';
 import type { LineKind } from '../../lines/commands';
-import type { CheckStyle, Element, LineRoute, Sloppiness, TextStyle } from '../../model';
+import type { CheckStyle, Element, LineHead, LineRoute, Sloppiness, TextStyle } from '../../model';
 import { isLine } from '../../model/geometry';
 import type { ListStyle } from '../../richtext/format';
 import { isBoxShapeKind } from '../../shapes/geometry';
@@ -96,6 +96,8 @@ export interface PropValues {
   route: LineRoute;
   shapeKind: BoxShapeKind;
   lineKind: LineKind;
+  startHead: LineHead;
+  endHead: LineHead;
 }
 
 export type Prop = keyof PropValues;

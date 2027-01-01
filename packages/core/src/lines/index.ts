@@ -23,6 +23,7 @@ export {
   lineDefaults,
   updateLines,
 } from './commands';
+export { isLineHead, LINE_HEADS, lineHeads } from './heads';
 export { hitsLine, LINE_REACH } from './hit';
 export {
   DEFAULT_LINE_LABEL_STYLE,
@@ -31,9 +32,10 @@ export {
   type LineLabelLayout,
   lineLabelLayout,
 } from './label';
-export { ELBOW_RADIUS, type LinePaths, linePaths } from './paths';
+export { type LinePaths, linePaths } from './paths';
 export { renderLine } from './render';
 export {
+  ELBOW_RADIUS,
   LINE_ROUTES,
   type LineGeometry,
   lineGeometry,

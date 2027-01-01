@@ -24,6 +24,7 @@ import {
 import {
   edgesRow,
   fillStyleRow,
+  lineHeadRows,
   lineShapeRows,
   lineTypeRow,
   shapeKindRow,
@@ -68,6 +69,7 @@ export function styleSections(
     tasksRow(scope),
     ...tableRows(scope),
     lineTypeRow(scope),
+    ...lineHeadRows(scope),
     ...lineShapeRows(scope),
     strokeStyleRow(scope),
     sloppinessRow(scope),

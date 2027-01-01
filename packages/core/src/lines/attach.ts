@@ -20,9 +20,13 @@ import {
 import { isBoxShape, outlineExit } from '../shapes/geometry';
 import type { Frozen } from '../store';
 import { tableLayout } from '../table/layout';
+import { isCrowsFoot, lineHeads } from './heads';
 import { type Axis, curveControl } from './route';
 
-/** Space between a block's edge and the end of a line attached to it, px (the prototype's). */
+/**
+ * Space between a block's edge and the end of a line attached to it, px (the prototype's). An end
+ * with a crow's foot has none.
+ */
 export const BIND_GAP = 6;
 
 /** What resolving a line's ends looks up: other elements and where their sheets are drawn. */
@@ -59,15 +63,17 @@ interface Bound {
   box: Box;
   center: Point;
   row: number | null;
+  /** Space between its edge and the line's end, px. */
+  gap: number;
 }
 
-function bound(binding: Binding | undefined, scene: LineScene): Bound | null {
+function bound(binding: Binding | undefined, scene: LineScene, gap: number): Bound | null {
   if (!binding) return null;
   const el = scene.element(binding.elementId);
   if (!canBind(el)) return null;
   const origin = scene.origin(el.parentId);
   const box = worldBox(el, origin);
-  return { el, origin, box, center: centerOf(box), row: boundRow(binding, el) };
+  return { el, origin, box, center: centerOf(box), row: boundRow(binding, el), gap };
 }
 
 /**
@@ -90,12 +96,12 @@ export function edgePoint(
 function axisPoint(b: Bound, axis: Axis, dir: number): Point {
   const toward =
     axis === 'x' ? { x: b.center.x + dir, y: b.center.y } : { x: b.center.x, y: b.center.y + dir };
-  return edgePoint(b.el, b.origin, toward);
+  return edgePoint(b.el, b.origin, toward, b.gap);
 }
 
 /**
  * Where a line tied to `row` of table `b` leaves it: the middle of the row's left or right side,
- * whichever faces world x `towardX`, `BIND_GAP` px out.
+ * whichever faces world x `towardX`, `gap` px out.
  */
 export function rowPoint(b: Bound, row: number, towardX: number): Point {
   const el = b.el;
@@ -106,7 +112,7 @@ export function rowPoint(b: Bound, row: number, towardX: number): Point {
   const y = oy + el.y + ((layout.rowY[row] ?? 0) + (layout.rowY[row + 1] ?? 0)) / 2;
   const x1 = ox + el.x;
   const x2 = x1 + layout.width;
-  return towardX >= (x1 + x2) / 2 ? { x: x2 + BIND_GAP, y } : { x: x1 - BIND_GAP, y };
+  return towardX >= (x1 + x2) / 2 ? { x: x2 + b.gap, y } : { x: x1 - b.gap, y };
 }
 
 /** A line's ends in world coordinates, and the axis an attached elbow or S-curve leaves along. */
@@ -121,8 +127,10 @@ export interface ResolvedEnds {
  * is attached (to a block that is there and takes lines), so the stored ends stand.
  */
 export function resolveEnds(line: Frozen<ShapeElement>, scene: LineScene): ResolvedEnds | null {
-  const A = bound(line.startBinding, scene);
-  const B = bound(line.endBinding, scene);
+  // A crow's foot stands on the block's edge; any other end stays a little off it.
+  const heads = lineHeads(line);
+  const A = bound(line.startBinding, scene, isCrowsFoot(heads.start) ? 0 : BIND_GAP);
+  const B = bound(line.endBinding, scene, isCrowsFoot(heads.end) ? 0 : BIND_GAP);
   if (!A && !B) return null;
   const o = scene.origin(line.parentId);
   let s: Point = { x: (o?.x ?? 0) + line.x, y: (o?.y ?? 0) + line.y };
@@ -144,13 +152,13 @@ export function resolveEnds(line: Frozen<ShapeElement>, scene: LineScene): Resol
     // Each end on its block's edge, aimed at the other block's centre (or the free end).
     const towardB = B?.center ?? t;
     const towardA = A?.center ?? s;
-    if (A) s = edgePoint(A.el, A.origin, towardB);
-    if (B) t = edgePoint(B.el, B.origin, towardA);
+    if (A) s = edgePoint(A.el, A.origin, towardB, A.gap);
+    if (B) t = edgePoint(B.el, B.origin, towardA, B.gap);
     if (line.route === 'curve' && line.bend) {
       // Aim both ends at the control point, so the curve leaves each block cleanly.
       const c = curveControl(s, t, line.bend);
-      if (A) s = edgePoint(A.el, A.origin, c);
-      if (B) t = edgePoint(B.el, B.origin, c);
+      if (A) s = edgePoint(A.el, A.origin, c, A.gap);
+      if (B) t = edgePoint(B.el, B.origin, c, B.gap);
     }
   }
 
@@ -176,7 +184,7 @@ export function resolveEnds(line: Frozen<ShapeElement>, scene: LineScene): Resol
 function facing(b: Bound, p: Point, sideways: boolean): Point {
   return sideways
     ? axisPoint(b, 'x', Math.sign(p.x - b.center.x) || 1)
-    : edgePoint(b.el, b.origin, p);
+    : edgePoint(b.el, b.origin, p, b.gap);
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;

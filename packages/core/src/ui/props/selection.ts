@@ -5,6 +5,7 @@
 
 import type { Editor } from '../../api';
 import type { Translate } from '../../i18n';
+import { lineHeads, lineKindOf } from '../../lines/heads';
 import type { Element, TextStyle } from '../../model';
 import { isBoxShapeKind } from '../../shapes/geometry';
 import type { Frozen } from '../../store';
@@ -68,7 +69,12 @@ const READ: { [P in Prop]?: Read } = {
   route: (el) =>
     blockType(el) === 'line' && el.type === 'shape' ? (el.route ?? 'straight') : undefined,
   shapeKind: (el) => (blockType(el) === 'box' && el.type === 'shape' ? el.shape : undefined),
-  lineKind: (el) => (blockType(el) === 'line' && el.type === 'shape' ? el.shape : undefined),
+  // Null for a line with other heads than a plain line or an arrow.
+  lineKind: (el) => (blockType(el) === 'line' && el.type === 'shape' ? lineKindOf(el) : undefined),
+  startHead: (el) =>
+    blockType(el) === 'line' && el.type === 'shape' ? lineHeads(el).start : undefined,
+  endHead: (el) =>
+    blockType(el) === 'line' && el.type === 'shape' ? lineHeads(el).end : undefined,
 };
 
 const LABEL_PROPS: ReadonlySet<Prop> = new Set(['font', 'fontSize', 'align', 'natural']);
@@ -156,7 +162,9 @@ function setProp<P extends Prop>(
       editor.updateLines({ shape: v }, idsOf('line'), g);
       return;
     case 'route':
-      editor.updateLines({ route: v }, idsOf('line'), g);
+    case 'startHead':
+    case 'endHead':
+      editor.updateLines({ [prop]: v }, idsOf('line'), g);
       return;
     case 'note':
       editor.setNoteStyle({ color: v }, idsOf('note'));

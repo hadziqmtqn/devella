@@ -7,7 +7,7 @@
 //   right of it (one table); header row colour.
 
 import { FILL_SWATCHES, INK_SWATCHES } from '../../../color';
-import type { LineKind } from '../../../lines/commands';
+import { lineKindOf } from '../../../lines/heads';
 import type { LineRoute, ShapeElement, TableElement, TodoElement } from '../../../model';
 import type { BoxShapeKind, FillStyle } from '../../../shapes/paths';
 import type { Frozen } from '../../../store';
@@ -81,7 +81,7 @@ export function shapeGroups(context: BubbleContext, shapes: readonly Shape[]): B
 
 export function lineGroups(context: BubbleContext, lines: readonly Shape[]): BarEntry[][] {
   const { editor, t, ids } = context;
-  const kind = shared(lines.map((el) => el.shape as LineKind));
+  const kind = shared(lines.map(lineKindOf));
   const kinds = (['line', 'arrow'] as const).map((shape) =>
     toggle(`line-${shape}`, t(`menu.kind.${shape}`), { icon: shape }, kind === shape, () =>
       editor.updateLines({ shape }, ids),

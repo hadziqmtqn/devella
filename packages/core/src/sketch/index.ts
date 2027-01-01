@@ -3,6 +3,7 @@
 
 export { PATH_CACHE_LIMIT, PathCache } from './cache';
 export {
+  barInk,
   headInk,
   INK_SCALE,
   INK_SHAPES,

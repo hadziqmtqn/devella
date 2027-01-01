@@ -3,6 +3,7 @@
 // shape or line; a menu for a mix of shapes, lines and other blocks has none.
 
 import type { LineKind } from '../../../lines/commands';
+import { lineKindOf } from '../../../lines/heads';
 import type { LineRoute, ShapeElement } from '../../../model';
 import { isLine } from '../../../model/geometry';
 import type { BoxShapeKind, FillStyle } from '../../../shapes/paths';
@@ -76,7 +77,7 @@ export const shapeSections: readonly MenuSection[] = [
               { value: 'line', label: t('menu.kind.line') },
               { value: 'arrow', label: t('menu.kind.arrow') },
             ],
-            shared(lines.map((el) => el.shape as LineKind)),
+            shared(lines.map(lineKindOf)) ?? undefined,
             (shape) => editor.updateLines({ shape }, ids),
           ),
         });

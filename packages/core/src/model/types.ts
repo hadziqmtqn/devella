@@ -177,6 +177,8 @@ export interface Binding {
 
 export type ShapeKind = 'rect' | 'ellipse' | 'diamond' | 'line' | 'arrow' | 'star';
 export type LineRoute = 'straight' | 'curve' | 'elbow' | 'smooth';
+/** What is drawn at a line's end: nothing, an arrowhead, or a crow's foot. */
+export type LineHead = 'none' | 'arrow' | 'one' | 'many' | 'one-or-many';
 
 /**
  * A shape, optionally with a label inside. Lines and arrows run from (x, y) to
@@ -202,6 +204,10 @@ export interface ShapeElement extends BaseElement {
   /** Lines and arrows only. */
   route?: LineRoute;
   bend?: number;
+  /** Default `none`. */
+  startHead?: LineHead;
+  /** Default `arrow` for an arrow, `none` for a line. */
+  endHead?: LineHead;
   /** Ends attached to blocks. */
   startBinding?: Binding;
   endBinding?: Binding;

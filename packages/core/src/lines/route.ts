@@ -209,6 +209,9 @@ function dist(a: Point | undefined, b: Point | undefined): number {
   return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
 }
 
+/** Radius of an elbow's corners, px. */
+export const ELBOW_RADIUS = 18;
+
 /** Length of an arrowhead's sides: a quarter of the line, 9–20 px. */
 export function headLength(lineLength: number): number {
   return Math.min(20, Math.max(9, lineLength * 0.25));
@@ -231,6 +234,26 @@ export function arrivalFrom(g: LineGeometry): Point {
     }
     default:
       return g.start;
+  }
+}
+
+/** The point the path leaves its start towards: `arrivalFrom` for the other end. */
+export function departureTo(g: LineGeometry): Point {
+  switch (g.route) {
+    case 'curve':
+      return g.control;
+    case 'smooth':
+      return g.controls[0];
+    case 'elbow': {
+      // The first corner that is not on the start itself.
+      for (let k = 1; k < g.points.length - 1; k++) {
+        const p = g.points[k] as Point;
+        if (Math.hypot(g.start.x - p.x, g.start.y - p.y) >= 1) return p;
+      }
+      return g.end;
+    }
+    default:
+      return g.end;
   }
 }
 

@@ -1,5 +1,5 @@
-// The editor's line command: restyling lines and arrows, changing their route, or adding or
-// taking away the arrowhead. One store change, so one undo step, with origin `api`. The style is
+// The editor's line command: restyling lines and arrows, changing their route, or
+// setting the heads at their ends. One store change, so one undo step, with origin `api`. The style is
 // also kept for new lines and arrows. A label is added with `editText` (the bubble's label button
 // calls it).
 
@@ -11,8 +11,8 @@ import { type LineChanges, type LineStyle, updateLines } from './commands';
 export interface LineCommands {
   /**
    * Changes the lines and arrows among `ids` (default: the selection), as one undo step: their
-   * style, their `route` (a new curve bends by a fifth of its length), or `shape` (`line` or
-   * `arrow`). The style is also kept for new lines and arrows. Calls in a row with the same
+   * style, their `route` (a new curve bends by a fifth of its length), their `shape` (`line` or
+   * `arrow`), or the heads at their ends (`startHead`, `endHead`). The style is also kept for new lines and arrows. Calls in a row with the same
    * `options.gesture` (a label size slider being dragged) are one undo step together. Returns the
    * ids that changed.
    */
@@ -31,7 +31,7 @@ export interface LineHost {
 export function createLineCommands(host: LineHost): LineCommands {
   return {
     updateLines(changes, ids, options) {
-      const { shape: _kind, ...style } = changes ?? {};
+      const { shape: _kind, startHead: _start, endHead: _end, ...style } = changes ?? {};
       host.keepStyle(style);
       let changed: string[] = [];
       host.store.change((draft) => {
