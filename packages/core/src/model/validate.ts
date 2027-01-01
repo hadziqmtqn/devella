@@ -142,6 +142,8 @@ const element = tagged<Element, 'type'>('type', {
     startBinding: binding,
     endBinding: binding,
     axis: optional(literal('x', 'y')),
+    startEdge: optional(number),
+    endEdge: optional(number),
     label: optional(
       object<NonNullable<ShapeElement['label']>>({
         text: string,

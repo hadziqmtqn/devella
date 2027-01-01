@@ -213,6 +213,12 @@ export interface ShapeElement extends BaseElement {
   endBinding?: Binding;
   /** Direction an attached elbow line leaves in. */
   axis?: 'x' | 'y';
+  /**
+   * Which way the edge runs that an attached end with a crow's foot stands on, in degrees from
+   * the x axis (0 up to 180). Worked out from the block, like `axis`.
+   */
+  startEdge?: number;
+  endEdge?: number;
   label?: { text: string; style: TextStyle; verticalAlign: 'top' | 'middle' };
 }
 

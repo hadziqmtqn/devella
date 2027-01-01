@@ -35,7 +35,10 @@ export interface LineStyle {
 
 /** What `updateLines` changes: a style, and what is at the line's ends. */
 export interface LineChanges extends LineStyle {
-  /** A plain line, or an arrow with a head at its end. Takes the place of the end's head. */
+  /**
+   * A plain line, which has no heads, or an arrow, with an arrowhead at its end. `line` removes
+   * the heads of both ends; `arrow` takes the place of the end's and keeps the start's.
+   */
   shape?: LineKind;
   /** The head at the start: none, an arrowhead, or a crow's foot. */
   startHead?: LineHead;

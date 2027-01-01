@@ -50,7 +50,7 @@ export interface LinePaths {
 /** What a line's paths depend on. */
 export type LineLook = LineShape &
   Pick<ShapeElement, 'shape' | 'strokeStyle' | 'seed'> &
-  Partial<Pick<ShapeElement, 'wobble' | 'startHead' | 'endHead'>>;
+  Partial<Pick<ShapeElement, 'wobble' | 'startHead' | 'endHead' | 'startEdge' | 'endEdge'>>;
 
 const pt = (p: Point) => `${num(p.x)} ${num(p.y)}`;
 
@@ -207,6 +207,8 @@ export function linePaths(el: LineLook): LinePaths {
     el.route ?? '',
     el.bend ?? '',
     el.axis ?? '',
+    el.startEdge ?? '',
+    el.endEdge ?? '',
     el.seed,
     wobbleOf(el.wobble),
   ].join('|');

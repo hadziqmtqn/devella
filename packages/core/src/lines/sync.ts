@@ -41,7 +41,11 @@ function elementsOf(doc: Frozen<Document>): ReadonlyMap<string, Frozen<Element>>
 const attached = (el: Frozen<ShapeElement>): boolean =>
   el.startBinding !== undefined || el.endBinding !== undefined;
 
-/** Writes `place` into line `id`, dropping `axis` when the placement has none. */
+/** Whether `el` has anything its blocks gave it besides its ends. */
+const marked = (el: Frozen<ShapeElement>): boolean =>
+  el.axis !== undefined || el.startEdge !== undefined || el.endEdge !== undefined;
+
+/** Writes `place` into line `id`, dropping `axis` and the edges when the placement has none. */
 function write(draft: Draft, id: string, place: LinePlacement | null): void {
   draft.updateElement(id, (edit) => {
     if (edit.type !== 'shape') return;
@@ -53,6 +57,10 @@ function write(draft: Draft, id: string, place: LinePlacement | null): void {
     }
     if (place?.axis) edit.axis = place.axis;
     else delete edit.axis;
+    if (place?.startEdge !== undefined) edit.startEdge = place.startEdge;
+    else delete edit.startEdge;
+    if (place?.endEdge !== undefined) edit.endEdge = place.endEdge;
+    else delete edit.endEdge;
   });
 }
 
@@ -60,7 +68,7 @@ function write(draft: Draft, id: string, place: LinePlacement | null): void {
  * Puts attached lines back on their blocks after a change from `before` (null: check every
  * line, as after a load). Only lines that changed, or whose blocks did, are worked out again,
  * unless sheets or the layout moved, which can move any block. A line attached to nothing loses
- * the `axis` its blocks gave it.
+ * the `axis` and edges its blocks gave it.
  */
 export function syncLines(draft: Draft, before: Frozen<Document> | null): void {
   const doc = draft.document;
@@ -70,7 +78,7 @@ export function syncLines(draft: Draft, before: Frozen<Document> | null): void {
   for (const el of doc.elements) {
     if (!isLine(el)) continue;
     if (!attached(el)) {
-      if (el.axis !== undefined) write(draft, el.id, null);
+      if (marked(el)) write(draft, el.id, null);
       continue;
     }
     if (!all && old) {
@@ -87,7 +95,7 @@ export function syncLines(draft: Draft, before: Frozen<Document> | null): void {
     scene ??= draftScene(draft);
     const place = placeLine(el, scene);
     if (!place) {
-      if (el.axis !== undefined) write(draft, el.id, null);
+      if (marked(el)) write(draft, el.id, null);
     } else if (!isPlaced(el, place)) {
       write(draft, el.id, place);
     }

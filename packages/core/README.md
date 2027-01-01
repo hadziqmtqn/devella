@@ -147,7 +147,7 @@ Each end of a line or arrow has a head of its own: `none`, `arrow`, or a crow's 
 editor.updateLines({ startHead: 'one', endHead: 'many' }, [lineId]);
 ```
 
-In the document they are the optional fields `startHead` and `endHead` of a line or arrow. Without them an arrow has an arrowhead at its end and a line has nothing, as before. A crow's foot stands on the edge of the block its end is attached to. An older editor opens such a document and keeps the fields, but does not draw a crow's foot.
+In the document they are the optional fields `startHead` and `endHead` of a line or arrow. Without them an arrow has an arrowhead at its end and a line has nothing, as before. A crow's foot stands on the edge of the block its end is attached to; for that the editor keeps the edge's direction in `startEdge` and `endEdge`, which your code need not set. An older editor opens such a document and keeps the fields, but does not draw a crow's foot.
 
 ## Without a DOM
 

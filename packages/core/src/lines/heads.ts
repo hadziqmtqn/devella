@@ -47,6 +47,11 @@ export function isCrowsFoot(head: LineHead): boolean {
   return head === 'one' || head === 'many' || head === 'one-or-many';
 }
 
+/** Whether `head` has toes, which lie along that edge. */
+export function hasToes(head: LineHead): boolean {
+  return head === 'many' || head === 'one-or-many';
+}
+
 /** `el` as a plain line or an arrow; null when its heads make it neither. */
 export function lineKindOf(el: Headed): LineKind | null {
   const { start, end } = lineHeads(el);
@@ -93,6 +98,12 @@ const MANY_BAR = 1.35;
 const HALF_WIDTH = 0.5;
 /** The share of the line one head may take, so the heads of a short line stay apart. */
 const MOST = 0.45;
+/** How far an arrowhead reaches along the line, in lengths of its sides. */
+const ARROW_REACH = 0.9;
+/** The least length of a crow's foot next to an elbow's turn, px: an arrowhead's. */
+const LEAST = 9;
+/** The flattest a foot's toes lie to its line, degrees: flatter, it would close up. */
+const FLATTEST = 30;
 
 /** A drawn path: its points from start to end, and where it leaves for and arrives from. */
 export interface HeadPath {
@@ -106,44 +117,93 @@ export interface HeadPath {
  * path as it is drawn by hand, when that is not quite `g`.
  */
 export function headStrokes(
-  el: Headed & Pick<ShapeElement, 'width' | 'height'>,
+  el: Headed & Pick<ShapeElement, 'width' | 'height' | 'startEdge' | 'endEdge'>,
   g: LineGeometry,
   drawn?: HeadPath,
 ): HeadStroke[] {
   const heads = lineHeads(el);
   if (heads.start === 'none' && heads.end === 'none') return [];
   const path = drawn ?? { points: linePolyline(g), to: departureTo(g), from: arrivalFrom(g) };
-  const size = headLength(Math.hypot(el.width, el.height));
-  const out: HeadStroke[] = [];
-  if (heads.end !== 'none') {
-    out.push(...strokesOf(heads.end, [...path.points].reverse(), path.from, size, room(g, 'end')));
-  }
-  if (heads.start !== 'none') {
-    out.push(...strokesOf(heads.start, path.points, path.to, size, room(g, 'start')));
-  }
-  return out;
+  const length = Math.hypot(el.width, el.height);
+  const size = headLength(length);
+  // What one head may take of the line; an arrowhead on its own takes what it needs.
+  const share = length * MOST;
+  const both = heads.start !== 'none' && heads.end !== 'none';
+  const strokes = (head: LineHead, points: readonly Point[], from: Point, edge?: number) => {
+    if (head === 'none') return [];
+    if (head === 'arrow') return [arrowhead(points, from, both ? share : Infinity, size)];
+    const corners = g.route === 'elbow' ? g.points : null;
+    const clear = corners
+      ? straightRun(points === path.points ? corners : reversed(corners))
+      : null;
+    return crowsFoot(head, points, from, size, share, clear, edge);
+  };
+  return [
+    ...strokes(heads.end, reversed(path.points), path.from, el.endEdge),
+    ...strokes(heads.start, path.points, path.to, el.startEdge),
+  ];
 }
 
-// `points` runs from the tip inwards; `from` is where the line comes to the tip from.
-function strokesOf(
+const reversed = (points: readonly Point[]) => [...points].reverse();
+
+// In these, `points` runs from the tip inwards; `from` is where the line comes to the tip from.
+
+function arrowhead(points: readonly Point[], from: Point, most: number, size: number): HeadStroke {
+  const tip = points[0] as Point;
+  const [a, b] = arrowHeadPoints(from, tip, Math.min(size, most / ARROW_REACH));
+  return [a, tip, b];
+}
+
+/**
+ * A crow's foot, at most `size` long and within `share` of the line. On an elbow it also keeps to
+ * the `clear` part before the first turn; where that is too short to read it, it is drawn straight
+ * on past the turn, as an arrowhead is.
+ */
+function crowsFoot(
   head: LineHead,
   points: readonly Point[],
   from: Point,
   size: number,
-  room: number,
+  share: number,
+  clear: number | null,
+  edge: number | undefined,
 ): HeadStroke[] {
   const tip = points[0] as Point;
-  if (head === 'arrow') {
-    const [a, b] = arrowHeadPoints(from, tip, size);
-    return [[a, tip, b]];
-  }
-  const length = Math.min(size, room / MANY_BAR);
+  const most = share / MANY_BAR;
+  const length = Math.min(size, most, Math.max(LEAST, (clear ?? Infinity) / MANY_BAR));
+  const past = clear !== null && length * MANY_BAR > clear;
+  const way = past ? [tip, ahead(tip, from, length * 2)] : points;
   const half = length * HALF_WIDTH;
-  if (head === 'one') return [bar(points, length * ONE_BAR, half)];
-  // The toes end level with the tip, on the block's edge; the foot opens from a point on the line.
-  const [a, b] = across(tip, from, half);
-  const foot: HeadStroke = [a, along(points, length).point, b];
-  return head === 'many' ? [foot] : [foot, bar(points, length * MANY_BAR, half)];
+  if (head === 'one') return [bar(way, length * ONE_BAR, half)];
+  // The toes are level with the tip, on the block's edge; the foot opens from a point on the line.
+  const [a, b] = toes(tip, from, half, edge);
+  const foot: HeadStroke = [a, along(way, length).point, b];
+  return head === 'many' ? [foot] : [foot, bar(way, length * MANY_BAR, half)];
+}
+
+/** The outer toes: square to the line, or along the edge (`edge` degrees) the tip stands on. */
+function toes(tip: Point, from: Point, half: number, edge: number | undefined): [Point, Point] {
+  const square = across(tip, from, half);
+  if (edge === undefined) return square;
+  const [a] = square;
+  const level = Math.atan2(a.y - tip.y, a.x - tip.x);
+  // How far the edge is turned from square, within a quarter turn either way.
+  const turn = (edge * Math.PI) / 180 - level;
+  const off = turn - Math.round(turn / Math.PI) * Math.PI;
+  const most = ((90 - FLATTEST) * Math.PI) / 180;
+  const angle = level + Math.max(-most, Math.min(most, off));
+  const x = Math.cos(angle) * half;
+  const y = Math.sin(angle) * half;
+  return [
+    { x: tip.x + x, y: tip.y + y },
+    { x: tip.x - x, y: tip.y - y },
+  ];
+}
+
+/** The point `distance` from `p` towards `q`. */
+function ahead(p: Point, q: Point, distance: number): Point {
+  const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+  return { x: p.x + ((q.x - p.x) / d) * distance, y: p.y + ((q.y - p.y) / d) * distance };
 }
 
 function bar(points: readonly Point[], distance: number, half: number): HeadStroke {
@@ -181,12 +241,26 @@ function along(points: readonly Point[], distance: number): { point: Point; next
   return last ?? { point: only, next: { x: only.x + 1, y: only.y } };
 }
 
-/** How much of the line a crow's foot at one end can take: on an elbow, up to where it turns. */
-function room(g: LineGeometry, side: 'start' | 'end'): number {
-  const share = Math.hypot(g.end.x - g.start.x, g.end.y - g.start.y) * MOST;
-  if (g.route !== 'elbow') return share;
-  const tip = side === 'end' ? g.end : g.start;
-  const turn = side === 'end' ? arrivalFrom(g) : departureTo(g);
-  const leg = Math.hypot(turn.x - tip.x, turn.y - tip.y);
-  return Math.min(share, leg - Math.min(ELBOW_RADIUS, leg / 2));
+/**
+ * How far an elbow with these corners runs straight from its first point, up to where its first
+ * turn begins to round. Corners it goes straight through do not count, nor legs under 1 px.
+ */
+function straightRun(corners: readonly Point[]): number {
+  let run = 0;
+  let last = 0;
+  let way: Point | null = null;
+  let p = corners[0] as Point;
+  for (const q of corners.slice(1)) {
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < 1) continue;
+    const next = { x: (q.x - p.x) / d, y: (q.y - p.y) / d };
+    if (way && way.x * next.x + way.y * next.y < 0.999) {
+      return run - Math.min(ELBOW_RADIUS, last / 2, d / 2);
+    }
+    run += d;
+    last = d;
+    way = next;
+    p = q;
+  }
+  return run;
 }

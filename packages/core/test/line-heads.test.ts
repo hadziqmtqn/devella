@@ -22,6 +22,7 @@ import {
 import { BIND_GAP } from '../src/lines/attach';
 import { headStrokes, lineKindOf } from '../src/lines/heads';
 import { lineGeometry } from '../src/lines/route';
+import { localBox, toLocal } from '../src/model/geometry';
 import { fakeContainer } from './fake-dom';
 import { line, rect, table } from './fixtures';
 
@@ -188,6 +189,20 @@ describe('drawing', () => {
     }
   });
 
+  test('a foot stays readable next to an elbow’s turn, and two arrowheads stay apart', () => {
+    // A last leg of 4 px: the foot runs on past the turn, at an arrowhead's least size.
+    const [foot] = strokes(plain({ height: 80, route: 'elbow', bend: 96, endHead: 'many' }));
+    expect(foot?.[1]).toEqual({ x: expect.closeTo(191), y: expect.closeTo(80) });
+    expect(foot?.[0].y).toBeCloseTo(75.5);
+    // A level elbow has no turn: it gets the foot of a straight line.
+    const level = strokes(plain({ route: 'elbow', bend: 90, endHead: 'many' }));
+    expect(level).toEqual(strokes(plain({ endHead: 'many' })));
+    // Two arrowheads 8 px apart do not cross; one on its own is as it always was.
+    const [end, start] = strokes(arrow({ width: 8, startHead: 'arrow' }));
+    expect(end?.[0].x).toBeGreaterThan(start?.[0].x as number);
+    expect(strokes(arrow({ width: 8 }))[0]?.[0].x).toBeLessThan(1);
+  });
+
   test('neat as strokes, hand-drawn in ink, with the head whole when the line is dashed', () => {
     for (const head of CROWS) {
       const neat = linePaths(plain({ startHead: head, endHead: head, strokeStyle: 'neat' }));
@@ -238,5 +253,52 @@ describe('on a block', () => {
     expect(end()).toBeCloseTo(300 - BIND_GAP);
     s.undo();
     expect(end()).toBeCloseTo(300);
+  });
+
+  test.each(['rect', 'ellipse', 'diamond'] as const)(
+    'the toes lie along the edge of a %s',
+    (shape) => {
+      for (const rotation of [0, 30]) {
+        const block = { ...rect('b', 200, 160), shape, rotation };
+        const s = store([rect('a', 0, 0), block, tied({ startHead: 'one', endHead: 'many' })]);
+        const l = byId(s.document, 'l') as ShapeElement;
+        expect(l).not.toHaveProperty('startEdge');
+        const [foot] = strokes(l);
+        if (foot?.length !== 3) throw new Error('no foot');
+        // Both toes as good as on the outline (an ellipse bends away from them a little).
+        const turned = (p: { x: number; y: number }) => toLocal(block, undefined, p);
+        const box = localBox(block);
+        for (const toe of [foot[0], foot[2]]) {
+          const p = turned(toe);
+          const u = Math.abs(p.x - box.x - box.width / 2) / (box.width / 2);
+          const v = Math.abs(p.y - box.y - box.height / 2) / (box.height / 2);
+          const out = { rect: Math.max(u, v), ellipse: Math.hypot(u, v), diamond: u + v }[shape];
+          expect(Math.abs(out - 1)).toBeLessThan(shape === 'ellipse' ? 0.06 : 0.001);
+        }
+      }
+    },
+  );
+
+  test('the edge goes with the foot and the block', () => {
+    const s = store([rect('a', 0, 0), rect('b', 300, 0), tied({ endHead: 'many' })]);
+    const l = () => byId(s.document, 'l');
+    expect(l().endEdge).toBe(90);
+    s.change((draft) => {
+      draft.updateElement('b', (el) => {
+        el.x = 0;
+        el.y = 300;
+      });
+    });
+    expect(l().endEdge).toBe(0);
+    expect(loadDocument(structuredClone(s.document) as Document)).toEqual(s.document);
+    s.change((draft) => updateLines(draft, ['l'], { endHead: 'one' }));
+    expect(l()).not.toHaveProperty('endEdge');
+    s.undo();
+    s.change((draft) => {
+      draft.updateElement('l', (el) => {
+        if (el.type === 'shape') delete el.endBinding;
+      });
+    });
+    expect(l()).not.toHaveProperty('endEdge');
   });
 });

@@ -60,7 +60,11 @@ export function copyPayload(doc: Frozen<Document>, ids: Iterable<string>): Clipb
       if (copy.type === 'shape') {
         if (copy.startBinding && !chosen.has(copy.startBinding.elementId)) delete copy.startBinding;
         if (copy.endBinding && !chosen.has(copy.endBinding.elementId)) delete copy.endBinding;
-        if (isLine(copy) && !copy.startBinding && !copy.endBinding) delete copy.axis;
+        if (isLine(copy)) {
+          if (!copy.startBinding) delete copy.startEdge;
+          if (!copy.endBinding) delete copy.endEdge;
+          if (!copy.startBinding && !copy.endBinding) delete copy.axis;
+        }
       }
       if (copy.type === 'image') {
         const asset = doc.assets[copy.assetId];

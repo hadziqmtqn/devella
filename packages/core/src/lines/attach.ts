@@ -17,10 +17,10 @@ import {
   toWorld,
   worldBox,
 } from '../model/geometry';
-import { isBoxShape, outlineExit } from '../shapes/geometry';
+import { isBoxShape, outlineDirection, outlineExit } from '../shapes/geometry';
 import type { Frozen } from '../store';
 import { tableLayout } from '../table/layout';
-import { isCrowsFoot, lineHeads } from './heads';
+import { hasToes, isCrowsFoot, lineHeads } from './heads';
 import { type Axis, curveControl } from './route';
 
 /**
@@ -115,11 +115,26 @@ export function rowPoint(b: Bound, row: number, towardX: number): Point {
   return towardX >= (x1 + x2) / 2 ? { x: x2 + b.gap, y } : { x: x1 - b.gap, y };
 }
 
+/** Which way the edge of `b` runs at world point `p` on it, in degrees (0 up to 180). */
+function edgeAngle(b: Bound, p: Point): number {
+  const kind = isBoxShape(b.el) ? b.el.shape : 'rect';
+  const at = toLocal(b.el, b.origin, p);
+  const d = outlineDirection(localBox(b.el), kind, at);
+  // Turned with the block: the difference of two points along the edge.
+  const from = toWorld(b.el, b.origin, at);
+  const to = toWorld(b.el, b.origin, { x: at.x + d.x, y: at.y + d.y });
+  const degrees = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+  return round((degrees + 360) % 180) % 180;
+}
+
 /** A line's ends in world coordinates, and the axis an attached elbow or S-curve leaves along. */
 export interface ResolvedEnds {
   start: Point;
   end: Point;
   axis?: Axis;
+  /** Which way the edge runs under an end whose head has toes, in degrees. */
+  startEdge?: number;
+  endEdge?: number;
 }
 
 /**
@@ -177,7 +192,13 @@ export function resolveEnds(line: Frozen<ShapeElement>, scene: LineScene): Resol
     if (B && rowB === null && A && rowA !== null) t = facing(B, s, sideways);
     if (sideways) axis = 'x';
   }
-  return { start: s, end: t, axis };
+  return {
+    start: s,
+    end: t,
+    axis,
+    startEdge: A && hasToes(heads.start) ? edgeAngle(A, s) : undefined,
+    endEdge: B && hasToes(heads.end) ? edgeAngle(B, t) : undefined,
+  };
 }
 
 // Where a line from `b` towards `p` (a tied row's end) leaves it.
@@ -196,6 +217,8 @@ export interface LinePlacement {
   width: number;
   height: number;
   axis?: Axis;
+  startEdge?: number;
+  endEdge?: number;
 }
 
 /**
@@ -215,6 +238,8 @@ export function placeLine(line: Frozen<ShapeElement>, scene: LineScene): LinePla
     height: round(ends.end.y - (o?.y ?? 0) - y),
   };
   if (ends.axis) place.axis = ends.axis;
+  if (ends.startEdge !== undefined) place.startEdge = ends.startEdge;
+  if (ends.endEdge !== undefined) place.endEdge = ends.endEdge;
   return place;
 }
 
@@ -225,7 +250,9 @@ export function isPlaced(line: Frozen<ShapeElement>, place: LinePlacement): bool
     line.y === place.y &&
     line.width === place.width &&
     line.height === place.height &&
-    line.axis === place.axis
+    line.axis === place.axis &&
+    line.startEdge === place.startEdge &&
+    line.endEdge === place.endEdge
   );
 }
 
@@ -233,6 +260,6 @@ export function isPlaced(line: Frozen<ShapeElement>, place: LinePlacement): bool
 export function placedLine(line: Frozen<ShapeElement>, scene: LineScene): Frozen<ShapeElement> {
   const place = placeLine(line, scene);
   if (!place || isPlaced(line, place)) return line;
-  const { axis: _axis, ...rest } = line;
+  const { axis: _axis, startEdge: _start, endEdge: _end, ...rest } = line;
   return { ...rest, ...place } as Frozen<ShapeElement>;
 }
